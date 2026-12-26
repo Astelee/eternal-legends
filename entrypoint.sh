@@ -74,18 +74,34 @@ fi
 echo "Modo: $ETERNAL_MODE (porta do jogo: $GAME_PORT)"
 
 # --- seed dos bancos -------------------------------------------------------
-# Se /app/server/data estiver vazio (volume novo/bind mount vazio), copia
-# os bancos-semente da imagem. (Com named volume, o Docker já popula o
-# volume com o conteúdo da imagem; neste caso o teste abaixo não copia.)
+# O volume montado em /app/server/data esconde o conteúdo da imagem. Por
+# isso o Dockerfile preserva uma cópia em /app/server/data-seed.
+# Se /app/server/data estiver vazio (volume novo), copia todo o seed.
+# Se já tiver conteúdo (ex.: bancos criados por migration), copia só os
+# arquivos-semente que ainda faltam — sem sobrescrever bancos/progresso.
+# Isso é necessário porque o servidor exige arquivos de dados na
+# inicialização (ex.: wtu-calendar-history.json, exigido por
+# server/admin/event-activity-roster.js); sem eles, nem sobe.
+# (Com named volume, o Docker já popula o volume com o conteúdo da imagem;
+# neste caso o teste abaixo não copia nada.)
 # No Railway, o repositório não inclui os bancos (binário); o volume começa
 # vazio e o servidor cria o esquema por migration na abertura (banco zerado).
-if [ -z "$(ls -A "$DATA_DIR" 2>/dev/null)" ]; then
-  if [ -d "$SEED_DIR" ] && [ -n "$(ls -A "$SEED_DIR" 2>/dev/null)" ]; then
+if [ -d "$SEED_DIR" ] && [ -n "$(ls -A "$SEED_DIR" 2>/dev/null)" ]; then
+  if [ -z "$(ls -A "$DATA_DIR" 2>/dev/null)" ]; then
     echo "Banco vazio — copiando seed de $SEED_DIR ..."
     cp -a "$SEED_DIR/." "$DATA_DIR/"
   else
-    echo "Banco vazio e sem seed — o servidor criará o esquema por migration."
+    for f in "$SEED_DIR"/*; do
+      [ -e "$f" ] || continue
+      base="$(basename "$f")"
+      if [ ! -e "$DATA_DIR/$base" ]; then
+        echo "Seed ausente — copiando $base ..."
+        cp -a "$f" "$DATA_DIR/"
+      fi
+    done
   fi
+else
+  echo "Banco vazio e sem seed — o servidor criará o esquema por migration."
 fi
 
 echo "Node: $($NODE_BIN --version) em $NODE_BIN"
