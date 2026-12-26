@@ -1,0 +1,36 @@
+{
+    "siteConfig": [
+        {
+            "SITE_ZONE": [
+                {
+                    "area": 1,
+                    "siteID": 1,
+                    "platformID": "1",
+                    "siteName": {
+                        "zhcn": "欧洲",
+                        "en": "Europe",
+                        "de": "Europa",
+                        "es": "Europa",
+                        "pt": "Europa",
+                        "tr": "Avrupa",
+                        "fr": "Europe"
+                    },
+                    "siteOrder": "http://127.0.0.1:8899/order/",
+                    "baseUrl": "http://127.0.0.1:8899/",
+                    "appId": 10180,
+                    "packageId": 455,
+                    "android_packageId": 455,
+                    "iOS_packageId": 465,
+                    "official_packageId": 505,
+                    "YOUME": "YOUMED0360EB2D54A2AFFB105335CE6DF3BB23771B383",
+                    "localCDN": "forbidden"
+                }
+            ],
+            "REQUEST_PATH": "/",
+            "ORDER_PATH": "http://127.0.0.1:8899/order/",
+            "ResourcePath": "",
+            "PAY": "",
+            "UPLOAD_PATH": "http://127.0.0.1:8899/upload/"
+        }
+    ]
+}
