@@ -27,6 +27,7 @@ artifacts/*
 !artifacts/official-4.2-2026-11-24/release-config
 *.rar
 *.zip
+!version.zip
 .git/
 .gitignore
 node_modules/
