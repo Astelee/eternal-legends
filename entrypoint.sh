@@ -73,6 +73,42 @@ if [ -z "${ETERNAL_MODE:-}" ]; then
 fi
 echo "Modo: $ETERNAL_MODE (porta do jogo: $GAME_PORT)"
 
+# --- URL pública do reino (Railway) -----------------------------------------
+# O cliente busca a lista de servidores e o login em LOCAL_REALM.baseUrl
+# (realms.local.json), que no repo é http://127.0.0.1:8899. No Railway isso
+# faz o jogo tentar conectar no localhost do celular e mostrar
+# "Network exception. Please log in again." — sem nem tentar o servidor.
+# Quando há PORT (Railway), aponta o baseUrl do reino para o domínio
+# público, para que siteConfig.json, /order/ (loginUrl/webUrl) e o CSP
+# usem a URL pública. Sem PORT (local / docker-compose) nada muda.
+if [ -n "${PORT:-}" ]; then
+  PUBLIC_DOMAIN="${RAILWAY_PUBLIC_DOMAIN:-${ETERNAL_PUBLIC_URL:-eternal-legends-production.up.railway.app}}"
+  PUBLIC_DOMAIN="${PUBLIC_DOMAIN#https://}"
+  PUBLIC_DOMAIN="${PUBLIC_DOMAIN#http://}"
+  PUBLIC_DOMAIN="${PUBLIC_DOMAIN%/}"
+  REALM_ID_FOR_URL="${WARTUNE_REALM_ID:-ragezone}"
+  echo "URL pública do reino: https://$PUBLIC_DOMAIN (reino $REALM_ID_FOR_URL)"
+  PUBLIC_DOMAIN="$PUBLIC_DOMAIN" REALM_ID_FOR_URL="$REALM_ID_FOR_URL" REALM_CONFIG="$REALM_CONFIG" "$NODE_BIN" <<'EOF'
+const fs = require('fs');
+const configPath = process.env.REALM_CONFIG;
+const realmId = (process.env.REALM_ID_FOR_URL || 'ragezone').toLowerCase();
+const publicUrl = `https://${process.env.PUBLIC_DOMAIN}`;
+const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+const realm = (config.realms || []).find((r) => String(r.id).toLowerCase() === realmId);
+if (!realm) {
+  console.error(`Reino ${realmId} não encontrado em ${configPath}; baseUrl não alterado.`);
+  process.exit(0);
+}
+if (realm.baseUrl !== publicUrl) {
+  realm.baseUrl = publicUrl;
+  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  console.log(`baseUrl do reino ${realmId} ajustado para ${publicUrl}`);
+} else {
+  console.log(`baseUrl do reino ${realmId} já é ${publicUrl}`);
+}
+EOF
+fi
+
 # --- seed dos bancos -------------------------------------------------------
 # O volume montado em /app/server/data esconde o conteúdo da imagem. Por
 # isso o Dockerfile preserva uma cópia em /app/server/data-seed.
