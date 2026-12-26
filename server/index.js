@@ -9749,6 +9749,55 @@ function contentType(file) {
   })[ext] || 'application/octet-stream';
 }
 
+// Assets do jogo (res/) hospedados em repositorios GitHub separados (cada um
+// com no maximo 5 GB), servidos via redirect 302 quando o arquivo nao esta
+// no disco local. O cliente pede /res/... via HTTP; o servidor responde com
+// o arquivo local quando existe, e redireciona para o raw do GitHub quando
+// nao existe. O mapeamento e por prefixo de diretorio; os subdiretorios de
+// res/animation/equip/ sao divididos entre assets-1 e assets-2 pela lista
+// em server/assets-redirect-map.json.
+const ASSETS_REDIRECT_MAP = (() => {
+  try {
+    return require('./assets-redirect-map.json');
+  } catch {
+    return { equipAssets1: [], equipAssets2: [] };
+  }
+})();
+const ASSETS_REDIRECT_EQUIP_1 = new Set(ASSETS_REDIRECT_MAP.equipAssets1 || []);
+const ASSETS_REDIRECT_EQUIP_2 = new Set(ASSETS_REDIRECT_MAP.equipAssets2 || []);
+const ASSETS_REDIRECT_PREFIXES = [
+  ['/res/animation/mapmaterial/', 2],
+  ['/res/animation/swf/', 3],
+  ['/res/animation/sounds/', 3],
+  ['/res/animation/images/', 3],
+  ['/res/animation/icon/', 3],
+  ['/res/animation/skilleffect/', 3],
+  ['/res/animation/sceneima/', 3],
+  ['/res/animation/topbtn_icon/', 3],
+  ['/res/animation/vehicle/', 3],
+  ['/res/animation/face/', 3],
+  ['/res/animation/mapeffect/', 3],
+  ['/res/animation/equip_show/', 4],
+  ['/res/release/UI/', 4],
+  ['/res/beta/', 4],
+  ['/res/game/', 4],
+];
+function assetsRedirectUrl(pathname) {
+  if (!pathname.startsWith('/res/')) return null;
+  if (pathname.startsWith('/res/animation/equip/')) {
+    const name = pathname.slice('/res/animation/equip/'.length).split('/')[0];
+    if (ASSETS_REDIRECT_EQUIP_1.has(name)) return 'https://raw.githubusercontent.com/Astelee/eternal-legends-assets-1/main' + pathname;
+    if (ASSETS_REDIRECT_EQUIP_2.has(name)) return 'https://raw.githubusercontent.com/Astelee/eternal-legends-assets-2/main' + pathname;
+    return null;
+  }
+  for (const [prefix, repo] of ASSETS_REDIRECT_PREFIXES) {
+    if (pathname.startsWith(prefix)) {
+      return 'https://raw.githubusercontent.com/Astelee/eternal-legends-assets-' + repo + '/main' + pathname;
+    }
+  }
+  return null;
+}
+
 function serveStatic(req, res, url) {
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); }
@@ -9903,7 +9952,14 @@ function serveStatic(req, res, url) {
   }
 
   fs.stat(filename, (error, stat) => {
-    if (error || !stat.isFile()) return sendJson(res, 404, { error: 'Not found' });
+    if (error || !stat.isFile()) {
+      const redirectUrl = assetsRedirectUrl(pathname);
+      if (redirectUrl) {
+        res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      return sendJson(res, 404, { error: 'Not found' });
+    }
     const headers = {
       'Content-Type': contentType(filename),
       'Content-Length': stat.size,
