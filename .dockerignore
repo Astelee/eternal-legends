@@ -22,6 +22,7 @@ artifacts/*
 !artifacts/official-4.2.1.0-2026-12-06/files
 !artifacts/official-4.2.1.0-2026-12-06/files/js
 !artifacts/official-4.2.1.0-2026-12-06/files/js/bundle_release-6476d7123a.js
+!artifacts/official-4.2.1.0-2026-12-06/version-decrypted.zip
 !artifacts/official-4.2.1.0-2026-12-06/release-config
 !artifacts/official-4.2-2026-11-24
 !artifacts/official-4.2-2026-11-24/release-config
