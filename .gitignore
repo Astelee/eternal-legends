@@ -14,6 +14,16 @@ res/*
 !res/release
 res/release/*
 !res/release/config
+!res/release/UI
+res/release/UI/*
+!res/release/UI/BaseInit-96d802086b.fui
+!res/release/UI/BaseInit_atlas0-baa0ef2806.png
+!res/release/UI/BaseInit_atlas0-f16b198a57.webp
+!res/release/UI/LoadingScene-737d374ebf.fui
+!res/release/UI/LoadingScene_atlas0-c4688ebac3.png
+!res/release/UI/LoadingScene_atlas0-ef7a47cdf9.webp
+!res/release/UI/LoadingScene_atlas0_1-9096bfad71.png
+!res/release/xml
 !res/animation
 res/animation/*
 !res/animation/maps
