@@ -1,0 +1,15 @@
+{
+  "tip": "神曲正式配置",
+  "gameUrl": "http://127.0.0.1:8899/",
+  "appKey": "local-development-only",
+  "appId": "local",
+  "packageId": "local",
+  "channelId": "local",
+  "channelName": "local",
+  "subChannelId": "local",
+  "subChannelName": "local",
+  "logUrl": "http://127.0.0.1:8899/clientlog",
+  "logId": "local",
+  "logkey": "local-development-only",
+  "channel": "local"
+}
