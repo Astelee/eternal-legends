@@ -1,0 +1,130 @@
+{
+    "t_s_warzone": [
+        {
+            "Region": "7road",
+            "ServerGroup1": 1,
+            "ServerGroup2": 128,
+            "TemplateId": 1,
+            "Warzone": 1
+        },
+        {
+            "Region": "7road",
+            "ServerGroup1": 129,
+            "ServerGroup2": 271,
+            "TemplateId": 2,
+            "Warzone": 2
+        },
+        {
+            "Region": "7road",
+            "ServerGroup1": 272,
+            "ServerGroup2": 999,
+            "TemplateId": 3,
+            "Warzone": 3
+        },
+        {
+            "Region": "laba",
+            "ServerGroup1": 1,
+            "ServerGroup2": 1,
+            "TemplateId": 4,
+            "Warzone": 4
+        },
+        {
+            "Region": "wechatxcx",
+            "ServerGroup1": 1,
+            "ServerGroup2": 99,
+            "TemplateId": 5,
+            "Warzone": 5
+        },
+        {
+            "Region": "7roadest",
+            "ServerGroup1": 1,
+            "ServerGroup2": 157,
+            "TemplateId": 6,
+            "Warzone": 6
+        },
+        {
+            "Region": "7roadest",
+            "ServerGroup1": 158,
+            "ServerGroup2": 303,
+            "TemplateId": 7,
+            "Warzone": 7
+        },
+        {
+            "Region": "7roadest",
+            "ServerGroup1": 304,
+            "ServerGroup2": 999,
+            "TemplateId": 8,
+            "Warzone": 8
+        },
+        {
+            "Region": "7roadcet",
+            "ServerGroup1": 1,
+            "ServerGroup2": 94,
+            "TemplateId": 9,
+            "Warzone": 9
+        },
+        {
+            "Region": "7roadcet",
+            "ServerGroup1": 95,
+            "ServerGroup2": 234,
+            "TemplateId": 10,
+            "Warzone": 10
+        },
+        {
+            "Region": "7roadcet",
+            "ServerGroup1": 235,
+            "ServerGroup2": 999,
+            "TemplateId": 11,
+            "Warzone": 11
+        },
+        {
+            "Region": "7roadsgt",
+            "ServerGroup1": 1,
+            "ServerGroup2": 38,
+            "TemplateId": 12,
+            "Warzone": 12
+        },
+        {
+            "Region": "7roadsgt",
+            "ServerGroup1": 39,
+            "ServerGroup2": 138,
+            "TemplateId": 13,
+            "Warzone": 13
+        },
+        {
+            "Region": "7roadsgt",
+            "ServerGroup1": 139,
+            "ServerGroup2": 999,
+            "TemplateId": 14,
+            "Warzone": 14
+        },
+        {
+            "Region": "bmdim",
+            "ServerGroup1": 1,
+            "ServerGroup2": 999,
+            "TemplateId": 15,
+            "Warzone": 15
+        },
+        {
+            "Region": "esprit",
+            "ServerGroup1": 1,
+            "ServerGroup2": 94,
+            "TemplateId": 16,
+            "Warzone": 16
+        },
+        {
+            "Region": "esprit",
+            "ServerGroup1": 95,
+            "ServerGroup2": 999,
+            "TemplateId": 17,
+            "Warzone": 17
+        },
+        {
+            "Region": "7roadtrt",
+            "ServerGroup1": 1,
+            "ServerGroup2": 999,
+            "TemplateId": 18,
+            "Warzone": 18
+        }
+    ]
+}

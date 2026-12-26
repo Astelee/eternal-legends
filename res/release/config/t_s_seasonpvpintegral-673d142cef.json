@@ -1,0 +1,308 @@
+{
+    "t_s_seasonpvpintegral": [
+        {
+            "HighLose": 0,
+            "HighVictory": 0,
+            "Id": 1,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 0
+        },
+        {
+            "HighLose": 0,
+            "HighVictory": 10,
+            "Id": 2,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 100
+        },
+        {
+            "HighLose": 0,
+            "HighVictory": 15,
+            "Id": 3,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 150
+        },
+        {
+            "HighLose": 0,
+            "HighVictory": 20,
+            "Id": 4,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 200
+        },
+        {
+            "HighLose": 0,
+            "HighVictory": 25,
+            "Id": 5,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 250
+        },
+        {
+            "HighLose": 0,
+            "HighVictory": 30,
+            "Id": 6,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 300
+        },
+        {
+            "HighLose": 0,
+            "HighVictory": 35,
+            "Id": 7,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 350
+        },
+        {
+            "HighLose": 40,
+            "HighVictory": 40,
+            "Id": 8,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 400
+        },
+        {
+            "HighLose": 45,
+            "HighVictory": 45,
+            "Id": 9,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 450
+        },
+        {
+            "HighLose": 50,
+            "HighVictory": 50,
+            "Id": 10,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 500
+        },
+        {
+            "HighLose": 55,
+            "HighVictory": 55,
+            "Id": 11,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 550
+        },
+        {
+            "HighLose": 60,
+            "HighVictory": 60,
+            "Id": 12,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 600
+        },
+        {
+            "HighLose": 65,
+            "HighVictory": 65,
+            "Id": 13,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 650
+        },
+        {
+            "HighLose": 70,
+            "HighVictory": 70,
+            "Id": 14,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 700
+        },
+        {
+            "HighLose": 75,
+            "HighVictory": 75,
+            "Id": 15,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 750
+        },
+        {
+            "HighLose": 80,
+            "HighVictory": 80,
+            "Id": 16,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 800
+        },
+        {
+            "HighLose": 85,
+            "HighVictory": 85,
+            "Id": 17,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 850
+        },
+        {
+            "HighLose": 90,
+            "HighVictory": 90,
+            "Id": 18,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 900
+        },
+        {
+            "HighLose": 95,
+            "HighVictory": 95,
+            "Id": 19,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 950
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 100,
+            "Id": 20,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 1000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 150,
+            "Id": 21,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 1500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 200,
+            "Id": 22,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 2000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 250,
+            "Id": 23,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 2500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 300,
+            "Id": 24,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 3000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 350,
+            "Id": 25,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 3500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 400,
+            "Id": 26,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 4000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 450,
+            "Id": 27,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 4500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 500,
+            "Id": 28,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 5000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 550,
+            "Id": 29,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 5500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 600,
+            "Id": 30,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 6000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 650,
+            "Id": 31,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 6500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 700,
+            "Id": 32,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 7000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 750,
+            "Id": 33,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 7500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 800,
+            "Id": 34,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 8000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 850,
+            "Id": 35,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 8500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 900,
+            "Id": 36,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 9000
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 950,
+            "Id": 37,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 9500
+        },
+        {
+            "HighLose": 100,
+            "HighVictory": 1000,
+            "Id": 38,
+            "LowLose": 0,
+            "LowVictory": 0,
+            "Section": 10000
+        }
+    ]
+}

@@ -1,0 +1,220 @@
+{
+    "t_s_seasonbettask": [
+        {
+            "PassCount": 3,
+            "Reward": "208096,400",
+            "SeasonId": 1,
+            "Sort": 1,
+            "TemplateId": 1,
+            "Type": 1
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,500",
+            "SeasonId": 1,
+            "Sort": 2,
+            "TemplateId": 2,
+            "Type": 1
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,600",
+            "SeasonId": 1,
+            "Sort": 3,
+            "TemplateId": 3,
+            "Type": 1
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,700",
+            "SeasonId": 1,
+            "Sort": 4,
+            "TemplateId": 4,
+            "Type": 1
+        },
+        {
+            "PassCount": 1,
+            "Reward": "208096,1760",
+            "SeasonId": 1,
+            "Sort": 5,
+            "TemplateId": 5,
+            "Type": 2
+        },
+        {
+            "PassCount": 3,
+            "Reward": "208096,1760",
+            "SeasonId": 1,
+            "Sort": 6,
+            "TemplateId": 6,
+            "Type": 2
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,1760",
+            "SeasonId": 1,
+            "Sort": 7,
+            "TemplateId": 7,
+            "Type": 2
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,1760",
+            "SeasonId": 1,
+            "Sort": 8,
+            "TemplateId": 8,
+            "Type": 2
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,1760",
+            "SeasonId": 1,
+            "Sort": 9,
+            "TemplateId": 9,
+            "Type": 2
+        },
+        {
+            "PassCount": 3,
+            "Reward": "208096,400",
+            "SeasonId": 2,
+            "Sort": 1,
+            "TemplateId": 10,
+            "Type": 1
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,500",
+            "SeasonId": 2,
+            "Sort": 2,
+            "TemplateId": 11,
+            "Type": 1
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,600",
+            "SeasonId": 2,
+            "Sort": 3,
+            "TemplateId": 12,
+            "Type": 1
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,700",
+            "SeasonId": 2,
+            "Sort": 4,
+            "TemplateId": 13,
+            "Type": 1
+        },
+        {
+            "PassCount": 1,
+            "Reward": "208096,1760",
+            "SeasonId": 2,
+            "Sort": 5,
+            "TemplateId": 14,
+            "Type": 2
+        },
+        {
+            "PassCount": 3,
+            "Reward": "208096,1760",
+            "SeasonId": 2,
+            "Sort": 6,
+            "TemplateId": 15,
+            "Type": 2
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,1760",
+            "SeasonId": 2,
+            "Sort": 7,
+            "TemplateId": 16,
+            "Type": 2
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,1760",
+            "SeasonId": 2,
+            "Sort": 8,
+            "TemplateId": 17,
+            "Type": 2
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,1760",
+            "SeasonId": 2,
+            "Sort": 9,
+            "TemplateId": 18,
+            "Type": 2
+        },
+        {
+            "PassCount": 3,
+            "Reward": "208096,400",
+            "SeasonId": 3,
+            "Sort": 1,
+            "TemplateId": 19,
+            "Type": 1
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,500",
+            "SeasonId": 3,
+            "Sort": 2,
+            "TemplateId": 20,
+            "Type": 1
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,600",
+            "SeasonId": 3,
+            "Sort": 3,
+            "TemplateId": 21,
+            "Type": 1
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,700",
+            "SeasonId": 3,
+            "Sort": 4,
+            "TemplateId": 22,
+            "Type": 1
+        },
+        {
+            "PassCount": 1,
+            "Reward": "208096,1760",
+            "SeasonId": 3,
+            "Sort": 5,
+            "TemplateId": 23,
+            "Type": 2
+        },
+        {
+            "PassCount": 3,
+            "Reward": "208096,1760",
+            "SeasonId": 3,
+            "Sort": 6,
+            "TemplateId": 24,
+            "Type": 2
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,1760",
+            "SeasonId": 3,
+            "Sort": 7,
+            "TemplateId": 25,
+            "Type": 2
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,1760",
+            "SeasonId": 3,
+            "Sort": 8,
+            "TemplateId": 26,
+            "Type": 2
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,1760",
+            "SeasonId": 3,
+            "Sort": 9,
+            "TemplateId": 27,
+            "Type": 2
+        }
+    ]
+}

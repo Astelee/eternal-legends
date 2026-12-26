@@ -1,0 +1,49 @@
+{
+    "t_s_wishgachaconfig": [
+        {
+            "ActivityGift": 1,
+            "GroupId": 3,
+            "Id": 1,
+            "Pass": 1,
+            "Passtask": 1,
+            "Reward": 1,
+            "ShopIssue": 1
+        },
+        {
+            "ActivityGift": 2,
+            "GroupId": 6,
+            "Id": 2,
+            "Pass": 2,
+            "Passtask": 2,
+            "Reward": 2,
+            "ShopIssue": 2
+        },
+        {
+            "ActivityGift": 3,
+            "GroupId": 7,
+            "Id": 3,
+            "Pass": 3,
+            "Passtask": 3,
+            "Reward": 3,
+            "ShopIssue": 3
+        },
+        {
+            "ActivityGift": 4,
+            "GroupId": 8,
+            "Id": 4,
+            "Pass": 4,
+            "Passtask": 4,
+            "Reward": 4,
+            "ShopIssue": 4
+        },
+        {
+            "ActivityGift": 4,
+            "GroupId": 999,
+            "Id": 999,
+            "Pass": 4,
+            "Passtask": 4,
+            "Reward": 4,
+            "ShopIssue": 4
+        }
+    ]
+}

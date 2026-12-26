@@ -1,0 +1,426 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  DEFAULT_MOUNT_TEMPLATE_ID,
+  activateMount,
+  activateMountCard,
+  changeActiveMount,
+  ensureStarterMount,
+  effectivePropertyGradeLimit,
+  mountAvatarListPayload,
+  mountInfoPayload,
+  mountKingListPayload,
+  mountStatBonuses,
+  refineMount,
+  setMountRiding,
+  trainMountKing,
+  trainMount,
+} = require('./mounts');
+
+const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
+
+function loadTable(name) {
+  const filename = fs.readdirSync(configDir)
+    .find((entry) => entry.startsWith(`${name}-`) && entry.endsWith('.json'));
+  assert.ok(filename, `bundled ${name} table exists`);
+  return JSON.parse(fs.readFileSync(path.join(configDir, filename), 'utf8'))[name];
+}
+
+const mountTemplates = loadTable('t_s_mounttemplate');
+const mountKingUpgradeRows = loadTable('t_s_mountkingupgrade');
+const itemTemplateRows = loadTable('t_s_itemtemplate');
+const itemTemplates = new Map(itemTemplateRows.map((row) => [Number(row.TemplateId), row]));
+const upgradeRows = loadTable('t_s_upgradetemplate');
+const mountExpRows = upgradeRows.filter((row) => Number(row.Types) === 18);
+const playerGradeRows = new Map(upgradeRows.filter((row) => Number(row.Types) === 17)
+  .map((row) => [Number(row.Grades), row]));
+const refineRows = upgradeRows.filter((row) => Number(row.Types) === 37);
+const refinableMount = mountTemplates.find((row) => Number(row.StarItem) > 0 && Number(row.Power) > 0);
+
+function accountFor({ grade = 30, templateId = DEFAULT_MOUNT_TEMPLATE_ID, inventory = [], training = {} } = {}) {
+  return {
+    userId: 12,
+    grade,
+    gameState: {
+      inventory: inventory.map((item, index) => ({
+        id: index + 1,
+        templateId: item.templateId,
+        count: item.count,
+        bagType: item.bagType ?? 1,
+        objectId: 0,
+        pos: item.pos ?? index,
+      })),
+      mountAvatars: templateId ? [{
+        mountTempId: templateId,
+        isExist: true,
+        activeDate: '2026-10-29 00:00:00',
+        expairDate: '2000-01-01 00:00:00',
+        starLevel: 0,
+        blessing: 0,
+      }] : [],
+      mountTraining: training,
+    },
+  };
+}
+
+const trainingOptions = { mountTemplates, mountExpRows, playerGradeRows };
+const mountKingOptions = { mountTemplates, mountKingUpgradeRows };
+
+test('King mount list initializes all release-defined progress records and derives attributes from level data', () => {
+  const account = accountFor({ templateId: 9001 });
+  const payload = mountKingListPayload(account, mountTemplates, mountKingUpgradeRows);
+  assert.deepEqual(payload.kingList.map((entry) => entry.templateId), [9001, 9002, 9003, 9004]);
+  assert.deepEqual(payload.kingList[0], {
+    templateId: 9001,
+    level: 0,
+    gp: 0,
+    bonus: 0,
+    propertyList: [
+      { propertyType: 1, value: 0 },
+      { propertyType: 3, value: 0 },
+      { propertyType: 4, value: 0 },
+      { propertyType: 2, value: 0 },
+    ],
+    oriBonus: 0,
+  });
+  assert.equal(account.gameState.mountKingProgress.length, 4);
+});
+
+test('King mount training spends whips, crosses configured XP thresholds, and returns attribute progress', () => {
+  const account = accountFor({
+    templateId: 9001,
+    inventory: [{ templateId: 208017, count: 55 }],
+  });
+  mountKingListPayload(account, mountTemplates, mountKingUpgradeRows);
+  const result = trainMountKing(account, { param1: 9001, param2: 50 }, mountKingOptions);
+  assert.equal(result.ok, true);
+  assert.equal(result.consumed, 50);
+  assert.equal(result.experienceAdded, 500);
+  assert.equal(result.level, 1);
+  assert.equal(result.gp, 500);
+  assert.deepEqual(result.propertyList.map((property) => property.value), [5, 5, 5, 5]);
+  assert.equal(account.gameState.inventory[0].count, 5);
+  assert.equal(account.gameState.mountKingProgress.find((entry) => entry.templateId === 9001).gp, 500);
+  const bonuses = mountStatBonuses(account.gameState, mountTemplates, mountExpRows,
+    effectivePropertyGradeLimit(account, playerGradeRows, mountExpRows));
+  assert.equal(bonuses.Power, 105);
+  assert.equal(bonuses.Intellect, 105);
+  assert.equal(bonuses.Physique, 105);
+  assert.equal(bonuses.Agility, 105);
+});
+
+test('King mount training rejects unowned, invalid, and capped requests without spending whips', () => {
+  const account = accountFor({
+    templateId: DEFAULT_MOUNT_TEMPLATE_ID,
+    inventory: [{ templateId: 208017, count: 2 }],
+  });
+  const before = structuredClone(account.gameState);
+  assert.equal(trainMountKing(account, { param1: 9001, param2: 1 }, mountKingOptions).reason,
+    'mount-king-not-owned');
+  assert.deepEqual(account.gameState, before);
+  assert.equal(trainMountKing(account, { param1: 9001, param2: 1001 }, mountKingOptions).reason,
+    'invalid-mount-king-training-count');
+  const owned = accountFor({ templateId: 9001, inventory: [{ templateId: 208017, count: 1 }] });
+  const capGp = Math.max(...mountKingUpgradeRows
+    .filter((row) => Number(row.TemplateId) === 9001).map((row) => Number(row.Data)));
+  owned.gameState.mountKingProgress = [{ templateId: 9001, gp: capGp }];
+  assert.equal(trainMountKing(owned, { param1: 9001, param2: 1 }, mountKingOptions).reason,
+    'mount-king-at-cap');
+  assert.equal(owned.gameState.inventory[0].count, 1);
+});
+
+test('release data caps each mount attribute by player grade and clamps to supported grades', () => {
+  assert.equal(effectivePropertyGradeLimit({ grade: 30 }, playerGradeRows, mountExpRows), 190);
+  assert.equal(effectivePropertyGradeLimit({ grade: 80 }, playerGradeRows, mountExpRows), 600);
+  assert.equal(effectivePropertyGradeLimit({ grade: 160 }, playerGradeRows, mountExpRows), 600);
+  assert.equal(mountInfoPayload(accountFor({ grade: 160 }), mountTemplates, mountExpRows,
+    playerGradeRows).levelMax, 600);
+  assert.equal(mountStatBonuses({ mountTraining: { powerGp: 25 } }, [], mountExpRows,
+    effectivePropertyGradeLimit({ grade: 160 }, playerGradeRows, mountExpRows)).Power, 5);
+});
+
+test('the level-16 mount is granted once when the client requests its avatar list', () => {
+  const locked = accountFor({ grade: 15, templateId: 0 });
+  assert.equal(ensureStarterMount(locked, mountTemplates), false);
+  assert.deepEqual(locked.gameState.mountAvatars, []);
+
+  const unlocked = accountFor({ grade: 16, templateId: 0 });
+  assert.equal(ensureStarterMount(unlocked, mountTemplates, Date.parse('2026-10-29T12:00:00Z')), true);
+  assert.equal(unlocked.gameState.mountAvatars[0].mountTempId, DEFAULT_MOUNT_TEMPLATE_ID);
+  assert.equal(ensureStarterMount(unlocked, mountTemplates), false);
+  const payload = mountAvatarListPayload(unlocked.gameState, mountTemplates);
+  assert.equal(payload.avatarInfo.length, 1);
+  assert.equal(payload.soulScore, Number(mountTemplates.find((row) => Number(row.TemplateId) === 1000).SoulScore));
+});
+
+test('training consumes exactly the requested number of whips and applies the selected attribute', () => {
+  const account = accountFor({ inventory: [{ templateId: 208017, count: 40 }] });
+  const result = trainMount(account, { propertyType: 0, payType: 1, param1: 20 }, trainingOptions);
+  assert.equal(result.ok, true);
+  assert.equal(result.consumed, 20);
+  assert.equal(result.experienceAdded, 200);
+  assert.equal(account.gameState.mountTraining.powerGp, 200);
+  assert.equal(account.gameState.mountTraining.totalGp, 200);
+  assert.equal(account.gameState.inventory[0].count, 20);
+  const bonuses = mountStatBonuses(account.gameState, mountTemplates, mountExpRows,
+    effectivePropertyGradeLimit(account, playerGradeRows, mountExpRows));
+  assert.ok(bonuses.Power > 0);
+  assert.equal(bonuses.Agility, 0);
+});
+
+test('training respects per-attribute level caps without consuming excess whips', () => {
+  const maxGrade = effectivePropertyGradeLimit({ grade: 30 }, playerGradeRows, mountExpRows);
+  const capExp = Number(mountExpRows.find((row) => Number(row.Grades) === maxGrade).Data);
+  const account = accountFor({
+    inventory: [{ templateId: 208017, count: 3 }],
+    training: { powerGp: capExp - 5, totalGp: capExp - 5 },
+  });
+  const result = trainMount(account, { propertyType: 0, payType: 1, param1: 3 }, trainingOptions);
+  assert.equal(result.ok, true);
+  assert.equal(result.consumed, 1);
+  assert.equal(result.experienceAdded, 5);
+  assert.equal(result.propertyAtCap, true);
+  assert.equal(account.gameState.mountTraining.powerGp, capExp);
+  assert.equal(account.gameState.inventory[0].count, 2);
+});
+
+test('invalid, locked, and underfunded training requests leave inventory and state unchanged', () => {
+  const locked = accountFor({ grade: 15, inventory: [{ templateId: 208017, count: 1 }] });
+  const lockedBefore = JSON.stringify(locked.gameState);
+  assert.equal(trainMount(locked, { propertyType: 0, payType: 1, param1: 1 }, trainingOptions).reason,
+    'mount-level-locked');
+  assert.equal(JSON.stringify(locked.gameState), lockedBefore);
+
+  const underfunded = accountFor({ inventory: [{ templateId: 208017, count: 1 }] });
+  const before = JSON.stringify(underfunded.gameState);
+  assert.equal(trainMount(underfunded, { propertyType: 0, payType: 1, param1: 2 }, trainingOptions).reason,
+    'insufficient-mount-whips');
+  assert.equal(trainMount(underfunded, { propertyType: 9, payType: 1, param1: 1 }, trainingOptions).reason,
+    'invalid-mount-property');
+  assert.equal(JSON.stringify(underfunded.gameState), before);
+});
+
+test('refining uses one duplicate mount card per click and follows the shipped star thresholds', () => {
+  const account = accountFor({
+    templateId: refinableMount.TemplateId,
+    inventory: [{ templateId: refinableMount.StarItem, count: 2 }],
+  });
+  const first = refineMount(account, { param1: refinableMount.TemplateId, param2: 0 }, {
+    mountTemplates,
+    refineRows,
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.cost, 1);
+  assert.equal(first.itemId, Number(refinableMount.StarItem));
+  assert.equal(first.starUp, false);
+  assert.equal(first.blessing, 1);
+  assert.equal(account.gameState.inventory[0].count, 1);
+
+  const second = refineMount(account, { param1: refinableMount.TemplateId, param2: 0 }, {
+    mountTemplates,
+    refineRows,
+  });
+  assert.equal(second.ok, true);
+  assert.equal(second.starUp, true);
+  assert.equal(second.starLevel, 1);
+  assert.equal(second.blessing, 0);
+  assert.equal(second.mountSoulScore, Number(refinableMount.SoulScore) + Number(refinableMount.StarSoulScore));
+  assert.equal(account.gameState.inventory.length, 0);
+});
+
+test('Mount Essence mode costs ceil(mount Power / 5) and does not consume on failure', () => {
+  const cost = Math.ceil(Number(refinableMount.Power) / 5);
+  const account = accountFor({
+    templateId: refinableMount.TemplateId,
+    inventory: [{ templateId: 208051, count: cost - 1 }],
+  });
+  const before = JSON.stringify(account.gameState);
+  const rejected = refineMount(account, { param1: refinableMount.TemplateId, param2: 1 }, {
+    mountTemplates,
+    refineRows,
+  });
+  assert.equal(rejected.reason, 'insufficient-mount-essence');
+  assert.equal(JSON.stringify(account.gameState), before);
+
+  account.gameState.inventory[0].count = cost;
+  const accepted = refineMount(account, { param1: refinableMount.TemplateId, param2: 1 }, {
+    mountTemplates,
+    refineRows,
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.itemId, 208051);
+  assert.equal(accepted.cost, cost);
+  assert.equal(account.gameState.inventory.length, 0);
+});
+
+test('mount refinement rejects unowned mounts and unsupported payment modes without mutation', () => {
+  const account = accountFor({ templateId: 0, inventory: [{ templateId: 208051, count: 100 }] });
+  const before = JSON.stringify(account.gameState);
+  assert.equal(refineMount(account, { param1: refinableMount.TemplateId, param2: 0 }, {
+    mountTemplates,
+    refineRows,
+  }).reason, 'mount-not-owned');
+  assert.equal(refineMount(account, { param1: refinableMount.TemplateId, param2: 7 }, {
+    mountTemplates,
+    refineRows,
+  }).reason, 'mount-not-owned');
+  assert.equal(JSON.stringify(account.gameState), before);
+});
+
+test('mount info payload only contains fields defined by the client protobuf', () => {
+  const account = accountFor({ inventory: [{ templateId: 208017, count: 1 }] });
+  const payload = mountInfoPayload(account, mountTemplates, mountExpRows, playerGradeRows);
+  assert.deepEqual(Object.keys(payload).sort(), [
+    'agility', 'agilityGp', 'discount', 'intellect', 'intellectGp', 'levelMax',
+    'mountTempId', 'mountTotalGp', 'physique', 'physiqueGp', 'power', 'powerGp', 'speed',
+  ].sort());
+  assert.equal(payload.levelMax, 190);
+  assert.equal(payload.mountTempId, DEFAULT_MOUNT_TEMPLATE_ID);
+});
+
+test('changing the active mount only selects a release-defined, character-owned mount', () => {
+  const mountId = Number(refinableMount.TemplateId);
+  const account = accountFor({ templateId: DEFAULT_MOUNT_TEMPLATE_ID });
+  account.gameState.mountAvatars.push({
+    mountTempId: mountId,
+    isExist: true,
+    expairDate: '2000-01-01 00:00:00',
+    activeDate: '2026-10-29 00:00:00',
+  });
+  const selected = changeActiveMount(account, { param1: mountId }, mountTemplates);
+  assert.deepEqual(selected, { ok: true, mountTemplateId: mountId });
+  assert.equal(account.gameState.mountActiveId, mountId);
+  assert.equal(mountInfoPayload(account, mountTemplates, mountExpRows, playerGradeRows).mountTempId,
+    mountId, 'the native mount-info packet reflects the selected mount');
+
+  const before = structuredClone(account.gameState);
+  assert.equal(changeActiveMount(account, { param1: 999999 }, mountTemplates).reason, 'invalid-mount');
+  assert.equal(changeActiveMount(account, { param1: 1003 }, mountTemplates).reason,
+    'mount-not-owned');
+  assert.deepEqual(account.gameState, before, 'invalid and unowned mounts cannot replace the selection');
+});
+
+test('mount and dismount toggles preserve the selected owned mount', () => {
+  const mountId = Number(refinableMount.TemplateId);
+  const account = accountFor({ templateId: mountId });
+  account.gameState.mountActiveId = mountId;
+  account.gameState.mountRiding = true;
+
+  assert.deepEqual(setMountRiding(account, { param1: 0 }, mountTemplates), {
+    ok: true, riding: false, mountTemplateId: 0,
+  });
+  assert.equal(account.gameState.mountActiveId, mountId, 'dismount keeps the selected appearance saved');
+  assert.equal(mountInfoPayload(account, mountTemplates, mountExpRows, playerGradeRows).mountTempId, 0,
+    'the live update tells the client the character is dismounted');
+
+  assert.deepEqual(setMountRiding(account, { param1: 1 }, mountTemplates), {
+    ok: true, riding: true, mountTemplateId: mountId,
+  });
+  assert.equal(mountInfoPayload(account, mountTemplates, mountExpRows, playerGradeRows).mountTempId, mountId,
+    'mounting restores the previously selected owned appearance');
+
+  const beforeInvalidRequest = structuredClone(account.gameState);
+  assert.equal(setMountRiding(account, { param1: 2 }, mountTemplates).reason, 'invalid-mount-state');
+  assert.deepEqual(account.gameState, beforeInvalidRequest, 'invalid mount actions do not mutate state');
+
+  const unmountedAccount = accountFor({ templateId: 0 });
+  assert.equal(setMountRiding(unmountedAccount, { param1: 1 }, mountTemplates).reason, 'mount-not-owned');
+  assert.equal(unmountedAccount.gameState.mountRiding, undefined,
+    'a character cannot begin riding a mount it does not own');
+});
+
+test('mount activation consumes the matching card and grants its configured validity', () => {
+  const nowMs = Date.parse('2026-10-29T12:00:00.000Z');
+  const temporaryCard = itemTemplates.get(2183430);
+  assert.ok(temporaryCard, 'release has the 30-day mount card');
+  assert.equal(Number(temporaryCard.Property1), 8651);
+  assert.equal(Number(temporaryCard.Property2), 30);
+  const account = accountFor({ templateId: DEFAULT_MOUNT_TEMPLATE_ID,
+    inventory: [{ templateId: 2183430, count: 1 }] });
+  account.gameState.inventory[0].pos = 4;
+
+  const result = activateMount(account, { param1: 8651, payType: 0 }, {
+    mountTemplates, itemTemplates, mountExpRows, nowMs,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.activationMethod, 'item');
+  assert.equal(result.consumed, 1);
+  assert.equal(result.validityDays, 30);
+  assert.equal(account.gameState.inventory.some((entry) => Number(entry.templateId) === 2183430), false);
+  const activated = account.gameState.mountAvatars.find((entry) => Number(entry.mountTempId) === 8651);
+  assert.equal(activated.activeDate, '2026-10-29 12:00:00');
+  assert.equal(activated.expairDate, '2026-11-28 12:00:00');
+
+  const beforeDuplicate = structuredClone(account.gameState);
+  const duplicate = activateMount(account, { param1: 8651, payType: 0 }, {
+    mountTemplates, itemTemplates, mountExpRows, nowMs,
+  });
+  assert.equal(duplicate.reason, 'mount-card-required');
+  assert.deepEqual(account.gameState, beforeDuplicate, 'repeated activation without another card is rejected');
+});
+
+test('mount card activation enforces the card level requirement without consuming it', () => {
+  const card = itemTemplates.get(2183430);
+  const account = accountFor({ templateId: DEFAULT_MOUNT_TEMPLATE_ID,
+    inventory: [{ templateId: 2183430, count: 1 }] });
+  account.grade = Math.max(1, Number(card.NeedGrades) - 1);
+  const before = structuredClone(account.gameState);
+  const result = activateMountCard(account, { bagType: 1, pos: 0, count: 1 }, card,
+    mountTemplates, Date.parse('2026-10-29T12:00:00.000Z'), mountExpRows);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'character-level-too-low');
+  assert.equal(result.requiredGrade, Number(card.NeedGrades));
+  assert.deepEqual(account.gameState, before, 'a level-gated mount card is not consumed');
+});
+
+test('an expired temporary mount can be renewed without losing its refinement', () => {
+  const nowMs = Date.parse('2026-10-29T12:00:00.000Z');
+  const card = itemTemplates.get(2183430);
+  const account = accountFor({ templateId: DEFAULT_MOUNT_TEMPLATE_ID,
+    inventory: [{ templateId: 2183430, count: 1 }] });
+  account.gameState.mountAvatars.push({
+    mountTempId: 8651,
+    isExist: true,
+    activeDate: '2026-09-01 00:00:00',
+    expairDate: '2026-10-01 00:00:00',
+    starLevel: 2,
+    blessing: 3,
+  });
+  const result = activateMountCard(account, { bagType: 1, pos: 0, count: 1 }, card,
+    mountTemplates, nowMs, mountExpRows);
+  assert.equal(result.ok, true);
+  const renewed = account.gameState.mountAvatars.find((entry) => Number(entry.mountTempId) === 8651);
+  assert.equal(renewed.expairDate, '2026-11-28 12:00:00');
+  assert.equal(renewed.starLevel, 2);
+  assert.equal(renewed.blessing, 3);
+  assert.equal(account.gameState.mountAvatars.filter((entry) => Number(entry.mountTempId) === 8651).length, 1);
+});
+
+test('a release-priced mount spends bound Balens first only when the client selects it', () => {
+  const paidMount = { TemplateId: 990001, NeedItemId: 0, NeedMountGrade: 0, Property1: 80 };
+  const account = accountFor({ templateId: DEFAULT_MOUNT_TEMPLATE_ID });
+  account.gameState.boundBalens = 30;
+  account.gameState.balens = 100;
+  const result = activateMount(account, { param1: paidMount.TemplateId, payType: 0 }, {
+    mountTemplates: [...mountTemplates, paidMount], itemTemplates, mountExpRows,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.boundBalensSpent, 30);
+  assert.equal(result.balensSpent, 50);
+  assert.equal(account.gameState.boundBalens, 0);
+  assert.equal(account.gameState.balens, 50);
+
+  const paidOnlyAccount = accountFor({ templateId: DEFAULT_MOUNT_TEMPLATE_ID });
+  paidOnlyAccount.gameState.boundBalens = 80;
+  paidOnlyAccount.gameState.balens = 79;
+  const rejected = activateMount(paidOnlyAccount, { param1: paidMount.TemplateId, payType: 1 }, {
+    mountTemplates: [...mountTemplates, paidMount], itemTemplates, mountExpRows,
+  });
+  assert.equal(rejected.reason, 'insufficient-balens');
+  assert.equal(paidOnlyAccount.gameState.boundBalens, 80);
+  assert.equal(paidOnlyAccount.gameState.balens, 79);
+});

@@ -1,0 +1,4164 @@
+{
+    "t_s_guardskill": [
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10010101,
+            "SkillType": 1,
+            "TemplateId": 1
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10010102,
+            "SkillType": 1,
+            "TemplateId": 2
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10010103,
+            "SkillType": 1,
+            "TemplateId": 3
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10010104,
+            "SkillType": 1,
+            "TemplateId": 4
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10010105,
+            "SkillType": 1,
+            "TemplateId": 5
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10010106,
+            "SkillType": 1,
+            "TemplateId": 6
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10010107,
+            "SkillType": 1,
+            "TemplateId": 7
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10010108,
+            "SkillType": 1,
+            "TemplateId": 8
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10010109,
+            "SkillType": 1,
+            "TemplateId": 9
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10010110,
+            "SkillType": 1,
+            "TemplateId": 10
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10010201,
+            "SkillType": 1,
+            "TemplateId": 11
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10010202,
+            "SkillType": 1,
+            "TemplateId": 12
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10010203,
+            "SkillType": 1,
+            "TemplateId": 13
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10010204,
+            "SkillType": 1,
+            "TemplateId": 14
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10010205,
+            "SkillType": 1,
+            "TemplateId": 15
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10010206,
+            "SkillType": 1,
+            "TemplateId": 16
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10010207,
+            "SkillType": 1,
+            "TemplateId": 17
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10010208,
+            "SkillType": 1,
+            "TemplateId": 18
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10010209,
+            "SkillType": 1,
+            "TemplateId": 19
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10010210,
+            "SkillType": 1,
+            "TemplateId": 20
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10010301,
+            "SkillType": 1,
+            "TemplateId": 21
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10010302,
+            "SkillType": 1,
+            "TemplateId": 22
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10010303,
+            "SkillType": 1,
+            "TemplateId": 23
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10010304,
+            "SkillType": 1,
+            "TemplateId": 24
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10010305,
+            "SkillType": 1,
+            "TemplateId": 25
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10010306,
+            "SkillType": 1,
+            "TemplateId": 26
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10010307,
+            "SkillType": 1,
+            "TemplateId": 27
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10010308,
+            "SkillType": 1,
+            "TemplateId": 28
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10010309,
+            "SkillType": 1,
+            "TemplateId": 29
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10010310,
+            "SkillType": 1,
+            "TemplateId": 30
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10010401,
+            "SkillType": 1,
+            "TemplateId": 31
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10010402,
+            "SkillType": 1,
+            "TemplateId": 32
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10010403,
+            "SkillType": 1,
+            "TemplateId": 33
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10010404,
+            "SkillType": 1,
+            "TemplateId": 34
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10010405,
+            "SkillType": 1,
+            "TemplateId": 35
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10010406,
+            "SkillType": 1,
+            "TemplateId": 36
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10010407,
+            "SkillType": 1,
+            "TemplateId": 37
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10010408,
+            "SkillType": 1,
+            "TemplateId": 38
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10010409,
+            "SkillType": 1,
+            "TemplateId": 39
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10010410,
+            "SkillType": 1,
+            "TemplateId": 40
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10010501,
+            "SkillType": 1,
+            "TemplateId": 41
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10010502,
+            "SkillType": 1,
+            "TemplateId": 42
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10010503,
+            "SkillType": 1,
+            "TemplateId": 43
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10010504,
+            "SkillType": 1,
+            "TemplateId": 44
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10010505,
+            "SkillType": 1,
+            "TemplateId": 45
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10010506,
+            "SkillType": 1,
+            "TemplateId": 46
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10010507,
+            "SkillType": 1,
+            "TemplateId": 47
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10010508,
+            "SkillType": 1,
+            "TemplateId": 48
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10010509,
+            "SkillType": 1,
+            "TemplateId": 49
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10010510,
+            "SkillType": 1,
+            "TemplateId": 50
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10010601,
+            "SkillType": 1,
+            "TemplateId": 51
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10010602,
+            "SkillType": 1,
+            "TemplateId": 52
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10010603,
+            "SkillType": 1,
+            "TemplateId": 53
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10010604,
+            "SkillType": 1,
+            "TemplateId": 54
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10010605,
+            "SkillType": 1,
+            "TemplateId": 55
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10010606,
+            "SkillType": 1,
+            "TemplateId": 56
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10010607,
+            "SkillType": 1,
+            "TemplateId": 57
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10010608,
+            "SkillType": 1,
+            "TemplateId": 58
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10010609,
+            "SkillType": 1,
+            "TemplateId": 59
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10010610,
+            "SkillType": 1,
+            "TemplateId": 60
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10010701,
+            "SkillType": 2,
+            "TemplateId": 61
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10010801,
+            "SkillType": 2,
+            "TemplateId": 62
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10010901,
+            "SkillType": 2,
+            "TemplateId": 63
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10011001,
+            "SkillType": 2,
+            "TemplateId": 64
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10011101,
+            "SkillType": 2,
+            "TemplateId": 65
+        },
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10020101,
+            "SkillType": 1,
+            "TemplateId": 66
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10020102,
+            "SkillType": 1,
+            "TemplateId": 67
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10020103,
+            "SkillType": 1,
+            "TemplateId": 68
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10020104,
+            "SkillType": 1,
+            "TemplateId": 69
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10020105,
+            "SkillType": 1,
+            "TemplateId": 70
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10020106,
+            "SkillType": 1,
+            "TemplateId": 71
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10020107,
+            "SkillType": 1,
+            "TemplateId": 72
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10020108,
+            "SkillType": 1,
+            "TemplateId": 73
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10020109,
+            "SkillType": 1,
+            "TemplateId": 74
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10020110,
+            "SkillType": 1,
+            "TemplateId": 75
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10020201,
+            "SkillType": 1,
+            "TemplateId": 76
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10020202,
+            "SkillType": 1,
+            "TemplateId": 77
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10020203,
+            "SkillType": 1,
+            "TemplateId": 78
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10020204,
+            "SkillType": 1,
+            "TemplateId": 79
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10020205,
+            "SkillType": 1,
+            "TemplateId": 80
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10020206,
+            "SkillType": 1,
+            "TemplateId": 81
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10020207,
+            "SkillType": 1,
+            "TemplateId": 82
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10020208,
+            "SkillType": 1,
+            "TemplateId": 83
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10020209,
+            "SkillType": 1,
+            "TemplateId": 84
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10020210,
+            "SkillType": 1,
+            "TemplateId": 85
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10020301,
+            "SkillType": 1,
+            "TemplateId": 86
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10020302,
+            "SkillType": 1,
+            "TemplateId": 87
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10020303,
+            "SkillType": 1,
+            "TemplateId": 88
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10020304,
+            "SkillType": 1,
+            "TemplateId": 89
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10020305,
+            "SkillType": 1,
+            "TemplateId": 90
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10020306,
+            "SkillType": 1,
+            "TemplateId": 91
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10020307,
+            "SkillType": 1,
+            "TemplateId": 92
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10020308,
+            "SkillType": 1,
+            "TemplateId": 93
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10020309,
+            "SkillType": 1,
+            "TemplateId": 94
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10020310,
+            "SkillType": 1,
+            "TemplateId": 95
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10020401,
+            "SkillType": 1,
+            "TemplateId": 96
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10020402,
+            "SkillType": 1,
+            "TemplateId": 97
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10020403,
+            "SkillType": 1,
+            "TemplateId": 98
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10020404,
+            "SkillType": 1,
+            "TemplateId": 99
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10020405,
+            "SkillType": 1,
+            "TemplateId": 100
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10020406,
+            "SkillType": 1,
+            "TemplateId": 101
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10020407,
+            "SkillType": 1,
+            "TemplateId": 102
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10020408,
+            "SkillType": 1,
+            "TemplateId": 103
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10020409,
+            "SkillType": 1,
+            "TemplateId": 104
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10020410,
+            "SkillType": 1,
+            "TemplateId": 105
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10020501,
+            "SkillType": 1,
+            "TemplateId": 106
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10020502,
+            "SkillType": 1,
+            "TemplateId": 107
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10020503,
+            "SkillType": 1,
+            "TemplateId": 108
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10020504,
+            "SkillType": 1,
+            "TemplateId": 109
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10020505,
+            "SkillType": 1,
+            "TemplateId": 110
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10020506,
+            "SkillType": 1,
+            "TemplateId": 111
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10020507,
+            "SkillType": 1,
+            "TemplateId": 112
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10020508,
+            "SkillType": 1,
+            "TemplateId": 113
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10020509,
+            "SkillType": 1,
+            "TemplateId": 114
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10020510,
+            "SkillType": 1,
+            "TemplateId": 115
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10020601,
+            "SkillType": 1,
+            "TemplateId": 116
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10020602,
+            "SkillType": 1,
+            "TemplateId": 117
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10020603,
+            "SkillType": 1,
+            "TemplateId": 118
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10020604,
+            "SkillType": 1,
+            "TemplateId": 119
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10020605,
+            "SkillType": 1,
+            "TemplateId": 120
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10020606,
+            "SkillType": 1,
+            "TemplateId": 121
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10020607,
+            "SkillType": 1,
+            "TemplateId": 122
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10020608,
+            "SkillType": 1,
+            "TemplateId": 123
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10020609,
+            "SkillType": 1,
+            "TemplateId": 124
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10020610,
+            "SkillType": 1,
+            "TemplateId": 125
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10020701,
+            "SkillType": 2,
+            "TemplateId": 126
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10020801,
+            "SkillType": 2,
+            "TemplateId": 127
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10020901,
+            "SkillType": 2,
+            "TemplateId": 128
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10021001,
+            "SkillType": 2,
+            "TemplateId": 129
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10021101,
+            "SkillType": 2,
+            "TemplateId": 130
+        },
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10030101,
+            "SkillType": 1,
+            "TemplateId": 131
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10030102,
+            "SkillType": 1,
+            "TemplateId": 132
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10030103,
+            "SkillType": 1,
+            "TemplateId": 133
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10030104,
+            "SkillType": 1,
+            "TemplateId": 134
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10030105,
+            "SkillType": 1,
+            "TemplateId": 135
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10030106,
+            "SkillType": 1,
+            "TemplateId": 136
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10030107,
+            "SkillType": 1,
+            "TemplateId": 137
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10030108,
+            "SkillType": 1,
+            "TemplateId": 138
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10030109,
+            "SkillType": 1,
+            "TemplateId": 139
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10030110,
+            "SkillType": 1,
+            "TemplateId": 140
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10030201,
+            "SkillType": 1,
+            "TemplateId": 141
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10030202,
+            "SkillType": 1,
+            "TemplateId": 142
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10030203,
+            "SkillType": 1,
+            "TemplateId": 143
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10030204,
+            "SkillType": 1,
+            "TemplateId": 144
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10030205,
+            "SkillType": 1,
+            "TemplateId": 145
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10030206,
+            "SkillType": 1,
+            "TemplateId": 146
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10030207,
+            "SkillType": 1,
+            "TemplateId": 147
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10030208,
+            "SkillType": 1,
+            "TemplateId": 148
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10030209,
+            "SkillType": 1,
+            "TemplateId": 149
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10030210,
+            "SkillType": 1,
+            "TemplateId": 150
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10030301,
+            "SkillType": 1,
+            "TemplateId": 151
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10030302,
+            "SkillType": 1,
+            "TemplateId": 152
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10030303,
+            "SkillType": 1,
+            "TemplateId": 153
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10030304,
+            "SkillType": 1,
+            "TemplateId": 154
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10030305,
+            "SkillType": 1,
+            "TemplateId": 155
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10030306,
+            "SkillType": 1,
+            "TemplateId": 156
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10030307,
+            "SkillType": 1,
+            "TemplateId": 157
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10030308,
+            "SkillType": 1,
+            "TemplateId": 158
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10030309,
+            "SkillType": 1,
+            "TemplateId": 159
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10030310,
+            "SkillType": 1,
+            "TemplateId": 160
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10030401,
+            "SkillType": 1,
+            "TemplateId": 161
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10030402,
+            "SkillType": 1,
+            "TemplateId": 162
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10030403,
+            "SkillType": 1,
+            "TemplateId": 163
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10030404,
+            "SkillType": 1,
+            "TemplateId": 164
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10030405,
+            "SkillType": 1,
+            "TemplateId": 165
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10030406,
+            "SkillType": 1,
+            "TemplateId": 166
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10030407,
+            "SkillType": 1,
+            "TemplateId": 167
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10030408,
+            "SkillType": 1,
+            "TemplateId": 168
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10030409,
+            "SkillType": 1,
+            "TemplateId": 169
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10030410,
+            "SkillType": 1,
+            "TemplateId": 170
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10030501,
+            "SkillType": 1,
+            "TemplateId": 171
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10030502,
+            "SkillType": 1,
+            "TemplateId": 172
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10030503,
+            "SkillType": 1,
+            "TemplateId": 173
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10030504,
+            "SkillType": 1,
+            "TemplateId": 174
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10030505,
+            "SkillType": 1,
+            "TemplateId": 175
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10030506,
+            "SkillType": 1,
+            "TemplateId": 176
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10030507,
+            "SkillType": 1,
+            "TemplateId": 177
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10030508,
+            "SkillType": 1,
+            "TemplateId": 178
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10030509,
+            "SkillType": 1,
+            "TemplateId": 179
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10030510,
+            "SkillType": 1,
+            "TemplateId": 180
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10030601,
+            "SkillType": 1,
+            "TemplateId": 181
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10030602,
+            "SkillType": 1,
+            "TemplateId": 182
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10030603,
+            "SkillType": 1,
+            "TemplateId": 183
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10030604,
+            "SkillType": 1,
+            "TemplateId": 184
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10030605,
+            "SkillType": 1,
+            "TemplateId": 185
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10030606,
+            "SkillType": 1,
+            "TemplateId": 186
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10030607,
+            "SkillType": 1,
+            "TemplateId": 187
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10030608,
+            "SkillType": 1,
+            "TemplateId": 188
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10030609,
+            "SkillType": 1,
+            "TemplateId": 189
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10030610,
+            "SkillType": 1,
+            "TemplateId": 190
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10030701,
+            "SkillType": 2,
+            "TemplateId": 191
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10030801,
+            "SkillType": 2,
+            "TemplateId": 192
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10030901,
+            "SkillType": 2,
+            "TemplateId": 193
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10031001,
+            "SkillType": 2,
+            "TemplateId": 194
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10031101,
+            "SkillType": 2,
+            "TemplateId": 195
+        },
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10040101,
+            "SkillType": 1,
+            "TemplateId": 196
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10040102,
+            "SkillType": 1,
+            "TemplateId": 197
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10040103,
+            "SkillType": 1,
+            "TemplateId": 198
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10040104,
+            "SkillType": 1,
+            "TemplateId": 199
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10040105,
+            "SkillType": 1,
+            "TemplateId": 200
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10040106,
+            "SkillType": 1,
+            "TemplateId": 201
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10040107,
+            "SkillType": 1,
+            "TemplateId": 202
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10040108,
+            "SkillType": 1,
+            "TemplateId": 203
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10040109,
+            "SkillType": 1,
+            "TemplateId": 204
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10040110,
+            "SkillType": 1,
+            "TemplateId": 205
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10040201,
+            "SkillType": 1,
+            "TemplateId": 206
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10040202,
+            "SkillType": 1,
+            "TemplateId": 207
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10040203,
+            "SkillType": 1,
+            "TemplateId": 208
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10040204,
+            "SkillType": 1,
+            "TemplateId": 209
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10040205,
+            "SkillType": 1,
+            "TemplateId": 210
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10040206,
+            "SkillType": 1,
+            "TemplateId": 211
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10040207,
+            "SkillType": 1,
+            "TemplateId": 212
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10040208,
+            "SkillType": 1,
+            "TemplateId": 213
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10040209,
+            "SkillType": 1,
+            "TemplateId": 214
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10040210,
+            "SkillType": 1,
+            "TemplateId": 215
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10040301,
+            "SkillType": 1,
+            "TemplateId": 216
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10040302,
+            "SkillType": 1,
+            "TemplateId": 217
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10040303,
+            "SkillType": 1,
+            "TemplateId": 218
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10040304,
+            "SkillType": 1,
+            "TemplateId": 219
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10040305,
+            "SkillType": 1,
+            "TemplateId": 220
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10040306,
+            "SkillType": 1,
+            "TemplateId": 221
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10040307,
+            "SkillType": 1,
+            "TemplateId": 222
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10040308,
+            "SkillType": 1,
+            "TemplateId": 223
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10040309,
+            "SkillType": 1,
+            "TemplateId": 224
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10040310,
+            "SkillType": 1,
+            "TemplateId": 225
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10040401,
+            "SkillType": 1,
+            "TemplateId": 226
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10040402,
+            "SkillType": 1,
+            "TemplateId": 227
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10040403,
+            "SkillType": 1,
+            "TemplateId": 228
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10040404,
+            "SkillType": 1,
+            "TemplateId": 229
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10040405,
+            "SkillType": 1,
+            "TemplateId": 230
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10040406,
+            "SkillType": 1,
+            "TemplateId": 231
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10040407,
+            "SkillType": 1,
+            "TemplateId": 232
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10040408,
+            "SkillType": 1,
+            "TemplateId": 233
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10040409,
+            "SkillType": 1,
+            "TemplateId": 234
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10040410,
+            "SkillType": 1,
+            "TemplateId": 235
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10040501,
+            "SkillType": 1,
+            "TemplateId": 236
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10040502,
+            "SkillType": 1,
+            "TemplateId": 237
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10040503,
+            "SkillType": 1,
+            "TemplateId": 238
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10040504,
+            "SkillType": 1,
+            "TemplateId": 239
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10040505,
+            "SkillType": 1,
+            "TemplateId": 240
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10040506,
+            "SkillType": 1,
+            "TemplateId": 241
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10040507,
+            "SkillType": 1,
+            "TemplateId": 242
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10040508,
+            "SkillType": 1,
+            "TemplateId": 243
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10040509,
+            "SkillType": 1,
+            "TemplateId": 244
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10040510,
+            "SkillType": 1,
+            "TemplateId": 245
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10040601,
+            "SkillType": 1,
+            "TemplateId": 246
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10040602,
+            "SkillType": 1,
+            "TemplateId": 247
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10040603,
+            "SkillType": 1,
+            "TemplateId": 248
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10040604,
+            "SkillType": 1,
+            "TemplateId": 249
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10040605,
+            "SkillType": 1,
+            "TemplateId": 250
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10040606,
+            "SkillType": 1,
+            "TemplateId": 251
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10040607,
+            "SkillType": 1,
+            "TemplateId": 252
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10040608,
+            "SkillType": 1,
+            "TemplateId": 253
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10040609,
+            "SkillType": 1,
+            "TemplateId": 254
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10040610,
+            "SkillType": 1,
+            "TemplateId": 255
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10040701,
+            "SkillType": 2,
+            "TemplateId": 256
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10040801,
+            "SkillType": 2,
+            "TemplateId": 257
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10040901,
+            "SkillType": 2,
+            "TemplateId": 258
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10041001,
+            "SkillType": 2,
+            "TemplateId": 259
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10041101,
+            "SkillType": 2,
+            "TemplateId": 260
+        },
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10050101,
+            "SkillType": 1,
+            "TemplateId": 261
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10050102,
+            "SkillType": 1,
+            "TemplateId": 262
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10050103,
+            "SkillType": 1,
+            "TemplateId": 263
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10050104,
+            "SkillType": 1,
+            "TemplateId": 264
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10050105,
+            "SkillType": 1,
+            "TemplateId": 265
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10050106,
+            "SkillType": 1,
+            "TemplateId": 266
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10050107,
+            "SkillType": 1,
+            "TemplateId": 267
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10050108,
+            "SkillType": 1,
+            "TemplateId": 268
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10050109,
+            "SkillType": 1,
+            "TemplateId": 269
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10050110,
+            "SkillType": 1,
+            "TemplateId": 270
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10050201,
+            "SkillType": 1,
+            "TemplateId": 271
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10050202,
+            "SkillType": 1,
+            "TemplateId": 272
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10050203,
+            "SkillType": 1,
+            "TemplateId": 273
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10050204,
+            "SkillType": 1,
+            "TemplateId": 274
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10050205,
+            "SkillType": 1,
+            "TemplateId": 275
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10050206,
+            "SkillType": 1,
+            "TemplateId": 276
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10050207,
+            "SkillType": 1,
+            "TemplateId": 277
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10050208,
+            "SkillType": 1,
+            "TemplateId": 278
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10050209,
+            "SkillType": 1,
+            "TemplateId": 279
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10050210,
+            "SkillType": 1,
+            "TemplateId": 280
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10050301,
+            "SkillType": 1,
+            "TemplateId": 281
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10050302,
+            "SkillType": 1,
+            "TemplateId": 282
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10050303,
+            "SkillType": 1,
+            "TemplateId": 283
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10050304,
+            "SkillType": 1,
+            "TemplateId": 284
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10050305,
+            "SkillType": 1,
+            "TemplateId": 285
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10050306,
+            "SkillType": 1,
+            "TemplateId": 286
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10050307,
+            "SkillType": 1,
+            "TemplateId": 287
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10050308,
+            "SkillType": 1,
+            "TemplateId": 288
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10050309,
+            "SkillType": 1,
+            "TemplateId": 289
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10050310,
+            "SkillType": 1,
+            "TemplateId": 290
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10050401,
+            "SkillType": 1,
+            "TemplateId": 291
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10050402,
+            "SkillType": 1,
+            "TemplateId": 292
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10050403,
+            "SkillType": 1,
+            "TemplateId": 293
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10050404,
+            "SkillType": 1,
+            "TemplateId": 294
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10050405,
+            "SkillType": 1,
+            "TemplateId": 295
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10050406,
+            "SkillType": 1,
+            "TemplateId": 296
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10050407,
+            "SkillType": 1,
+            "TemplateId": 297
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10050408,
+            "SkillType": 1,
+            "TemplateId": 298
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10050409,
+            "SkillType": 1,
+            "TemplateId": 299
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10050410,
+            "SkillType": 1,
+            "TemplateId": 300
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10050501,
+            "SkillType": 1,
+            "TemplateId": 301
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10050502,
+            "SkillType": 1,
+            "TemplateId": 302
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10050503,
+            "SkillType": 1,
+            "TemplateId": 303
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10050504,
+            "SkillType": 1,
+            "TemplateId": 304
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10050505,
+            "SkillType": 1,
+            "TemplateId": 305
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10050506,
+            "SkillType": 1,
+            "TemplateId": 306
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10050507,
+            "SkillType": 1,
+            "TemplateId": 307
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10050508,
+            "SkillType": 1,
+            "TemplateId": 308
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10050509,
+            "SkillType": 1,
+            "TemplateId": 309
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10050510,
+            "SkillType": 1,
+            "TemplateId": 310
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10050601,
+            "SkillType": 1,
+            "TemplateId": 311
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10050602,
+            "SkillType": 1,
+            "TemplateId": 312
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10050603,
+            "SkillType": 1,
+            "TemplateId": 313
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10050604,
+            "SkillType": 1,
+            "TemplateId": 314
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10050605,
+            "SkillType": 1,
+            "TemplateId": 315
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10050606,
+            "SkillType": 1,
+            "TemplateId": 316
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10050607,
+            "SkillType": 1,
+            "TemplateId": 317
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10050608,
+            "SkillType": 1,
+            "TemplateId": 318
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10050609,
+            "SkillType": 1,
+            "TemplateId": 319
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10050610,
+            "SkillType": 1,
+            "TemplateId": 320
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10050701,
+            "SkillType": 2,
+            "TemplateId": 321
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10050801,
+            "SkillType": 2,
+            "TemplateId": 322
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10050901,
+            "SkillType": 2,
+            "TemplateId": 323
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10051001,
+            "SkillType": 2,
+            "TemplateId": 324
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10051101,
+            "SkillType": 2,
+            "TemplateId": 325
+        },
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10060101,
+            "SkillType": 1,
+            "TemplateId": 326
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10060102,
+            "SkillType": 1,
+            "TemplateId": 327
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10060103,
+            "SkillType": 1,
+            "TemplateId": 328
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10060104,
+            "SkillType": 1,
+            "TemplateId": 329
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10060105,
+            "SkillType": 1,
+            "TemplateId": 330
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10060106,
+            "SkillType": 1,
+            "TemplateId": 331
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10060107,
+            "SkillType": 1,
+            "TemplateId": 332
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10060108,
+            "SkillType": 1,
+            "TemplateId": 333
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10060109,
+            "SkillType": 1,
+            "TemplateId": 334
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10060110,
+            "SkillType": 1,
+            "TemplateId": 335
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10060201,
+            "SkillType": 1,
+            "TemplateId": 336
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10060202,
+            "SkillType": 1,
+            "TemplateId": 337
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10060203,
+            "SkillType": 1,
+            "TemplateId": 338
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10060204,
+            "SkillType": 1,
+            "TemplateId": 339
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10060205,
+            "SkillType": 1,
+            "TemplateId": 340
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10060206,
+            "SkillType": 1,
+            "TemplateId": 341
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10060207,
+            "SkillType": 1,
+            "TemplateId": 342
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10060208,
+            "SkillType": 1,
+            "TemplateId": 343
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10060209,
+            "SkillType": 1,
+            "TemplateId": 344
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10060210,
+            "SkillType": 1,
+            "TemplateId": 345
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10060301,
+            "SkillType": 1,
+            "TemplateId": 346
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10060302,
+            "SkillType": 1,
+            "TemplateId": 347
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10060303,
+            "SkillType": 1,
+            "TemplateId": 348
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10060304,
+            "SkillType": 1,
+            "TemplateId": 349
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10060305,
+            "SkillType": 1,
+            "TemplateId": 350
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10060306,
+            "SkillType": 1,
+            "TemplateId": 351
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10060307,
+            "SkillType": 1,
+            "TemplateId": 352
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10060308,
+            "SkillType": 1,
+            "TemplateId": 353
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10060309,
+            "SkillType": 1,
+            "TemplateId": 354
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10060310,
+            "SkillType": 1,
+            "TemplateId": 355
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10060401,
+            "SkillType": 1,
+            "TemplateId": 356
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10060402,
+            "SkillType": 1,
+            "TemplateId": 357
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10060403,
+            "SkillType": 1,
+            "TemplateId": 358
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10060404,
+            "SkillType": 1,
+            "TemplateId": 359
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10060405,
+            "SkillType": 1,
+            "TemplateId": 360
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10060406,
+            "SkillType": 1,
+            "TemplateId": 361
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10060407,
+            "SkillType": 1,
+            "TemplateId": 362
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10060408,
+            "SkillType": 1,
+            "TemplateId": 363
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10060409,
+            "SkillType": 1,
+            "TemplateId": 364
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10060410,
+            "SkillType": 1,
+            "TemplateId": 365
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10060501,
+            "SkillType": 1,
+            "TemplateId": 366
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10060502,
+            "SkillType": 1,
+            "TemplateId": 367
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10060503,
+            "SkillType": 1,
+            "TemplateId": 368
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10060504,
+            "SkillType": 1,
+            "TemplateId": 369
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10060505,
+            "SkillType": 1,
+            "TemplateId": 370
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10060506,
+            "SkillType": 1,
+            "TemplateId": 371
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10060507,
+            "SkillType": 1,
+            "TemplateId": 372
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10060508,
+            "SkillType": 1,
+            "TemplateId": 373
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10060509,
+            "SkillType": 1,
+            "TemplateId": 374
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10060510,
+            "SkillType": 1,
+            "TemplateId": 375
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10060601,
+            "SkillType": 1,
+            "TemplateId": 376
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10060602,
+            "SkillType": 1,
+            "TemplateId": 377
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10060603,
+            "SkillType": 1,
+            "TemplateId": 378
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10060604,
+            "SkillType": 1,
+            "TemplateId": 379
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10060605,
+            "SkillType": 1,
+            "TemplateId": 380
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10060606,
+            "SkillType": 1,
+            "TemplateId": 381
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10060607,
+            "SkillType": 1,
+            "TemplateId": 382
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10060608,
+            "SkillType": 1,
+            "TemplateId": 383
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10060609,
+            "SkillType": 1,
+            "TemplateId": 384
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10060610,
+            "SkillType": 1,
+            "TemplateId": 385
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10060701,
+            "SkillType": 2,
+            "TemplateId": 386
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10060801,
+            "SkillType": 2,
+            "TemplateId": 387
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10060901,
+            "SkillType": 2,
+            "TemplateId": 388
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10061001,
+            "SkillType": 2,
+            "TemplateId": 389
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10061101,
+            "SkillType": 2,
+            "TemplateId": 390
+        },
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10070101,
+            "SkillType": 1,
+            "TemplateId": 391
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10070102,
+            "SkillType": 1,
+            "TemplateId": 392
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10070103,
+            "SkillType": 1,
+            "TemplateId": 393
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10070104,
+            "SkillType": 1,
+            "TemplateId": 394
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10070105,
+            "SkillType": 1,
+            "TemplateId": 395
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10070106,
+            "SkillType": 1,
+            "TemplateId": 396
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10070107,
+            "SkillType": 1,
+            "TemplateId": 397
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10070108,
+            "SkillType": 1,
+            "TemplateId": 398
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10070109,
+            "SkillType": 1,
+            "TemplateId": 399
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10070110,
+            "SkillType": 1,
+            "TemplateId": 400
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10070201,
+            "SkillType": 1,
+            "TemplateId": 401
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10070202,
+            "SkillType": 1,
+            "TemplateId": 402
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10070203,
+            "SkillType": 1,
+            "TemplateId": 403
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10070204,
+            "SkillType": 1,
+            "TemplateId": 404
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10070205,
+            "SkillType": 1,
+            "TemplateId": 405
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10070206,
+            "SkillType": 1,
+            "TemplateId": 406
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10070207,
+            "SkillType": 1,
+            "TemplateId": 407
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10070208,
+            "SkillType": 1,
+            "TemplateId": 408
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10070209,
+            "SkillType": 1,
+            "TemplateId": 409
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10070210,
+            "SkillType": 1,
+            "TemplateId": 410
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10070301,
+            "SkillType": 1,
+            "TemplateId": 411
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10070302,
+            "SkillType": 1,
+            "TemplateId": 412
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10070303,
+            "SkillType": 1,
+            "TemplateId": 413
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10070304,
+            "SkillType": 1,
+            "TemplateId": 414
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10070305,
+            "SkillType": 1,
+            "TemplateId": 415
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10070306,
+            "SkillType": 1,
+            "TemplateId": 416
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10070307,
+            "SkillType": 1,
+            "TemplateId": 417
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10070308,
+            "SkillType": 1,
+            "TemplateId": 418
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10070309,
+            "SkillType": 1,
+            "TemplateId": 419
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10070310,
+            "SkillType": 1,
+            "TemplateId": 420
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10070401,
+            "SkillType": 1,
+            "TemplateId": 421
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10070402,
+            "SkillType": 1,
+            "TemplateId": 422
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10070403,
+            "SkillType": 1,
+            "TemplateId": 423
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10070404,
+            "SkillType": 1,
+            "TemplateId": 424
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10070405,
+            "SkillType": 1,
+            "TemplateId": 425
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10070406,
+            "SkillType": 1,
+            "TemplateId": 426
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10070407,
+            "SkillType": 1,
+            "TemplateId": 427
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10070408,
+            "SkillType": 1,
+            "TemplateId": 428
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10070409,
+            "SkillType": 1,
+            "TemplateId": 429
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10070410,
+            "SkillType": 1,
+            "TemplateId": 430
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10070501,
+            "SkillType": 1,
+            "TemplateId": 431
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10070502,
+            "SkillType": 1,
+            "TemplateId": 432
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10070503,
+            "SkillType": 1,
+            "TemplateId": 433
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10070504,
+            "SkillType": 1,
+            "TemplateId": 434
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10070505,
+            "SkillType": 1,
+            "TemplateId": 435
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10070506,
+            "SkillType": 1,
+            "TemplateId": 436
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10070507,
+            "SkillType": 1,
+            "TemplateId": 437
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10070508,
+            "SkillType": 1,
+            "TemplateId": 438
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10070509,
+            "SkillType": 1,
+            "TemplateId": 439
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10070510,
+            "SkillType": 1,
+            "TemplateId": 440
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10070601,
+            "SkillType": 1,
+            "TemplateId": 441
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10070602,
+            "SkillType": 1,
+            "TemplateId": 442
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10070603,
+            "SkillType": 1,
+            "TemplateId": 443
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10070604,
+            "SkillType": 1,
+            "TemplateId": 444
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10070605,
+            "SkillType": 1,
+            "TemplateId": 445
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10070606,
+            "SkillType": 1,
+            "TemplateId": 446
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10070607,
+            "SkillType": 1,
+            "TemplateId": 447
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10070608,
+            "SkillType": 1,
+            "TemplateId": 448
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10070609,
+            "SkillType": 1,
+            "TemplateId": 449
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10070610,
+            "SkillType": 1,
+            "TemplateId": 450
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10070701,
+            "SkillType": 2,
+            "TemplateId": 451
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10070801,
+            "SkillType": 2,
+            "TemplateId": 452
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10070901,
+            "SkillType": 2,
+            "TemplateId": 453
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10071001,
+            "SkillType": 2,
+            "TemplateId": 454
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10071101,
+            "SkillType": 2,
+            "TemplateId": 455
+        },
+        {
+            "Consume": 500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,5",
+            "SkillId": 10080101,
+            "SkillType": 1,
+            "TemplateId": 456
+        },
+        {
+            "Consume": 700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,7",
+            "SkillId": 10080102,
+            "SkillType": 1,
+            "TemplateId": 457
+        },
+        {
+            "Consume": 900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,9",
+            "SkillId": 10080103,
+            "SkillType": 1,
+            "TemplateId": 458
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10080104,
+            "SkillType": 1,
+            "TemplateId": 459
+        },
+        {
+            "Consume": 1300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,13",
+            "SkillId": 10080105,
+            "SkillType": 1,
+            "TemplateId": 460
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,15",
+            "SkillId": 10080106,
+            "SkillType": 1,
+            "TemplateId": 461
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,17",
+            "SkillId": 10080107,
+            "SkillType": 1,
+            "TemplateId": 462
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,19",
+            "SkillId": 10080108,
+            "SkillType": 1,
+            "TemplateId": 463
+        },
+        {
+            "Consume": 2100000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,21",
+            "SkillId": 10080109,
+            "SkillType": 1,
+            "TemplateId": 464
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,23",
+            "SkillId": 10080110,
+            "SkillType": 1,
+            "TemplateId": 465
+        },
+        {
+            "Consume": 800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,8",
+            "SkillId": 10080201,
+            "SkillType": 1,
+            "TemplateId": 466
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10080202,
+            "SkillType": 1,
+            "TemplateId": 467
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10080203,
+            "SkillType": 1,
+            "TemplateId": 468
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10080204,
+            "SkillType": 1,
+            "TemplateId": 469
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10080205,
+            "SkillType": 1,
+            "TemplateId": 470
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,23",
+            "SkillId": 10080206,
+            "SkillType": 1,
+            "TemplateId": 471
+        },
+        {
+            "Consume": 2600000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,26",
+            "SkillId": 10080207,
+            "SkillType": 1,
+            "TemplateId": 472
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,29",
+            "SkillId": 10080208,
+            "SkillType": 1,
+            "TemplateId": 473
+        },
+        {
+            "Consume": 3200000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,32",
+            "SkillId": 10080209,
+            "SkillType": 1,
+            "TemplateId": 474
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,35",
+            "SkillId": 10080210,
+            "SkillType": 1,
+            "TemplateId": 475
+        },
+        {
+            "Consume": 1100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,11",
+            "SkillId": 10080301,
+            "SkillType": 1,
+            "TemplateId": 476
+        },
+        {
+            "Consume": 1500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,15",
+            "SkillId": 10080302,
+            "SkillType": 1,
+            "TemplateId": 477
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10080303,
+            "SkillType": 1,
+            "TemplateId": 478
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10080304,
+            "SkillType": 1,
+            "TemplateId": 479
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10080305,
+            "SkillType": 1,
+            "TemplateId": 480
+        },
+        {
+            "Consume": 3100000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,31",
+            "SkillId": 10080306,
+            "SkillType": 1,
+            "TemplateId": 481
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,35",
+            "SkillId": 10080307,
+            "SkillType": 1,
+            "TemplateId": 482
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,39",
+            "SkillId": 10080308,
+            "SkillType": 1,
+            "TemplateId": 483
+        },
+        {
+            "Consume": 4300000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,43",
+            "SkillId": 10080309,
+            "SkillType": 1,
+            "TemplateId": 484
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,47",
+            "SkillId": 10080310,
+            "SkillType": 1,
+            "TemplateId": 485
+        },
+        {
+            "Consume": 1400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,14",
+            "SkillId": 10080401,
+            "SkillType": 1,
+            "TemplateId": 486
+        },
+        {
+            "Consume": 1900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,19",
+            "SkillId": 10080402,
+            "SkillType": 1,
+            "TemplateId": 487
+        },
+        {
+            "Consume": 2400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,24",
+            "SkillId": 10080403,
+            "SkillType": 1,
+            "TemplateId": 488
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10080404,
+            "SkillType": 1,
+            "TemplateId": 489
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10080405,
+            "SkillType": 1,
+            "TemplateId": 490
+        },
+        {
+            "Consume": 3900000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,39",
+            "SkillId": 10080406,
+            "SkillType": 1,
+            "TemplateId": 491
+        },
+        {
+            "Consume": 4400000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,44",
+            "SkillId": 10080407,
+            "SkillType": 1,
+            "TemplateId": 492
+        },
+        {
+            "Consume": 4900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,49",
+            "SkillId": 10080408,
+            "SkillType": 1,
+            "TemplateId": 493
+        },
+        {
+            "Consume": 5400000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,54",
+            "SkillId": 10080409,
+            "SkillType": 1,
+            "TemplateId": 494
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,59",
+            "SkillId": 10080410,
+            "SkillType": 1,
+            "TemplateId": 495
+        },
+        {
+            "Consume": 1700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,17",
+            "SkillId": 10080501,
+            "SkillType": 1,
+            "TemplateId": 496
+        },
+        {
+            "Consume": 2300000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,23",
+            "SkillId": 10080502,
+            "SkillType": 1,
+            "TemplateId": 497
+        },
+        {
+            "Consume": 2900000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,29",
+            "SkillId": 10080503,
+            "SkillType": 1,
+            "TemplateId": 498
+        },
+        {
+            "Consume": 3500000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,35",
+            "SkillId": 10080504,
+            "SkillType": 1,
+            "TemplateId": 499
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10080505,
+            "SkillType": 1,
+            "TemplateId": 500
+        },
+        {
+            "Consume": 4700000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,47",
+            "SkillId": 10080506,
+            "SkillType": 1,
+            "TemplateId": 501
+        },
+        {
+            "Consume": 5300000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,53",
+            "SkillId": 10080507,
+            "SkillType": 1,
+            "TemplateId": 502
+        },
+        {
+            "Consume": 5900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,59",
+            "SkillId": 10080508,
+            "SkillType": 1,
+            "TemplateId": 503
+        },
+        {
+            "Consume": 6500000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,65",
+            "SkillId": 10080509,
+            "SkillType": 1,
+            "TemplateId": 504
+        },
+        {
+            "Consume": 7100000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,71",
+            "SkillId": 10080510,
+            "SkillType": 1,
+            "TemplateId": 505
+        },
+        {
+            "Consume": 2000000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,20",
+            "SkillId": 10080601,
+            "SkillType": 1,
+            "TemplateId": 506
+        },
+        {
+            "Consume": 2700000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,27",
+            "SkillId": 10080602,
+            "SkillType": 1,
+            "TemplateId": 507
+        },
+        {
+            "Consume": 3400000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,34",
+            "SkillId": 10080603,
+            "SkillType": 1,
+            "TemplateId": 508
+        },
+        {
+            "Consume": 4100000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,41",
+            "SkillId": 10080604,
+            "SkillType": 1,
+            "TemplateId": 509
+        },
+        {
+            "Consume": 4800000,
+            "GuardStarLimit": 0,
+            "Item": "2269002,48",
+            "SkillId": 10080605,
+            "SkillType": 1,
+            "TemplateId": 510
+        },
+        {
+            "Consume": 5500000,
+            "GuardStarLimit": 1,
+            "Item": "2269002,55",
+            "SkillId": 10080606,
+            "SkillType": 1,
+            "TemplateId": 511
+        },
+        {
+            "Consume": 6200000,
+            "GuardStarLimit": 2,
+            "Item": "2269002,62",
+            "SkillId": 10080607,
+            "SkillType": 1,
+            "TemplateId": 512
+        },
+        {
+            "Consume": 6900000,
+            "GuardStarLimit": 3,
+            "Item": "2269002,69",
+            "SkillId": 10080608,
+            "SkillType": 1,
+            "TemplateId": 513
+        },
+        {
+            "Consume": 7600000,
+            "GuardStarLimit": 4,
+            "Item": "2269002,76",
+            "SkillId": 10080609,
+            "SkillType": 1,
+            "TemplateId": 514
+        },
+        {
+            "Consume": 8300000,
+            "GuardStarLimit": 5,
+            "Item": "2269002,83",
+            "SkillId": 10080610,
+            "SkillType": 1,
+            "TemplateId": 515
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 1,
+            "Item": "",
+            "SkillId": 10080701,
+            "SkillType": 2,
+            "TemplateId": 516
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 2,
+            "Item": "",
+            "SkillId": 10080801,
+            "SkillType": 2,
+            "TemplateId": 517
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 3,
+            "Item": "",
+            "SkillId": 10080901,
+            "SkillType": 2,
+            "TemplateId": 518
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 4,
+            "Item": "",
+            "SkillId": 10081001,
+            "SkillType": 2,
+            "TemplateId": 519
+        },
+        {
+            "Consume": 0,
+            "GuardStarLimit": 5,
+            "Item": "",
+            "SkillId": 10081101,
+            "SkillType": 2,
+            "TemplateId": 520
+        }
+    ]
+}

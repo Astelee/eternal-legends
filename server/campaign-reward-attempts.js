@@ -1,0 +1,114 @@
+'use strict';
+
+const { dayStartAtReset } = require('./daily-sign');
+
+const DEMON_DRAGON_LAIR_CAMPAIGN_ID = 4201;
+const GUARD_WAR_CAMPAIGN_ID = 5911;
+const GUARD_WAR_CRUSADE_ITEM_ID = 208085;
+const GUARD_WAR_DAILY_REWARD_ATTEMPTS = 1;
+const SYLPH_ATOLL_CAMPAIGN_ID = 20000;
+const DEMON_DRAGON_LAIR_ORDER_EFFECT = 31;
+const MAX_CAMPAIGN_REWARD_ATTEMPTS = 999;
+
+function campaignRewardAttemptDayKey(nowMs = Date.now()) {
+  const timestamp = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  return new Date(dayStartAtReset(timestamp)).toISOString().slice(0, 10);
+}
+
+function campaignRewardAttemptCampaignIdForItem(template) {
+  if (!template || Number(template.MasterType) !== 2 || Number(template.SonType) !== 203) return 0;
+  if (Number(template.TemplateId) === GUARD_WAR_CRUSADE_ITEM_ID) return GUARD_WAR_CAMPAIGN_ID;
+  if (Number(template.Property1) === DEMON_DRAGON_LAIR_ORDER_EFFECT) {
+    return DEMON_DRAGON_LAIR_CAMPAIGN_ID;
+  }
+  return 0;
+}
+
+function supportsCampaignRewardAttempts(campaignId) {
+  return [DEMON_DRAGON_LAIR_CAMPAIGN_ID, GUARD_WAR_CAMPAIGN_ID, SYLPH_ATOLL_CAMPAIGN_ID]
+    .includes(Number(campaignId));
+}
+
+function campaignRewardAttemptState(
+  gameState = {}, campaignId, nowMs = Date.now(), initialDailyCount = 0,
+) {
+  const id = Number(campaignId);
+  const dayKey = campaignRewardAttemptDayKey(nowMs);
+  if (!supportsCampaignRewardAttempts(id)) {
+    return { campaignId: id || 0, dayKey, campaignCount: 0, campaignMaxcount: 0 };
+  }
+  const dailyCount = id === GUARD_WAR_CAMPAIGN_ID
+    ? GUARD_WAR_DAILY_REWARD_ATTEMPTS
+    : id === SYLPH_ATOLL_CAMPAIGN_ID
+      ? Math.max(0, Math.min(MAX_CAMPAIGN_REWARD_ATTEMPTS,
+        Math.floor(Number(initialDailyCount) || 0))) : 0;
+  const stored = gameState && gameState.campaignRewardAttempts
+    && gameState.campaignRewardAttempts[String(id)];
+  if (!stored || stored.dayKey !== dayKey) {
+    return {
+      campaignId: id,
+      dayKey,
+      campaignCount: dailyCount,
+      campaignMaxcount: dailyCount,
+    };
+  }
+  const campaignMaxcount = Math.max(0, Math.min(MAX_CAMPAIGN_REWARD_ATTEMPTS,
+    Math.floor(Number(stored.campaignMaxcount) || 0)));
+  return {
+    campaignId: id,
+    dayKey,
+    campaignMaxcount,
+    campaignCount: Math.max(0, Math.min(campaignMaxcount,
+      Math.floor(Number(stored.campaignCount) || 0))),
+  };
+}
+
+function writeCampaignRewardAttemptState(gameState, attempts) {
+  const campaigns = { ...((gameState && gameState.campaignRewardAttempts) || {}) };
+  campaigns[String(attempts.campaignId)] = {
+    dayKey: attempts.dayKey,
+    campaignCount: attempts.campaignCount,
+    campaignMaxcount: attempts.campaignMaxcount,
+  };
+  return { ...(gameState || {}), campaignRewardAttempts: campaigns };
+}
+
+function grantCampaignRewardAttempts(gameState = {}, campaignId, count = 1, nowMs = Date.now()) {
+  const id = Number(campaignId);
+  const amount = Math.floor(Number(count));
+  if (!supportsCampaignRewardAttempts(id)) return { ok: false, reason: 'unsupported-campaign' };
+  if (!Number.isInteger(amount) || amount < 1) return { ok: false, reason: 'invalid-count' };
+  const attempts = campaignRewardAttemptState(gameState, id, nowMs);
+  if (attempts.campaignMaxcount + amount > MAX_CAMPAIGN_REWARD_ATTEMPTS) {
+    return { ok: false, reason: 'attempt-limit', attempts };
+  }
+  const next = {
+    ...attempts,
+    campaignCount: attempts.campaignCount + amount,
+    campaignMaxcount: attempts.campaignMaxcount + amount,
+  };
+  return { ok: true, attempts: next, gameState: writeCampaignRewardAttemptState(gameState, next) };
+}
+
+function consumeCampaignRewardAttempt(
+  gameState = {}, campaignId, nowMs = Date.now(), initialDailyCount = 0,
+) {
+  const attempts = campaignRewardAttemptState(gameState, campaignId, nowMs, initialDailyCount);
+  if (attempts.campaignCount < 1) return { ok: false, reason: 'no-reward-attempts', attempts };
+  const next = { ...attempts, campaignCount: attempts.campaignCount - 1 };
+  return { ok: true, attempts: next, gameState: writeCampaignRewardAttemptState(gameState, next) };
+}
+
+module.exports = {
+  DEMON_DRAGON_LAIR_CAMPAIGN_ID,
+  GUARD_WAR_CAMPAIGN_ID,
+  GUARD_WAR_CRUSADE_ITEM_ID,
+  GUARD_WAR_DAILY_REWARD_ATTEMPTS,
+  SYLPH_ATOLL_CAMPAIGN_ID,
+  campaignRewardAttemptCampaignIdForItem,
+  supportsCampaignRewardAttempts,
+  campaignRewardAttemptDayKey,
+  campaignRewardAttemptState,
+  grantCampaignRewardAttempts,
+  consumeCampaignRewardAttempt,
+};

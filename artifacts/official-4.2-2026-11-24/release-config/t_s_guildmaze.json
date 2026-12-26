@@ -1,0 +1,84 @@
+{
+    "t_s_guildmaze": [
+        {
+            "EventGrid": "25*12",
+            "EventGroup1": "10111,1|10121,1|10122,1|10123,1|10131,112|10141,1",
+            "EventGroup2": "10151,270|10161,30",
+            "OuterGrid": 2,
+            "TemplateId": 101,
+            "TemplateName": 1
+        },
+        {
+            "EventGrid": "25*12",
+            "EventGroup1": "10211,1|10221,1|10222,1|10223,1|10231,112|10241,1",
+            "EventGroup2": "10251,270|10261,30",
+            "OuterGrid": 2,
+            "TemplateId": 102,
+            "TemplateName": 2
+        },
+        {
+            "EventGrid": "25*12",
+            "EventGroup1": "10311,1|10321,1|10322,1|10323,1|10331,112|10341,1",
+            "EventGroup2": "10351,270|10361,30",
+            "OuterGrid": 2,
+            "TemplateId": 103,
+            "TemplateName": 3
+        },
+        {
+            "EventGrid": "30*12",
+            "EventGroup1": "10411,1|10421,1|10422,1|10423,1|10431,143|10441,1",
+            "EventGroup2": "10451,288|10461,72",
+            "OuterGrid": 2,
+            "TemplateId": 104,
+            "TemplateName": 4
+        },
+        {
+            "EventGrid": "30*12",
+            "EventGroup1": "10511,1|10521,1|10522,1|10523,1|10531,143|10541,1",
+            "EventGroup2": "10551,288|10561,72",
+            "OuterGrid": 2,
+            "TemplateId": 105,
+            "TemplateName": 5
+        },
+        {
+            "EventGrid": "30*12",
+            "EventGroup1": "10611,1|10621,1|10622,1|10623,1|10631,143|10641,1",
+            "EventGroup2": "10651,288|10661,72",
+            "OuterGrid": 2,
+            "TemplateId": 106,
+            "TemplateName": 6
+        },
+        {
+            "EventGrid": "30*12",
+            "EventGroup1": "10711,1|10721,1|10722,1|10723,1|10731,143|10741,1",
+            "EventGroup2": "10751,252|10761,108",
+            "OuterGrid": 2,
+            "TemplateId": 107,
+            "TemplateName": 7
+        },
+        {
+            "EventGrid": "35*12",
+            "EventGroup1": "10811,1|10821,1|10822,1|10823,1|10831,180|10841,1",
+            "EventGroup2": "10851,294|10861,126",
+            "OuterGrid": 2,
+            "TemplateId": 108,
+            "TemplateName": 8
+        },
+        {
+            "EventGrid": "35*12",
+            "EventGroup1": "10911,1|10921,1|10922,1|10923,1|10931,180|10941,1",
+            "EventGroup2": "10951,252|10961,168",
+            "OuterGrid": 2,
+            "TemplateId": 109,
+            "TemplateName": 9
+        },
+        {
+            "EventGrid": "35*12",
+            "EventGroup1": "11011,1|11021,1|11022,1|11023,1|11031,180",
+            "EventGroup2": "11051,252|11061,168",
+            "OuterGrid": 2,
+            "TemplateId": 110,
+            "TemplateName": 10
+        }
+    ]
+}

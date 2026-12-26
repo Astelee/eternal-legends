@@ -1,0 +1,382 @@
+{
+    "t_s_dayschargeaward": [
+        {
+            "ActivityType": 1,
+            "Award": "2060009,1|2030502,1",
+            "Award2": "",
+            "Day": 1,
+            "Id": 1,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2060009,1|2040103,2",
+            "Award2": "",
+            "Day": 2,
+            "Id": 2,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,2|2040103,2",
+            "Award2": "-500,60",
+            "Day": 3,
+            "Id": 3,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,2|208023,2",
+            "Award2": "",
+            "Day": 4,
+            "Id": 4,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208023,2|-1000,20",
+            "Award2": "208067,1",
+            "Day": 5,
+            "Id": 5,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,1|-1000,20",
+            "Award2": "",
+            "Day": 6,
+            "Id": 6,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,1|-100,100000",
+            "Award2": "2060010,3",
+            "Day": 7,
+            "Id": 7,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2060009,1|2030502,1",
+            "Award2": "",
+            "Day": 8,
+            "Id": 8,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2060009,1|2040103,2",
+            "Award2": "",
+            "Day": 9,
+            "Id": 9,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,2|2040103,2",
+            "Award2": "-500,60",
+            "Day": 10,
+            "Id": 10,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,2|208023,2",
+            "Award2": "",
+            "Day": 11,
+            "Id": 11,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208023,2|-1000,20",
+            "Award2": "",
+            "Day": 12,
+            "Id": 12,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,1|-1000,20",
+            "Award2": "",
+            "Day": 13,
+            "Id": 13,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,1|-100,100000",
+            "Award2": "2180404,1",
+            "Day": 14,
+            "Id": 14,
+            "Plan": 1,
+            "Type": 1
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2030503,1|2060009,3",
+            "Award2": "",
+            "Day": 1,
+            "Id": 15,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2060009,3|2040105,2",
+            "Award2": "",
+            "Day": 2,
+            "Id": 16,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2040105,2|208017,6",
+            "Award2": "-500,180",
+            "Day": 3,
+            "Id": 17,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,6|208023,6",
+            "Award2": "",
+            "Day": 4,
+            "Id": 18,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208023,6|2126219,1",
+            "Award2": "208067,3",
+            "Day": 5,
+            "Id": 19,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2126219,1|3020010,3",
+            "Award2": "",
+            "Day": 6,
+            "Id": 20,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,3|-100,500000",
+            "Award2": "2060011,2",
+            "Day": 7,
+            "Id": 21,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2030503,1|2060009,3",
+            "Award2": "",
+            "Day": 8,
+            "Id": 22,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2060009,3|2040105,2",
+            "Award2": "",
+            "Day": 9,
+            "Id": 23,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,6|2040105,2",
+            "Award2": "-500,180",
+            "Day": 10,
+            "Id": 24,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,6|208023,6",
+            "Award2": "",
+            "Day": 11,
+            "Id": 25,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208023,6|2126219,1",
+            "Award2": "",
+            "Day": 12,
+            "Id": 26,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2126219,1|3020010,3",
+            "Award2": "",
+            "Day": 13,
+            "Id": 27,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,3|-100,500000",
+            "Award2": "2180875,1",
+            "Day": 14,
+            "Id": 28,
+            "Plan": 1,
+            "Type": 2
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2030503,1|2060009,1",
+            "Award2": "",
+            "Day": 1,
+            "Id": 29,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2060009,2|2040103,1",
+            "Award2": "",
+            "Day": 2,
+            "Id": 30,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2040105,1|208017,4",
+            "Award2": "-500,120",
+            "Day": 3,
+            "Id": 31,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,3|208023,5",
+            "Award2": "",
+            "Day": 4,
+            "Id": 32,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208023,5|2126219,1",
+            "Award2": "208067,2",
+            "Day": 5,
+            "Id": 33,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2126219,1|3020010,2",
+            "Award2": "",
+            "Day": 6,
+            "Id": 34,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,2|-100,300000",
+            "Award2": "2060010,4",
+            "Day": 7,
+            "Id": 35,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2030503,1|2060009,1",
+            "Award2": "",
+            "Day": 8,
+            "Id": 36,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2060009,2|2040105,1",
+            "Award2": "",
+            "Day": 9,
+            "Id": 37,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,4|2040105,1",
+            "Award2": "-500,120",
+            "Day": 10,
+            "Id": 38,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208017,4|208023,4",
+            "Award2": "",
+            "Day": 11,
+            "Id": 39,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "208023,5|2126219,1",
+            "Award2": "",
+            "Day": 12,
+            "Id": 40,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "2126219,1|3020010,3",
+            "Award2": "",
+            "Day": 13,
+            "Id": 41,
+            "Plan": 1,
+            "Type": 3
+        },
+        {
+            "ActivityType": 1,
+            "Award": "3020010,2|-100,300000",
+            "Award2": "2180055,1",
+            "Day": 14,
+            "Id": 42,
+            "Plan": 1,
+            "Type": 3
+        }
+    ]
+}

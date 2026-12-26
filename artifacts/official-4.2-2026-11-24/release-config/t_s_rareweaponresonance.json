@@ -1,0 +1,46 @@
+{
+    "t_s_rareweaponresonance": [
+        {
+            "AttrPercent": 25,
+            "HoleId": 1,
+            "Level": 0,
+            "Profile": 5,
+            "TemplateId": 1
+        },
+        {
+            "AttrPercent": 25,
+            "HoleId": 1,
+            "Level": 0,
+            "Profile": 6,
+            "TemplateId": 2
+        },
+        {
+            "AttrPercent": 20,
+            "HoleId": 2,
+            "Level": 0,
+            "Profile": 6,
+            "TemplateId": 3
+        },
+        {
+            "AttrPercent": 25,
+            "HoleId": 1,
+            "Level": 0,
+            "Profile": 8,
+            "TemplateId": 4
+        },
+        {
+            "AttrPercent": 20,
+            "HoleId": 2,
+            "Level": 0,
+            "Profile": 8,
+            "TemplateId": 5
+        },
+        {
+            "AttrPercent": 20,
+            "HoleId": 3,
+            "Level": 0,
+            "Profile": 8,
+            "TemplateId": 6
+        }
+    ]
+}

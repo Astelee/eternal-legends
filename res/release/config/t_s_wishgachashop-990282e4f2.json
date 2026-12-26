@@ -1,0 +1,292 @@
+{
+    "t_s_wishgachashop": [
+        {
+            "Count": 50,
+            "HowMuch": "208092,150",
+            "Issue": 1,
+            "ItemId": 209104,
+            "ItemNum": 1,
+            "ShopId": 10001,
+            "Sort": 1
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,100",
+            "Issue": 1,
+            "ItemId": 208091,
+            "ItemNum": 1,
+            "ShopId": 10002,
+            "Sort": 2
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,40",
+            "Issue": 1,
+            "ItemId": 2272001,
+            "ItemNum": 1,
+            "ShopId": 10003,
+            "Sort": 3
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,60",
+            "Issue": 1,
+            "ItemId": 2272002,
+            "ItemNum": 1,
+            "ShopId": 10004,
+            "Sort": 4
+        },
+        {
+            "Count": 10,
+            "HowMuch": "208092,120",
+            "Issue": 1,
+            "ItemId": 2272003,
+            "ItemNum": 1,
+            "ShopId": 10005,
+            "Sort": 5
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,100",
+            "Issue": 1,
+            "ItemId": 2272011,
+            "ItemNum": 25,
+            "ShopId": 10006,
+            "Sort": 6
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,80",
+            "Issue": 1,
+            "ItemId": 2273006,
+            "ItemNum": 5,
+            "ShopId": 10007,
+            "Sort": 7
+        },
+        {
+            "Count": 999,
+            "HowMuch": "208092,20",
+            "Issue": 1,
+            "ItemId": 2030102,
+            "ItemNum": 1,
+            "ShopId": 10008,
+            "Sort": 8
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,150",
+            "Issue": 2,
+            "ItemId": 209105,
+            "ItemNum": 1,
+            "ShopId": 20001,
+            "Sort": 1
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,100",
+            "Issue": 2,
+            "ItemId": 208091,
+            "ItemNum": 1,
+            "ShopId": 20002,
+            "Sort": 2
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,40",
+            "Issue": 2,
+            "ItemId": 2272001,
+            "ItemNum": 1,
+            "ShopId": 20003,
+            "Sort": 3
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,60",
+            "Issue": 2,
+            "ItemId": 2272002,
+            "ItemNum": 1,
+            "ShopId": 20004,
+            "Sort": 4
+        },
+        {
+            "Count": 10,
+            "HowMuch": "208092,120",
+            "Issue": 2,
+            "ItemId": 2272003,
+            "ItemNum": 1,
+            "ShopId": 20005,
+            "Sort": 5
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,100",
+            "Issue": 2,
+            "ItemId": 2272011,
+            "ItemNum": 25,
+            "ShopId": 20006,
+            "Sort": 6
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,80",
+            "Issue": 2,
+            "ItemId": 2273006,
+            "ItemNum": 5,
+            "ShopId": 20007,
+            "Sort": 7
+        },
+        {
+            "Count": 999,
+            "HowMuch": "208092,20",
+            "Issue": 2,
+            "ItemId": 2030102,
+            "ItemNum": 1,
+            "ShopId": 20008,
+            "Sort": 8
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,150",
+            "Issue": 3,
+            "ItemId": 2273051,
+            "ItemNum": 1,
+            "ShopId": 30001,
+            "Sort": 1
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,100",
+            "Issue": 3,
+            "ItemId": 208091,
+            "ItemNum": 1,
+            "ShopId": 30002,
+            "Sort": 2
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,40",
+            "Issue": 3,
+            "ItemId": 2272001,
+            "ItemNum": 1,
+            "ShopId": 30003,
+            "Sort": 3
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,60",
+            "Issue": 3,
+            "ItemId": 2272002,
+            "ItemNum": 1,
+            "ShopId": 30004,
+            "Sort": 4
+        },
+        {
+            "Count": 10,
+            "HowMuch": "208092,120",
+            "Issue": 3,
+            "ItemId": 2272003,
+            "ItemNum": 1,
+            "ShopId": 30005,
+            "Sort": 5
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,100",
+            "Issue": 3,
+            "ItemId": 2272011,
+            "ItemNum": 25,
+            "ShopId": 30006,
+            "Sort": 6
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,80",
+            "Issue": 3,
+            "ItemId": 2273006,
+            "ItemNum": 5,
+            "ShopId": 30007,
+            "Sort": 7
+        },
+        {
+            "Count": 999,
+            "HowMuch": "208092,20",
+            "Issue": 3,
+            "ItemId": 2030102,
+            "ItemNum": 1,
+            "ShopId": 30008,
+            "Sort": 8
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,150",
+            "Issue": 4,
+            "ItemId": 2273052,
+            "ItemNum": 1,
+            "ShopId": 40001,
+            "Sort": 1
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,100",
+            "Issue": 4,
+            "ItemId": 208091,
+            "ItemNum": 1,
+            "ShopId": 40002,
+            "Sort": 2
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,40",
+            "Issue": 4,
+            "ItemId": 2272001,
+            "ItemNum": 1,
+            "ShopId": 40003,
+            "Sort": 3
+        },
+        {
+            "Count": 30,
+            "HowMuch": "208092,60",
+            "Issue": 4,
+            "ItemId": 2272002,
+            "ItemNum": 1,
+            "ShopId": 40004,
+            "Sort": 4
+        },
+        {
+            "Count": 10,
+            "HowMuch": "208092,120",
+            "Issue": 4,
+            "ItemId": 2272003,
+            "ItemNum": 1,
+            "ShopId": 40005,
+            "Sort": 5
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,100",
+            "Issue": 4,
+            "ItemId": 2272011,
+            "ItemNum": 25,
+            "ShopId": 40006,
+            "Sort": 6
+        },
+        {
+            "Count": 50,
+            "HowMuch": "208092,80",
+            "Issue": 4,
+            "ItemId": 2273006,
+            "ItemNum": 5,
+            "ShopId": 40007,
+            "Sort": 7
+        },
+        {
+            "Count": 999,
+            "HowMuch": "208092,20",
+            "Issue": 4,
+            "ItemId": 2030102,
+            "ItemNum": 1,
+            "ShopId": 40008,
+            "Sort": 8
+        }
+    ]
+}

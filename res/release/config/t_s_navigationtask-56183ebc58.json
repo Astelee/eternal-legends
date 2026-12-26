@@ -1,0 +1,1204 @@
+{
+    "t_s_navigationtask": [
+        {
+            "ConsumedItems": "-100,2000000",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 1,
+            "Types": 1
+        },
+        {
+            "ConsumedItems": "-100,4000000",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 2,
+            "Types": 1
+        },
+        {
+            "ConsumedItems": "-100,6000000",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 3,
+            "Types": 1
+        },
+        {
+            "ConsumedItems": "-100,8000000",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 4,
+            "Types": 1
+        },
+        {
+            "ConsumedItems": "-100,10000000",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 5,
+            "Types": 1
+        },
+        {
+            "ConsumedItems": "2100035,7",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 6,
+            "Types": 2
+        },
+        {
+            "ConsumedItems": "2100035,14",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 7,
+            "Types": 2
+        },
+        {
+            "ConsumedItems": "2100035,21",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 8,
+            "Types": 2
+        },
+        {
+            "ConsumedItems": "2100035,28",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 9,
+            "Types": 2
+        },
+        {
+            "ConsumedItems": "2100035,35",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 10,
+            "Types": 2
+        },
+        {
+            "ConsumedItems": "208073,7",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 11,
+            "Types": 3
+        },
+        {
+            "ConsumedItems": "208073,14",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 12,
+            "Types": 3
+        },
+        {
+            "ConsumedItems": "208073,21",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 13,
+            "Types": 3
+        },
+        {
+            "ConsumedItems": "208073,28",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 14,
+            "Types": 3
+        },
+        {
+            "ConsumedItems": "208073,35",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 15,
+            "Types": 3
+        },
+        {
+            "ConsumedItems": "208074,5",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 16,
+            "Types": 4
+        },
+        {
+            "ConsumedItems": "208074,10",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 17,
+            "Types": 4
+        },
+        {
+            "ConsumedItems": "208074,15",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 18,
+            "Types": 4
+        },
+        {
+            "ConsumedItems": "208074,20",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 19,
+            "Types": 4
+        },
+        {
+            "ConsumedItems": "208074,25",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 20,
+            "Types": 4
+        },
+        {
+            "ConsumedItems": "208075,3",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 21,
+            "Types": 5
+        },
+        {
+            "ConsumedItems": "208075,6",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 22,
+            "Types": 5
+        },
+        {
+            "ConsumedItems": "208075,9",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 23,
+            "Types": 5
+        },
+        {
+            "ConsumedItems": "208075,12",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 24,
+            "Types": 5
+        },
+        {
+            "ConsumedItems": "208075,15",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 25,
+            "Types": 5
+        },
+        {
+            "ConsumedItems": "208076,4",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 26,
+            "Types": 6
+        },
+        {
+            "ConsumedItems": "208076,8",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 27,
+            "Types": 6
+        },
+        {
+            "ConsumedItems": "208076,12",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 28,
+            "Types": 6
+        },
+        {
+            "ConsumedItems": "208076,16",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 29,
+            "Types": 6
+        },
+        {
+            "ConsumedItems": "208076,20",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 30,
+            "Types": 6
+        },
+        {
+            "ConsumedItems": "208077,2",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 31,
+            "Types": 7
+        },
+        {
+            "ConsumedItems": "208077,4",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 32,
+            "Types": 7
+        },
+        {
+            "ConsumedItems": "208077,6",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 33,
+            "Types": 7
+        },
+        {
+            "ConsumedItems": "208077,8",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 34,
+            "Types": 7
+        },
+        {
+            "ConsumedItems": "208077,10",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 35,
+            "Types": 7
+        },
+        {
+            "ConsumedItems": "208078,1",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 36,
+            "Types": 8
+        },
+        {
+            "ConsumedItems": "208078,2",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 37,
+            "Types": 8
+        },
+        {
+            "ConsumedItems": "208078,3",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 38,
+            "Types": 8
+        },
+        {
+            "ConsumedItems": "208078,4",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 39,
+            "Types": 8
+        },
+        {
+            "ConsumedItems": "208078,5",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 40,
+            "Types": 8
+        },
+        {
+            "ConsumedItems": "208072,6",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 41,
+            "Types": 9
+        },
+        {
+            "ConsumedItems": "208072,12",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 42,
+            "Types": 9
+        },
+        {
+            "ConsumedItems": "208072,18",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 43,
+            "Types": 9
+        },
+        {
+            "ConsumedItems": "208072,24",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 44,
+            "Types": 9
+        },
+        {
+            "ConsumedItems": "208072,30",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 45,
+            "Types": 9
+        },
+        {
+            "ConsumedItems": "208080,3",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 46,
+            "Types": 10
+        },
+        {
+            "ConsumedItems": "208080,6",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 47,
+            "Types": 10
+        },
+        {
+            "ConsumedItems": "208080,9",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 48,
+            "Types": 10
+        },
+        {
+            "ConsumedItems": "208080,12",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 49,
+            "Types": 10
+        },
+        {
+            "ConsumedItems": "208080,15",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 50,
+            "Types": 10
+        },
+        {
+            "ConsumedItems": "208081,2",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 2,
+            "TemplateId": 51,
+            "Types": 11
+        },
+        {
+            "ConsumedItems": "208081,4",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 2,
+            "TemplateId": 52,
+            "Types": 11
+        },
+        {
+            "ConsumedItems": "208081,6",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 2,
+            "TemplateId": 53,
+            "Types": 11
+        },
+        {
+            "ConsumedItems": "208081,8",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 2,
+            "TemplateId": 54,
+            "Types": 11
+        },
+        {
+            "ConsumedItems": "208081,10",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 2,
+            "TemplateId": 55,
+            "Types": 11
+        },
+        {
+            "ConsumedItems": "208052,7",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 56,
+            "Types": 12
+        },
+        {
+            "ConsumedItems": "208052,14",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 57,
+            "Types": 12
+        },
+        {
+            "ConsumedItems": "208052,21",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 58,
+            "Types": 12
+        },
+        {
+            "ConsumedItems": "208052,28",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 59,
+            "Types": 12
+        },
+        {
+            "ConsumedItems": "208052,35",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 60,
+            "Types": 12
+        },
+        {
+            "ConsumedItems": "3020010,5",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 61,
+            "Types": 13
+        },
+        {
+            "ConsumedItems": "3020010,10",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 62,
+            "Types": 13
+        },
+        {
+            "ConsumedItems": "3020010,15",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 63,
+            "Types": 13
+        },
+        {
+            "ConsumedItems": "3020010,20",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 64,
+            "Types": 13
+        },
+        {
+            "ConsumedItems": "3020010,25",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 65,
+            "Types": 13
+        },
+        {
+            "ConsumedItems": "208014,100",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 66,
+            "Types": 14
+        },
+        {
+            "ConsumedItems": "208014,200",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 67,
+            "Types": 14
+        },
+        {
+            "ConsumedItems": "208014,300",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 68,
+            "Types": 14
+        },
+        {
+            "ConsumedItems": "208014,400",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 69,
+            "Types": 14
+        },
+        {
+            "ConsumedItems": "208014,500",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 70,
+            "Types": 14
+        },
+        {
+            "ConsumedItems": "2040109,5",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 71,
+            "Types": 15
+        },
+        {
+            "ConsumedItems": "2040109,10",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 72,
+            "Types": 15
+        },
+        {
+            "ConsumedItems": "2040109,15",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 73,
+            "Types": 15
+        },
+        {
+            "ConsumedItems": "2040109,20",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 74,
+            "Types": 15
+        },
+        {
+            "ConsumedItems": "2040109,25",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 75,
+            "Types": 15
+        },
+        {
+            "ConsumedItems": "2129809,5",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 76,
+            "Types": 16
+        },
+        {
+            "ConsumedItems": "2129809,10",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 77,
+            "Types": 16
+        },
+        {
+            "ConsumedItems": "2129809,15",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 78,
+            "Types": 16
+        },
+        {
+            "ConsumedItems": "2129809,20",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 79,
+            "Types": 16
+        },
+        {
+            "ConsumedItems": "2129809,25",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 80,
+            "Types": 16
+        },
+        {
+            "ConsumedItems": "2129810,5",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 81,
+            "Types": 17
+        },
+        {
+            "ConsumedItems": "2129810,10",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 82,
+            "Types": 17
+        },
+        {
+            "ConsumedItems": "2129810,15",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 83,
+            "Types": 17
+        },
+        {
+            "ConsumedItems": "2129810,20",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 84,
+            "Types": 17
+        },
+        {
+            "ConsumedItems": "2129810,25",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 85,
+            "Types": 17
+        },
+        {
+            "ConsumedItems": "2129819,5",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 86,
+            "Types": 18
+        },
+        {
+            "ConsumedItems": "2129819,10",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 87,
+            "Types": 18
+        },
+        {
+            "ConsumedItems": "2129819,15",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 88,
+            "Types": 18
+        },
+        {
+            "ConsumedItems": "2129819,20",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 89,
+            "Types": 18
+        },
+        {
+            "ConsumedItems": "2129819,25",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 90,
+            "Types": 18
+        },
+        {
+            "ConsumedItems": "2129800,5",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 91,
+            "Types": 19
+        },
+        {
+            "ConsumedItems": "2129800,10",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 92,
+            "Types": 19
+        },
+        {
+            "ConsumedItems": "2129800,15",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 93,
+            "Types": 19
+        },
+        {
+            "ConsumedItems": "2129800,20",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 94,
+            "Types": 19
+        },
+        {
+            "ConsumedItems": "2129800,25",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 95,
+            "Types": 19
+        },
+        {
+            "ConsumedItems": "2120100,5",
+            "ObtainedCurrency": 30,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 96,
+            "Types": 20
+        },
+        {
+            "ConsumedItems": "2120100,10",
+            "ObtainedCurrency": 60,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 97,
+            "Types": 20
+        },
+        {
+            "ConsumedItems": "2120100,15",
+            "ObtainedCurrency": 90,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 98,
+            "Types": 20
+        },
+        {
+            "ConsumedItems": "2120100,20",
+            "ObtainedCurrency": 120,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 99,
+            "Types": 20
+        },
+        {
+            "ConsumedItems": "2120100,25",
+            "ObtainedCurrency": 150,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 100,
+            "Types": 20
+        },
+        {
+            "ConsumedItems": "2120101,10",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 101,
+            "Types": 21
+        },
+        {
+            "ConsumedItems": "2120101,20",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 102,
+            "Types": 21
+        },
+        {
+            "ConsumedItems": "2120101,30",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 103,
+            "Types": 21
+        },
+        {
+            "ConsumedItems": "2120101,40",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 104,
+            "Types": 21
+        },
+        {
+            "ConsumedItems": "2120101,50",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 105,
+            "Types": 21
+        },
+        {
+            "ConsumedItems": "2129002,40",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 106,
+            "Types": 22
+        },
+        {
+            "ConsumedItems": "2129002,80",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 107,
+            "Types": 22
+        },
+        {
+            "ConsumedItems": "2129002,120",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 108,
+            "Types": 22
+        },
+        {
+            "ConsumedItems": "2129002,160",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 109,
+            "Types": 22
+        },
+        {
+            "ConsumedItems": "2129002,200",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 110,
+            "Types": 22
+        },
+        {
+            "ConsumedItems": "2129006,5",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 111,
+            "Types": 23
+        },
+        {
+            "ConsumedItems": "2129006,10",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 112,
+            "Types": 23
+        },
+        {
+            "ConsumedItems": "2129006,15",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 113,
+            "Types": 23
+        },
+        {
+            "ConsumedItems": "2129006,20",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 114,
+            "Types": 23
+        },
+        {
+            "ConsumedItems": "2129006,25",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 115,
+            "Types": 23
+        },
+        {
+            "ConsumedItems": "2127004,30",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 116,
+            "Types": 24
+        },
+        {
+            "ConsumedItems": "2127004,60",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 117,
+            "Types": 24
+        },
+        {
+            "ConsumedItems": "2127004,90",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 118,
+            "Types": 24
+        },
+        {
+            "ConsumedItems": "2127004,120",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 119,
+            "Types": 24
+        },
+        {
+            "ConsumedItems": "2127004,150",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 120,
+            "Types": 24
+        },
+        {
+            "ConsumedItems": "208005,10",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 3,
+            "TemplateId": 121,
+            "Types": 25
+        },
+        {
+            "ConsumedItems": "208005,20",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 3,
+            "TemplateId": 122,
+            "Types": 25
+        },
+        {
+            "ConsumedItems": "208005,30",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 3,
+            "TemplateId": 123,
+            "Types": 25
+        },
+        {
+            "ConsumedItems": "208005,40",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 3,
+            "TemplateId": 124,
+            "Types": 25
+        },
+        {
+            "ConsumedItems": "208005,50",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 3,
+            "TemplateId": 125,
+            "Types": 25
+        },
+        {
+            "ConsumedItems": "2400002,50",
+            "ObtainedCurrency": 5,
+            "Quality": 1,
+            "RefreshPort": 1,
+            "TemplateId": 126,
+            "Types": 26
+        },
+        {
+            "ConsumedItems": "2400002,100",
+            "ObtainedCurrency": 10,
+            "Quality": 2,
+            "RefreshPort": 1,
+            "TemplateId": 127,
+            "Types": 26
+        },
+        {
+            "ConsumedItems": "2400002,150",
+            "ObtainedCurrency": 15,
+            "Quality": 3,
+            "RefreshPort": 1,
+            "TemplateId": 128,
+            "Types": 26
+        },
+        {
+            "ConsumedItems": "2400002,200",
+            "ObtainedCurrency": 20,
+            "Quality": 4,
+            "RefreshPort": 1,
+            "TemplateId": 129,
+            "Types": 26
+        },
+        {
+            "ConsumedItems": "2400002,250",
+            "ObtainedCurrency": 25,
+            "Quality": 5,
+            "RefreshPort": 1,
+            "TemplateId": 130,
+            "Types": 26
+        },
+        {
+            "ConsumedItems": "2400004,40",
+            "ObtainedCurrency": 20,
+            "Quality": 1,
+            "RefreshPort": 1,
+            "TemplateId": 131,
+            "Types": 27
+        },
+        {
+            "ConsumedItems": "2400004,80",
+            "ObtainedCurrency": 40,
+            "Quality": 2,
+            "RefreshPort": 1,
+            "TemplateId": 132,
+            "Types": 27
+        },
+        {
+            "ConsumedItems": "2400004,120",
+            "ObtainedCurrency": 60,
+            "Quality": 3,
+            "RefreshPort": 1,
+            "TemplateId": 133,
+            "Types": 27
+        },
+        {
+            "ConsumedItems": "2400004,160",
+            "ObtainedCurrency": 80,
+            "Quality": 4,
+            "RefreshPort": 1,
+            "TemplateId": 134,
+            "Types": 27
+        },
+        {
+            "ConsumedItems": "2400004,200",
+            "ObtainedCurrency": 100,
+            "Quality": 5,
+            "RefreshPort": 1,
+            "TemplateId": 135,
+            "Types": 27
+        },
+        {
+            "ConsumedItems": "2400003,30",
+            "ObtainedCurrency": 30,
+            "Quality": 1,
+            "RefreshPort": 1,
+            "TemplateId": 136,
+            "Types": 28
+        },
+        {
+            "ConsumedItems": "2400003,60",
+            "ObtainedCurrency": 60,
+            "Quality": 2,
+            "RefreshPort": 1,
+            "TemplateId": 137,
+            "Types": 28
+        },
+        {
+            "ConsumedItems": "2400003,90",
+            "ObtainedCurrency": 90,
+            "Quality": 3,
+            "RefreshPort": 1,
+            "TemplateId": 138,
+            "Types": 28
+        },
+        {
+            "ConsumedItems": "2400003,120",
+            "ObtainedCurrency": 120,
+            "Quality": 4,
+            "RefreshPort": 1,
+            "TemplateId": 139,
+            "Types": 28
+        },
+        {
+            "ConsumedItems": "2400003,150",
+            "ObtainedCurrency": 150,
+            "Quality": 5,
+            "RefreshPort": 1,
+            "TemplateId": 140,
+            "Types": 28
+        },
+        {
+            "ConsumedItems": "2400005,20",
+            "ObtainedCurrency": 40,
+            "Quality": 1,
+            "RefreshPort": 1,
+            "TemplateId": 141,
+            "Types": 29
+        },
+        {
+            "ConsumedItems": "2400005,40",
+            "ObtainedCurrency": 80,
+            "Quality": 2,
+            "RefreshPort": 1,
+            "TemplateId": 142,
+            "Types": 29
+        },
+        {
+            "ConsumedItems": "2400005,60",
+            "ObtainedCurrency": 120,
+            "Quality": 3,
+            "RefreshPort": 1,
+            "TemplateId": 143,
+            "Types": 29
+        },
+        {
+            "ConsumedItems": "2400005,80",
+            "ObtainedCurrency": 160,
+            "Quality": 4,
+            "RefreshPort": 1,
+            "TemplateId": 144,
+            "Types": 29
+        },
+        {
+            "ConsumedItems": "2400005,100",
+            "ObtainedCurrency": 200,
+            "Quality": 5,
+            "RefreshPort": 1,
+            "TemplateId": 145,
+            "Types": 29
+        },
+        {
+            "ConsumedItems": "2400001,10",
+            "ObtainedCurrency": 50,
+            "Quality": 1,
+            "RefreshPort": 1,
+            "TemplateId": 146,
+            "Types": 30
+        },
+        {
+            "ConsumedItems": "2400001,20",
+            "ObtainedCurrency": 100,
+            "Quality": 2,
+            "RefreshPort": 1,
+            "TemplateId": 147,
+            "Types": 30
+        },
+        {
+            "ConsumedItems": "2400001,30",
+            "ObtainedCurrency": 150,
+            "Quality": 3,
+            "RefreshPort": 1,
+            "TemplateId": 148,
+            "Types": 30
+        },
+        {
+            "ConsumedItems": "2400001,40",
+            "ObtainedCurrency": 200,
+            "Quality": 4,
+            "RefreshPort": 1,
+            "TemplateId": 149,
+            "Types": 30
+        },
+        {
+            "ConsumedItems": "2400001,50",
+            "ObtainedCurrency": 250,
+            "Quality": 5,
+            "RefreshPort": 1,
+            "TemplateId": 150,
+            "Types": 30
+        }
+    ]
+}

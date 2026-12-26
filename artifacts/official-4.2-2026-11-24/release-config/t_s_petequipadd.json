@@ -1,0 +1,49 @@
+{
+    "t_s_petequipadd": [
+        {
+            "AddGroup": 101,
+            "AddType": "1001,500",
+            "TemplateId": 1001
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1003,500",
+            "TemplateId": 1002
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1002,500",
+            "TemplateId": 1003
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1004,500",
+            "TemplateId": 1004
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1006,500",
+            "TemplateId": 1005
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1008,500",
+            "TemplateId": 1006
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1007,500",
+            "TemplateId": 1007
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1009,500",
+            "TemplateId": 1008
+        },
+        {
+            "AddGroup": 101,
+            "AddType": "1010,500",
+            "TemplateId": 1009
+        }
+    ]
+}

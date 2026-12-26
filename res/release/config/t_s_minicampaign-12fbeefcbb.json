@@ -1,0 +1,25 @@
+{
+    "t_s_minicampaign": [
+        {
+            "Id": 1,
+            "Interval": 15000,
+            "Npc": "1,5|2,3|3,2|4,1",
+            "Refresh": 3000,
+            "Stage": 1
+        },
+        {
+            "Id": 2,
+            "Interval": "20000",
+            "Npc": "1,4|2,13|3,15|4,5",
+            "Refresh": "2000",
+            "Stage": 2
+        },
+        {
+            "Id": 3,
+            "Interval": 20000,
+            "Npc": "1,4|2,5|3,27|4,10",
+            "Refresh": 2000,
+            "Stage": 3
+        }
+    ]
+}

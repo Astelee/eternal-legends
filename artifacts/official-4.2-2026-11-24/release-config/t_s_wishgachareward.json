@@ -1,0 +1,436 @@
+{
+    "t_s_wishgachareward": [
+        {
+            "Id": 1,
+            "Issue": 1,
+            "Number": 20,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 2,
+            "Issue": 1,
+            "Number": 40,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 3,
+            "Issue": 1,
+            "Number": 70,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 4,
+            "Issue": 1,
+            "Number": 100,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 5,
+            "Issue": 1,
+            "Number": 150,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 6,
+            "Issue": 1,
+            "Number": 200,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 7,
+            "Issue": 1,
+            "Number": 250,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 8,
+            "Issue": 1,
+            "Number": 300,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 9,
+            "Issue": 1,
+            "Number": 350,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 10,
+            "Issue": 1,
+            "Number": 400,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 11,
+            "Issue": 1,
+            "Number": 450,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 12,
+            "Issue": 1,
+            "Number": 500,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 13,
+            "Issue": 1,
+            "Number": 550,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 14,
+            "Issue": 1,
+            "Number": 600,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 15,
+            "Issue": 1,
+            "Number": 650,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 16,
+            "Issue": 1,
+            "Number": 700,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 17,
+            "Issue": 1,
+            "Number": 750,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 18,
+            "Issue": 1,
+            "Number": 800,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 201,
+            "Issue": 2,
+            "Number": 20,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 202,
+            "Issue": 2,
+            "Number": 40,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 203,
+            "Issue": 2,
+            "Number": 70,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 204,
+            "Issue": 2,
+            "Number": 100,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 205,
+            "Issue": 2,
+            "Number": 150,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 206,
+            "Issue": 2,
+            "Number": 200,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 207,
+            "Issue": 2,
+            "Number": 250,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 208,
+            "Issue": 2,
+            "Number": 300,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 209,
+            "Issue": 2,
+            "Number": 350,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 210,
+            "Issue": 2,
+            "Number": 400,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 211,
+            "Issue": 2,
+            "Number": 450,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 212,
+            "Issue": 2,
+            "Number": 500,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 213,
+            "Issue": 2,
+            "Number": 550,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 214,
+            "Issue": 2,
+            "Number": 600,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 215,
+            "Issue": 2,
+            "Number": 650,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 216,
+            "Issue": 2,
+            "Number": 700,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 217,
+            "Issue": 2,
+            "Number": 750,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 218,
+            "Issue": 2,
+            "Number": 800,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 301,
+            "Issue": 3,
+            "Number": 20,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 302,
+            "Issue": 3,
+            "Number": 40,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 303,
+            "Issue": 3,
+            "Number": 70,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 304,
+            "Issue": 3,
+            "Number": 100,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 305,
+            "Issue": 3,
+            "Number": 150,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 306,
+            "Issue": 3,
+            "Number": 200,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 307,
+            "Issue": 3,
+            "Number": 250,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 308,
+            "Issue": 3,
+            "Number": 300,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 309,
+            "Issue": 3,
+            "Number": 350,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 310,
+            "Issue": 3,
+            "Number": 400,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 311,
+            "Issue": 3,
+            "Number": 450,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 312,
+            "Issue": 3,
+            "Number": 500,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 313,
+            "Issue": 3,
+            "Number": 550,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 314,
+            "Issue": 3,
+            "Number": 600,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 315,
+            "Issue": 3,
+            "Number": 650,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 316,
+            "Issue": 3,
+            "Number": 700,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 317,
+            "Issue": 3,
+            "Number": 750,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 318,
+            "Issue": 3,
+            "Number": 800,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 401,
+            "Issue": 4,
+            "Number": 20,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 402,
+            "Issue": 4,
+            "Number": 40,
+            "Reward": "208092,400"
+        },
+        {
+            "Id": 403,
+            "Issue": 4,
+            "Number": 70,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 404,
+            "Issue": 4,
+            "Number": 100,
+            "Reward": "208092,600"
+        },
+        {
+            "Id": 405,
+            "Issue": 4,
+            "Number": 150,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 406,
+            "Issue": 4,
+            "Number": 200,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 407,
+            "Issue": 4,
+            "Number": 250,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 408,
+            "Issue": 4,
+            "Number": 300,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 409,
+            "Issue": 4,
+            "Number": 350,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 410,
+            "Issue": 4,
+            "Number": 400,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 411,
+            "Issue": 4,
+            "Number": 450,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 412,
+            "Issue": 4,
+            "Number": 500,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 413,
+            "Issue": 4,
+            "Number": 550,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 414,
+            "Issue": 4,
+            "Number": 600,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 415,
+            "Issue": 4,
+            "Number": 650,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 416,
+            "Issue": 4,
+            "Number": 700,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 417,
+            "Issue": 4,
+            "Number": 750,
+            "Reward": "208092,1000"
+        },
+        {
+            "Id": 418,
+            "Issue": 4,
+            "Number": 800,
+            "Reward": "208092,1000"
+        }
+    ]
+}

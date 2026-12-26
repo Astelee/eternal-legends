@@ -1,0 +1,1262 @@
+{
+  "source": "https://wtu-docs.pages.dev/calendar",
+  "capturedAt": "2026-11-23",
+  "coverageFrom": "2024-03-07",
+  "coverageNote": "Occurrence counts come from the WTU site's historical catalog. The source says weekly Exchange events named after the weekly event currencies are excluded.",
+  "activationPolicy": "Historical reference only. These counts and old dates do not activate or schedule vanilla client events.",
+  "eventListSource": "https://wtu-docs.pages.dev/events",
+  "eventListCapturedAt": "2026-11-23",
+  "eventListCoverage": "85 dated event and exchange entries listed from 2025-10-15 through 2026-09-17. Dates are historical references only.",
+  "datedInstances": [
+  {
+    "name": "Travel Flight Ticket",
+    "startDate": "2026-09-03"
+  },
+  {
+    "name": "Mystic Azure Crystal",
+    "startDate": "2026-09-10"
+  },
+  {
+    "name": "Star moon Ruin",
+    "startDate": "2026-09-17"
+  },
+  {
+    "name": "Mint Dew Gel",
+    "startDate": "2026-08-06"
+  },
+  {
+    "name": "Canola Honey",
+    "startDate": "2026-08-13"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-08-13"
+  },
+  {
+    "name": "Sandcastle",
+    "startDate": "2026-08-20"
+  },
+  {
+    "name": "Movie Ticket",
+    "startDate": "2026-08-27"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-08-27"
+  },
+  {
+    "name": "Sky Relic",
+    "startDate": "2026-07-03"
+  },
+  {
+    "name": "Desert Oasis",
+    "startDate": "2026-07-02"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-07-02"
+  },
+  {
+    "name": "Jungle Prey",
+    "startDate": "2026-07-09"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-07-16"
+  },
+  {
+    "name": "Sprite's Pocket",
+    "startDate": "2026-07-30"
+  },
+  {
+    "name": "Ice Water",
+    "startDate": "2026-06-04"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-06-04"
+  },
+  {
+    "name": "Thief's Pipe",
+    "startDate": "2026-06-11"
+  },
+  {
+    "name": "Thieves' Lair",
+    "startDate": "2026-06-25"
+  },
+  {
+    "name": "Abyss Stellar Dream",
+    "startDate": "2026-05-07"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-05-07"
+  },
+  {
+    "name": "Limited Balens",
+    "startDate": "2026-05-07"
+  },
+  {
+    "name": "Ancient City Treasure",
+    "startDate": "2026-05-14"
+  },
+  {
+    "name": "Vibrant Seasons",
+    "startDate": "2026-05-21"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-05-21"
+  },
+  {
+    "name": "Floating Balloon String",
+    "startDate": "2026-05-28"
+  },
+  {
+    "name": "Broken Shell",
+    "startDate": "2026-04-02"
+  },
+  {
+    "name": "Pirate's Treasure Map",
+    "startDate": "2026-04-09"
+  },
+  {
+    "name": "Special Exchange II",
+    "startDate": "2026-04-09"
+  },
+  {
+    "name": "Dark Magic",
+    "startDate": "2026-04-16"
+  },
+  {
+    "name": "Fluttering Butterfly",
+    "startDate": "2026-04-23"
+  },
+  {
+    "name": "Sylph Pact Exchange Exchange II",
+    "startDate": "2026-04-23"
+  },
+  {
+    "name": "Labor Badge",
+    "startDate": "2026-04-29"
+  },
+  {
+    "name": "Sky Relic",
+    "startDate": "2026-03-05"
+  },
+  {
+    "name": "Snowscape",
+    "startDate": "2026-03-05"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-03-12"
+  },
+  {
+    "name": "Bubble",
+    "startDate": "2026-03-12"
+  },
+  {
+    "name": "Star Moon Ruin",
+    "startDate": "2026-03-12"
+  },
+  {
+    "name": "Cream Cake",
+    "startDate": "2026-03-19"
+  },
+  {
+    "name": "Horseshoe",
+    "startDate": "2026-03-26"
+  },
+  {
+    "name": "Silver Flower",
+    "startDate": "2026-02-05"
+  },
+  {
+    "name": "Sky Relic",
+    "startDate": "2026-02-05"
+  },
+  {
+    "name": "Love Balloon",
+    "startDate": "2026-02-12"
+  },
+  {
+    "name": "Star Moon Ruin",
+    "startDate": "2026-02-12"
+  },
+  {
+    "name": "Handicrafts",
+    "startDate": "2026-02-19"
+  },
+  {
+    "name": "Origami Lily",
+    "startDate": "2026-02-26"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-02-26"
+  },
+  {
+    "name": "Special Exchange",
+    "startDate": "2026-02-26"
+  },
+  {
+    "name": "Clock Hourglass",
+    "startDate": "2026-01-01"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-01-01"
+  },
+  {
+    "name": "Wish Recruitment",
+    "startDate": "2026-01-01"
+  },
+  {
+    "name": "Star Spirit",
+    "startDate": "2026-01-08"
+  },
+  {
+    "name": "Sky Relic",
+    "startDate": "2026-01-09"
+  },
+  {
+    "name": "Star-Moon Ruin",
+    "startDate": "2026-01-14"
+  },
+  {
+    "name": "Wild Fawn",
+    "startDate": "2026-01-22"
+  },
+  {
+    "name": "Special Exchange-II",
+    "startDate": "2026-01-22"
+  },
+  {
+    "name": "Sir Flops Card",
+    "startDate": "2026-01-29"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2026-01-29"
+  },
+  {
+    "name": "Wish Recruitment",
+    "startDate": "2026-01-29"
+  },
+  {
+    "name": "Ferris Wheel",
+    "startDate": "2025-12-24"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2025-12-04"
+  },
+  {
+    "name": "Special Exchange I",
+    "startDate": "2025-12-04"
+  },
+  {
+    "name": "Cat",
+    "startDate": "2025-12-11"
+  },
+  {
+    "name": "Special Exchange",
+    "startDate": "2025-12-11"
+  },
+  {
+    "name": "Sky Relic",
+    "startDate": "2025-12-12"
+  },
+  {
+    "name": "Star-Moon Ruin",
+    "startDate": "2025-12-18"
+  },
+  {
+    "name": "Shell",
+    "startDate": "2025-12-18"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2025-12-18"
+  },
+  {
+    "name": "Christmas Stocking",
+    "startDate": "2025-12-25"
+  },
+  {
+    "name": "Honey",
+    "startDate": "2025-11-06"
+  },
+  {
+    "name": "Special Exchange-I",
+    "startDate": "2025-11-06"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2025-11-06"
+  },
+  {
+    "name": "Sky Relic",
+    "startDate": "2025-11-14"
+  },
+  {
+    "name": "Black dates",
+    "startDate": "2025-11-13"
+  },
+  {
+    "name": "Grain Bag",
+    "startDate": "2025-11-20"
+  },
+  {
+    "name": "Special Exchange-I",
+    "startDate": "2025-11-20"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2025-11-20"
+  },
+  {
+    "name": "Corn Seed",
+    "startDate": "2025-11-27"
+  },
+  {
+    "name": "Sky Relic",
+    "startDate": "2025-10-17"
+  },
+  {
+    "name": "Coral",
+    "startDate": "2025-10-16"
+  },
+  {
+    "name": "Bouquet",
+    "startDate": "2025-10-23"
+  },
+  {
+    "name": "Sylph Pact Exchange",
+    "startDate": "2025-10-23"
+  },
+  {
+    "name": "Halloween Candy",
+    "startDate": "2025-10-30"
+  },
+  {
+    "name": "Special Exchange-I",
+    "startDate": "2025-10-30"
+  },
+  {
+    "name": "Magic Leaf",
+    "startDate": "2025-10-15"
+  }
+],
+  "events": [
+    {
+      "name": "7-Day Logins",
+      "occurrencesSince2024_03_07": 61
+    },
+    {
+      "name": "Cloud Adventure",
+      "occurrencesSince2024_03_07": 56
+    },
+    {
+      "name": "Cumulative Recharge",
+      "occurrencesSince2024_03_07": 56
+    },
+    {
+      "name": "Treasure Hunt",
+      "occurrencesSince2024_03_07": 55
+    },
+    {
+      "name": "Total Recharge Days",
+      "occurrencesSince2024_03_07": 51
+    },
+    {
+      "name": "Solo Arena",
+      "occurrencesSince2024_03_07": 37
+    },
+    {
+      "name": "Dungeon Drop Event",
+      "occurrencesSince2024_03_07": 36
+    },
+    {
+      "name": "Gift Pile",
+      "occurrencesSince2024_03_07": 35
+    },
+    {
+      "name": "Mini-Campaign",
+      "occurrencesSince2024_03_07": 35
+    },
+    {
+      "name": "Mount Tamer",
+      "occurrencesSince2024_03_07": 34
+    },
+    {
+      "name": "Sylph Enchantment",
+      "occurrencesSince2024_03_07": 34
+    },
+    {
+      "name": "Honor Level",
+      "occurrencesSince2024_03_07": 33
+    },
+    {
+      "name": "Jewel Upgrade",
+      "occurrencesSince2024_03_07": 33
+    },
+    {
+      "name": "Super Exchange",
+      "occurrencesSince2024_03_07": 32
+    },
+    {
+      "name": "Sylph Arena",
+      "occurrencesSince2024_03_07": 32
+    },
+    {
+      "name": "Defeat Riotous Sylph Elite",
+      "occurrencesSince2024_03_07": 31
+    },
+    {
+      "name": "Engulf Clothing",
+      "occurrencesSince2024_03_07": 30
+    },
+    {
+      "name": "Lucky Discount",
+      "occurrencesSince2024_03_07": 29
+    },
+    {
+      "name": "Lucky Exchange",
+      "occurrencesSince2024_03_07": 29
+    },
+    {
+      "name": "Multiplayer Arena",
+      "occurrencesSince2024_03_07": 29
+    },
+    {
+      "name": "Tower Of Kings",
+      "occurrencesSince2024_03_07": 29
+    },
+    {
+      "name": "Dragon Tattoo Upgrade",
+      "occurrencesSince2024_03_07": 28
+    },
+    {
+      "name": "Devotion",
+      "occurrencesSince2024_03_07": 27
+    },
+    {
+      "name": "Recharge Crowd Funding",
+      "occurrencesSince2024_03_07": 27
+    },
+    {
+      "name": "Recharge Wheel",
+      "occurrencesSince2024_03_07": 27
+    },
+    {
+      "name": "Stamina Consumption",
+      "occurrencesSince2024_03_07": 27
+    },
+    {
+      "name": "Sylph Promotion",
+      "occurrencesSince2024_03_07": 27
+    },
+    {
+      "name": "Sacred Gold Tree",
+      "occurrencesSince2024_03_07": 25
+    },
+    {
+      "name": "Golden Road",
+      "occurrencesSince2024_03_07": 22
+    },
+    {
+      "name": "Sky Relic",
+      "occurrencesSince2024_03_07": 22
+    },
+    {
+      "name": "The Spire",
+      "occurrencesSince2024_03_07": 21
+    },
+    {
+      "name": "Battleground Slayer",
+      "occurrencesSince2024_03_07": 19
+    },
+    {
+      "name": "Gem Tycoon",
+      "occurrencesSince2024_03_07": 18
+    },
+    {
+      "name": "Exchange",
+      "occurrencesSince2024_03_07": 17
+    },
+    {
+      "name": "Festival Enhancement Pack",
+      "occurrencesSince2024_03_07": 17
+    },
+    {
+      "name": "Optional Pack",
+      "occurrencesSince2024_03_07": 17
+    },
+    {
+      "name": "Angel's Blessing",
+      "occurrencesSince2024_03_07": 16
+    },
+    {
+      "name": "Consume Silver Ore",
+      "occurrencesSince2024_03_07": 16
+    },
+    {
+      "name": "Guard Expedition",
+      "occurrencesSince2024_03_07": 15
+    },
+    {
+      "name": "Bounty Quests",
+      "occurrencesSince2024_03_07": 14
+    },
+    {
+      "name": "Soul Engraving",
+      "occurrencesSince2024_03_07": 12
+    },
+    {
+      "name": "Star Wish",
+      "occurrencesSince2024_03_07": 12
+    },
+    {
+      "name": "Star-Moon Ruin",
+      "occurrencesSince2024_03_07": 11
+    },
+    {
+      "name": "Super Check-in Card",
+      "occurrencesSince2024_03_07": 11
+    },
+    {
+      "name": "Wish Recruitment",
+      "occurrencesSince2024_03_07": 11
+    },
+    {
+      "name": "Group Purchase",
+      "occurrencesSince2024_03_07": 10
+    },
+    {
+      "name": "Stargazing Divination",
+      "occurrencesSince2024_03_07": 10
+    },
+    {
+      "name": "Arcane Corridor",
+      "occurrencesSince2024_03_07": 9
+    },
+    {
+      "name": "Double Gold, Limited-Time Hunt",
+      "occurrencesSince2024_03_07": 9
+    },
+    {
+      "name": "Bounty Order",
+      "occurrencesSince2024_03_07": 8
+    },
+    {
+      "name": "Solar Divine Tree",
+      "occurrencesSince2024_03_07": 7
+    },
+    {
+      "name": "Sylph Upgrade",
+      "occurrencesSince2024_03_07": 7
+    },
+    {
+      "name": "Magic Shard Exchange",
+      "occurrencesSince2024_03_07": 6
+    },
+    {
+      "name": "Engulf Runestone",
+      "occurrencesSince2024_03_07": 4
+    },
+    {
+      "name": "Lucky Red Packet",
+      "occurrencesSince2024_03_07": 4
+    },
+    {
+      "name": "Shopping Festival",
+      "occurrencesSince2024_03_07": 4
+    },
+    {
+      "name": "Sylph Pact Exchange",
+      "occurrencesSince2024_03_07": 4
+    },
+    {
+      "name": "Bounty Hunt",
+      "occurrencesSince2024_03_07": 3
+    },
+    {
+      "name": "Class Wars",
+      "occurrencesSince2024_03_07": 3
+    },
+    {
+      "name": "Enchant Sylph Equipment",
+      "occurrencesSince2024_03_07": 3
+    },
+    {
+      "name": "Holiday Celebration",
+      "occurrencesSince2024_03_07": 3
+    },
+    {
+      "name": "Lucky Blind Box",
+      "occurrencesSince2024_03_07": 3
+    },
+    {
+      "name": "the Comment Event",
+      "occurrencesSince2024_03_07": 3
+    },
+    {
+      "name": "7-Day Login",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Avatar Frame Exchange",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Battle Rating King",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Birthday Celebration",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Christmas Carnival",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Cloud City Gifts",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Colorful Wonderland",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Daily Recharge",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Defeat Riotous Senior Sylph",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Fashionable Rider",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Level Up Bonus",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Lollipop Exchange",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Lord Return",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Musical Symbol Exchange",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Recharge Rank",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Special Exchange",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Sylph Exchange",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Water Music Festival",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "Watermelon Slice Exchange",
+      "occurrencesSince2024_03_07": 2
+    },
+    {
+      "name": "200% EXP",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "A Single Rose Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Abyss Stellar Dream Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Acorn Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Ancient City Treasure Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Arcane Feast",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Arcane Gold Coin Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Banknote Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Battlefield Massacre",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Beautiful Notes Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Beer Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Black Dates Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Black Friday Special Offer",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Bonfire Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Books Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Bouquet Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Broken Shell Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Bubble Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Cake Shard Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Calculator Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Canola Honey Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Cat Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Champagne Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Charm Points Leaderboard",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Cherries Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Cherry Blossom Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Chess Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Chestnut Seed Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Circus Fire Ring Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Clock Hourglass Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Clothing Devouring",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Colorful Football Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Component Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Cone Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Copa América Prediction Event",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Coral Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Corn Seed Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Dark Cloud Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Dark Magic Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Daylily Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Desert Oasis Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Discount Shop",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Dragon Emblem Devouring",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Dragonborn Special Offer Bundle",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Dream-Weaving Puppet Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Dungeon Booster Pack",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Dungeon Drop",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Easter Chocolate Egg Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Electronic Guitar Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Ema Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Enchant Syph Equipment",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Exclusive Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Ferris Wheel Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "First Recharge Reset",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Floating Balloon String Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Fluttering Butterfly Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Frost Chill Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Gem Collector",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Glass Of Beer Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Gold Coin Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Gold Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Golden Bamboo Oramen Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Golden Road Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Grain Bag Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Grains Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Grapes Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Halloween Candy Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Hammer Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Handicrafts Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Harvest Call",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Honey Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Horsehoe Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Hot Coffee Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Ice Cream Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Ice Water Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Jump Rope Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Jungle Prey Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Kite String Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Labor Badge Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Login Rewards",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Lyric Poem Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Macaron Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Magic Leaf Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Magic Pen Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Magic Tome Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Maple Leaf Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Merit Development",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Mermaid's Tear Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Mint Dew Gel Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Moon Fragment Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Moonstone Bracelet Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Moonstone Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Movie Ticket Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "New Year Firework Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Origami Lily Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Paint Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Pet Food Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Pile Of Gifts",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Pine Cone Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Pirate's Treasure Map Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Pixie Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Planet Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Popsicle Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Postcard Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Prey Exchange & Silver Aviator",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Puzzle Piece Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Quartz Timepiece Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Quill Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Raindrop Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Rapids Adventure Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Sandcastle Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Sandwich Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Seed Of Hope Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Shell Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Shuttlecock Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Silver Coin Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Silver Flower Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Single Recharge",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Sir Flops Card Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Small Note Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Snowball Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Snowflake Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Snowscape Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Soccer Socks Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Solo Challenge",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Sprite's Pocket Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Sprout Of Life Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Star Spirit Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Strawberry Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Sunglasses Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Sweat Towel Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Syph Pact Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Syzygy Moon",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Thanksgiving Colored Banner Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Thanksgiving Turkey Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Thief's Pipe Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Thieves' Lair Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Total Recharge",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Toy Par Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Train The Mount",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Travel Flight Ticket Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Travel Voucher Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Vanilla Seed Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "Vibrant Seasons Exchange",
+      "occurrencesSince2024_03_07": 1
+    },
+    {
+      "name": "White Asparagus Exchange",
+      "occurrencesSince2024_03_07": 1
+    }
+  ]
+}

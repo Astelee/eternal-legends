@@ -1,0 +1,22 @@
+{
+    "t_s_topentry": [
+        {
+            "EntryIcon": "Btn_Eve_Goldbox.png",
+            "EntryId": 1001,
+            "EntryName_de": "Tägliche Aufladungsserie",
+            "EntryName_en": "Daily Recharge Streak",
+            "EntryName_es": "Racha de recarga diaria",
+            "EntryName_fr": "Série d'Achats Quotidiens",
+            "EntryName_id": "Streak Pengisian Ulang Harian",
+            "EntryName_nl": "Dagelijkse Oplaadreeks",
+            "EntryName_pl": "Codzienny ciąg doładowań",
+            "EntryName_pt": "Sequência de Recarga Diária",
+            "EntryName_ru": "Ежедн. пополнение",
+            "EntryName_th": "สติกเกอร์เติมเงินรายวัน",
+            "EntryName_tr": "Günlük Seri Ödeme",
+            "EntryName_zhcn": "天天連充",
+            "EntryName_zhtw": "天天連儲",
+            "Id": 0
+        }
+    ]
+}

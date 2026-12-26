@@ -1,0 +1,1131 @@
+{
+    "t_s_transferattribute": [
+        {
+            "ArcherAttr": "0",
+            "Level": 0,
+            "MageAttr": "0",
+            "TemplateId": 1,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 1,
+            "MageAttr": "0",
+            "TemplateId": 2,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 2,
+            "MageAttr": "0",
+            "TemplateId": 3,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 3,
+            "MageAttr": "0",
+            "TemplateId": 4,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 4,
+            "MageAttr": "0",
+            "TemplateId": 5,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 5,
+            "MageAttr": "0",
+            "TemplateId": 6,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 6,
+            "MageAttr": "0",
+            "TemplateId": 7,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 7,
+            "MageAttr": "0",
+            "TemplateId": 8,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 8,
+            "MageAttr": "0",
+            "TemplateId": 9,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 9,
+            "MageAttr": "0",
+            "TemplateId": 10,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 10,
+            "MageAttr": "0",
+            "TemplateId": 11,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 11,
+            "MageAttr": "0",
+            "TemplateId": 12,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 12,
+            "MageAttr": "0",
+            "TemplateId": 13,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 13,
+            "MageAttr": "0",
+            "TemplateId": 14,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 14,
+            "MageAttr": "0",
+            "TemplateId": 15,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 15,
+            "MageAttr": "0",
+            "TemplateId": 16,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 16,
+            "MageAttr": "0",
+            "TemplateId": 17,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 17,
+            "MageAttr": "0",
+            "TemplateId": 18,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 18,
+            "MageAttr": "0",
+            "TemplateId": 19,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 19,
+            "MageAttr": "0",
+            "TemplateId": 20,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 20,
+            "MageAttr": "0",
+            "TemplateId": 21,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 21,
+            "MageAttr": "0",
+            "TemplateId": 22,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 22,
+            "MageAttr": "0",
+            "TemplateId": 23,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 23,
+            "MageAttr": "0",
+            "TemplateId": 24,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 24,
+            "MageAttr": "0",
+            "TemplateId": 25,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 25,
+            "MageAttr": "0",
+            "TemplateId": 26,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 26,
+            "MageAttr": "0",
+            "TemplateId": 27,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 27,
+            "MageAttr": "0",
+            "TemplateId": 28,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 28,
+            "MageAttr": "0",
+            "TemplateId": 29,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 29,
+            "MageAttr": "0",
+            "TemplateId": 30,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 30,
+            "MageAttr": "0",
+            "TemplateId": 31,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 31,
+            "MageAttr": "0",
+            "TemplateId": 32,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 32,
+            "MageAttr": "0",
+            "TemplateId": 33,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 33,
+            "MageAttr": "0",
+            "TemplateId": 34,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 34,
+            "MageAttr": "0",
+            "TemplateId": 35,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 35,
+            "MageAttr": "0",
+            "TemplateId": 36,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 36,
+            "MageAttr": "0",
+            "TemplateId": 37,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 37,
+            "MageAttr": "0",
+            "TemplateId": 38,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 38,
+            "MageAttr": "0",
+            "TemplateId": 39,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 39,
+            "MageAttr": "0",
+            "TemplateId": 40,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 40,
+            "MageAttr": "0",
+            "TemplateId": 41,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 41,
+            "MageAttr": "0",
+            "TemplateId": 42,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 42,
+            "MageAttr": "0",
+            "TemplateId": 43,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 43,
+            "MageAttr": "0",
+            "TemplateId": 44,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 44,
+            "MageAttr": "0",
+            "TemplateId": 45,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 45,
+            "MageAttr": "0",
+            "TemplateId": 46,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 46,
+            "MageAttr": "0",
+            "TemplateId": 47,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 47,
+            "MageAttr": "0",
+            "TemplateId": 48,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 48,
+            "MageAttr": "0",
+            "TemplateId": 49,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 49,
+            "MageAttr": "0",
+            "TemplateId": 50,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 50,
+            "MageAttr": "0",
+            "TemplateId": 51,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 51,
+            "MageAttr": "0",
+            "TemplateId": 52,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 52,
+            "MageAttr": "0",
+            "TemplateId": 53,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 53,
+            "MageAttr": "0",
+            "TemplateId": 54,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 54,
+            "MageAttr": "0",
+            "TemplateId": 55,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 55,
+            "MageAttr": "0",
+            "TemplateId": 56,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 56,
+            "MageAttr": "0",
+            "TemplateId": 57,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 57,
+            "MageAttr": "0",
+            "TemplateId": 58,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 58,
+            "MageAttr": "0",
+            "TemplateId": 59,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 59,
+            "MageAttr": "0",
+            "TemplateId": 60,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 60,
+            "MageAttr": "0",
+            "TemplateId": 61,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 61,
+            "MageAttr": "0",
+            "TemplateId": 62,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 62,
+            "MageAttr": "0",
+            "TemplateId": 63,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 63,
+            "MageAttr": "0",
+            "TemplateId": 64,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 64,
+            "MageAttr": "0",
+            "TemplateId": 65,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 65,
+            "MageAttr": "0",
+            "TemplateId": 66,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 66,
+            "MageAttr": "0",
+            "TemplateId": 67,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 67,
+            "MageAttr": "0",
+            "TemplateId": 68,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 68,
+            "MageAttr": "0",
+            "TemplateId": 69,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 69,
+            "MageAttr": "0",
+            "TemplateId": 70,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 70,
+            "MageAttr": "0",
+            "TemplateId": 71,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 71,
+            "MageAttr": "0",
+            "TemplateId": 72,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 72,
+            "MageAttr": "0",
+            "TemplateId": 73,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 73,
+            "MageAttr": "0",
+            "TemplateId": 74,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 74,
+            "MageAttr": "0",
+            "TemplateId": 75,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 75,
+            "MageAttr": "0",
+            "TemplateId": 76,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 76,
+            "MageAttr": "0",
+            "TemplateId": 77,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 77,
+            "MageAttr": "0",
+            "TemplateId": 78,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 78,
+            "MageAttr": "0",
+            "TemplateId": 79,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 79,
+            "MageAttr": "0",
+            "TemplateId": 80,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "0",
+            "Level": 80,
+            "MageAttr": "0",
+            "TemplateId": 81,
+            "WarriorAttr": "0"
+        },
+        {
+            "ArcherAttr": "6,20|8,4|7,9|9,5|10,2000",
+            "Level": 81,
+            "MageAttr": "6,4|8,20|7,5|9,9|10,2000",
+            "TemplateId": 82,
+            "WarriorAttr": "6,20|8,4|7,9|9,5|10,2000"
+        },
+        {
+            "ArcherAttr": "6,28|8,4|7,15|9,9|10,2040",
+            "Level": 82,
+            "MageAttr": "6,4|8,28|7,9|9,15|10,2040",
+            "TemplateId": 83,
+            "WarriorAttr": "6,24|8,4|7,14|9,9|10,2060"
+        },
+        {
+            "ArcherAttr": "6,36|8,4|7,21|9,13|10,2080",
+            "Level": 83,
+            "MageAttr": "6,4|8,36|7,13|9,21|10,2080",
+            "TemplateId": 84,
+            "WarriorAttr": "6,28|8,4|7,19|9,13|10,2120"
+        },
+        {
+            "ArcherAttr": "6,44|8,4|7,27|9,17|10,2120",
+            "Level": 84,
+            "MageAttr": "6,4|8,44|7,17|9,27|10,2120",
+            "TemplateId": 85,
+            "WarriorAttr": "6,32|8,4|7,24|9,17|10,2180"
+        },
+        {
+            "ArcherAttr": "6,52|8,4|7,33|9,21|10,2160",
+            "Level": 85,
+            "MageAttr": "6,4|8,52|7,21|9,33|10,2160",
+            "TemplateId": 86,
+            "WarriorAttr": "6,36|8,4|7,29|9,21|10,2240"
+        },
+        {
+            "ArcherAttr": "6,60|8,4|7,39|9,25|10,2200",
+            "Level": 86,
+            "MageAttr": "6,4|8,60|7,25|9,39|10,2200",
+            "TemplateId": 87,
+            "WarriorAttr": "6,40|8,4|7,34|9,25|10,2300"
+        },
+        {
+            "ArcherAttr": "6,68|8,4|7,45|9,29|10,2240",
+            "Level": 87,
+            "MageAttr": "6,4|8,68|7,29|9,45|10,2240",
+            "TemplateId": 88,
+            "WarriorAttr": "6,44|8,4|7,39|9,29|10,2360"
+        },
+        {
+            "ArcherAttr": "6,76|8,4|7,51|9,33|10,2280",
+            "Level": 88,
+            "MageAttr": "6,4|8,76|7,33|9,51|10,2280",
+            "TemplateId": 89,
+            "WarriorAttr": "6,48|8,4|7,44|9,33|10,2420"
+        },
+        {
+            "ArcherAttr": "6,84|8,4|7,57|9,37|10,2320",
+            "Level": 89,
+            "MageAttr": "6,4|8,84|7,37|9,57|10,2320",
+            "TemplateId": 90,
+            "WarriorAttr": "6,52|8,4|7,49|9,37|10,2480"
+        },
+        {
+            "ArcherAttr": "6,92|8,4|7,63|9,41|10,2360",
+            "Level": 90,
+            "MageAttr": "6,4|8,92|7,41|9,63|10,2360",
+            "TemplateId": 91,
+            "WarriorAttr": "6,56|8,4|7,54|9,41|10,2540"
+        },
+        {
+            "ArcherAttr": "6,100|8,4|7,69|9,45|10,2400",
+            "Level": 91,
+            "MageAttr": "6,4|8,100|7,45|9,69|10,2400",
+            "TemplateId": 92,
+            "WarriorAttr": "6,60|8,4|7,59|9,45|10,2600"
+        },
+        {
+            "ArcherAttr": "6,108|8,4|7,75|9,49|10,2440",
+            "Level": 92,
+            "MageAttr": "6,4|8,108|7,49|9,75|10,2440",
+            "TemplateId": 93,
+            "WarriorAttr": "6,64|8,4|7,64|9,49|10,2660"
+        },
+        {
+            "ArcherAttr": "6,116|8,4|7,81|9,53|10,2480",
+            "Level": 93,
+            "MageAttr": "6,4|8,116|7,53|9,81|10,2480",
+            "TemplateId": 94,
+            "WarriorAttr": "6,68|8,4|7,69|9,53|10,2720"
+        },
+        {
+            "ArcherAttr": "6,124|8,4|7,87|9,57|10,2520",
+            "Level": 94,
+            "MageAttr": "6,4|8,124|7,57|9,87|10,2520",
+            "TemplateId": 95,
+            "WarriorAttr": "6,72|8,4|7,74|9,57|10,2780"
+        },
+        {
+            "ArcherAttr": "6,132|8,4|7,93|9,61|10,2560",
+            "Level": 95,
+            "MageAttr": "6,4|8,132|7,61|9,93|10,2560",
+            "TemplateId": 96,
+            "WarriorAttr": "6,76|8,4|7,79|9,61|10,2840"
+        },
+        {
+            "ArcherAttr": "6,140|8,4|7,99|9,65|10,2600",
+            "Level": 96,
+            "MageAttr": "6,4|8,140|7,65|9,99|10,2600",
+            "TemplateId": 97,
+            "WarriorAttr": "6,80|8,4|7,84|9,65|10,2900"
+        },
+        {
+            "ArcherAttr": "6,148|8,4|7,105|9,69|10,2640",
+            "Level": 97,
+            "MageAttr": "6,4|8,148|7,69|9,105|10,2640",
+            "TemplateId": 98,
+            "WarriorAttr": "6,84|8,4|7,89|9,69|10,2960"
+        },
+        {
+            "ArcherAttr": "6,156|8,4|7,111|9,73|10,2680",
+            "Level": 98,
+            "MageAttr": "6,4|8,156|7,73|9,111|10,2680",
+            "TemplateId": 99,
+            "WarriorAttr": "6,88|8,4|7,94|9,73|10,3020"
+        },
+        {
+            "ArcherAttr": "6,164|8,4|7,117|9,77|10,2720",
+            "Level": 99,
+            "MageAttr": "6,4|8,164|7,77|9,117|10,2720",
+            "TemplateId": 100,
+            "WarriorAttr": "6,92|8,4|7,99|9,77|10,3080"
+        },
+        {
+            "ArcherAttr": "6,172|8,4|7,123|9,81|10,2760",
+            "Level": 100,
+            "MageAttr": "6,4|8,172|7,81|9,123|10,2760",
+            "TemplateId": 101,
+            "WarriorAttr": "6,96|8,4|7,104|9,81|10,3140"
+        },
+        {
+            "ArcherAttr": "6,180|8,4|7,129|9,85|10,2800",
+            "Level": 101,
+            "MageAttr": "6,4|8,180|7,85|9,129|10,2800",
+            "TemplateId": 102,
+            "WarriorAttr": "6,100|8,4|7,109|9,85|10,3200"
+        },
+        {
+            "ArcherAttr": "6,188|8,4|7,135|9,89|10,2840",
+            "Level": 102,
+            "MageAttr": "6,4|8,188|7,89|9,135|10,2840",
+            "TemplateId": 103,
+            "WarriorAttr": "6,104|8,4|7,114|9,89|10,3260"
+        },
+        {
+            "ArcherAttr": "6,196|8,4|7,141|9,93|10,2880",
+            "Level": 103,
+            "MageAttr": "6,4|8,196|7,93|9,141|10,2880",
+            "TemplateId": 104,
+            "WarriorAttr": "6,108|8,4|7,119|9,93|10,3320"
+        },
+        {
+            "ArcherAttr": "6,204|8,4|7,147|9,97|10,2920",
+            "Level": 104,
+            "MageAttr": "6,4|8,204|7,97|9,147|10,2920",
+            "TemplateId": 105,
+            "WarriorAttr": "6,112|8,4|7,124|9,97|10,3380"
+        },
+        {
+            "ArcherAttr": "6,212|8,4|7,153|9,101|10,2960",
+            "Level": 105,
+            "MageAttr": "6,4|8,212|7,101|9,153|10,2960",
+            "TemplateId": 106,
+            "WarriorAttr": "6,116|8,4|7,129|9,101|10,3440"
+        },
+        {
+            "ArcherAttr": "6,220|8,4|7,159|9,105|10,3000",
+            "Level": 106,
+            "MageAttr": "6,4|8,220|7,105|9,159|10,3000",
+            "TemplateId": 107,
+            "WarriorAttr": "6,120|8,4|7,134|9,105|10,3500"
+        },
+        {
+            "ArcherAttr": "6,228|8,4|7,165|9,109|10,3040",
+            "Level": 107,
+            "MageAttr": "6,4|8,228|7,109|9,165|10,3040",
+            "TemplateId": 108,
+            "WarriorAttr": "6,124|8,4|7,139|9,109|10,3560"
+        },
+        {
+            "ArcherAttr": "6,236|8,4|7,171|9,113|10,3080",
+            "Level": 108,
+            "MageAttr": "6,4|8,236|7,113|9,171|10,3080",
+            "TemplateId": 109,
+            "WarriorAttr": "6,128|8,4|7,144|9,113|10,3620"
+        },
+        {
+            "ArcherAttr": "6,244|8,4|7,177|9,117|10,3120",
+            "Level": 109,
+            "MageAttr": "6,4|8,244|7,117|9,177|10,3120",
+            "TemplateId": 110,
+            "WarriorAttr": "6,132|8,4|7,149|9,117|10,3680"
+        },
+        {
+            "ArcherAttr": "6,252|8,4|7,183|9,121|10,3160",
+            "Level": 110,
+            "MageAttr": "6,4|8,252|7,121|9,183|10,3160",
+            "TemplateId": 111,
+            "WarriorAttr": "6,136|8,4|7,154|9,121|10,3740"
+        },
+        {
+            "ArcherAttr": "6,260|8,4|7,189|9,125|10,3200",
+            "Level": 111,
+            "MageAttr": "6,4|8,260|7,125|9,189|10,3200",
+            "TemplateId": 112,
+            "WarriorAttr": "6,140|8,4|7,159|9,125|10,3800"
+        },
+        {
+            "ArcherAttr": "6,268|8,4|7,195|9,129|10,3240",
+            "Level": 112,
+            "MageAttr": "6,4|8,268|7,129|9,195|10,3240",
+            "TemplateId": 113,
+            "WarriorAttr": "6,144|8,4|7,164|9,129|10,3860"
+        },
+        {
+            "ArcherAttr": "6,276|8,4|7,201|9,133|10,3280",
+            "Level": 113,
+            "MageAttr": "6,4|8,276|7,133|9,201|10,3280",
+            "TemplateId": 114,
+            "WarriorAttr": "6,148|8,4|7,169|9,133|10,3920"
+        },
+        {
+            "ArcherAttr": "6,284|8,4|7,207|9,137|10,3320",
+            "Level": 114,
+            "MageAttr": "6,4|8,284|7,137|9,207|10,3320",
+            "TemplateId": 115,
+            "WarriorAttr": "6,152|8,4|7,174|9,137|10,3980"
+        },
+        {
+            "ArcherAttr": "6,292|8,4|7,213|9,141|10,3360",
+            "Level": 115,
+            "MageAttr": "6,4|8,292|7,141|9,213|10,3360",
+            "TemplateId": 116,
+            "WarriorAttr": "6,156|8,4|7,179|9,141|10,4040"
+        },
+        {
+            "ArcherAttr": "6,300|8,4|7,219|9,145|10,3400",
+            "Level": 116,
+            "MageAttr": "6,4|8,300|7,145|9,219|10,3400",
+            "TemplateId": 117,
+            "WarriorAttr": "6,160|8,4|7,184|9,145|10,4100"
+        },
+        {
+            "ArcherAttr": "6,308|8,4|7,225|9,149|10,3440",
+            "Level": 117,
+            "MageAttr": "6,4|8,308|7,149|9,225|10,3440",
+            "TemplateId": 118,
+            "WarriorAttr": "6,164|8,4|7,189|9,149|10,4160"
+        },
+        {
+            "ArcherAttr": "6,316|8,4|7,231|9,153|10,3480",
+            "Level": 118,
+            "MageAttr": "6,4|8,316|7,153|9,231|10,3480",
+            "TemplateId": 119,
+            "WarriorAttr": "6,168|8,4|7,194|9,153|10,4220"
+        },
+        {
+            "ArcherAttr": "6,324|8,4|7,237|9,157|10,3520",
+            "Level": 119,
+            "MageAttr": "6,4|8,324|7,157|9,237|10,3520",
+            "TemplateId": 120,
+            "WarriorAttr": "6,172|8,4|7,199|9,157|10,4280"
+        },
+        {
+            "ArcherAttr": "6,332|8,4|7,243|9,161|10,3560",
+            "Level": 120,
+            "MageAttr": "6,4|8,332|7,161|9,243|10,3560",
+            "TemplateId": 121,
+            "WarriorAttr": "6,176|8,4|7,204|9,161|10,4340"
+        },
+        {
+            "ArcherAttr": "6,340|8,4|7,249|9,165|10,3600",
+            "Level": 121,
+            "MageAttr": "6,4|8,340|7,165|9,249|10,3600",
+            "TemplateId": 122,
+            "WarriorAttr": "6,180|8,4|7,209|9,165|10,4400"
+        },
+        {
+            "ArcherAttr": "6,348|8,4|7,255|9,169|10,3640",
+            "Level": 122,
+            "MageAttr": "6,4|8,348|7,169|9,255|10,3640",
+            "TemplateId": 123,
+            "WarriorAttr": "6,184|8,4|7,214|9,169|10,4460"
+        },
+        {
+            "ArcherAttr": "6,356|8,4|7,261|9,173|10,3680",
+            "Level": 123,
+            "MageAttr": "6,4|8,356|7,173|9,261|10,3680",
+            "TemplateId": 124,
+            "WarriorAttr": "6,188|8,4|7,219|9,173|10,4520"
+        },
+        {
+            "ArcherAttr": "6,364|8,4|7,267|9,177|10,3720",
+            "Level": 124,
+            "MageAttr": "6,4|8,364|7,177|9,267|10,3720",
+            "TemplateId": 125,
+            "WarriorAttr": "6,192|8,4|7,224|9,177|10,4580"
+        },
+        {
+            "ArcherAttr": "6,372|8,4|7,273|9,181|10,3760",
+            "Level": 125,
+            "MageAttr": "6,4|8,372|7,181|9,273|10,3760",
+            "TemplateId": 126,
+            "WarriorAttr": "6,196|8,4|7,229|9,181|10,4640"
+        },
+        {
+            "ArcherAttr": "6,380|8,4|7,279|9,185|10,3800",
+            "Level": 126,
+            "MageAttr": "6,4|8,380|7,185|9,279|10,3800",
+            "TemplateId": 127,
+            "WarriorAttr": "6,200|8,4|7,234|9,185|10,4700"
+        },
+        {
+            "ArcherAttr": "6,388|8,4|7,285|9,189|10,3840",
+            "Level": 127,
+            "MageAttr": "6,4|8,388|7,189|9,285|10,3840",
+            "TemplateId": 128,
+            "WarriorAttr": "6,204|8,4|7,239|9,189|10,4760"
+        },
+        {
+            "ArcherAttr": "6,396|8,4|7,291|9,193|10,3880",
+            "Level": 128,
+            "MageAttr": "6,4|8,396|7,193|9,291|10,3880",
+            "TemplateId": 129,
+            "WarriorAttr": "6,208|8,4|7,244|9,193|10,4820"
+        },
+        {
+            "ArcherAttr": "6,404|8,4|7,297|9,197|10,3920",
+            "Level": 129,
+            "MageAttr": "6,4|8,404|7,197|9,297|10,3920",
+            "TemplateId": 130,
+            "WarriorAttr": "6,212|8,4|7,249|9,197|10,4880"
+        },
+        {
+            "ArcherAttr": "6,412|8,4|7,303|9,201|10,3960",
+            "Level": 130,
+            "MageAttr": "6,4|8,412|7,201|9,303|10,3960",
+            "TemplateId": 131,
+            "WarriorAttr": "6,216|8,4|7,254|9,201|10,4940"
+        },
+        {
+            "ArcherAttr": "6,420|8,4|7,309|9,205|10,4000",
+            "Level": 131,
+            "MageAttr": "6,4|8,420|7,205|9,309|10,4000",
+            "TemplateId": 132,
+            "WarriorAttr": "6,220|8,4|7,259|9,205|10,5000"
+        },
+        {
+            "ArcherAttr": "6,428|8,4|7,315|9,209|10,4040",
+            "Level": 132,
+            "MageAttr": "6,4|8,428|7,209|9,315|10,4040",
+            "TemplateId": 133,
+            "WarriorAttr": "6,224|8,4|7,264|9,209|10,5060"
+        },
+        {
+            "ArcherAttr": "6,436|8,4|7,321|9,213|10,4080",
+            "Level": 133,
+            "MageAttr": "6,4|8,436|7,213|9,321|10,4080",
+            "TemplateId": 134,
+            "WarriorAttr": "6,228|8,4|7,269|9,213|10,5120"
+        },
+        {
+            "ArcherAttr": "6,444|8,4|7,327|9,217|10,4120",
+            "Level": 134,
+            "MageAttr": "6,4|8,444|7,217|9,327|10,4120",
+            "TemplateId": 135,
+            "WarriorAttr": "6,232|8,4|7,274|9,217|10,5180"
+        },
+        {
+            "ArcherAttr": "6,452|8,4|7,333|9,221|10,4160",
+            "Level": 135,
+            "MageAttr": "6,4|8,452|7,221|9,333|10,4160",
+            "TemplateId": 136,
+            "WarriorAttr": "6,236|8,4|7,279|9,221|10,5240"
+        },
+        {
+            "ArcherAttr": "6,460|8,4|7,339|9,225|10,4200",
+            "Level": 136,
+            "MageAttr": "6,4|8,460|7,225|9,339|10,4200",
+            "TemplateId": 137,
+            "WarriorAttr": "6,240|8,4|7,284|9,225|10,5300"
+        },
+        {
+            "ArcherAttr": "6,468|8,4|7,345|9,229|10,4240",
+            "Level": 137,
+            "MageAttr": "6,4|8,468|7,229|9,345|10,4240",
+            "TemplateId": 138,
+            "WarriorAttr": "6,244|8,4|7,289|9,229|10,5360"
+        },
+        {
+            "ArcherAttr": "6,476|8,4|7,351|9,233|10,4280",
+            "Level": 138,
+            "MageAttr": "6,4|8,476|7,233|9,351|10,4280",
+            "TemplateId": 139,
+            "WarriorAttr": "6,248|8,4|7,294|9,233|10,5420"
+        },
+        {
+            "ArcherAttr": "6,484|8,4|7,357|9,237|10,4320",
+            "Level": 139,
+            "MageAttr": "6,4|8,484|7,237|9,357|10,4320",
+            "TemplateId": 140,
+            "WarriorAttr": "6,252|8,4|7,299|9,237|10,5480"
+        },
+        {
+            "ArcherAttr": "6,492|8,4|7,363|9,241|10,4360",
+            "Level": 140,
+            "MageAttr": "6,4|8,492|7,241|9,363|10,4360",
+            "TemplateId": 141,
+            "WarriorAttr": "6,256|8,4|7,304|9,241|10,5540"
+        },
+        {
+            "ArcherAttr": "6,500|8,4|7,369|9,245|10,4400",
+            "Level": 141,
+            "MageAttr": "6,4|8,500|7,245|9,369|10,4400",
+            "TemplateId": 142,
+            "WarriorAttr": "6,260|8,4|7,309|9,245|10,5600"
+        },
+        {
+            "ArcherAttr": "6,508|8,4|7,375|9,249|10,4440",
+            "Level": 142,
+            "MageAttr": "6,4|8,508|7,249|9,375|10,4440",
+            "TemplateId": 143,
+            "WarriorAttr": "6,264|8,4|7,314|9,249|10,5660"
+        },
+        {
+            "ArcherAttr": "6,516|8,4|7,381|9,253|10,4480",
+            "Level": 143,
+            "MageAttr": "6,4|8,516|7,253|9,381|10,4480",
+            "TemplateId": 144,
+            "WarriorAttr": "6,268|8,4|7,319|9,253|10,5720"
+        },
+        {
+            "ArcherAttr": "6,524|8,4|7,387|9,257|10,4520",
+            "Level": 144,
+            "MageAttr": "6,4|8,524|7,257|9,387|10,4520",
+            "TemplateId": 145,
+            "WarriorAttr": "6,272|8,4|7,324|9,257|10,5780"
+        },
+        {
+            "ArcherAttr": "6,532|8,4|7,393|9,261|10,4560",
+            "Level": 145,
+            "MageAttr": "6,4|8,532|7,261|9,393|10,4560",
+            "TemplateId": 146,
+            "WarriorAttr": "6,276|8,4|7,329|9,261|10,5840"
+        },
+        {
+            "ArcherAttr": "6,540|8,4|7,399|9,265|10,4600",
+            "Level": 146,
+            "MageAttr": "6,4|8,540|7,265|9,399|10,4600",
+            "TemplateId": 147,
+            "WarriorAttr": "6,280|8,4|7,334|9,265|10,5900"
+        },
+        {
+            "ArcherAttr": "6,548|8,4|7,405|9,269|10,4640",
+            "Level": 147,
+            "MageAttr": "6,4|8,548|7,269|9,405|10,4640",
+            "TemplateId": 148,
+            "WarriorAttr": "6,284|8,4|7,339|9,269|10,5960"
+        },
+        {
+            "ArcherAttr": "6,556|8,4|7,411|9,273|10,4680",
+            "Level": 148,
+            "MageAttr": "6,4|8,556|7,273|9,411|10,4680",
+            "TemplateId": 149,
+            "WarriorAttr": "6,288|8,4|7,344|9,273|10,6020"
+        },
+        {
+            "ArcherAttr": "6,564|8,4|7,417|9,277|10,4720",
+            "Level": 149,
+            "MageAttr": "6,4|8,564|7,277|9,417|10,4720",
+            "TemplateId": 150,
+            "WarriorAttr": "6,292|8,4|7,349|9,277|10,6080"
+        },
+        {
+            "ArcherAttr": "6,572|8,4|7,423|9,281|10,4760",
+            "Level": 150,
+            "MageAttr": "6,4|8,572|7,281|9,423|10,4760",
+            "TemplateId": 151,
+            "WarriorAttr": "6,296|8,4|7,354|9,281|10,6140"
+        },
+        {
+            "ArcherAttr": "6,580|8,4|7,429|9,285|10,4800",
+            "Level": 151,
+            "MageAttr": "6,4|8,580|7,285|9,429|10,4800",
+            "TemplateId": 152,
+            "WarriorAttr": "6,300|8,4|7,359|9,285|10,6200"
+        },
+        {
+            "ArcherAttr": "6,588|8,4|7,435|9,289|10,4840",
+            "Level": 152,
+            "MageAttr": "6,4|8,588|7,289|9,435|10,4840",
+            "TemplateId": 153,
+            "WarriorAttr": "6,304|8,4|7,364|9,289|10,6260"
+        },
+        {
+            "ArcherAttr": "6,596|8,4|7,441|9,293|10,4880",
+            "Level": 153,
+            "MageAttr": "6,4|8,596|7,293|9,441|10,4880",
+            "TemplateId": 154,
+            "WarriorAttr": "6,308|8,4|7,369|9,293|10,6320"
+        },
+        {
+            "ArcherAttr": "6,604|8,4|7,447|9,297|10,4920",
+            "Level": 154,
+            "MageAttr": "6,4|8,604|7,297|9,447|10,4920",
+            "TemplateId": 155,
+            "WarriorAttr": "6,312|8,4|7,374|9,297|10,6380"
+        },
+        {
+            "ArcherAttr": "6,612|8,4|7,453|9,301|10,4960",
+            "Level": 155,
+            "MageAttr": "6,4|8,612|7,301|9,453|10,4960",
+            "TemplateId": 156,
+            "WarriorAttr": "6,316|8,4|7,379|9,301|10,6440"
+        },
+        {
+            "ArcherAttr": "6,620|8,4|7,459|9,305|10,5000",
+            "Level": 156,
+            "MageAttr": "6,4|8,620|7,305|9,459|10,5000",
+            "TemplateId": 157,
+            "WarriorAttr": "6,320|8,4|7,384|9,305|10,6500"
+        },
+        {
+            "ArcherAttr": "6,628|8,4|7,465|9,309|10,5040",
+            "Level": 157,
+            "MageAttr": "6,4|8,628|7,309|9,465|10,5040",
+            "TemplateId": 158,
+            "WarriorAttr": "6,324|8,4|7,389|9,309|10,6560"
+        },
+        {
+            "ArcherAttr": "6,636|8,4|7,471|9,313|10,5080",
+            "Level": 158,
+            "MageAttr": "6,4|8,636|7,313|9,471|10,5080",
+            "TemplateId": 159,
+            "WarriorAttr": "6,328|8,4|7,394|9,313|10,6620"
+        },
+        {
+            "ArcherAttr": "6,644|8,4|7,477|9,317|10,5120",
+            "Level": 159,
+            "MageAttr": "6,4|8,644|7,317|9,477|10,5120",
+            "TemplateId": 160,
+            "WarriorAttr": "6,332|8,4|7,399|9,317|10,6680"
+        },
+        {
+            "ArcherAttr": "6,652|8,4|7,483|9,321|10,5160",
+            "Level": 160,
+            "MageAttr": "6,4|8,652|7,321|9,483|10,5160",
+            "TemplateId": 161,
+            "WarriorAttr": "6,336|8,4|7,404|9,321|10,6740"
+        }
+    ]
+}

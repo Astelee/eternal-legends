@@ -1,0 +1,412 @@
+{
+    "t_s_marryskill": [
+        {
+            "ActiveSkill": "",
+            "Exp": 300,
+            "Level": 0,
+            "PassiveSkill": "",
+            "SonType": "",
+            "TemplateId": 1
+        },
+        {
+            "ActiveSkill": 9990,
+            "Exp": 1000,
+            "Level": 1,
+            "PassiveSkill": "",
+            "SonType": 10000,
+            "TemplateId": 2
+        },
+        {
+            "ActiveSkill": 9991,
+            "Exp": 1700,
+            "Level": 2,
+            "PassiveSkill": "",
+            "SonType": 10000,
+            "TemplateId": 3
+        },
+        {
+            "ActiveSkill": 9992,
+            "Exp": 2000,
+            "Level": 3,
+            "PassiveSkill": "",
+            "SonType": 10000,
+            "TemplateId": 4
+        },
+        {
+            "ActiveSkill": 9993,
+            "Exp": 2000,
+            "Level": 4,
+            "PassiveSkill": "",
+            "SonType": 10000,
+            "TemplateId": 5
+        },
+        {
+            "ActiveSkill": 9994,
+            "Exp": 2000,
+            "Level": 5,
+            "PassiveSkill": 9984,
+            "SonType": 10000,
+            "TemplateId": 6
+        },
+        {
+            "ActiveSkill": 9995,
+            "Exp": 2000,
+            "Level": 6,
+            "PassiveSkill": 9985,
+            "SonType": 10000,
+            "TemplateId": 7
+        },
+        {
+            "ActiveSkill": 9996,
+            "Exp": 2000,
+            "Level": 7,
+            "PassiveSkill": 9986,
+            "SonType": 10000,
+            "TemplateId": 8
+        },
+        {
+            "ActiveSkill": 9997,
+            "Exp": 2000,
+            "Level": 8,
+            "PassiveSkill": 9987,
+            "SonType": 10000,
+            "TemplateId": 9
+        },
+        {
+            "ActiveSkill": 9998,
+            "Exp": 2100,
+            "Level": 9,
+            "PassiveSkill": 9988,
+            "SonType": 10000,
+            "TemplateId": 10
+        },
+        {
+            "ActiveSkill": 9999,
+            "Exp": 2100,
+            "Level": 10,
+            "PassiveSkill": 9989,
+            "SonType": 10000,
+            "TemplateId": 11
+        },
+        {
+            "ActiveSkill": 1000100,
+            "Exp": 2100,
+            "Level": 11,
+            "PassiveSkill": "",
+            "SonType": 10001,
+            "TemplateId": 12
+        },
+        {
+            "ActiveSkill": 1000200,
+            "Exp": 2100,
+            "Level": 12,
+            "PassiveSkill": "",
+            "SonType": 10002,
+            "TemplateId": 13
+        },
+        {
+            "ActiveSkill": 1000300,
+            "Exp": 2100,
+            "Level": 13,
+            "PassiveSkill": "",
+            "SonType": 10003,
+            "TemplateId": 14
+        },
+        {
+            "ActiveSkill": 1000400,
+            "Exp": 2100,
+            "Level": 14,
+            "PassiveSkill": "",
+            "SonType": 100004,
+            "TemplateId": 15
+        },
+        {
+            "ActiveSkill": 1000101,
+            "Exp": 2100,
+            "Level": 15,
+            "PassiveSkill": "",
+            "SonType": 10001,
+            "TemplateId": 16
+        },
+        {
+            "ActiveSkill": 1000201,
+            "Exp": 2100,
+            "Level": 16,
+            "PassiveSkill": "",
+            "SonType": 10002,
+            "TemplateId": 17
+        },
+        {
+            "ActiveSkill": 1000301,
+            "Exp": 2100,
+            "Level": 17,
+            "PassiveSkill": "",
+            "SonType": 10003,
+            "TemplateId": 18
+        },
+        {
+            "ActiveSkill": 1000401,
+            "Exp": 2100,
+            "Level": 18,
+            "PassiveSkill": "",
+            "SonType": 100004,
+            "TemplateId": 19
+        },
+        {
+            "ActiveSkill": 1000102,
+            "Exp": 2200,
+            "Level": 19,
+            "PassiveSkill": "",
+            "SonType": 10001,
+            "TemplateId": 20
+        },
+        {
+            "ActiveSkill": 1000202,
+            "Exp": 2200,
+            "Level": 20,
+            "PassiveSkill": "",
+            "SonType": 10002,
+            "TemplateId": 21
+        },
+        {
+            "ActiveSkill": 1000302,
+            "Exp": 2200,
+            "Level": 21,
+            "PassiveSkill": "",
+            "SonType": 10003,
+            "TemplateId": 22
+        },
+        {
+            "ActiveSkill": 1000402,
+            "Exp": 2200,
+            "Level": 22,
+            "PassiveSkill": "",
+            "SonType": 100004,
+            "TemplateId": 23
+        },
+        {
+            "ActiveSkill": 1000103,
+            "Exp": 2200,
+            "Level": 23,
+            "PassiveSkill": "",
+            "SonType": 10001,
+            "TemplateId": 24
+        },
+        {
+            "ActiveSkill": 1000203,
+            "Exp": 2200,
+            "Level": 24,
+            "PassiveSkill": "",
+            "SonType": 10002,
+            "TemplateId": 25
+        },
+        {
+            "ActiveSkill": 1000303,
+            "Exp": 2200,
+            "Level": 25,
+            "PassiveSkill": "",
+            "SonType": 10003,
+            "TemplateId": 26
+        },
+        {
+            "ActiveSkill": 1000403,
+            "Exp": 2200,
+            "Level": 26,
+            "PassiveSkill": "",
+            "SonType": 100004,
+            "TemplateId": 27
+        },
+        {
+            "ActiveSkill": 1000104,
+            "Exp": 2200,
+            "Level": 27,
+            "PassiveSkill": 9984,
+            "SonType": 10001,
+            "TemplateId": 28
+        },
+        {
+            "ActiveSkill": 1000204,
+            "Exp": 2200,
+            "Level": 28,
+            "PassiveSkill": 9984,
+            "SonType": 10002,
+            "TemplateId": 29
+        },
+        {
+            "ActiveSkill": 1000304,
+            "Exp": 2300,
+            "Level": 29,
+            "PassiveSkill": 9984,
+            "SonType": 10003,
+            "TemplateId": 30
+        },
+        {
+            "ActiveSkill": 1000404,
+            "Exp": 2300,
+            "Level": 30,
+            "PassiveSkill": 9984,
+            "SonType": 100004,
+            "TemplateId": 31
+        },
+        {
+            "ActiveSkill": 1000105,
+            "Exp": 2300,
+            "Level": 31,
+            "PassiveSkill": 9985,
+            "SonType": 10001,
+            "TemplateId": 32
+        },
+        {
+            "ActiveSkill": 1000205,
+            "Exp": 2300,
+            "Level": 32,
+            "PassiveSkill": 9985,
+            "SonType": 10002,
+            "TemplateId": 33
+        },
+        {
+            "ActiveSkill": 1000305,
+            "Exp": 2300,
+            "Level": 33,
+            "PassiveSkill": 9985,
+            "SonType": 10003,
+            "TemplateId": 34
+        },
+        {
+            "ActiveSkill": 1000405,
+            "Exp": 2400,
+            "Level": 34,
+            "PassiveSkill": 9985,
+            "SonType": 100004,
+            "TemplateId": 35
+        },
+        {
+            "ActiveSkill": 1000106,
+            "Exp": 2400,
+            "Level": 35,
+            "PassiveSkill": 9986,
+            "SonType": 10001,
+            "TemplateId": 36
+        },
+        {
+            "ActiveSkill": 1000206,
+            "Exp": 2400,
+            "Level": 36,
+            "PassiveSkill": 9986,
+            "SonType": 10002,
+            "TemplateId": 37
+        },
+        {
+            "ActiveSkill": 1000306,
+            "Exp": 2400,
+            "Level": 37,
+            "PassiveSkill": 9986,
+            "SonType": 10003,
+            "TemplateId": 38
+        },
+        {
+            "ActiveSkill": 1000406,
+            "Exp": 2400,
+            "Level": 38,
+            "PassiveSkill": 9986,
+            "SonType": 100004,
+            "TemplateId": 39
+        },
+        {
+            "ActiveSkill": 1000107,
+            "Exp": 2500,
+            "Level": 39,
+            "PassiveSkill": 9987,
+            "SonType": 10001,
+            "TemplateId": 40
+        },
+        {
+            "ActiveSkill": 1000207,
+            "Exp": 2500,
+            "Level": 40,
+            "PassiveSkill": 9987,
+            "SonType": 10002,
+            "TemplateId": 41
+        },
+        {
+            "ActiveSkill": 1000307,
+            "Exp": 2500,
+            "Level": 41,
+            "PassiveSkill": 9987,
+            "SonType": 10003,
+            "TemplateId": 42
+        },
+        {
+            "ActiveSkill": 1000407,
+            "Exp": 2500,
+            "Level": 42,
+            "PassiveSkill": 9987,
+            "SonType": 100004,
+            "TemplateId": 43
+        },
+        {
+            "ActiveSkill": 1000108,
+            "Exp": 2500,
+            "Level": 43,
+            "PassiveSkill": 9988,
+            "SonType": 10001,
+            "TemplateId": 44
+        },
+        {
+            "ActiveSkill": 1000208,
+            "Exp": 2600,
+            "Level": 44,
+            "PassiveSkill": 9988,
+            "SonType": 10002,
+            "TemplateId": 45
+        },
+        {
+            "ActiveSkill": 1000308,
+            "Exp": 2600,
+            "Level": 45,
+            "PassiveSkill": 9988,
+            "SonType": 10003,
+            "TemplateId": 46
+        },
+        {
+            "ActiveSkill": 1000408,
+            "Exp": 2600,
+            "Level": 46,
+            "PassiveSkill": 9988,
+            "SonType": 100004,
+            "TemplateId": 47
+        },
+        {
+            "ActiveSkill": 1000109,
+            "Exp": 2600,
+            "Level": 47,
+            "PassiveSkill": 9989,
+            "SonType": 10001,
+            "TemplateId": 48
+        },
+        {
+            "ActiveSkill": 1000209,
+            "Exp": 2600,
+            "Level": 48,
+            "PassiveSkill": 9989,
+            "SonType": 10002,
+            "TemplateId": 49
+        },
+        {
+            "ActiveSkill": 1000309,
+            "Exp": 3000,
+            "Level": 49,
+            "PassiveSkill": 9989,
+            "SonType": 10003,
+            "TemplateId": 50
+        },
+        {
+            "ActiveSkill": 1000409,
+            "Exp": 0,
+            "Level": 50,
+            "PassiveSkill": 9989,
+            "SonType": 100004,
+            "TemplateId": 51
+        }
+    ]
+}

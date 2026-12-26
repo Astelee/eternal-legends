@@ -1,0 +1,769 @@
+{
+    "t_s_crisismap": [
+        {
+            "LineNode": "5,7,9,2,11,12,13,3,15,16,17,4,19,20,21,88",
+            "MapId": 1,
+            "NodeId": 1,
+            "NodeType": 1,
+            "TemplateId": 105,
+            "X": 1329,
+            "Y": 1160
+        },
+        {
+            "LineNode": "1,10",
+            "MapId": 1,
+            "NodeId": 2,
+            "NodeType": 1,
+            "TemplateId": 106,
+            "X": 1103,
+            "Y": 1158
+        },
+        {
+            "LineNode": "1,14",
+            "MapId": 1,
+            "NodeId": 3,
+            "NodeType": 1,
+            "TemplateId": 107,
+            "X": 1327,
+            "Y": 1385
+        },
+        {
+            "LineNode": "1,18",
+            "MapId": 1,
+            "NodeId": 4,
+            "NodeType": 1,
+            "TemplateId": 108,
+            "X": 1547,
+            "Y": 1159
+        },
+        {
+            "LineNode": "1,6",
+            "MapId": 1,
+            "NodeId": 5,
+            "NodeType": 1,
+            "TemplateId": 109,
+            "X": 1327,
+            "Y": 936
+        },
+        {
+            "LineNode": "30,7,5,21",
+            "MapId": 1,
+            "NodeId": 6,
+            "NodeType": 0,
+            "TemplateId": 110,
+            "X": 1327,
+            "Y": 711
+        },
+        {
+            "LineNode": "1,88,22,6",
+            "MapId": 1,
+            "NodeId": 7,
+            "NodeType": 0,
+            "TemplateId": 111,
+            "X": 1211,
+            "Y": 876
+        },
+        {
+            "LineNode": "1,10,23,88",
+            "MapId": 1,
+            "NodeId": 9,
+            "NodeType": 0,
+            "TemplateId": 112,
+            "X": 1049,
+            "Y": 1044
+        },
+        {
+            "LineNode": "2,11,38,9",
+            "MapId": 1,
+            "NodeId": 10,
+            "NodeType": 0,
+            "TemplateId": 113,
+            "X": 882,
+            "Y": 1162
+        },
+        {
+            "LineNode": "1,24,12,10",
+            "MapId": 1,
+            "NodeId": 11,
+            "NodeType": 0,
+            "TemplateId": 114,
+            "X": 1047,
+            "Y": 1273
+        },
+        {
+            "LineNode": "1,13,42,11",
+            "MapId": 1,
+            "NodeId": 12,
+            "NodeType": 0,
+            "TemplateId": 115,
+            "X": 1002,
+            "Y": 1483
+        },
+        {
+            "LineNode": "1,25,14,12",
+            "MapId": 1,
+            "NodeId": 13,
+            "NodeType": 0,
+            "TemplateId": 116,
+            "X": 1209,
+            "Y": 1439
+        },
+        {
+            "LineNode": "3,13,15,46",
+            "MapId": 1,
+            "NodeId": 14,
+            "NodeType": 0,
+            "TemplateId": 117,
+            "X": 1327,
+            "Y": 1595
+        },
+        {
+            "LineNode": "1,14,16,26",
+            "MapId": 1,
+            "NodeId": 15,
+            "NodeType": 0,
+            "TemplateId": 118,
+            "X": 1444,
+            "Y": 1446
+        },
+        {
+            "LineNode": "1,15,50,17",
+            "MapId": 1,
+            "NodeId": 16,
+            "NodeType": 0,
+            "TemplateId": 119,
+            "X": 1649,
+            "Y": 1480
+        },
+        {
+            "LineNode": "1,27,18,16",
+            "MapId": 1,
+            "NodeId": 17,
+            "NodeType": 0,
+            "TemplateId": 120,
+            "X": 1611,
+            "Y": 1273
+        },
+        {
+            "LineNode": "19,4,54,17",
+            "MapId": 1,
+            "NodeId": 18,
+            "NodeType": 0,
+            "TemplateId": 121,
+            "X": 1770,
+            "Y": 1160
+        },
+        {
+            "LineNode": "1,20,28,18",
+            "MapId": 1,
+            "NodeId": 19,
+            "NodeType": 0,
+            "TemplateId": 122,
+            "X": 1610,
+            "Y": 1044
+        },
+        {
+            "LineNode": "1,58,21,19",
+            "MapId": 1,
+            "NodeId": 20,
+            "NodeType": 0,
+            "TemplateId": 123,
+            "X": 1649,
+            "Y": 833
+        },
+        {
+            "LineNode": "1,6,29,20",
+            "MapId": 1,
+            "NodeId": 21,
+            "NodeType": 0,
+            "TemplateId": 124,
+            "X": 1441,
+            "Y": 871
+        },
+        {
+            "LineNode": "7,33,32",
+            "MapId": 1,
+            "NodeId": 22,
+            "NodeType": 0,
+            "TemplateId": 125,
+            "X": 1143,
+            "Y": 711
+        },
+        {
+            "LineNode": "37,9,36,35",
+            "MapId": 1,
+            "NodeId": 23,
+            "NodeType": 0,
+            "TemplateId": 126,
+            "X": 902,
+            "Y": 984
+        },
+        {
+            "LineNode": "11,40,41,39",
+            "MapId": 1,
+            "NodeId": 24,
+            "NodeType": 0,
+            "TemplateId": 127,
+            "X": 897,
+            "Y": 1332
+        },
+        {
+            "LineNode": "13,44,43",
+            "MapId": 1,
+            "NodeId": 25,
+            "NodeType": 0,
+            "TemplateId": 128,
+            "X": 1143,
+            "Y": 1607
+        },
+        {
+            "LineNode": "15,48,49",
+            "MapId": 1,
+            "NodeId": 26,
+            "NodeType": 0,
+            "TemplateId": 129,
+            "X": 1510,
+            "Y": 1608
+        },
+        {
+            "LineNode": "53,17,52,51",
+            "MapId": 1,
+            "NodeId": 27,
+            "NodeType": 0,
+            "TemplateId": 130,
+            "X": 1756,
+            "Y": 1329
+        },
+        {
+            "LineNode": "19,57,56,55",
+            "MapId": 1,
+            "NodeId": 28,
+            "NodeType": 0,
+            "TemplateId": 131,
+            "X": 1752,
+            "Y": 984
+        },
+        {
+            "LineNode": "60,21,59",
+            "MapId": 1,
+            "NodeId": 29,
+            "NodeType": 0,
+            "TemplateId": 132,
+            "X": 1509,
+            "Y": 711
+        },
+        {
+            "LineNode": "62,31,6,61",
+            "MapId": 1,
+            "NodeId": 30,
+            "NodeType": 0,
+            "TemplateId": 133,
+            "X": 1325,
+            "Y": 490
+        },
+        {
+            "LineNode": "30,63",
+            "MapId": 1,
+            "NodeId": 31,
+            "NodeType": 0,
+            "TemplateId": 134,
+            "X": 1209,
+            "Y": 432
+        },
+        {
+            "LineNode": "33,63,22",
+            "MapId": 1,
+            "NodeId": 32,
+            "NodeType": 0,
+            "TemplateId": 135,
+            "X": 1085,
+            "Y": 562
+        },
+        {
+            "LineNode": "34,22,32,65",
+            "MapId": 1,
+            "NodeId": 33,
+            "NodeType": 0,
+            "TemplateId": 136,
+            "X": 904,
+            "Y": 522
+        },
+        {
+            "LineNode": "65,33,88",
+            "MapId": 1,
+            "NodeId": 34,
+            "NodeType": 0,
+            "TemplateId": 137,
+            "X": 845,
+            "Y": 676
+        },
+        {
+            "LineNode": "23,65",
+            "MapId": 1,
+            "NodeId": 35,
+            "NodeType": 0,
+            "TemplateId": 138,
+            "X": 689,
+            "Y": 743
+        },
+        {
+            "LineNode": "23,66",
+            "MapId": 1,
+            "NodeId": 36,
+            "NodeType": 0,
+            "TemplateId": 139,
+            "X": 758,
+            "Y": 928
+        },
+        {
+            "LineNode": "38,68,23",
+            "MapId": 1,
+            "NodeId": 37,
+            "NodeType": 0,
+            "TemplateId": 140,
+            "X": 553,
+            "Y": 1027
+        },
+        {
+            "LineNode": "10,68,39,37",
+            "MapId": 1,
+            "NodeId": 38,
+            "NodeType": 0,
+            "TemplateId": 141,
+            "X": 657,
+            "Y": 1161
+        },
+        {
+            "LineNode": "68,38,24",
+            "MapId": 1,
+            "NodeId": 39,
+            "NodeType": 0,
+            "TemplateId": 142,
+            "X": 548,
+            "Y": 1287
+        },
+        {
+            "LineNode": "24,69",
+            "MapId": 1,
+            "NodeId": 40,
+            "NodeType": 0,
+            "TemplateId": 143,
+            "X": 756,
+            "Y": 1388
+        },
+        {
+            "LineNode": "24,71",
+            "MapId": 1,
+            "NodeId": 41,
+            "NodeType": 0,
+            "TemplateId": 144,
+            "X": 685,
+            "Y": 1578
+        },
+        {
+            "LineNode": "12,43,71",
+            "MapId": 1,
+            "NodeId": 42,
+            "NodeType": 0,
+            "TemplateId": 145,
+            "X": 843,
+            "Y": 1640
+        },
+        {
+            "LineNode": "42,25,44,71",
+            "MapId": 1,
+            "NodeId": 43,
+            "NodeType": 0,
+            "TemplateId": 146,
+            "X": 901,
+            "Y": 1796
+        },
+        {
+            "LineNode": "25,72,43",
+            "MapId": 1,
+            "NodeId": 44,
+            "NodeType": 0,
+            "TemplateId": 147,
+            "X": 1082,
+            "Y": 1759
+        },
+        {
+            "LineNode": "72,46",
+            "MapId": 1,
+            "NodeId": 45,
+            "NodeType": 0,
+            "TemplateId": 148,
+            "X": 1206,
+            "Y": 1884
+        },
+        {
+            "LineNode": "14,45,47,74",
+            "MapId": 1,
+            "NodeId": 46,
+            "NodeType": 0,
+            "TemplateId": 149,
+            "X": 1327,
+            "Y": 1829
+        },
+        {
+            "LineNode": "46,75",
+            "MapId": 1,
+            "NodeId": 47,
+            "NodeType": 0,
+            "TemplateId": 150,
+            "X": 1451,
+            "Y": 1887
+        },
+        {
+            "LineNode": "75,26,49",
+            "MapId": 1,
+            "NodeId": 48,
+            "NodeType": 0,
+            "TemplateId": 151,
+            "X": 1567,
+            "Y": 1759
+        },
+        {
+            "LineNode": "26,48,50,77",
+            "MapId": 1,
+            "NodeId": 49,
+            "NodeType": 0,
+            "TemplateId": 152,
+            "X": 1750,
+            "Y": 1799
+        },
+        {
+            "LineNode": "16,49,77",
+            "MapId": 1,
+            "NodeId": 50,
+            "NodeType": 0,
+            "TemplateId": 153,
+            "X": 1811,
+            "Y": 1642
+        },
+        {
+            "LineNode": "77,27",
+            "MapId": 1,
+            "NodeId": 51,
+            "NodeType": 0,
+            "TemplateId": 154,
+            "X": 1963,
+            "Y": 1577
+        },
+        {
+            "LineNode": "27,78",
+            "MapId": 1,
+            "NodeId": 52,
+            "NodeType": 0,
+            "TemplateId": 155,
+            "X": 1899,
+            "Y": 1384
+        },
+        {
+            "LineNode": "80,54,27",
+            "MapId": 1,
+            "NodeId": 53,
+            "NodeType": 0,
+            "TemplateId": 156,
+            "X": 2102,
+            "Y": 1287
+        },
+        {
+            "LineNode": "55,53,18,80",
+            "MapId": 1,
+            "NodeId": 54,
+            "NodeType": 0,
+            "TemplateId": 157,
+            "X": 1996,
+            "Y": 1161
+        },
+        {
+            "LineNode": "28,54,80",
+            "MapId": 1,
+            "NodeId": 55,
+            "NodeType": 0,
+            "TemplateId": 158,
+            "X": 2102,
+            "Y": 1033
+        },
+        {
+            "LineNode": "81,28",
+            "MapId": 1,
+            "NodeId": 56,
+            "NodeType": 0,
+            "TemplateId": 159,
+            "X": 1893,
+            "Y": 929
+        },
+        {
+            "LineNode": "28,83",
+            "MapId": 1,
+            "NodeId": 57,
+            "NodeType": 0,
+            "TemplateId": 160,
+            "X": 1965,
+            "Y": 741
+        },
+        {
+            "LineNode": "83,59,20",
+            "MapId": 1,
+            "NodeId": 58,
+            "NodeType": 0,
+            "TemplateId": 161,
+            "X": 1803,
+            "Y": 677
+        },
+        {
+            "LineNode": "60,83,58,29",
+            "MapId": 1,
+            "NodeId": 59,
+            "NodeType": 0,
+            "TemplateId": 162,
+            "X": 1750,
+            "Y": 526
+        },
+        {
+            "LineNode": "84,29,59",
+            "MapId": 1,
+            "NodeId": 60,
+            "NodeType": 0,
+            "TemplateId": 163,
+            "X": 1564,
+            "Y": 564
+        },
+        {
+            "LineNode": "84,30",
+            "MapId": 1,
+            "NodeId": 61,
+            "NodeType": 0,
+            "TemplateId": 164,
+            "X": 1453,
+            "Y": 435
+        },
+        {
+            "LineNode": "63,30,84",
+            "MapId": 1,
+            "NodeId": 62,
+            "NodeType": 0,
+            "TemplateId": 165,
+            "X": 1327,
+            "Y": 267
+        },
+        {
+            "LineNode": "65,64,32,62,31",
+            "MapId": 1,
+            "NodeId": 63,
+            "NodeType": 0,
+            "TemplateId": 166,
+            "X": 1023,
+            "Y": 413
+        },
+        {
+            "LineNode": "63",
+            "MapId": 1,
+            "NodeId": 64,
+            "NodeType": 0,
+            "TemplateId": 167,
+            "X": 973,
+            "Y": 281
+        },
+        {
+            "LineNode": "66,35,34,33,63",
+            "MapId": 1,
+            "NodeId": 65,
+            "NodeType": 0,
+            "TemplateId": 168,
+            "X": 689,
+            "Y": 514
+        },
+        {
+            "LineNode": "36,68,67,65",
+            "MapId": 1,
+            "NodeId": 66,
+            "NodeType": 0,
+            "TemplateId": 169,
+            "X": 582,
+            "Y": 859
+        },
+        {
+            "LineNode": "66",
+            "MapId": 1,
+            "NodeId": 67,
+            "NodeType": 0,
+            "TemplateId": 170,
+            "X": 430,
+            "Y": 798
+        },
+        {
+            "LineNode": "38,39,69,37,66",
+            "MapId": 1,
+            "NodeId": 68,
+            "NodeType": 0,
+            "TemplateId": 171,
+            "X": 434,
+            "Y": 1161
+        },
+        {
+            "LineNode": "40,71,70,68",
+            "MapId": 1,
+            "NodeId": 69,
+            "NodeType": 0,
+            "TemplateId": 172,
+            "X": 581,
+            "Y": 1458
+        },
+        {
+            "LineNode": "69",
+            "MapId": 1,
+            "NodeId": 70,
+            "NodeType": 0,
+            "TemplateId": 173,
+            "X": 427,
+            "Y": 1521
+        },
+        {
+            "LineNode": "43,72,42,41,69",
+            "MapId": 1,
+            "NodeId": 71,
+            "NodeType": 0,
+            "TemplateId": 174,
+            "X": 686,
+            "Y": 1801
+        },
+        {
+            "LineNode": "44,45,74,73,71",
+            "MapId": 1,
+            "NodeId": 72,
+            "NodeType": 0,
+            "TemplateId": 175,
+            "X": 1024,
+            "Y": 1903
+        },
+        {
+            "LineNode": "72",
+            "MapId": 1,
+            "NodeId": 73,
+            "NodeType": 0,
+            "TemplateId": 176,
+            "X": 970,
+            "Y": 2037
+        },
+        {
+            "LineNode": "46,72,75",
+            "MapId": 1,
+            "NodeId": 74,
+            "NodeType": 0,
+            "TemplateId": 177,
+            "X": 1326,
+            "Y": 2051
+        },
+        {
+            "LineNode": "47,48,74,77,76",
+            "MapId": 1,
+            "NodeId": 75,
+            "NodeType": 0,
+            "TemplateId": 178,
+            "X": 1628,
+            "Y": 1906
+        },
+        {
+            "LineNode": "75",
+            "MapId": 1,
+            "NodeId": 76,
+            "NodeType": 0,
+            "TemplateId": 179,
+            "X": 1682,
+            "Y": 2034
+        },
+        {
+            "LineNode": "49,50,51,75,78",
+            "MapId": 1,
+            "NodeId": 77,
+            "NodeType": 0,
+            "TemplateId": 180,
+            "X": 1967,
+            "Y": 1803
+        },
+        {
+            "LineNode": "52,80,79,77",
+            "MapId": 1,
+            "NodeId": 78,
+            "NodeType": 0,
+            "TemplateId": 181,
+            "X": 2069,
+            "Y": 1455
+        },
+        {
+            "LineNode": "78",
+            "MapId": 1,
+            "NodeId": 79,
+            "NodeType": 0,
+            "TemplateId": 182,
+            "X": 2229,
+            "Y": 1522
+        },
+        {
+            "LineNode": "55,81,53,78,54",
+            "MapId": 1,
+            "NodeId": 80,
+            "NodeType": 0,
+            "TemplateId": 183,
+            "X": 2218,
+            "Y": 1159
+        },
+        {
+            "LineNode": "83,82,56,80",
+            "MapId": 1,
+            "NodeId": 81,
+            "NodeType": 0,
+            "TemplateId": 184,
+            "X": 2067,
+            "Y": 858
+        },
+        {
+            "LineNode": "81",
+            "MapId": 1,
+            "NodeId": 82,
+            "NodeType": 0,
+            "TemplateId": 185,
+            "X": 2224,
+            "Y": 796
+        },
+        {
+            "LineNode": "59,58,57,81,84",
+            "MapId": 1,
+            "NodeId": 83,
+            "NodeType": 0,
+            "TemplateId": 186,
+            "X": 1964,
+            "Y": 517
+        },
+        {
+            "LineNode": "62,85,61,60,83",
+            "MapId": 1,
+            "NodeId": 84,
+            "NodeType": 0,
+            "TemplateId": 187,
+            "X": 1627,
+            "Y": 411
+        },
+        {
+            "LineNode": "84",
+            "MapId": 1,
+            "NodeId": 85,
+            "NodeType": 0,
+            "TemplateId": 188,
+            "X": 1677,
+            "Y": 284
+        },
+        {
+            "LineNode": "34,9,7,1",
+            "MapId": 1,
+            "NodeId": 88,
+            "NodeType": 0,
+            "TemplateId": 189,
+            "X": 1004,
+            "Y": 832
+        }
+    ]
+}

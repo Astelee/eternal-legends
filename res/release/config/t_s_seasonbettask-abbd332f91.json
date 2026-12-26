@@ -1,0 +1,67 @@
+{
+    "t_s_seasonbettask": [
+        {
+            "PassCount": 3,
+            "Reward": "208096,400",
+            "Sort": 1,
+            "TemplateId": 1,
+            "Type": 1
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,500",
+            "Sort": 2,
+            "TemplateId": 2,
+            "Type": 1
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,600",
+            "Sort": 3,
+            "TemplateId": 3,
+            "Type": 1
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,700",
+            "Sort": 4,
+            "TemplateId": 4,
+            "Type": 1
+        },
+        {
+            "PassCount": 1,
+            "Reward": "208096,1760",
+            "Sort": 5,
+            "TemplateId": 5,
+            "Type": 2
+        },
+        {
+            "PassCount": 3,
+            "Reward": "208096,1760",
+            "Sort": 6,
+            "TemplateId": 6,
+            "Type": 2
+        },
+        {
+            "PassCount": 6,
+            "Reward": "208096,1760",
+            "Sort": 7,
+            "TemplateId": 7,
+            "Type": 2
+        },
+        {
+            "PassCount": 9,
+            "Reward": "208096,1760",
+            "Sort": 8,
+            "TemplateId": 8,
+            "Type": 2
+        },
+        {
+            "PassCount": 11,
+            "Reward": "208096,1760",
+            "Sort": 9,
+            "TemplateId": 9,
+            "Type": 2
+        }
+    ]
+}

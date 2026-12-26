@@ -1,0 +1,139 @@
+{
+    "t_s_webactivegift": [
+        {
+            "ActiveType": 1,
+            "GiftContent": "2200004,50",
+            "GiftId": 20261010,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2125073,1",
+            "GiftId": 20261011,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2273201,1",
+            "GiftId": 20261012,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2131045,1",
+            "GiftId": 20261013,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2060504,1",
+            "GiftId": 20261014,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2131058,2",
+            "GiftId": 20261015,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2125084,5",
+            "GiftId": 20261016,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2126203,5",
+            "GiftId": 20261017,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2125083,2",
+            "GiftId": 20261018,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2030101,50",
+            "GiftId": 20261019,
+            "GiftType": 0,
+            "LimitCount": 9999,
+            "LimitGrade": 1,
+            "MailId": 1
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2180195,1|2125090,20|2060504,2",
+            "GiftId": 20261020,
+            "GiftType": 0,
+            "LimitCount": 1,
+            "LimitGrade": 1,
+            "MailId": 2
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2060504,2",
+            "GiftId": 20261023,
+            "GiftType": 0,
+            "LimitCount": 1,
+            "LimitGrade": 1,
+            "MailId": 3
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2100036,1",
+            "GiftId": 20261024,
+            "GiftType": 0,
+            "LimitCount": 1,
+            "LimitGrade": 1,
+            "MailId": 4
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "208062,1",
+            "GiftId": 20261025,
+            "GiftType": 0,
+            "LimitCount": 1,
+            "LimitGrade": 1,
+            "MailId": 5
+        },
+        {
+            "ActiveType": 1,
+            "GiftContent": "2125062,1",
+            "GiftId": 20261026,
+            "GiftType": 0,
+            "LimitCount": 1,
+            "LimitGrade": 1,
+            "MailId": 6
+        }
+    ]
+}

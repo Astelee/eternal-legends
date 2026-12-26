@@ -1,0 +1,52 @@
+{
+    "t_s_followuslink": [
+        {
+            "Id": 1,
+            "Image": "/Icon_Fb.png",
+            "Item": "2060014,3|2030102,1|208056,1",
+            "Link": "https://linktr.ee/wartuneultra",
+            "Mode": 1,
+            "Type": 1
+        },
+        {
+            "Id": 2,
+            "Image": "/Icon_Yt.png",
+            "Item": "2060014,3|2030102,1|208056,1",
+            "Link": "https://www.youtube.com/channel/UC9b-2u_WcNeieSRsFGcOdAQ",
+            "Mode": 1,
+            "Type": 2
+        },
+        {
+            "Id": 3,
+            "Image": "/Icon_X.png",
+            "Item": "2060014,3|2030102,1|208056,1",
+            "Link": "https://x.com/WartuneUltra?fbclid=IwZXh0bgNhZW0CMTAAAR2CnbE73d13zfqBipLpKs_mpSV2SXG0ZnVVKfZCeY2but9Z5a7bg-MdbII_aem_Jay3OPzY3igPoWRG3bdIrw",
+            "Mode": 1,
+            "Type": 6
+        },
+        {
+            "Id": 4,
+            "Image": "/Icon_Dis.png",
+            "Item": "2060014,3|2030102,1|208056,1",
+            "Link": "https://discord.gg/GCcjwc2n5Q",
+            "Mode": 1,
+            "Type": 4
+        },
+        {
+            "Id": 5,
+            "Image": "/Icon_Ins.png",
+            "Item": "2060014,3|2030102,1|208056,1",
+            "Link": "https://www.instagram.com/wartuneultra_7road/",
+            "Mode": 1,
+            "Type": 5
+        },
+        {
+            "Id": 6,
+            "Image": "/icon_tiktok.png",
+            "Item": "2060014,3|2030102,1|208056,1",
+            "Link": "https://www.tiktok.com/@wartune_ultra",
+            "Mode": 1,
+            "Type": 3
+        }
+    ]
+}

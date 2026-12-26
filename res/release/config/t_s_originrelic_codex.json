@@ -1,0 +1,144 @@
+{
+    "t_s_originrelic_codex": [
+        {
+            "ActivateAttr": "6,0|8,0|7,0|9,0|10,0",
+            "Codex": 1,
+            "Condition1": 0,
+            "Condition2": 0,
+            "IfShow": 0,
+            "Notes": "冥府圣骸",
+            "Star": 0,
+            "TemplateId": 100100
+        },
+        {
+            "ActivateAttr": "6,180|8,180|7,144|9,144|10,3600",
+            "Codex": 1,
+            "Condition1": 6,
+            "Condition2": 0,
+            "IfShow": 0,
+            "Notes": "冥府圣骸",
+            "Star": 1,
+            "TemplateId": 100101
+        },
+        {
+            "ActivateAttr": "6,405|8,405|7,320|9,320|10,8100",
+            "Codex": 1,
+            "Condition1": 6,
+            "Condition2": 10,
+            "IfShow": 0,
+            "Notes": "冥府圣骸",
+            "Star": 2,
+            "TemplateId": 100102
+        },
+        {
+            "ActivateAttr": "6,630|8,630|7,500|9,500|10,12600",
+            "Codex": 1,
+            "Condition1": 6,
+            "Condition2": 30,
+            "IfShow": 0,
+            "Notes": "冥府圣骸",
+            "Star": 3,
+            "TemplateId": 100103
+        },
+        {
+            "ActivateAttr": "6,855|8,855|7,680|9,680|10,17100",
+            "Codex": 1,
+            "Condition1": 6,
+            "Condition2": 60,
+            "IfShow": 0,
+            "Notes": "冥府圣骸",
+            "Star": 4,
+            "TemplateId": 100104
+        },
+        {
+            "ActivateAttr": "6,1190|8,1190|7,950|9,950|10,23850",
+            "Codex": 1,
+            "Condition1": 6,
+            "Condition2": 90,
+            "IfShow": 0,
+            "Notes": "冥府圣骸",
+            "Star": 5,
+            "TemplateId": 100105
+        },
+        {
+            "ActivateAttr": "6,1530|8,1530|7,1220|9,1220|10,30600",
+            "Codex": 1,
+            "Condition1": 6,
+            "Condition2": 120,
+            "IfShow": 0,
+            "Notes": "冥府圣骸",
+            "Star": 6,
+            "TemplateId": 100106
+        },
+        {
+            "ActivateAttr": "6,0|8,0|7,0|9,0|10,0",
+            "Codex": 2,
+            "Condition1": 0,
+            "Condition2": 0,
+            "IfShow": 0,
+            "Notes": "苦痛棘血",
+            "Star": 0,
+            "TemplateId": 100200
+        },
+        {
+            "ActivateAttr": "6,180|8,180|7,144|9,144|10,3600",
+            "Codex": 2,
+            "Condition1": 6,
+            "Condition2": 0,
+            "IfShow": 0,
+            "Notes": "苦痛棘血",
+            "Star": 1,
+            "TemplateId": 100201
+        },
+        {
+            "ActivateAttr": "6,405|8,405|7,320|9,320|10,8100",
+            "Codex": 2,
+            "Condition1": 6,
+            "Condition2": 10,
+            "IfShow": 0,
+            "Notes": "苦痛棘血",
+            "Star": 2,
+            "TemplateId": 100202
+        },
+        {
+            "ActivateAttr": "6,630|8,630|7,500|9,500|10,12600",
+            "Codex": 2,
+            "Condition1": 6,
+            "Condition2": 30,
+            "IfShow": 0,
+            "Notes": "苦痛棘血",
+            "Star": 3,
+            "TemplateId": 100203
+        },
+        {
+            "ActivateAttr": "6,855|8,855|7,680|9,680|10,17100",
+            "Codex": 2,
+            "Condition1": 6,
+            "Condition2": 60,
+            "IfShow": 0,
+            "Notes": "苦痛棘血",
+            "Star": 4,
+            "TemplateId": 100204
+        },
+        {
+            "ActivateAttr": "6,1190|8,1190|7,950|9,950|10,23850",
+            "Codex": 2,
+            "Condition1": 6,
+            "Condition2": 90,
+            "IfShow": 0,
+            "Notes": "苦痛棘血",
+            "Star": 5,
+            "TemplateId": 100205
+        },
+        {
+            "ActivateAttr": "6,1530|8,1530|7,1220|9,1220|10,30600",
+            "Codex": 2,
+            "Condition1": 6,
+            "Condition2": 120,
+            "IfShow": 0,
+            "Notes": "苦痛棘血",
+            "Star": 6,
+            "TemplateId": 100206
+        }
+    ]
+}

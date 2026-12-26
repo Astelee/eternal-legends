@@ -1,0 +1,52 @@
+{
+    "t_s_rareweaponhole": [
+        {
+            "HoleId": 1,
+            "HoleType": 1,
+            "Profile": 5,
+            "Property1": 3,
+            "TemplateId": 1,
+            "Type": 1
+        },
+        {
+            "HoleId": 1,
+            "HoleType": 2,
+            "Profile": 6,
+            "Property1": 0,
+            "TemplateId": 2,
+            "Type": 1
+        },
+        {
+            "HoleId": 2,
+            "HoleType": 1,
+            "Profile": 6,
+            "Property1": 3,
+            "TemplateId": 3,
+            "Type": 1
+        },
+        {
+            "HoleId": 1,
+            "HoleType": 2,
+            "Profile": 8,
+            "Property1": 0,
+            "TemplateId": 4,
+            "Type": 1
+        },
+        {
+            "HoleId": 2,
+            "HoleType": 1,
+            "Profile": 8,
+            "Property1": 3,
+            "TemplateId": 5,
+            "Type": 1
+        },
+        {
+            "HoleId": 3,
+            "HoleType": 1,
+            "Profile": 8,
+            "Property1": 5,
+            "TemplateId": 6,
+            "Type": 1
+        }
+    ]
+}

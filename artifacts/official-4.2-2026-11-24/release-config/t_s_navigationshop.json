@@ -1,0 +1,500 @@
+{
+    "t_s_navigationshop": [
+        {
+            "Count": 5000000,
+            "Currency": 800,
+            "Diamond": 0,
+            "ItemId": -100,
+            "Random": 17857,
+            "ShopId": 1
+        },
+        {
+            "Count": 10,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 2120100,
+            "Random": 12500,
+            "ShopId": 2
+        },
+        {
+            "Count": 30,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 2120101,
+            "Random": 12500,
+            "ShopId": 3
+        },
+        {
+            "Count": 30,
+            "Currency": 450,
+            "Diamond": 0,
+            "ItemId": 208073,
+            "Random": 17857,
+            "ShopId": 4
+        },
+        {
+            "Count": 20,
+            "Currency": 400,
+            "Diamond": 0,
+            "ItemId": 208074,
+            "Random": 17857,
+            "ShopId": 5
+        },
+        {
+            "Count": 10,
+            "Currency": 400,
+            "Diamond": 0,
+            "ItemId": 208075,
+            "Random": 17857,
+            "ShopId": 6
+        },
+        {
+            "Count": 10,
+            "Currency": 500,
+            "Diamond": 0,
+            "ItemId": 208076,
+            "Random": 17857,
+            "ShopId": 7
+        },
+        {
+            "Count": 5,
+            "Currency": 500,
+            "Diamond": 0,
+            "ItemId": 208077,
+            "Random": 17857,
+            "ShopId": 8
+        },
+        {
+            "Count": 3,
+            "Currency": 600,
+            "Diamond": 0,
+            "ItemId": 208078,
+            "Random": 17857,
+            "ShopId": 9
+        },
+        {
+            "Count": 10,
+            "Currency": 200,
+            "Diamond": 0,
+            "ItemId": 208072,
+            "Random": 17857,
+            "ShopId": 10
+        },
+        {
+            "Count": 5,
+            "Currency": 200,
+            "Diamond": 0,
+            "ItemId": 208080,
+            "Random": 17857,
+            "ShopId": 11
+        },
+        {
+            "Count": 5,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 208081,
+            "Random": 17857,
+            "ShopId": 14
+        },
+        {
+            "Count": 15,
+            "Currency": 225,
+            "Diamond": 0,
+            "ItemId": 208052,
+            "Random": 17857,
+            "ShopId": 15
+        },
+        {
+            "Count": 10,
+            "Currency": 200,
+            "Diamond": 0,
+            "ItemId": 3020010,
+            "Random": 17857,
+            "ShopId": 16
+        },
+        {
+            "Count": 100,
+            "Currency": 200,
+            "Diamond": 0,
+            "ItemId": 208014,
+            "Random": 17857,
+            "ShopId": 17
+        },
+        {
+            "Count": 5,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 2125150,
+            "Random": 17857,
+            "ShopId": 18
+        },
+        {
+            "Count": 10,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 208017,
+            "Random": 17857,
+            "ShopId": 19
+        },
+        {
+            "Count": 10,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 208023,
+            "Random": 17857,
+            "ShopId": 20
+        },
+        {
+            "Count": 100,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 208034,
+            "Random": 12500,
+            "ShopId": 21
+        },
+        {
+            "Count": 10,
+            "Currency": 450,
+            "Diamond": 0,
+            "ItemId": 208036,
+            "Random": 12500,
+            "ShopId": 22
+        },
+        {
+            "Count": 1,
+            "Currency": 800,
+            "Diamond": 0,
+            "ItemId": 208084,
+            "Random": 2500,
+            "ShopId": 23
+        },
+        {
+            "Count": 5,
+            "Currency": 600,
+            "Diamond": 0,
+            "ItemId": 2125149,
+            "Random": 12500,
+            "ShopId": 24
+        },
+        {
+            "Count": 10,
+            "Currency": 400,
+            "Diamond": 0,
+            "ItemId": 2125152,
+            "Random": 12500,
+            "ShopId": 25
+        },
+        {
+            "Count": 20,
+            "Currency": 400,
+            "Diamond": 0,
+            "ItemId": 2127007,
+            "Random": 17857,
+            "ShopId": 26
+        },
+        {
+            "Count": 10,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 2040111,
+            "Random": 17857,
+            "ShopId": 27
+        },
+        {
+            "Count": 5,
+            "Currency": 300,
+            "Diamond": 0,
+            "ItemId": 2040112,
+            "Random": 17857,
+            "ShopId": 28
+        },
+        {
+            "Count": 4,
+            "Currency": 360,
+            "Diamond": 0,
+            "ItemId": 2040113,
+            "Random": 17857,
+            "ShopId": 29
+        },
+        {
+            "Count": 3,
+            "Currency": 360,
+            "Diamond": 0,
+            "ItemId": 2040114,
+            "Random": 17857,
+            "ShopId": 30
+        },
+        {
+            "Count": 20,
+            "Currency": 200,
+            "Diamond": 0,
+            "ItemId": 2127103,
+            "Random": 12500,
+            "ShopId": 31
+        },
+        {
+            "Count": 10,
+            "Currency": 200,
+            "Diamond": 0,
+            "ItemId": 2127104,
+            "Random": 12500,
+            "ShopId": 32
+        },
+        {
+            "Count": 5,
+            "Currency": 600,
+            "Diamond": 0,
+            "ItemId": 2127105,
+            "Random": 2500,
+            "ShopId": 33
+        },
+        {
+            "Count": 5000000,
+            "Currency": 480,
+            "Diamond": 240,
+            "ItemId": -100,
+            "Random": 17857,
+            "ShopId": 34
+        },
+        {
+            "Count": 10,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 2120100,
+            "Random": 12500,
+            "ShopId": 35
+        },
+        {
+            "Count": 30,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 2120101,
+            "Random": 12500,
+            "ShopId": 36
+        },
+        {
+            "Count": 30,
+            "Currency": 270,
+            "Diamond": 135,
+            "ItemId": 208073,
+            "Random": 17857,
+            "ShopId": 37
+        },
+        {
+            "Count": 20,
+            "Currency": 240,
+            "Diamond": 120,
+            "ItemId": 208074,
+            "Random": 17857,
+            "ShopId": 38
+        },
+        {
+            "Count": 10,
+            "Currency": 240,
+            "Diamond": 120,
+            "ItemId": 208075,
+            "Random": 17857,
+            "ShopId": 39
+        },
+        {
+            "Count": 10,
+            "Currency": 300,
+            "Diamond": 150,
+            "ItemId": 208076,
+            "Random": 17857,
+            "ShopId": 40
+        },
+        {
+            "Count": 5,
+            "Currency": 300,
+            "Diamond": 150,
+            "ItemId": 208077,
+            "Random": 17857,
+            "ShopId": 41
+        },
+        {
+            "Count": 3,
+            "Currency": 360,
+            "Diamond": 180,
+            "ItemId": 208078,
+            "Random": 17857,
+            "ShopId": 42
+        },
+        {
+            "Count": 10,
+            "Currency": 120,
+            "Diamond": 60,
+            "ItemId": 208072,
+            "Random": 17857,
+            "ShopId": 43
+        },
+        {
+            "Count": 5,
+            "Currency": 120,
+            "Diamond": 60,
+            "ItemId": 208080,
+            "Random": 17857,
+            "ShopId": 44
+        },
+        {
+            "Count": 5,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 208081,
+            "Random": 17857,
+            "ShopId": 45
+        },
+        {
+            "Count": 15,
+            "Currency": 135,
+            "Diamond": 67,
+            "ItemId": 208052,
+            "Random": 17857,
+            "ShopId": 46
+        },
+        {
+            "Count": 10,
+            "Currency": 120,
+            "Diamond": 60,
+            "ItemId": 3020010,
+            "Random": 17857,
+            "ShopId": 47
+        },
+        {
+            "Count": 100,
+            "Currency": 120,
+            "Diamond": 60,
+            "ItemId": 208014,
+            "Random": 17857,
+            "ShopId": 48
+        },
+        {
+            "Count": 5,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 2125150,
+            "Random": 17857,
+            "ShopId": 49
+        },
+        {
+            "Count": 10,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 208017,
+            "Random": 17857,
+            "ShopId": 50
+        },
+        {
+            "Count": 10,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 208023,
+            "Random": 17857,
+            "ShopId": 51
+        },
+        {
+            "Count": 100,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 208034,
+            "Random": 12500,
+            "ShopId": 52
+        },
+        {
+            "Count": 10,
+            "Currency": 270,
+            "Diamond": 135,
+            "ItemId": 208036,
+            "Random": 12500,
+            "ShopId": 53
+        },
+        {
+            "Count": 1,
+            "Currency": 480,
+            "Diamond": 240,
+            "ItemId": 208084,
+            "Random": 2500,
+            "ShopId": 54
+        },
+        {
+            "Count": 5,
+            "Currency": 360,
+            "Diamond": 180,
+            "ItemId": 2125149,
+            "Random": 12500,
+            "ShopId": 55
+        },
+        {
+            "Count": 10,
+            "Currency": 240,
+            "Diamond": 120,
+            "ItemId": 2125152,
+            "Random": 12500,
+            "ShopId": 56
+        },
+        {
+            "Count": 20,
+            "Currency": 240,
+            "Diamond": 120,
+            "ItemId": 2127007,
+            "Random": 17857,
+            "ShopId": 57
+        },
+        {
+            "Count": 10,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 2040111,
+            "Random": 17857,
+            "ShopId": 58
+        },
+        {
+            "Count": 5,
+            "Currency": 180,
+            "Diamond": 90,
+            "ItemId": 2040112,
+            "Random": 17857,
+            "ShopId": 59
+        },
+        {
+            "Count": 4,
+            "Currency": 216,
+            "Diamond": 108,
+            "ItemId": 2040113,
+            "Random": 17857,
+            "ShopId": 60
+        },
+        {
+            "Count": 3,
+            "Currency": 216,
+            "Diamond": 108,
+            "ItemId": 2040114,
+            "Random": 17857,
+            "ShopId": 61
+        },
+        {
+            "Count": 20,
+            "Currency": 120,
+            "Diamond": 60,
+            "ItemId": 2127103,
+            "Random": 12500,
+            "ShopId": 62
+        },
+        {
+            "Count": 10,
+            "Currency": 120,
+            "Diamond": 60,
+            "ItemId": 2127104,
+            "Random": 12500,
+            "ShopId": 63
+        },
+        {
+            "Count": 5,
+            "Currency": 360,
+            "Diamond": 180,
+            "ItemId": 2127105,
+            "Random": 2500,
+            "ShopId": 64
+        }
+    ]
+}

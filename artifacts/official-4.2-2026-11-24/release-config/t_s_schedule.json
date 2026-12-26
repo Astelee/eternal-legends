@@ -1,0 +1,136 @@
+{
+    "t_s_schedule": [
+        {
+            "Friday": "funpreview.Warfare",
+            "Id": 0,
+            "Monday": "funpreview.Warfare",
+            "Saturday": "funpreview.Warfare",
+            "Sunday": "funpreview.Warfare",
+            "Thursday": "funpreview.Warfare",
+            "Time": "10:00",
+            "Tuesday": "funpreview.Warfare",
+            "Wednesday": "funpreview.Warfare"
+        },
+        {
+            "Friday": "TopToolBar.petGuard",
+            "Id": 1,
+            "Monday": "TopToolBar.petGuard",
+            "Saturday": "TopToolBar.petGuard",
+            "Sunday": "TopToolBar.petGuard",
+            "Thursday": "TopToolBar.petGuard",
+            "Time": "11:00",
+            "Tuesday": "TopToolBar.petGuard",
+            "Wednesday": "TopToolBar.petGuard"
+        },
+        {
+            "Friday": "funpreview.WorldBoss",
+            "Id": 2,
+            "Monday": "funpreview.WorldBoss",
+            "Saturday": "funpreview.WorldBoss",
+            "Sunday": "funpreview.WorldBoss",
+            "Thursday": "funpreview.WorldBoss",
+            "Time": "12:00",
+            "Tuesday": "funpreview.WorldBoss",
+            "Wednesday": "funpreview.WorldBoss"
+        },
+        {
+            "Friday": "funpreview.PvpBattle",
+            "Id": 3,
+            "Monday": "funpreview.PvpBattle",
+            "Saturday": "funpreview.PvpBattle",
+            "Sunday": "funpreview.PvpBattle",
+            "Thursday": "funpreview.PvpBattle",
+            "Time": "12:30",
+            "Tuesday": "funpreview.PvpBattle",
+            "Wednesday": "funpreview.PvpBattle"
+        },
+        {
+            "Friday": "funpreview.RvrBattle",
+            "Id": 4,
+            "Monday": "funpreview.RvrBattle",
+            "Saturday": "funpreview.RvrBattle",
+            "Sunday": "funpreview.RvrBattle",
+            "Thursday": "funpreview.RvrBattle",
+            "Time": "13:00",
+            "Tuesday": "funpreview.RvrBattle",
+            "Wednesday": "funpreview.RvrBattle"
+        },
+        {
+            "Friday": "funpreview.RvrBattle",
+            "Id": 5,
+            "Monday": "funpreview.RvrBattle",
+            "Saturday": "funpreview.RvrBattle",
+            "Sunday": "funpreview.RvrBattle",
+            "Thursday": "funpreview.RvrBattle",
+            "Time": "19:00",
+            "Tuesday": "funpreview.RvrBattle",
+            "Wednesday": "funpreview.RvrBattle"
+        },
+        {
+            "Friday": "funpreview.WorldBoss",
+            "Id": 6,
+            "Monday": "funpreview.WorldBoss",
+            "Saturday": "funpreview.WorldBoss",
+            "Sunday": "funpreview.WorldBoss",
+            "Thursday": "funpreview.WorldBoss",
+            "Time": "19:30",
+            "Tuesday": "funpreview.WorldBoss",
+            "Wednesday": "funpreview.WorldBoss"
+        },
+        {
+            "Friday": "TopToolBar.petGuard",
+            "Id": 7,
+            "Monday": "TopToolBar.petGuard",
+            "Saturday": "funpreview.ConsortiaBattle|TopToolBar.petGuard",
+            "Sunday": "funpreview.ConsortiaBattle|TopToolBar.petGuard",
+            "Thursday": "TopToolBar.petGuard",
+            "Time": "20:00",
+            "Tuesday": "TopToolBar.petGuard",
+            "Wednesday": "TopToolBar.petGuard"
+        },
+        {
+            "Friday": "funpreview.PvpBattle",
+            "Id": 8,
+            "Monday": "funpreview.PvpBattle",
+            "Saturday": "funpreview.ConsortiaBattle|funpreview.PvpBattle",
+            "Sunday": "funpreview.ConsortiaBattle|funpreview.PvpBattle",
+            "Thursday": "funpreview.PvpBattle",
+            "Time": "20:30",
+            "Tuesday": "funpreview.PvpBattle",
+            "Wednesday": "funpreview.PvpBattle"
+        },
+        {
+            "Friday": "funpreview.Mine",
+            "Id": 9,
+            "Monday": "funpreview.Mine",
+            "Saturday": "funpreview.Mine",
+            "Sunday": "funpreview.Mine",
+            "Thursday": "funpreview.Mine",
+            "Time": "21:00",
+            "Tuesday": "funpreview.Mine",
+            "Wednesday": "funpreview.Mine"
+        },
+        {
+            "Friday": "funpreview.Warfare",
+            "Id": 10,
+            "Monday": "funpreview.Warfare",
+            "Saturday": "funpreview.Warfare",
+            "Sunday": "funpreview.Warfare",
+            "Thursday": "funpreview.Warfare",
+            "Time": "21:30",
+            "Tuesday": "funpreview.Warfare",
+            "Wednesday": "funpreview.Warfare"
+        },
+        {
+            "Friday": "funpreview.RvrBattle|TopToolBar.petGuard",
+            "Id": 11,
+            "Monday": "funpreview.RvrBattle|TopToolBar.petGuard",
+            "Saturday": "funpreview.RvrBattle|TopToolBar.petGuard",
+            "Sunday": "funpreview.RvrBattle|TopToolBar.petGuard",
+            "Thursday": "funpreview.RvrBattle|TopToolBar.petGuard",
+            "Time": "22:00",
+            "Tuesday": "funpreview.RvrBattle|TopToolBar.petGuard",
+            "Wednesday": "funpreview.RvrBattle|TopToolBar.petGuard"
+        }
+    ]
+}

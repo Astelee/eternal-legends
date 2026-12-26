@@ -1,0 +1,52 @@
+{
+    "t_s_originrelic_suit": [
+        {
+            "Condition1": 2,
+            "Condition2": 4,
+            "Condition3": 6,
+            "Effect1": 660001,
+            "Effect2": 660002,
+            "Effect3": 0,
+            "Icon": "/icon_ori_beetle.png",
+            "IfShow": 0,
+            "Name_de": "Heilige Gebeine der Unterwelt",
+            "Name_en": "Nether Saintbone",
+            "Name_es": "Restos Sagrados del Inframundo",
+            "Name_fr": "Reliques sacrées des Enfers",
+            "Name_id": "Relik Suci Dunia Bawah",
+            "Name_nl": "Heilig Reliek van de Onderwereld",
+            "Name_pl": "Święte Szczątki Podziemia",
+            "Name_pt": "Restos Sagrados do Submundo",
+            "Name_ru": "Священные останки Подземелья",
+            "Name_th": "ซากศักดิ์สิทธิ์แห่งยมโลก",
+            "Name_tr": "Yeraltı Dünyası Kalıntıları",
+            "Name_zhcn": "冥府圣骸",
+            "Name_zhtw": "冥府聖骸",
+            "TemplateId": 1
+        },
+        {
+            "Condition1": 2,
+            "Condition2": 4,
+            "Condition3": 6,
+            "Effect1": 660011,
+            "Effect2": 660012,
+            "Effect3": 0,
+            "Icon": "/icon_ori_thorns.png",
+            "IfShow": 0,
+            "Name_de": "Dornblut des Leidens",
+            "Name_en": "Torment Thornblood",
+            "Name_es": "Sangre de Espinas del Tormento",
+            "Name_fr": "Sang épineux du Tourment",
+            "Name_id": "Darah Duri Penderitaan",
+            "Name_nl": "Doornenbloed van Lijden",
+            "Name_pl": "Krew Cierniowej Udręki",
+            "Name_pt": "Sangue de Espinhos do Tormento",
+            "Name_ru": "Агония и тернистая кровь",
+            "Name_th": "โลหิตหนามแห่งความทรมาน",
+            "Name_tr": "Izdırap ve Dikenli Kan",
+            "Name_zhcn": "苦痛棘血",
+            "Name_zhtw": "苦痛棘血",
+            "TemplateId": 2
+        }
+    ]
+}

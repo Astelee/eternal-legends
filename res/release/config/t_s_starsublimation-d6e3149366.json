@@ -1,0 +1,123 @@
+{
+    "t_s_starsublimation": [
+        {
+            "Material": 205,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 206,
+            "TemplateId": 1
+        },
+        {
+            "Material": 305,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 306,
+            "TemplateId": 2
+        },
+        {
+            "Material": 405,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 406,
+            "TemplateId": 3
+        },
+        {
+            "Material": 505,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 506,
+            "TemplateId": 4
+        },
+        {
+            "Material": 605,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 606,
+            "TemplateId": 5
+        },
+        {
+            "Material": 705,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 706,
+            "TemplateId": 6
+        },
+        {
+            "Material": 1505,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1506,
+            "TemplateId": 7
+        },
+        {
+            "Material": 805,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 806,
+            "TemplateId": 8
+        },
+        {
+            "Material": 905,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 906,
+            "TemplateId": 9
+        },
+        {
+            "Material": 1005,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1006,
+            "TemplateId": 10
+        },
+        {
+            "Material": 1015,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1016,
+            "TemplateId": 11
+        },
+        {
+            "Material": 1105,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1106,
+            "TemplateId": 12
+        },
+        {
+            "Material": 1205,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1206,
+            "TemplateId": 13
+        },
+        {
+            "Material": 1305,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1306,
+            "TemplateId": 14
+        },
+        {
+            "Material": 1315,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1316,
+            "TemplateId": 15
+        },
+        {
+            "Material": 1405,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1406,
+            "TemplateId": 16
+        },
+        {
+            "Material": 1605,
+            "NeedGold": 100000,
+            "NeedItem": "2100036,20",
+            "Product": 1606,
+            "TemplateId": 17
+        }
+    ]
+}

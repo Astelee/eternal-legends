@@ -1,0 +1,964 @@
+{
+    "t_s_originrelic_attr": [
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10001,
+            "UpMax": 1,
+            "UpMix": 1,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10002,
+            "UpMax": 2,
+            "UpMix": 2,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10003,
+            "UpMax": 3,
+            "UpMix": 3,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10004,
+            "UpMax": 4,
+            "UpMix": 4,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10005,
+            "UpMax": 5,
+            "UpMix": 5,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10006,
+            "UpMax": 6,
+            "UpMix": 6,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10007,
+            "UpMax": 7,
+            "UpMix": 7,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10008,
+            "UpMax": 8,
+            "UpMix": 8,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10009,
+            "UpMax": 9,
+            "UpMix": 9,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10010,
+            "UpMax": 10,
+            "UpMix": 10,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10011,
+            "UpMax": 11,
+            "UpMix": 11,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10012,
+            "UpMax": 12,
+            "UpMix": 12,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10013,
+            "UpMax": 13,
+            "UpMix": 13,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10014,
+            "UpMax": 14,
+            "UpMix": 14,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10015,
+            "UpMax": 15,
+            "UpMix": 15,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10016,
+            "UpMax": 16,
+            "UpMix": 16,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10017,
+            "UpMax": 17,
+            "UpMix": 17,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10018,
+            "UpMax": 18,
+            "UpMix": 18,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10019,
+            "UpMax": 19,
+            "UpMix": 19,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 1,
+            "Notes": "装备1",
+            "TemplateId": 10020,
+            "UpMax": 20,
+            "UpMix": 20,
+            "UpValue": "6,135|8,90"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10021,
+            "UpMax": 1,
+            "UpMix": 1,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10022,
+            "UpMax": 2,
+            "UpMix": 2,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10023,
+            "UpMax": 3,
+            "UpMix": 3,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10024,
+            "UpMax": 4,
+            "UpMix": 4,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10025,
+            "UpMax": 5,
+            "UpMix": 5,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10026,
+            "UpMax": 6,
+            "UpMix": 6,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10027,
+            "UpMax": 7,
+            "UpMix": 7,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10028,
+            "UpMax": 8,
+            "UpMix": 8,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10029,
+            "UpMax": 9,
+            "UpMix": 9,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10030,
+            "UpMax": 10,
+            "UpMix": 10,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10031,
+            "UpMax": 11,
+            "UpMix": 11,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10032,
+            "UpMax": 12,
+            "UpMix": 12,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10033,
+            "UpMax": 13,
+            "UpMix": 13,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10034,
+            "UpMax": 14,
+            "UpMix": 14,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10035,
+            "UpMax": 15,
+            "UpMix": 15,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10036,
+            "UpMax": 16,
+            "UpMix": 16,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10037,
+            "UpMax": 17,
+            "UpMix": 17,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10038,
+            "UpMax": 18,
+            "UpMix": 18,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10039,
+            "UpMax": 19,
+            "UpMix": 19,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 2,
+            "Notes": "装备2",
+            "TemplateId": 10040,
+            "UpMax": 20,
+            "UpMix": 20,
+            "UpValue": "7,108|9,72"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10041,
+            "UpMax": 1,
+            "UpMix": 1,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10042,
+            "UpMax": 2,
+            "UpMix": 2,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10043,
+            "UpMax": 3,
+            "UpMix": 3,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10044,
+            "UpMax": 4,
+            "UpMix": 4,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10045,
+            "UpMax": 5,
+            "UpMix": 5,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10046,
+            "UpMax": 6,
+            "UpMix": 6,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10047,
+            "UpMax": 7,
+            "UpMix": 7,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10048,
+            "UpMax": 8,
+            "UpMix": 8,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10049,
+            "UpMax": 9,
+            "UpMix": 9,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10050,
+            "UpMax": 10,
+            "UpMix": 10,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10051,
+            "UpMax": 11,
+            "UpMix": 11,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10052,
+            "UpMax": 12,
+            "UpMix": 12,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10053,
+            "UpMax": 13,
+            "UpMix": 13,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10054,
+            "UpMax": 14,
+            "UpMix": 14,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10055,
+            "UpMax": 15,
+            "UpMix": 15,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10056,
+            "UpMax": 16,
+            "UpMix": 16,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10057,
+            "UpMax": 17,
+            "UpMix": 17,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10058,
+            "UpMax": 18,
+            "UpMix": 18,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10059,
+            "UpMax": 19,
+            "UpMix": 19,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 3,
+            "Notes": "装备3",
+            "TemplateId": 10060,
+            "UpMax": 20,
+            "UpMix": 20,
+            "UpValue": "7,72|9,108"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10061,
+            "UpMax": 1,
+            "UpMix": 1,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10062,
+            "UpMax": 2,
+            "UpMix": 2,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10063,
+            "UpMax": 3,
+            "UpMix": 3,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10064,
+            "UpMax": 4,
+            "UpMix": 4,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10065,
+            "UpMax": 5,
+            "UpMix": 5,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10066,
+            "UpMax": 6,
+            "UpMix": 6,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10067,
+            "UpMax": 7,
+            "UpMix": 7,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10068,
+            "UpMax": 8,
+            "UpMix": 8,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10069,
+            "UpMax": 9,
+            "UpMix": 9,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10070,
+            "UpMax": 10,
+            "UpMix": 10,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10071,
+            "UpMax": 11,
+            "UpMix": 11,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10072,
+            "UpMax": 12,
+            "UpMix": 12,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10073,
+            "UpMax": 13,
+            "UpMix": 13,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10074,
+            "UpMax": 14,
+            "UpMix": 14,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10075,
+            "UpMax": 15,
+            "UpMix": 15,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10076,
+            "UpMax": 16,
+            "UpMix": 16,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10077,
+            "UpMax": 17,
+            "UpMix": 17,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10078,
+            "UpMax": 18,
+            "UpMix": 18,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10079,
+            "UpMax": 19,
+            "UpMix": 19,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 4,
+            "Notes": "装备4",
+            "TemplateId": 10080,
+            "UpMax": 20,
+            "UpMix": 20,
+            "UpValue": "10,1800"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10081,
+            "UpMax": 1,
+            "UpMix": 1,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10082,
+            "UpMax": 2,
+            "UpMix": 2,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10083,
+            "UpMax": 3,
+            "UpMix": 3,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10084,
+            "UpMax": 4,
+            "UpMix": 4,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10085,
+            "UpMax": 5,
+            "UpMix": 5,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10086,
+            "UpMax": 6,
+            "UpMix": 6,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10087,
+            "UpMax": 7,
+            "UpMix": 7,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10088,
+            "UpMax": 8,
+            "UpMix": 8,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10089,
+            "UpMax": 9,
+            "UpMix": 9,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10090,
+            "UpMax": 10,
+            "UpMix": 10,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10091,
+            "UpMax": 11,
+            "UpMix": 11,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10092,
+            "UpMax": 12,
+            "UpMix": 12,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10093,
+            "UpMax": 13,
+            "UpMix": 13,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10094,
+            "UpMax": 14,
+            "UpMix": 14,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10095,
+            "UpMax": 15,
+            "UpMix": 15,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10096,
+            "UpMax": 16,
+            "UpMix": 16,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10097,
+            "UpMax": 17,
+            "UpMix": 17,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10098,
+            "UpMax": 18,
+            "UpMix": 18,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10099,
+            "UpMax": 19,
+            "UpMix": 19,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 5,
+            "Notes": "装备5",
+            "TemplateId": 10100,
+            "UpMax": 20,
+            "UpMix": 20,
+            "UpValue": "10,2700"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10101,
+            "UpMax": 1,
+            "UpMix": 1,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10102,
+            "UpMax": 2,
+            "UpMix": 2,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10103,
+            "UpMax": 3,
+            "UpMix": 3,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10104,
+            "UpMax": 4,
+            "UpMix": 4,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10105,
+            "UpMax": 5,
+            "UpMix": 5,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10106,
+            "UpMax": 6,
+            "UpMix": 6,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10107,
+            "UpMax": 7,
+            "UpMix": 7,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10108,
+            "UpMax": 8,
+            "UpMix": 8,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10109,
+            "UpMax": 9,
+            "UpMix": 9,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10110,
+            "UpMax": 10,
+            "UpMix": 10,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10111,
+            "UpMax": 11,
+            "UpMix": 11,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10112,
+            "UpMax": 12,
+            "UpMix": 12,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10113,
+            "UpMax": 13,
+            "UpMix": 13,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10114,
+            "UpMax": 14,
+            "UpMix": 14,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10115,
+            "UpMax": 15,
+            "UpMix": 15,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10116,
+            "UpMax": 16,
+            "UpMix": 16,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10117,
+            "UpMax": 17,
+            "UpMix": 17,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10118,
+            "UpMax": 18,
+            "UpMix": 18,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10119,
+            "UpMax": 19,
+            "UpMix": 19,
+            "UpValue": "6,90|8,135"
+        },
+        {
+            "AttrType": 6,
+            "Notes": "装备6",
+            "TemplateId": 10120,
+            "UpMax": 20,
+            "UpMix": 20,
+            "UpValue": "6,90|8,135"
+        }
+    ]
+}

@@ -1,0 +1,42 @@
+# Nunca versionar os 15 GB de assets nem o pacote original.
+# Exceções — o servidor EXIGE na inicialização (sem elas, nem sobe):
+#   - as tabelas de config do jogo (res/release/config/, 341 MB, 317 arquivos)
+#     e os release-config oficiais (artifacts/official-4.2-2026-11-24/release-config/,
+#     221 MB, e artifacts/official-4.2.1.0-2026-12-06/release-config/, 65 MB)
+#     — o servidor carrega ~170 tabelas de config na inicialização.
+#   - o bundle registrado para o asset version 4.2.1.0
+#     (artifacts/official-4.2.1.0-2026-12-06/files/js/bundle_release-6476d7123a.js)
+# O resto de res/ (animation 14 GB etc.) fica no object storage
+# (redirect de assets pendente, ver README-DEPLOY.md).
+# O padrão de negação aninhada é necessário: para re-incluir um subdiretório,
+# é preciso re-incluir cada diretório-pai antes.
+res/*
+!res/release
+res/release/*
+!res/release/config
+!res/animation
+res/animation/*
+!res/animation/maps
+artifacts/*
+!artifacts/official-4.2.1.0-2026-12-06
+!artifacts/official-4.2.1.0-2026-12-06/files
+!artifacts/official-4.2.1.0-2026-12-06/files/js
+!artifacts/official-4.2.1.0-2026-12-06/files/js/bundle_release-6476d7123a.js
+!artifacts/official-4.2.1.0-2026-12-06/release-config
+!artifacts/official-4.2-2026-11-24
+!artifacts/official-4.2-2026-11-24/release-config
+*.rar
+*.zip
+# Logs e bancos locais (o servidor cria os bancos por migration na 1ª subida).
+logs/
+*.log
+server/data/*.sqlite
+server/data/*.sqlite-wal
+server/data/*.sqlite-shm
+server/data/backups/
+# Sincronização do conector GitHub (metadados locais).
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*
+# Sistema.
+.DS_Store
+node_modules/

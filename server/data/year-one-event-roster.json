@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "name": "Year 1 starter event rotation",
+  "dayOneAt": "2026-11-23T08:59:24.000Z",
+  "basis": {
+    "release": "Official Wartune 4.2.0.0 client release data",
+    "history": "server/data/wtu-calendar-history.json",
+    "note": "This is a local starter projection, not an official Wartune calendar. The recurring starter rotation remains a local projection informed by historical listings; newly imported 4.2 release-only packages are cataloged below without invented activation dates. Release GiftLevel requirements remain in force.",
+    "verifiedCatalog": {
+      "hotEventPackageRows": 209,
+      "seasonActivityRows": 42,
+      "seasonIds": [1, 2, 3],
+      "seasonThreeWindow": "2027-01-05 12:00:00 through 2027-04-04 23:59:59",
+      "startupTablesUnchangedFrom4112": ["t_s_sevendaylogin: 14", "t_s_sevensignin: 7", "t_s_seventarget: 80", "t_s_seventreasure: 7", "t_s_sevengiftbag: 7"]
+    }
+  },
+  "events": [
+    { "sourceActiveId": "local-hot-wish-recruitment-1", "name": "Wish Recruitment Gifts · Cycle 1", "startDay": 1, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 6 },
+    { "sourceActiveId": "local-hot-covenant-gifts-1", "name": "Covenant Gifts · Cycle 1", "startDay": 8, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 6 },
+    { "sourceActiveId": "local-hot-wish-recruitment-2", "name": "Wish Recruitment Gifts · Cycle 2", "startDay": 15, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 },
+    { "sourceActiveId": "local-hot-covenant-gifts-2", "name": "Covenant Gifts · Cycle 2", "startDay": 22, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 },
+    { "sourceActiveId": "local-hot-wish-recruitment-3", "name": "Wish Recruitment Gifts · Cycle 3", "startDay": 29, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 },
+    { "sourceActiveId": "local-hot-covenant-gifts-3", "name": "Covenant Gifts · Cycle 3", "startDay": 36, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 },
+    { "sourceActiveId": "local-hot-wish-recruitment-4", "name": "Wish Recruitment Gifts · Cycle 4", "startDay": 43, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 },
+    { "sourceActiveId": "local-hot-covenant-gifts-101", "name": "Covenant Gifts · Cycle 4", "startDay": 50, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 },
+    { "sourceActiveId": "local-hot-covenant-gifts-102", "name": "Covenant Gifts · Cycle 5", "startDay": 57, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 },
+    { "sourceActiveId": "local-hot-covenant-gifts-103", "name": "Covenant Gifts · Cycle 6", "startDay": 64, "durationDays": 7, "repeatEveryDays": 70, "repeatCount": 5 }
+  ],
+  "clientEventReferences": [
+    { "id": "selection-gift-pack", "name": "Selection Gift Pack", "category": "Hot Events", "coverage": "Client route 122 is cataloged as empty-state only; no local live schedule or settlement.", "source": "Client event catalog / route 122" },
+    { "id": "maintenance-compensation-1124", "name": "Maintenance Compensation 11/24", "category": "Hot Events", "coverage": "Seen in the user-provided client screenshot; no matching release schedule or event reward contract identified.", "source": "Client screenshot, 2026-11-24" },
+    { "id": "purchase-rebate", "name": "Purchase Rebate", "category": "Hot Events", "coverage": "Recharge Gift Pack now sends native active/player state (4461/4463) and uses C_REBATE_DATA (8574) for its cycle-scoped Balens progress. Reward claims remain disabled because no event reward rows are available.", "source": "Client event catalog / request 8574; Recharge Gift Pack native panel" },
+    { "id": "rookie-king-appearance", "name": "Rookie King Appearance", "category": "Hot Events", "coverage": "Separate client-observed entry; matching local schedule, request route, and reward contract are not verified.", "source": "Client screenshot, 2026-11-24" },
+    { "id": "rookie-king-item-ii", "name": "Rookie King Item II", "category": "Hot Events", "coverage": "Separate client-observed entry; matching local schedule, request route, and reward contract are not verified.", "source": "Client screenshot, 2026-11-24" },
+    { "id": "epic-magic-shard-exchange-ii", "name": "Epic Magic Shard Exchange II", "category": "Hot Events", "coverage": "Separate client-observed exchange entry; matching local schedule, request route, and exchange rules are not verified.", "source": "Client screenshot, 2026-11-24" },
+    { "id": "treasure-gachapon-4-2", "name": "Treasure Gachapon / Secret Gashapon", "category": "Special Events", "coverage": "Official 4.2 client shows a countdown, one/five-draw controls, and cumulative milestones. Route 149 has only an empty bootstrap and non-mutating draw fallback locally; reward pool, odds, event window, and claim ledger remain unverified.", "source": "Official 4.2 client UI and route 149; release assets observed 2026-11-24" },
+    { "id": "covenant-gifts-issue-301", "name": "Covenant Gifts · Issue 301", "category": "Hot Events · release catalog", "coverage": "16 release package rows exist in t_s_activitygiftpackage (ActiveType 1001, Issue 301). The package table supplies no activation timetable; this reference does not schedule the event.", "source": "Official 4.2 t_s_activitygiftpackage" },
+    { "id": "covenant-gifts-issue-302", "name": "Covenant Gifts · Issue 302", "category": "Hot Events · release catalog", "coverage": "16 release package rows exist in t_s_activitygiftpackage (ActiveType 1001, Issue 302). The package table supplies no activation timetable; this reference does not schedule the event.", "source": "Official 4.2 t_s_activitygiftpackage" },
+    { "id": "covenant-gifts-issue-303", "name": "Covenant Gifts · Issue 303", "category": "Hot Events · release catalog", "coverage": "16 release package rows exist in t_s_activitygiftpackage (ActiveType 1001, Issue 303). The package table supplies no activation timetable; this reference does not schedule the event.", "source": "Official 4.2 t_s_activitygiftpackage" },
+    { "id": "christmas-battle-pass-4-2", "name": "Christmas Battle Pass · release catalog", "category": "Special Events · release catalog", "coverage": "ActiveType 154 package 154001 is present, but its Item field is empty and no local activation/claim contract is verified.", "source": "Official 4.2 t_s_activitygiftpackage" },
+    { "id": "super-group-buy-4-2", "name": "Super Group Buy · release catalog", "category": "Special Events · release catalog", "coverage": "ActiveType 156 has five purchase package rows, all without item reward data. No local group-purchase schedule or settlement is verified.", "source": "Official 4.2 t_s_activitygiftpackage" }
+  ],
+  "startupEvents": [
+    {
+      "id": "new-server-seven-day-login",
+      "name": "New Server SevenLogin · Phase 1 and Phase 2",
+      "startDay": 1,
+      "durationDays": 14,
+      "eligibility": "Native Open Server event type 131; visible from realm Day 1 for 14 days, with per-character login progression across two seven-day phases.",
+      "statePolicy": "Persist phase login day and exact claimed package IDs per character; settle only the matching release package."
+    },
+    {
+      "id": "seven-day-sign-in",
+      "name": "Seven-day Sign-in · Benefits board",
+      "startDay": 1,
+      "durationDays": 7,
+      "eligibility": "Characters created before realm Day 1 start on Day 1 when no saved sign-in cycle exists; later characters start at creation.",
+      "statePolicy": "Preserve saved start time and claimed-day bits."
+    },
+    {
+      "id": "seven-day-targets",
+      "name": "7-Day Goal (Seven-day target tasks)",
+      "startDay": 1,
+      "durationDays": 7,
+      "eligibility": "Available from server Day 1; release level-15 gate starts each character's personal cycle.",
+      "statePolicy": "Preserve saved task progress and reward claims."
+    },
+    {
+      "id": "seven-day-gifts",
+      "name": "Seven-day gift packages",
+      "startDay": 1,
+      "durationDays": 7,
+      "eligibility": "Available from server Day 1; follows the per-character level-15 Seven-day Target unlock.",
+      "statePolicy": "Preserve saved gift purchase and claim state."
+    }
+  ],
+  "nativeEvents": [
+    { "sourceActiveId": "new-active:1", "name": "Daily Recharge Streak", "startDay": 1, "durationDays": 14, "repeatEveryDays": 30, "repeatCount": 13 },
+    { "sourceActiveId": "new-active:10001", "name": "Lord Privilege Card", "startDay": 1, "durationDays": 365, "repeatEveryDays": 0, "repeatCount": 1 },
+    { "sourceActiveId": "local-memory-card-v1", "name": "Memory Flips", "startDay": 1, "durationDays": 7, "repeatEveryDays": 84, "repeatCount": 4 }
+  ],
+  "excludedUntilSupported": [
+    "Angel Guardian gift rows have no release item rewards.",
+    "Guard Recruitment Order and Return Battle Pass rows have no release item rewards.",
+    "Return Gifts are reserved for returning-character eligibility, which is not established by the release catalog.",
+    "Season Battle Pass release package has no item reward and its season activation window is not bound to the server-day clock."
+  ]
+}

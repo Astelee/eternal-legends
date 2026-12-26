@@ -1,0 +1,604 @@
+{
+    "t_s_guardexpedition": [
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,80|2273101,5|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 101,
+            "MonsterId": "390010101,1|390010101,3",
+            "NodeId": 1,
+            "SweepRewards": "2273101,1|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,84|2273101,10|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 102,
+            "MonsterId": "390010202,3|390010202,9",
+            "NodeId": 2,
+            "SweepRewards": "2273101,2|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,88|2273101,15|-500,10",
+            "Icon": "/head_monster001b.jpg",
+            "Id": 103,
+            "MonsterId": "390010302,3|390010302,9",
+            "NodeId": 3,
+            "SweepRewards": "2273101,3|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,92|2273101,20|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 104,
+            "MonsterId": "390010402,3|390010402,9",
+            "NodeId": 4,
+            "SweepRewards": "2273101,4|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "3900105,5",
+            "FirstRewards": "2271001,96|2273101,25|-500,10",
+            "Icon": "/head_monster002A.jpg",
+            "Id": 105,
+            "MonsterId": "390010501,1|390010501,7",
+            "NodeId": 5,
+            "SweepRewards": "2273101,5|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,100|2273101,30|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 106,
+            "MonsterId": "390010601,1|390010601,3|390010601,7",
+            "NodeId": 6,
+            "SweepRewards": "2273101,6|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,104|2273101,35|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 107,
+            "MonsterId": "390010702,3|390010702,9|390010701,1",
+            "NodeId": 7,
+            "SweepRewards": "2273101,7|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,108|2273101,40|-500,10",
+            "Icon": "/head_monster019A.jpg",
+            "Id": 108,
+            "MonsterId": "390010802,3|390010802,9|390010801,1",
+            "NodeId": 8,
+            "SweepRewards": "2273101,8|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "",
+            "FirstRewards": "2271001,112|2273101,45|-500,10",
+            "Icon": "/head_monster008a.jpg",
+            "Id": 109,
+            "MonsterId": "390010902,3|390010902,9|390010901,1",
+            "NodeId": 9,
+            "SweepRewards": "2273101,9|2273005,2"
+        },
+        {
+            "AreaId": 1,
+            "BossId": "3900110,5",
+            "FirstRewards": "2271001,116|2273101,50|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 110,
+            "MonsterId": "390011001,1|390011001,7",
+            "NodeId": 10,
+            "SweepRewards": "2273101,10|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,120|2273101,55|-500,10",
+            "Icon": "/head_monster006A.jpg",
+            "Id": 201,
+            "MonsterId": "390020101,1|390020101,3|390020101,7|390020101,9",
+            "NodeId": 1,
+            "SweepRewards": "2273101,11|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,124|2273101,60|-500,10",
+            "Icon": "/head_monster006A.jpg",
+            "Id": 202,
+            "MonsterId": "390020202,3|390020202,9|390020201,1|390020201,7",
+            "NodeId": 2,
+            "SweepRewards": "2273101,12|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,128|2273101,65|-500,10",
+            "Icon": "/head_monster006C.jpg",
+            "Id": 203,
+            "MonsterId": "390020302,3|390020302,9|390020301,1|390020301,7",
+            "NodeId": 3,
+            "SweepRewards": "2273101,13|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,132|2273101,70|-500,10",
+            "Icon": "/head_monster006A.jpg",
+            "Id": 204,
+            "MonsterId": "390020402,3|390020402,9|390020401,1|390020403,7",
+            "NodeId": 4,
+            "SweepRewards": "2273101,14|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "3900205,5",
+            "FirstRewards": "2271001,136|2273101,75|-500,10",
+            "Icon": "/head_monster011A.jpg",
+            "Id": 205,
+            "MonsterId": "390020501,1|390020501,7",
+            "NodeId": 5,
+            "SweepRewards": "2273101,15|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,140|2273101,80|-500,10",
+            "Icon": "/head_monster006A.jpg",
+            "Id": 206,
+            "MonsterId": "390020601,1|390020601,3|390020601,7|390020601,9",
+            "NodeId": 6,
+            "SweepRewards": "2273101,16|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,144|2273101,85|-500,10",
+            "Icon": "/head_monster006A.jpg",
+            "Id": 207,
+            "MonsterId": "390020702,3|390020702,9|390020701,1|390020701,7",
+            "NodeId": 7,
+            "SweepRewards": "2273101,17|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,148|2273101,90|-500,10",
+            "Icon": "/head_monster019A.jpg",
+            "Id": 208,
+            "MonsterId": "390020802,3|390020802,9|390020801,1|390020801,7",
+            "NodeId": 8,
+            "SweepRewards": "2273101,18|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "",
+            "FirstRewards": "2271001,152|2273101,95|-500,10",
+            "Icon": "/head_monster006A.jpg",
+            "Id": 209,
+            "MonsterId": "390020902,3|390020902,9|390020901,1|390020903,7",
+            "NodeId": 9,
+            "SweepRewards": "2273101,19|2273005,4"
+        },
+        {
+            "AreaId": 2,
+            "BossId": "3900210,5",
+            "FirstRewards": "2271001,156|2273101,100|-500,10",
+            "Icon": "/head_monster014A.jpg",
+            "Id": 210,
+            "MonsterId": "390021001,1|390021001,7",
+            "NodeId": 10,
+            "SweepRewards": "2273101,20|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,80|2273101,105|-500,10",
+            "Icon": "/head_monster008C.jpg",
+            "Id": 301,
+            "MonsterId": "390030101,1|390030101,3|390030101,7|390030101,9",
+            "NodeId": 1,
+            "SweepRewards": "2273101,21|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,84|2273101,110|-500,10",
+            "Icon": "/head_monster008C.jpg",
+            "Id": 302,
+            "MonsterId": "390030202,3|390030202,9|390030201,1|390030201,7",
+            "NodeId": 2,
+            "SweepRewards": "2273101,22|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,88|2273101,115|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 303,
+            "MonsterId": "390030302,3|390030302,9|390030301,1|390030301,7",
+            "NodeId": 3,
+            "SweepRewards": "2273101,23|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,92|2273101,120|-500,10",
+            "Icon": "/head_monster008C.jpg",
+            "Id": 304,
+            "MonsterId": "390030402,3|390030402,9|390030401,1|390030403,7",
+            "NodeId": 4,
+            "SweepRewards": "2273101,24|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "3900305,5",
+            "FirstRewards": "2271003,96|2273101,125|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 305,
+            "MonsterId": "390030501,1|390030501,7",
+            "NodeId": 5,
+            "SweepRewards": "2273101,25|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,100|2273101,130|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 306,
+            "MonsterId": "390030601,1|390030601,3|390030601,7|390030601,9",
+            "NodeId": 6,
+            "SweepRewards": "2273101,26|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,104|2273101,135|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 307,
+            "MonsterId": "390030702,3|390030702,9|390030701,1|390030701,7",
+            "NodeId": 7,
+            "SweepRewards": "2273101,27|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,108|2273101,140|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 308,
+            "MonsterId": "390030802,3|390030802,9|390030801,1|390030801,7",
+            "NodeId": 8,
+            "SweepRewards": "2273101,28|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "",
+            "FirstRewards": "2271003,112|2273101,145|-500,10",
+            "Icon": "/head_monster009C.jpg",
+            "Id": 309,
+            "MonsterId": "390030902,3|390030902,9|390030901,1|390030903,7",
+            "NodeId": 9,
+            "SweepRewards": "2273101,29|2273005,6"
+        },
+        {
+            "AreaId": 3,
+            "BossId": "3900310,5",
+            "FirstRewards": "2271003,116|2273101,150|-500,10",
+            "Icon": "/head_boss002.jpg",
+            "Id": 310,
+            "MonsterId": "390031001,1|390031001,7",
+            "NodeId": 10,
+            "SweepRewards": "2273101,30|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,120|2273101,155|-500,10",
+            "Icon": "/head_monster001c.jpg",
+            "Id": 401,
+            "MonsterId": "390040101,1|390040101,3|390040101,7|390040101,9",
+            "NodeId": 1,
+            "SweepRewards": "2273101,31|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,124|2273101,160|-500,10",
+            "Icon": "/head_monster001c.jpg",
+            "Id": 402,
+            "MonsterId": "390040202,3|390040202,9|390040201,1|390040201,7",
+            "NodeId": 2,
+            "SweepRewards": "2273101,32|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,128|2273101,165|-500,10",
+            "Icon": "/head_monster020A.jpg",
+            "Id": 403,
+            "MonsterId": "390040302,3|390040302,9|390040301,1|390040301,7",
+            "NodeId": 3,
+            "SweepRewards": "2273101,33|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,132|2273101,170|-500,10",
+            "Icon": "/head_monster001c.jpg",
+            "Id": 404,
+            "MonsterId": "390040402,3|390040402,9|390040401,1|390040403,7",
+            "NodeId": 4,
+            "SweepRewards": "2273101,34|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "3900405,5",
+            "FirstRewards": "2271003,136|2273101,175|-500,10",
+            "Icon": "/head_monster016A.jpg",
+            "Id": 405,
+            "MonsterId": "390040501,1|390040501,7",
+            "NodeId": 5,
+            "SweepRewards": "2273101,35|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,140|2273101,180|-500,10",
+            "Icon": "/head_monster003A.jpg",
+            "Id": 406,
+            "MonsterId": "390040601,1|390040601,3|390040601,7|390040601,9",
+            "NodeId": 6,
+            "SweepRewards": "2273101,36|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,144|2273101,185|-500,10",
+            "Icon": "/head_monster003A.jpg",
+            "Id": 407,
+            "MonsterId": "390040702,3|390040702,9|390040701,1|390040701,7",
+            "NodeId": 7,
+            "SweepRewards": "2273101,37|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,148|2273101,190|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 408,
+            "MonsterId": "390040802,3|390040802,9|390040801,1|390040801,7",
+            "NodeId": 8,
+            "SweepRewards": "2273101,38|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "",
+            "FirstRewards": "2271003,152|2273101,195|-500,10",
+            "Icon": "/head_monster003A.jpg",
+            "Id": 409,
+            "MonsterId": "390040902,3|390040902,9|390040901,1|390040903,7",
+            "NodeId": 9,
+            "SweepRewards": "2273101,39|2273006,3"
+        },
+        {
+            "AreaId": 4,
+            "BossId": "3900410,5",
+            "FirstRewards": "2271003,156|2273101,200|-500,10",
+            "Icon": "/head_monster002A.jpg",
+            "Id": 410,
+            "MonsterId": "390041001,1|390041001,7",
+            "NodeId": 10,
+            "SweepRewards": "2273101,40|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,80|2273101,205|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 501,
+            "MonsterId": "390050101,1|390050101,3|390050101,7|390050101,9",
+            "NodeId": 1,
+            "SweepRewards": "2273101,41|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,84|2273101,210|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 502,
+            "MonsterId": "390050202,3|390050202,9|390050201,1|390050201,7",
+            "NodeId": 2,
+            "SweepRewards": "2273101,42|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,88|2273101,215|-500,10",
+            "Icon": "/head_monster008C.jpg",
+            "Id": 503,
+            "MonsterId": "390050302,3|390050302,9|390050301,1|390050301,7",
+            "NodeId": 3,
+            "SweepRewards": "2273101,43|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,92|2273101,220|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 504,
+            "MonsterId": "390050402,3|390050402,9|390050401,1|390050403,7",
+            "NodeId": 4,
+            "SweepRewards": "2273101,44|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "3900505,5",
+            "FirstRewards": "2271005,96|2273101,225|-500,10",
+            "Icon": "/head_monster008C.jpg",
+            "Id": 505,
+            "MonsterId": "390050501,1|390050501,7",
+            "NodeId": 5,
+            "SweepRewards": "2273101,45|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,100|2273101,230|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 506,
+            "MonsterId": "390050601,1|390050601,3|390050601,7|390050601,9",
+            "NodeId": 6,
+            "SweepRewards": "2273101,46|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,104|2273101,235|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 507,
+            "MonsterId": "390050702,3|390050702,9|390050701,1|390050701,7",
+            "NodeId": 7,
+            "SweepRewards": "2273101,47|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,108|2273101,240|-500,10",
+            "Icon": "/head_monster007B.jpg",
+            "Id": 508,
+            "MonsterId": "390050802,3|390050802,9|390050801,1|390050801,7",
+            "NodeId": 8,
+            "SweepRewards": "2273101,48|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "",
+            "FirstRewards": "2271005,112|2273101,245|-500,10",
+            "Icon": "/head_monster002a.jpg",
+            "Id": 509,
+            "MonsterId": "390050902,3|390050902,9|390050901,1|390050903,7",
+            "NodeId": 9,
+            "SweepRewards": "2273101,49|2273006,4"
+        },
+        {
+            "AreaId": 5,
+            "BossId": "3900510,5",
+            "FirstRewards": "2271005,116|2273101,250|-500,10",
+            "Icon": "/head_monster007B.jpg",
+            "Id": 510,
+            "MonsterId": "390051001,1|390051001,7",
+            "NodeId": 10,
+            "SweepRewards": "2273101,50|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,120|2273101,255|-500,10",
+            "Icon": "/head_monster007B.jpg",
+            "Id": 601,
+            "MonsterId": "390060101,1|390060101,3|390060101,7|390060101,9",
+            "NodeId": 1,
+            "SweepRewards": "2273101,51|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,124|2273101,260|-500,10",
+            "Icon": "/head_monster007B.jpg",
+            "Id": 602,
+            "MonsterId": "390060202,3|390060202,9|390060201,1|390060201,7",
+            "NodeId": 2,
+            "SweepRewards": "2273101,52|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,128|2273101,265|-500,10",
+            "Icon": "/head_monster006A.jpg",
+            "Id": 603,
+            "MonsterId": "390060302,3|390060302,9|390060301,1|390060301,7",
+            "NodeId": 3,
+            "SweepRewards": "2273101,53|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,132|2273101,270|-500,10",
+            "Icon": "/head_monster007B.jpg",
+            "Id": 604,
+            "MonsterId": "390060402,3|390060402,9|390060401,1|390060403,7",
+            "NodeId": 4,
+            "SweepRewards": "2273101,54|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "3900605,5",
+            "FirstRewards": "2271005,136|2273101,275|-500,10",
+            "Icon": "/head_monster013A.jpg",
+            "Id": 605,
+            "MonsterId": "390060501,1|390060501,7",
+            "NodeId": 5,
+            "SweepRewards": "2273101,55|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,140|2273101,280|-500,10",
+            "Icon": "/head_monster007b.jpg",
+            "Id": 606,
+            "MonsterId": "390060601,1|390060601,3|390060601,7|390060601,9",
+            "NodeId": 6,
+            "SweepRewards": "2273101,56|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,144|2273101,285|-500,10",
+            "Icon": "/head_monster007b.jpg",
+            "Id": 607,
+            "MonsterId": "390060702,3|390060702,9|390060701,1|390060701,7",
+            "NodeId": 7,
+            "SweepRewards": "2273101,57|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,148|2273101,290|-500,10",
+            "Icon": "/head_monster028A.jpg",
+            "Id": 608,
+            "MonsterId": "390060802,3|390060802,9|390060801,1|390060801,7",
+            "NodeId": 8,
+            "SweepRewards": "2273101,58|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "",
+            "FirstRewards": "2271005,152|2273101,295|-500,10",
+            "Icon": "/head_monster007b.jpg",
+            "Id": 609,
+            "MonsterId": "390060902,3|390060902,9|390060901,1|390060903,7",
+            "NodeId": 9,
+            "SweepRewards": "2273101,59|2273006,5"
+        },
+        {
+            "AreaId": 6,
+            "BossId": "3900610,5",
+            "FirstRewards": "2271005,156|2273101,300|-500,10",
+            "Icon": "/head_monster010A.jpg",
+            "Id": 610,
+            "MonsterId": "390061001,1|390061001,7",
+            "NodeId": 10,
+            "SweepRewards": "2273101,60|2273006,6"
+        }
+    ]
+}

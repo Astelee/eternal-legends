@@ -1,0 +1,137 @@
+'use strict';
+
+function createWorgBattleState({ battleId, node, payload } = {}) {
+  if (!node || !payload || !Array.isArray(payload.soldiers) || !Array.isArray(payload.heros)) {
+    return null;
+  }
+  const allies = payload.soldiers.filter((entry) => Number(entry.side) === 1);
+  const enemyPawns = payload.soldiers.filter((entry) => Number(entry.side) === 2);
+  const enemyHeroes = payload.heros.filter((entry) => Number(entry.side) === 2);
+  const localGuard = (Array.isArray(payload.guards) ? payload.guards : [])
+    .find((entry) => Number(entry.side) === 1) || null;
+  const localSylph = (Array.isArray(payload.pets) ? payload.pets : [])
+    .find((entry) => Number(entry.side) === 1) || null;
+  const guardAwakeningSkillId = Math.max(0, Number(localGuard && localGuard.awakeningSkillId) || 0);
+  const enemies = [...enemyPawns, ...enemyHeroes];
+  if (!enemies.length) return null;
+
+  const allyArmyCounts = Array.isArray(payload.allyArmyCounts)
+    && payload.allyArmyCounts.length === allies.length
+    ? payload.allyArmyCounts.map((count) => Math.max(1, Number(count) || 1))
+    : allies.map(() => 1);
+
+  const enemyArmyCounts = Array.isArray(payload.enemyArmyCounts)
+    && payload.enemyArmyCounts.length === enemies.length
+    ? payload.enemyArmyCounts.map((count) => Math.max(1, Number(count) || 1))
+    : enemies.map(() => 1);
+  const enemyTemplateKinds = Array.isArray(payload.enemyTemplateKinds)
+    && payload.enemyTemplateKinds.length === enemies.length
+    ? payload.enemyTemplateKinds.map((kind) => kind === 'hero' ? 'hero' : 'pawn')
+    : [...enemyPawns.map(() => 'pawn'), ...enemyHeroes.map(() => 'hero')];
+
+  return {
+    campaignType: 'worg',
+    battleId: String(battleId || ''),
+    nodeId: Number(node.Id),
+    state: 'loading',
+    allyLivingIds: allies.map((entry) => Number(entry.livingId)),
+    allyTemplateIds: allies.map((entry) => Number(entry.tempId)),
+    allyPositions: allies.map((entry) => Number(entry.pos) || 0),
+    allyHp: allies.map((entry) => Number(entry.hp) || 1),
+    allyMaxHp: allies.map((entry) => Number(entry.maxHp) || 1),
+    allyArmyCounts,
+    enemyLivingIds: enemies.map((entry) => Number(entry.livingId)),
+    enemyHp: enemies.map((entry) => Number(entry.hp) || 1),
+    enemyMaxHp: enemies.map((entry) => Number(entry.maxHp) || 1),
+    enemyTemplateIds: enemies.map((entry) => Number(entry.tempId)),
+    enemyPositions: enemies.map((entry) => Number(entry.pos) || 0),
+    enemyTemplateKinds,
+    enemyArmyCounts,
+    heroHp: Number(payload.heros[0] && payload.heros[0].hp) || 1,
+    heroMaxHp: Number(payload.heros[0] && payload.heros[0].maxHp) || 1,
+    heroPosition: Number(payload.heros.find((entry) => Number(entry.side) === 1)?.pos) || 5,
+    heroSp: Math.max(0, Number(payload.heros[0] && payload.heros[0].sp) || 0),
+    awaken: Math.max(0, Number(payload.heros[0] && payload.heros[0].awake) || 0),
+    isSylphAwakened: false,
+    sylphSkillIds: [...new Set((payload.heros[0].changeSkillId
+      || (payload.pets && payload.pets[0] && payload.pets[0].changeSkillId) || [])
+      .map(Number).filter((id) => id > 0))],
+    sylphPetId: Number(payload.pets && payload.pets[0] && payload.pets[0].heroId) || 0,
+    sylphLivingId: Number(payload.pets && payload.pets[0] && payload.pets[0].livingId) || 0,
+    sylphPhysicalAttack: Number(payload.pets && payload.pets[0] && payload.pets[0].phyAttack) || 0,
+    sylphMagicAttack: Number(payload.pets && payload.pets[0] && payload.pets[0].magAttack) || 0,
+    sylphActor: localSylph ? {
+      heroId: Number(localSylph.heroId) || 0,
+      livingId: Number(localSylph.livingId) || 0,
+      tempId: Number(localSylph.tempId) || 0,
+      nickName: String(localSylph.nickName || 'Sylph'),
+      hp: Math.max(0, Number(localSylph.hp) || 0),
+      maxHp: Math.max(1, Number(localSylph.maxHp) || Number(localSylph.hp) || 1),
+      pos: Number(localSylph.pos) || 0,
+      phyAttack: Number(localSylph.phyAttack) || 0,
+      magAttack: Number(localSylph.magAttack) || 0,
+      sp: Math.max(0, Number(localSylph.sp) || 0),
+      skillIds: Array.isArray(localSylph.skillId) ? [...localSylph.skillId] : [],
+      activeSkillIds: Array.isArray(localSylph.skillId) ? [...localSylph.skillId] : [],
+      learnedSkillIds: Array.isArray(localSylph.changeSkillId) ? [...localSylph.changeSkillId] : [],
+      passiveSkillIds: String(localSylph.changeSkills || '').split(/[|,;]/)
+        .map(Number).filter((id) => id > 0),
+      skillCursor: 0,
+    } : null,
+    sylphPassiveStats: payload.sylphPassiveStats || {},
+    heroRuneSkills: Array.isArray(payload._heroRuneSkills) ? payload._heroRuneSkills : [],
+    heroRuneUseCounts: {},
+    guardActor: localGuard ? {
+      heroId: Number(localGuard.heroId) || 0,
+      livingId: Number(localGuard.livingId) || 0,
+      tempId: Number(localGuard.tempId) || 0,
+      nickName: String(localGuard.nickName || 'Guard'),
+      phyAttack: Number(localGuard.phyAttack) || 0,
+      magAttack: Number(localGuard.magAttack) || 0,
+      hp: Math.max(1, Number(localGuard.hp) || 1),
+      maxHp: Math.max(1, Number(localGuard.maxHp) || Number(localGuard.hp) || 1),
+      pos: Number(localGuard.pos) || 0,
+      sp: Math.max(0, Number(localGuard.sp) || 0),
+      spMax: Math.max(0, Number(localGuard.spMax) || 0),
+      ragePerAction: Math.max(0, Number(localGuard.ragePerAction) || 0),
+      awaken: Math.max(0, Number(localGuard.upaniValue) || 0),
+      awakenPerAction: Math.max(0, Number(localGuard.awakenPerAction) || 0),
+    } : null,
+    guardSkillIds: localGuard && Array.isArray(localGuard.skillId)
+      ? [...new Set(localGuard.skillId.map(Number)
+        .filter((id) => id > 0 && id !== guardAwakeningSkillId))] : [],
+    guardAwakeningSkillId,
+    guardSkillCursor: 0,
+    queuedGuardAwakeningSkillId: 0,
+    guardAwakeningResumeAttacker: '',
+    guardFollowupPending: false,
+    activeSkillBuffers: Array.isArray(payload._passiveSkillStatuses)
+      ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
+    activeSkillShields: Array.isArray(payload._passiveSkillShields)
+      ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
+    heroGp: Number(node.HeroGP) || 0,
+    actionPending: false,
+    awaitingBlessingSkillInput: false,
+    awaitingPlayerAction: false,
+    queuedHeroSkillId: 0,
+    queuedBlessingSkillId: 0,
+    turnTimer: null,
+    nextAttacker: 'hero',
+    turn: 0,
+    round: 0,
+    enemyTurnQueue: [],
+    allyTurnQueue: [],
+  };
+}
+
+function resolveCampaignEnemyTemplate(battle, enemyIndex, pawnTemplates, playerTemplates) {
+  if (!battle || !Array.isArray(battle.enemyTemplateIds)) return null;
+  const templateId = Number(battle.enemyTemplateIds[enemyIndex]);
+  if (!(templateId > 0)) return null;
+  if (battle.enemyTemplateKinds && battle.enemyTemplateKinds[enemyIndex] === 'hero') {
+    return (playerTemplates || []).find((template) => Number(template.TemplateId) === templateId) || null;
+  }
+  return pawnTemplates && pawnTemplates.get(templateId) || null;
+}
+
+module.exports = { createWorgBattleState, resolveCampaignEnemyTemplate };

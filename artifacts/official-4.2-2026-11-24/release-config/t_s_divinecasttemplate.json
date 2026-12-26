@@ -1,0 +1,18 @@
+{
+    "t_s_divinecasttemplate": [
+        {
+            "EquipQuality": 5,
+            "Id": 1,
+            "LimitLevel": 100,
+            "MaxLevel": 80,
+            "MinLevel": 80
+        },
+        {
+            "EquipQuality": 6,
+            "Id": 2,
+            "LimitLevel": 100,
+            "MaxLevel": 80,
+            "MinLevel": 80
+        }
+    ]
+}

@@ -1,0 +1,68 @@
+{
+    "t_s_activitypasstask": [
+        {
+            "ActiveType": 154,
+            "Id": 1001,
+            "Point": 100,
+            "Target": 3,
+            "TaskType": 46,
+            "Type": 1
+        },
+        {
+            "ActiveType": 154,
+            "Id": 1002,
+            "Point": 100,
+            "Target": 5,
+            "TaskType": 8,
+            "Type": 1
+        },
+        {
+            "ActiveType": 154,
+            "Id": 1003,
+            "Point": 100,
+            "Target": 5,
+            "TaskType": 19,
+            "Type": 1
+        },
+        {
+            "ActiveType": 154,
+            "Id": 1004,
+            "Point": 100,
+            "Target": 3,
+            "TaskType": 86,
+            "Type": 1
+        },
+        {
+            "ActiveType": 154,
+            "Id": 2001,
+            "Point": 50,
+            "Target": 9,
+            "TaskType": 2,
+            "Type": 2
+        },
+        {
+            "ActiveType": 154,
+            "Id": 2002,
+            "Point": 50,
+            "Target": 1,
+            "TaskType": 12,
+            "Type": 2
+        },
+        {
+            "ActiveType": 154,
+            "Id": 2003,
+            "Point": 50,
+            "Target": 300,
+            "TaskType": 20,
+            "Type": 2
+        },
+        {
+            "ActiveType": 154,
+            "Id": 2004,
+            "Point": 50,
+            "Target": 10,
+            "TaskType": 84,
+            "Type": 2
+        }
+    ]
+}

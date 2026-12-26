@@ -1,0 +1,202 @@
+{
+    "t_s_petpromotion": [
+        {
+            "Material": 101105,
+            "MaterialOrder": 1,
+            "MaterialType": 101,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 101305,
+            "TemplateId": 1
+        },
+        {
+            "Material": 101205,
+            "MaterialOrder": 2,
+            "MaterialType": 101,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 101305,
+            "TemplateId": 2
+        },
+        {
+            "Material": 102105,
+            "MaterialOrder": 1,
+            "MaterialType": 102,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 102305,
+            "TemplateId": 3
+        },
+        {
+            "Material": 102205,
+            "MaterialOrder": 2,
+            "MaterialType": 102,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 102305,
+            "TemplateId": 4
+        },
+        {
+            "Material": 103105,
+            "MaterialOrder": 1,
+            "MaterialType": 103,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 103305,
+            "TemplateId": 5
+        },
+        {
+            "Material": 103205,
+            "MaterialOrder": 2,
+            "MaterialType": 103,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 103305,
+            "TemplateId": 6
+        },
+        {
+            "Material": 104105,
+            "MaterialOrder": 1,
+            "MaterialType": 104,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 104305,
+            "TemplateId": 7
+        },
+        {
+            "Material": 104205,
+            "MaterialOrder": 2,
+            "MaterialType": 104,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 104305,
+            "TemplateId": 8
+        },
+        {
+            "Material": 105105,
+            "MaterialOrder": 1,
+            "MaterialType": 105,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000|2125125,500",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 105305,
+            "TemplateId": 9
+        },
+        {
+            "Material": 105205,
+            "MaterialOrder": 2,
+            "MaterialType": 105,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000|2125125,500",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 105305,
+            "TemplateId": 10
+        },
+        {
+            "Material": 106105,
+            "MaterialOrder": 1,
+            "MaterialType": 106,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000|2125125,500",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 106305,
+            "TemplateId": 11
+        },
+        {
+            "Material": 106205,
+            "MaterialOrder": 2,
+            "MaterialType": 106,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125123,2000|2125124,2000|2125125,500",
+            "NeedType": "1,2|2,1|3,1",
+            "Product": 106305,
+            "TemplateId": 12
+        },
+        {
+            "Material": 101307,
+            "MaterialOrder": 3,
+            "MaterialType": 101,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125126,2000|2125127,2000|2125134,500",
+            "NeedType": "1,3|2,1|3,1",
+            "Product": 101407,
+            "TemplateId": 13
+        },
+        {
+            "Material": 102307,
+            "MaterialOrder": 3,
+            "MaterialType": 102,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125126,2000|2125127,2000|2125130,500",
+            "NeedType": "1,3|2,1|3,1",
+            "Product": 102407,
+            "TemplateId": 14
+        },
+        {
+            "Material": 103307,
+            "MaterialOrder": 3,
+            "MaterialType": 103,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125126,2000|2125127,2000|2125134,500",
+            "NeedType": "1,3|2,1|3,1",
+            "Product": 103407,
+            "TemplateId": 15
+        },
+        {
+            "Material": 104307,
+            "MaterialOrder": 3,
+            "MaterialType": 104,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125126,2000|2125127,2000|2125130,500",
+            "NeedType": "1,3|2,1|3,1",
+            "Product": 104407,
+            "TemplateId": 16
+        },
+        {
+            "Material": 105307,
+            "MaterialOrder": 3,
+            "MaterialType": 105,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125126,2000|2125127,2000|2125128,500",
+            "NeedType": "1,3|2,1|3,1",
+            "Product": 105407,
+            "TemplateId": 17
+        },
+        {
+            "Material": 106307,
+            "MaterialOrder": 3,
+            "MaterialType": 106,
+            "NeedDiamond": 0,
+            "NeedGold": 5000000,
+            "NeedItem": "2125126,2000|2125127,2000|2125128,500",
+            "NeedType": "1,3|2,1|3,1",
+            "Product": 106407,
+            "TemplateId": 18
+        }
+    ]
+}

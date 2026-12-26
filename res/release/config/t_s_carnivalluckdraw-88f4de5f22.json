@@ -1,0 +1,380 @@
+{
+    "t_s_carnivalluckdraw": [
+        {
+            "Id": 1101,
+            "Item": 2131152,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 800,
+            "SonType": 1
+        },
+        {
+            "Id": 1102,
+            "Item": 2271001,
+            "ItemNum": 100,
+            "MasterType": 1,
+            "Random": 800,
+            "SonType": 1
+        },
+        {
+            "Id": 1103,
+            "Item": 2125148,
+            "ItemNum": 20,
+            "MasterType": 1,
+            "Random": 800,
+            "SonType": 1
+        },
+        {
+            "Id": 1104,
+            "Item": 208054,
+            "ItemNum": 5,
+            "MasterType": 1,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 1105,
+            "Item": 2125150,
+            "ItemNum": 5,
+            "MasterType": 1,
+            "Random": 800,
+            "SonType": 1
+        },
+        {
+            "Id": 1106,
+            "Item": 2060509,
+            "ItemNum": 5,
+            "MasterType": 1,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 1107,
+            "Item": 2126203,
+            "ItemNum": 3,
+            "MasterType": 1,
+            "Random": 500,
+            "SonType": 1
+        },
+        {
+            "Id": 1108,
+            "Item": 208020,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 700,
+            "SonType": 1
+        },
+        {
+            "Id": 1109,
+            "Item": 208067,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 300,
+            "SonType": 1
+        },
+        {
+            "Id": 1110,
+            "Item": 2272011,
+            "ItemNum": 10,
+            "MasterType": 1,
+            "Random": 500,
+            "SonType": 1
+        },
+        {
+            "Id": 1111,
+            "Item": 208054,
+            "ItemNum": 10,
+            "MasterType": 1,
+            "Random": 200,
+            "SonType": 1
+        },
+        {
+            "Id": 1112,
+            "Item": 208051,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 800,
+            "SonType": 1
+        },
+        {
+            "Id": 1113,
+            "Item": 3040001,
+            "ItemNum": 3,
+            "MasterType": 1,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 1114,
+            "Item": 208053,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 300,
+            "SonType": 1
+        },
+        {
+            "Id": 1201,
+            "Item": 208054,
+            "ItemNum": 25,
+            "MasterType": 1,
+            "Random": 45,
+            "SonType": 2
+        },
+        {
+            "Id": 1202,
+            "Item": 2170005,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 160,
+            "SonType": 2
+        },
+        {
+            "Id": 1203,
+            "Item": 208054,
+            "ItemNum": 50,
+            "MasterType": 1,
+            "Random": 35,
+            "SonType": 2
+        },
+        {
+            "Id": 1204,
+            "Item": 208055,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 120,
+            "SonType": 2
+        },
+        {
+            "Id": 1205,
+            "Item": 208054,
+            "ItemNum": 75,
+            "MasterType": 1,
+            "Random": 20,
+            "SonType": 2
+        },
+        {
+            "Id": 1206,
+            "Item": 2300302,
+            "ItemNum": 10,
+            "MasterType": 1,
+            "Random": 60,
+            "SonType": 2
+        },
+        {
+            "Id": 1207,
+            "Item": 208054,
+            "ItemNum": 100,
+            "MasterType": 1,
+            "Random": 10,
+            "SonType": 2
+        },
+        {
+            "Id": 1208,
+            "Item": 2127200,
+            "ItemNum": 1,
+            "MasterType": 1,
+            "Random": 50,
+            "SonType": 2
+        },
+        {
+            "Id": 3101,
+            "Item": 2126203,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 3102,
+            "Item": 208008,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 3103,
+            "Item": 2271001,
+            "ItemNum": 5,
+            "MasterType": 3,
+            "Random": 1200,
+            "SonType": 1
+        },
+        {
+            "Id": 3104,
+            "Item": 208017,
+            "ItemNum": 2,
+            "MasterType": 3,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 3105,
+            "Item": 2131021,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 3106,
+            "Item": 208052,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 3107,
+            "Item": 2125083,
+            "ItemNum": 3,
+            "MasterType": 3,
+            "Random": 700,
+            "SonType": 1
+        },
+        {
+            "Id": 3108,
+            "Item": 2300001,
+            "ItemNum": 5,
+            "MasterType": 3,
+            "Random": 1000,
+            "SonType": 1
+        },
+        {
+            "Id": 3109,
+            "Item": 2125148,
+            "ItemNum": 10,
+            "MasterType": 3,
+            "Random": 500,
+            "SonType": 1
+        },
+        {
+            "Id": 3110,
+            "Item": 2272011,
+            "ItemNum": 2,
+            "MasterType": 3,
+            "Random": 500,
+            "SonType": 1
+        },
+        {
+            "Id": 3111,
+            "Item": 9020001,
+            "ItemNum": 100,
+            "MasterType": 3,
+            "Random": 300,
+            "SonType": 1
+        },
+        {
+            "Id": 3112,
+            "Item": 2125084,
+            "ItemNum": 3,
+            "MasterType": 3,
+            "Random": 700,
+            "SonType": 1
+        },
+        {
+            "Id": 3113,
+            "Item": 2032101,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 50,
+            "SonType": 1
+        },
+        {
+            "Id": 3114,
+            "Item": 2131139,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 25,
+            "SonType": 1
+        },
+        {
+            "Id": 3115,
+            "Item": 208062,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 25,
+            "SonType": 1
+        },
+        {
+            "Id": 3201,
+            "Item": -5600,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 55,
+            "SonType": 2
+        },
+        {
+            "Id": 3202,
+            "Item": -5600,
+            "ItemNum": 2,
+            "MasterType": 3,
+            "Random": 35,
+            "SonType": 2
+        },
+        {
+            "Id": 3203,
+            "Item": -5600,
+            "ItemNum": 5,
+            "MasterType": 3,
+            "Random": 7,
+            "SonType": 2
+        },
+        {
+            "Id": 3204,
+            "Item": -5600,
+            "ItemNum": 10,
+            "MasterType": 3,
+            "Random": 2,
+            "SonType": 2
+        },
+        {
+            "Id": 3205,
+            "Item": -5600,
+            "ItemNum": 20,
+            "MasterType": 3,
+            "Random": 1,
+            "SonType": 2
+        },
+        {
+            "Id": 3206,
+            "Item": -5600,
+            "ItemNum": 1,
+            "MasterType": 3,
+            "Random": 55,
+            "SonType": 2
+        },
+        {
+            "Id": 3207,
+            "Item": -5600,
+            "ItemNum": 2,
+            "MasterType": 3,
+            "Random": 35,
+            "SonType": 2
+        },
+        {
+            "Id": 3208,
+            "Item": -5600,
+            "ItemNum": 5,
+            "MasterType": 3,
+            "Random": 7,
+            "SonType": 2
+        },
+        {
+            "Id": 3209,
+            "Item": -5600,
+            "ItemNum": 10,
+            "MasterType": 3,
+            "Random": 2,
+            "SonType": 2
+        },
+        {
+            "Id": 3210,
+            "Item": -5600,
+            "ItemNum": 20,
+            "MasterType": 3,
+            "Random": 1,
+            "SonType": 2
+        }
+    ]
+}

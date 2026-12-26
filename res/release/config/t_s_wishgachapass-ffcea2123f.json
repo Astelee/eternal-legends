@@ -1,0 +1,516 @@
+{
+    "t_s_wishgachapass": [
+        {
+            "FreeReward": "2273101,1",
+            "Grade": -1,
+            "Id": 10000,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": ""
+        },
+        {
+            "FreeReward": "2273005,10",
+            "Grade": 1,
+            "Id": 10001,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 2,
+            "Id": 10002,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271001,50",
+            "Grade": 3,
+            "Id": 10003,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 4,
+            "Id": 10004,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 5,
+            "Id": 10005,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271005,25",
+            "Grade": 6,
+            "Id": 10006,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2269002,10",
+            "Grade": 7,
+            "Id": 10007,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 8,
+            "Id": 10008,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272011,10",
+            "Grade": 9,
+            "Id": 10009,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272001,3",
+            "Grade": 10,
+            "Id": 10010,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 11,
+            "Id": 10011,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 12,
+            "Id": 10012,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272002,1",
+            "Grade": 13,
+            "Id": 10013,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 14,
+            "Id": 10014,
+            "IsTips": 0,
+            "Issue": 1,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273002,5",
+            "Grade": 15,
+            "Id": 10015,
+            "IsTips": 1,
+            "Issue": 1,
+            "PayReward": "208091,10|209104,10"
+        },
+        {
+            "FreeReward": "2273101,1",
+            "Grade": -1,
+            "Id": 20000,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": ""
+        },
+        {
+            "FreeReward": "2273005,10",
+            "Grade": 1,
+            "Id": 20001,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 2,
+            "Id": 20002,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271001,50",
+            "Grade": 3,
+            "Id": 20003,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 4,
+            "Id": 20004,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 5,
+            "Id": 20005,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271005,25",
+            "Grade": 6,
+            "Id": 20006,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2269002,10",
+            "Grade": 7,
+            "Id": 20007,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 8,
+            "Id": 20008,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272011,10",
+            "Grade": 9,
+            "Id": 20009,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272001,3",
+            "Grade": 10,
+            "Id": 20010,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 11,
+            "Id": 20011,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 12,
+            "Id": 20012,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272002,1",
+            "Grade": 13,
+            "Id": 20013,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 14,
+            "Id": 20014,
+            "IsTips": 0,
+            "Issue": 2,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273002,5",
+            "Grade": 15,
+            "Id": 20015,
+            "IsTips": 1,
+            "Issue": 2,
+            "PayReward": "208091,10|209105,10"
+        },
+        {
+            "FreeReward": "2273101,1",
+            "Grade": -1,
+            "Id": 30000,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": ""
+        },
+        {
+            "FreeReward": "2273005,10",
+            "Grade": 1,
+            "Id": 30001,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 2,
+            "Id": 30002,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271001,50",
+            "Grade": 3,
+            "Id": 30003,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 4,
+            "Id": 30004,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 5,
+            "Id": 30005,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271005,25",
+            "Grade": 6,
+            "Id": 30006,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2269002,10",
+            "Grade": 7,
+            "Id": 30007,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 8,
+            "Id": 30008,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272011,10",
+            "Grade": 9,
+            "Id": 30009,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272001,3",
+            "Grade": 10,
+            "Id": 30010,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 11,
+            "Id": 30011,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 12,
+            "Id": 30012,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272002,1",
+            "Grade": 13,
+            "Id": 30013,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 14,
+            "Id": 30014,
+            "IsTips": 0,
+            "Issue": 3,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273002,5",
+            "Grade": 15,
+            "Id": 30015,
+            "IsTips": 1,
+            "Issue": 3,
+            "PayReward": "208091,10|2273051,10"
+        },
+        {
+            "FreeReward": "2273101,1",
+            "Grade": -1,
+            "Id": 40000,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": ""
+        },
+        {
+            "FreeReward": "2273005,10",
+            "Grade": 1,
+            "Id": 40001,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 2,
+            "Id": 40002,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271001,50",
+            "Grade": 3,
+            "Id": 40003,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 4,
+            "Id": 40004,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 5,
+            "Id": 40005,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271005,25",
+            "Grade": 6,
+            "Id": 40006,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2269002,10",
+            "Grade": 7,
+            "Id": 40007,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 8,
+            "Id": 40008,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272011,10",
+            "Grade": 9,
+            "Id": 40009,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272001,3",
+            "Grade": 10,
+            "Id": 40010,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2271003,25",
+            "Grade": 11,
+            "Id": 40011,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,200|208091,5"
+        },
+        {
+            "FreeReward": "208092,100",
+            "Grade": 12,
+            "Id": 40012,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2272002,1",
+            "Grade": 13,
+            "Id": 40013,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273006,5",
+            "Grade": 14,
+            "Id": 40014,
+            "IsTips": 0,
+            "Issue": 4,
+            "PayReward": "208092,100|208091,1"
+        },
+        {
+            "FreeReward": "2273002,5",
+            "Grade": 15,
+            "Id": 40015,
+            "IsTips": 1,
+            "Issue": 4,
+            "PayReward": "208091,10|2273052,10"
+        }
+    ]
+}

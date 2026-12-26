@@ -1,0 +1,328 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  ownedFashionTemplateIds,
+  markFashionBookSeen,
+  fashionBookPayload,
+  fashionInfoPayload,
+  fashionAppraisalSkillIds,
+  tryIdentifyFashion,
+  validateFashionAppearance,
+  validateFashionAppearanceOwnership,
+  tryEngulfFashionItem,
+  fashionEngulfEffects,
+} = require('./cosmetics');
+const { passiveSkillStatBonuses } = require('./skill-combat');
+
+const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
+
+function loadTable(name) {
+  const filename = fs.readdirSync(configDir)
+    .find((entry) => entry.startsWith(`${name}-`) && entry.endsWith('.json'));
+  assert.ok(filename, `bundled ${name} table exists`);
+  return JSON.parse(fs.readFileSync(path.join(configDir, filename), 'utf8'))[name];
+}
+
+const itemTemplates = new Map([
+  [1098057, { TemplateId: 1098057, MasterType: 1, SonType: 109, NeedGrades: 1, Avata: '/wing' }],
+  [1108057, { TemplateId: 1108057, MasterType: 1, SonType: 110, NeedGrades: 1, Avata: '/hair' }],
+  [1098058, { TemplateId: 1098058, MasterType: 1, SonType: 109, NeedGrades: 1, Avata: '/locked-wing' }],
+  [1118057, { TemplateId: 1118057, MasterType: 1, SonType: 111, NeedGrades: 18, Avata: '/arms' }],
+  [1128057, { TemplateId: 1128057, MasterType: 1, SonType: 112, NeedGrades: 1, Avata: '/robe' }],
+]);
+const fashionUpgradeRows = loadTable('t_s_upgradetemplate').filter((row) => Number(row.Types) === 113);
+const fashionSkillPropertyRows = loadTable('t_s_skillpropertytemplate');
+const fashionSkillBufferRows = loadTable('t_s_skillbuffertemplate');
+const releaseFashionItems = new Map(loadTable('t_s_itemtemplate')
+  .map((row) => [Number(row.TemplateId), row]));
+const releaseFashionSkills = new Map(loadTable('t_s_skilltemplate')
+  .map((row) => [Number(row.TemplateId), row]));
+
+test('release clothing Engulf levels are shared and use their shipped stat and starting-rage rows', () => {
+  const levelEight = fashionEngulfEffects(
+    { gameState: { fashionGrade: 8 } },
+    fashionUpgradeRows,
+    fashionSkillPropertyRows,
+    fashionSkillBufferRows,
+  );
+  assert.equal(levelEight.grade, 8);
+  assert.equal(levelEight.initialRage, 8);
+  assert.equal(levelEight.percentStats.Attack, 3);
+  assert.equal(levelEight.percentStats.MagicAttack, 3);
+  assert.equal(levelEight.percentStats.Defence, 3);
+  assert.equal(levelEight.percentStats.Live, 2);
+  assert.equal(levelEight.flatStats.Attack, 360);
+  assert.equal(levelEight.flatStats.Defence, 360);
+  assert.equal(levelEight.flatStats.Live, 3600);
+
+  const levelOne = fashionEngulfEffects(
+    { gameState: { fashionGrade: 1 } },
+    fashionUpgradeRows,
+    fashionSkillPropertyRows,
+    fashionSkillBufferRows,
+  );
+  assert.equal(levelOne.initialRage, 0);
+  assert.deepEqual(levelOne.percentStats, {});
+  assert.deepEqual(levelOne.flatStats, {});
+});
+
+test('fashion collection includes only appearances activated by engulfing', () => {
+  const account = { grade: 22, gameState: { inventory: [
+    { templateId: 1098057, count: 1, bagType: 1 },
+    { templateId: 1108057, count: 1, bagType: 0 },
+    { templateId: 1118057, count: 1, bagType: 7 },
+    { templateId: 1128057, count: 1, bagType: 4 },
+  ] } };
+
+  assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).info, [],
+    'clothing in inventory is not activated in the collection');
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, []);
+
+  account.gameState.unlockedFashionIds = [1098057, 1098057, 999999];
+  const book = fashionBookPayload(account, itemTemplates);
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057]);
+  assert.deepEqual(book.fashionIds, [1098057], 'the collection contains only unique valid engulfed appearances');
+});
+
+test('wearing clothing preserves the item but does not activate collection entry', () => {
+  const account = { grade: 22, gameState: { inventory: [
+    { id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 },
+    { id: 2, templateId: 1108057, count: 2, bagType: 1, pos: 3 },
+    { id: 3, templateId: 1118057, count: 1, bagType: 7, pos: 1 },
+    { id: 4, templateId: 1128057, count: 1, bagType: 0, pos: 0 },
+  ] } };
+  const appearance = {
+    wingAvata: 1098057,
+    hatAvata: 1108057,
+    armAvata: 1118057,
+    clothAvata: 1128057,
+  };
+
+  assert.equal(validateFashionAppearance(account, appearance, itemTemplates).ok, true);
+  const firstWear = validateFashionAppearanceOwnership(account, appearance, itemTemplates);
+  assert.equal(firstWear.ok, true);
+  assert.deepEqual(firstWear.newlyUnlockedTemplateIds, []);
+  assert.deepEqual(firstWear.unlockedFashionIds, []);
+  assert.deepEqual(firstWear.inventory.map((item) => [item.templateId, item.count]), [
+    [1098057, 1], [1108057, 2], [1118057, 1], [1128057, 1],
+  ]);
+
+  account.gameState = {
+    inventory: firstWear.inventory,
+    unlockedFashionIds: firstWear.unlockedFashionIds,
+    fashionAppearance: appearance,
+  };
+  const secondWear = validateFashionAppearanceOwnership(account, appearance, itemTemplates);
+  assert.equal(secondWear.ok, true);
+  assert.deepEqual(secondWear.newlyUnlockedTemplateIds, []);
+  assert.deepEqual(secondWear.inventory.map((item) => item.count), [1, 2, 1, 1]);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).info, []);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, []);
+  assert.equal(fashionInfoPayload(account, itemTemplates).clothAvata, 1128057);
+  assert.equal(fashionInfoPayload(account, itemTemplates).wingAvata, 1098057);
+});
+
+test('engulfing consumes only the selected fashion core stack and advances fashion level independently of player EXP', () => {
+  const templateCore = { TemplateId: 208020, MasterType: 2, SonType: 208 };
+  const templates = new Map([...itemTemplates, [208020, templateCore]]);
+  const account = { grade: 22, gameState: {
+    gp: 9876,
+    fashionGrade: 1,
+    fashionGp: 0,
+    inventory: [
+      { id: 1, templateId: 208020, count: 4, bagType: 1, pos: 17 },
+      { id: 2, templateId: 1098057, count: 1, bagType: 1, pos: 18 },
+    ],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const result = tryEngulfFashionItem(
+    account,
+    { bagType: 1, bagPos: 17, composeId: 208020, count: 2 },
+    templates,
+    rows,
+    new Map([['Fashion_Soul', '200']]),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.consumed, 2);
+  assert.equal(result.experienceAdded, 400);
+  assert.equal(result.fashionGrade, 2);
+  assert.equal(result.fashionGp, 100);
+  assert.equal(account.grade, 22);
+  assert.equal(account.gameState.gp, 9876);
+  assert.equal(account.gameState.inventory.find((item) => item.templateId === 208020).count, 2);
+  assert.equal(account.gameState.inventory.find((item) => item.templateId === 1098057).count, 1);
+  assert.equal(fashionInfoPayload(account, templates).grades, 2);
+  assert.equal(fashionInfoPayload(account, templates).gp, 100);
+});
+
+test('engulfing a new fashion piece consumes it and activates its style in the collection', () => {
+  const account = { grade: 22, gameState: {
+    inventory: [{ id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 }],
+  } };
+  const result = tryEngulfFashionItem(
+    account,
+    { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 },
+    itemTemplates,
+    [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }],
+    new Map([['Fashion_Wing', '1600']]),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.consumed, 1);
+  assert.equal(result.collectionUnlocked, true);
+  assert.deepEqual(result.newlyUnlockedTemplateIds, [1098057]);
+  assert.deepEqual(result.unlockedFashionIds, [1098057]);
+  assert.equal(result.experienceAdded, 1600);
+  assert.deepEqual(account.gameState.inventory, []);
+  assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057]);
+  const book = fashionBookPayload(account, itemTemplates);
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057]);
+  assert.equal(book.info[0].isSwitch, false, 'a newly engulfed style stays marked as new until opened');
+  const marked = markFashionBookSeen(account, 1098057, itemTemplates);
+  assert.equal(marked.ok, true);
+  assert.equal(marked.changed, true);
+  assert.deepEqual(account.gameState.fashionBookSeenIds, [1098057]);
+  assert.equal(fashionBookPayload(account, itemTemplates).info[0].isSwitch, true);
+  assert.equal(markFashionBookSeen(account, 1098057, itemTemplates).changed, false,
+    'reading a collection entry is idempotent');
+  assert.equal(markFashionBookSeen(account, 1108057, itemTemplates).ok, false,
+    'a style that was not engulfed cannot be marked as collected');
+});
+
+test('engulfing a duplicate collection piece consumes it and grants EXP without adding another entry', () => {
+  const account = { grade: 22, gameState: {
+    unlockedFashionIds: [1098057],
+    inventory: [{ id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 }],
+  } };
+  const result = tryEngulfFashionItem(
+    account,
+    { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 },
+    itemTemplates,
+    [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }],
+    new Map([['Fashion_Wing', '1600']]),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.consumed, 1);
+  assert.equal(result.collectionUnlocked, false);
+  assert.deepEqual(result.newlyUnlockedTemplateIds, []);
+  assert.equal(result.experienceAdded, 1600);
+  assert.deepEqual(result.unlockedFashionIds, [1098057]);
+  assert.deepEqual(account.gameState.inventory, []);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057]);
+});
+
+test('engulf rejects invalid counts, unrelated items, and max-level fashion without consuming anything', () => {
+  const account = { grade: 22, gameState: {
+    fashionGrade: 3,
+    inventory: [{ id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 }],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const invalid = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 2 }, itemTemplates, rows);
+  assert.equal(invalid.ok, false);
+  assert.equal(account.gameState.inventory[0].count, 1);
+  const maxed = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 }, itemTemplates, rows);
+  assert.equal(maxed.ok, false);
+  assert.equal(maxed.reason, 'fashion-level-maxed');
+  assert.equal(account.gameState.inventory[0].count, 1);
+});
+
+test('fashion level restrictions still apply before the item is consumed', () => {
+  const account = { grade: 17, gameState: { inventory: [
+    { templateId: 1118057, count: 1, bagType: 1 },
+  ] } };
+  const result = validateFashionAppearance(account, { armAvata: 1118057 }, itemTemplates);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'character-level-too-low');
+  assert.equal(result.requiredGrade, 18);
+  assert.equal(account.gameState.inventory[0].count, 1);
+});
+
+test('fashion identification follows release level, Gold/Core costs, chance, persistence, and max-grade rules', () => {
+  const fashionId = 1090201; // shipped wing style: Property2=4, TransformId=4
+  const item = releaseFashionItems.get(fashionId);
+  assert.ok(item);
+  assert.equal(Number(item.Property2), 4);
+  assert.equal(Number(item.TransformId), 4);
+  const account = { grade: 27, gameState: {
+    gold: 1_000_000,
+    unlockedFashionIds: [fashionId],
+    inventory: [{ id: 1, templateId: 208020, count: 12, bagType: 1, pos: 4 }],
+  } };
+
+  const first = tryIdentifyFashion(account, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0);
+  assert.equal(first.ok, true);
+  assert.equal(first.succeeded, true);
+  assert.equal(first.goldCost, 400_000, 'initial identification costs 200,000 × (6 - Property2) Gold');
+  assert.equal(first.soulCost, 0);
+  assert.equal(account.gameState.gold, 600_000);
+  const firstSkill = releaseFashionSkills.get(first.appraisalSkill);
+  assert.equal(Number(firstSkill.MasterType), 10 * Number(item.SonType));
+  assert.equal(Number(firstSkill.SonType), Number(item.Property2));
+  assert.equal(Number(firstSkill.Grades), 1);
+  assert.equal(fashionBookPayload(account, releaseFashionItems, releaseFashionSkills)
+    .info.find((entry) => Number(entry.tempId) === fashionId).appraisalSkill, first.appraisalSkill);
+  assert.deepEqual(fashionAppraisalSkillIds(account, releaseFashionItems, releaseFashionSkills), [first.appraisalSkill]);
+
+  const firstProperty = fashionSkillPropertyRows.find((row) => Number(row.TemplateId) === first.appraisalSkill);
+  assert.ok(firstProperty, 'the identified skill has release-defined stat values');
+  const firstStatBonuses = passiveSkillStatBonuses([first.appraisalSkill], releaseFashionSkills,
+    fashionSkillPropertyRows);
+  for (const key of ['Power', 'Agility', 'Intellect', 'Physique']) {
+    assert.equal(Number(firstStatBonuses.flatStats && firstStatBonuses.flatStats[key]) || 0,
+      Number(firstProperty[key]) || 0, `appraisal applies its shipped ${key} passive`);
+  }
+  const second = tryIdentifyFashion(account, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0);
+  assert.equal(second.succeeded, true);
+  assert.equal(second.goldCost, 0);
+  assert.equal(second.soulCost, 2, 'refresh consumes 6 - Property2 Fashion Cores');
+  assert.equal(Number(releaseFashionSkills.get(second.appraisalSkill).Grades), 2);
+  assert.equal(account.gameState.inventory[0].count, 10);
+
+  const failedRefresh = tryIdentifyFashion(account, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0.99);
+  assert.equal(failedRefresh.ok, true);
+  assert.equal(failedRefresh.succeeded, false, 'a roll outside the shipped 50% chance fails');
+  assert.equal(failedRefresh.appraisalSkill, second.appraisalSkill,
+    'a failed refresh retains the previous appraisal grade');
+  assert.equal(account.gameState.inventory[0].count, 8,
+    'a failed refresh consumes the Fashion Cores as the client does');
+
+  let latest = failedRefresh;
+  for (let expectedGrade = 3; expectedGrade <= 5; expectedGrade += 1) {
+    latest = tryIdentifyFashion(account, fashionId, releaseFashionItems, releaseFashionSkills,
+      fashionSkillPropertyRows, () => 0);
+    assert.equal(latest.succeeded, true);
+    assert.equal(Number(releaseFashionSkills.get(latest.appraisalSkill).Grades), expectedGrade);
+  }
+  assert.equal(account.gameState.inventory[0].count, 2);
+  const maxed = tryIdentifyFashion(account, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0);
+  assert.equal(maxed.ok, false);
+  assert.equal(maxed.reason, 'fashion-appraisal-maxed');
+  assert.equal(account.gameState.inventory[0].count, 2, 'maxed styles do not consume more cores');
+
+  const belowGate = { grade: 26, gameState: {
+    gold: 1_000_000,
+    unlockedFashionIds: [fashionId],
+    inventory: [{ templateId: 208020, count: 5, bagType: 1 }],
+  } };
+  const gated = tryIdentifyFashion(belowGate, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0);
+  assert.equal(gated.reason, 'fashion-appraisal-level-too-low');
+  assert.equal(belowGate.gameState.gold, 1_000_000);
+  assert.equal(belowGate.gameState.inventory[0].count, 5);
+
+  const failedInitial = { grade: 27, gameState: { gold: 400_000, unlockedFashionIds: [fashionId] } };
+  const initialFailure = tryIdentifyFashion(failedInitial, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0.99);
+  assert.equal(initialFailure.ok, true);
+  assert.equal(initialFailure.succeeded, false);
+  assert.equal(failedInitial.gameState.gold, 0, 'initial identification consumes its Gold on failure');
+  assert.equal(failedInitial.gameState.fashionAppraisals[fashionId], undefined);
+});

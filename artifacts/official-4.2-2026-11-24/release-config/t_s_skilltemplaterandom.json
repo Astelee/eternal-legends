@@ -1,0 +1,24 @@
+{
+    "t_s_skilltemplaterandom": [
+        {
+            "Random": 10,
+            "RandomSkillTempId": 41001001,
+            "TemplateId": 41001000
+        },
+        {
+            "Random": 20,
+            "RandomSkillTempId": 41001002,
+            "TemplateId": 41001000
+        },
+        {
+            "Random": 30,
+            "RandomSkillTempId": 41001003,
+            "TemplateId": 41001000
+        },
+        {
+            "Random": 40,
+            "RandomSkillTempId": 41001004,
+            "TemplateId": 41001000
+        }
+    ]
+}

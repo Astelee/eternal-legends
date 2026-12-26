@@ -1,0 +1,54 @@
+{
+    "t_s_equipstrengthen_attr": [
+        {
+            "GrowthValue": "1,50|2,50",
+            "StrengthenId": 1,
+            "TemplateId": 1
+        },
+        {
+            "GrowthValue": "1,60|2,60",
+            "StrengthenId": 1,
+            "TemplateId": 2
+        },
+        {
+            "GrowthValue": "1,70|2,70",
+            "StrengthenId": 1,
+            "TemplateId": 3
+        },
+        {
+            "GrowthValue": "1,80|2,80",
+            "StrengthenId": 1,
+            "TemplateId": 4
+        },
+        {
+            "GrowthValue": "1,50|2,50",
+            "StrengthenId": 1,
+            "TemplateId": 5
+        },
+        {
+            "GrowthValue": "1,50|2,50",
+            "StrengthenId": 2,
+            "TemplateId": 6
+        },
+        {
+            "GrowthValue": "1,60|2,60",
+            "StrengthenId": 2,
+            "TemplateId": 7
+        },
+        {
+            "GrowthValue": "1,70|2,70",
+            "StrengthenId": 2,
+            "TemplateId": 8
+        },
+        {
+            "GrowthValue": "1,80|2,80",
+            "StrengthenId": 2,
+            "TemplateId": 9
+        },
+        {
+            "GrowthValue": "1,50|2,50",
+            "StrengthenId": 2,
+            "TemplateId": 10
+        }
+    ]
+}

@@ -1,0 +1,132 @@
+{
+    "t_s_seasonpvplist": [
+        {
+            "Reward": "208096,7000",
+            "Sort": 1,
+            "TemplateId": 1,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6500",
+            "Sort": 2,
+            "TemplateId": 2,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6000",
+            "Sort": 3,
+            "TemplateId": 3,
+            "Topmax": 3,
+            "Topmix": 3,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5800",
+            "Sort": 4,
+            "TemplateId": 4,
+            "Topmax": 5,
+            "Topmix": 4,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5600",
+            "Sort": 5,
+            "TemplateId": 5,
+            "Topmax": 10,
+            "Topmix": 6,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5500",
+            "Sort": 6,
+            "TemplateId": 6,
+            "Topmax": 20,
+            "Topmix": 11,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5400",
+            "Sort": 7,
+            "TemplateId": 7,
+            "Topmax": 50,
+            "Topmix": 21,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5300",
+            "Sort": 8,
+            "TemplateId": 8,
+            "Topmax": 100,
+            "Topmix": 51,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5200",
+            "Sort": 9,
+            "TemplateId": 9,
+            "Topmax": 200,
+            "Topmix": 101,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5100",
+            "Sort": 10,
+            "TemplateId": 10,
+            "Topmax": 500,
+            "Topmix": 201,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5000",
+            "Sort": 11,
+            "TemplateId": 11,
+            "Topmax": 999999,
+            "Topmix": 501,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,10000|2183436,1",
+            "Sort": 1,
+            "TemplateId": 23,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,8000|2183437,1",
+            "Sort": 2,
+            "TemplateId": 24,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,6000|2183437,1",
+            "Sort": 3,
+            "TemplateId": 25,
+            "Topmax": 4,
+            "Topmix": 3,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,5000",
+            "Sort": 4,
+            "TemplateId": 26,
+            "Topmax": 8,
+            "Topmix": 5,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,4000",
+            "Sort": 5,
+            "TemplateId": 27,
+            "Topmax": 12,
+            "Topmix": 9,
+            "Type": 2
+        }
+    ]
+}

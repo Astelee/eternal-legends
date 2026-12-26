@@ -1,0 +1,484 @@
+{
+    "t_s_equipstrengthen": [
+        {
+            "Gold": 15185975,
+            "Level": 81,
+            "Rate": 10,
+            "TemplateId": 1
+        },
+        {
+            "Gold": 15601478,
+            "Level": 82,
+            "Rate": 10,
+            "TemplateId": 2
+        },
+        {
+            "Gold": 16023106,
+            "Level": 83,
+            "Rate": 10,
+            "TemplateId": 3
+        },
+        {
+            "Gold": 16450874,
+            "Level": 84,
+            "Rate": 10,
+            "TemplateId": 4
+        },
+        {
+            "Gold": 16884797,
+            "Level": 85,
+            "Rate": 10,
+            "TemplateId": 5
+        },
+        {
+            "Gold": 17324889,
+            "Level": 86,
+            "Rate": 10,
+            "TemplateId": 6
+        },
+        {
+            "Gold": 17771166,
+            "Level": 87,
+            "Rate": 10,
+            "TemplateId": 7
+        },
+        {
+            "Gold": 18223640,
+            "Level": 88,
+            "Rate": 10,
+            "TemplateId": 8
+        },
+        {
+            "Gold": 18682327,
+            "Level": 89,
+            "Rate": 10,
+            "TemplateId": 9
+        },
+        {
+            "Gold": 19147241,
+            "Level": 90,
+            "Rate": 10,
+            "TemplateId": 10
+        },
+        {
+            "Gold": 19618395,
+            "Level": 91,
+            "Rate": 10,
+            "TemplateId": 11
+        },
+        {
+            "Gold": 20095803,
+            "Level": 92,
+            "Rate": 10,
+            "TemplateId": 12
+        },
+        {
+            "Gold": 20579479,
+            "Level": 93,
+            "Rate": 10,
+            "TemplateId": 13
+        },
+        {
+            "Gold": 21069437,
+            "Level": 94,
+            "Rate": 10,
+            "TemplateId": 14
+        },
+        {
+            "Gold": 21565689,
+            "Level": 95,
+            "Rate": 10,
+            "TemplateId": 15
+        },
+        {
+            "Gold": 22068250,
+            "Level": 96,
+            "Rate": 10,
+            "TemplateId": 16
+        },
+        {
+            "Gold": 22577132,
+            "Level": 97,
+            "Rate": 10,
+            "TemplateId": 17
+        },
+        {
+            "Gold": 23092349,
+            "Level": 98,
+            "Rate": 10,
+            "TemplateId": 18
+        },
+        {
+            "Gold": 23613913,
+            "Level": 99,
+            "Rate": 10,
+            "TemplateId": 19
+        },
+        {
+            "Gold": 24141838,
+            "Level": 100,
+            "Rate": 10,
+            "TemplateId": 20
+        },
+        {
+            "Gold": 24676136,
+            "Level": 101,
+            "Rate": 10,
+            "TemplateId": 21
+        },
+        {
+            "Gold": 25216821,
+            "Level": 102,
+            "Rate": 10,
+            "TemplateId": 22
+        },
+        {
+            "Gold": 25763903,
+            "Level": 103,
+            "Rate": 10,
+            "TemplateId": 23
+        },
+        {
+            "Gold": 26317397,
+            "Level": 104,
+            "Rate": 10,
+            "TemplateId": 24
+        },
+        {
+            "Gold": 26877315,
+            "Level": 105,
+            "Rate": 10,
+            "TemplateId": 25
+        },
+        {
+            "Gold": 27443668,
+            "Level": 106,
+            "Rate": 10,
+            "TemplateId": 26
+        },
+        {
+            "Gold": 28016469,
+            "Level": 107,
+            "Rate": 10,
+            "TemplateId": 27
+        },
+        {
+            "Gold": 28595731,
+            "Level": 108,
+            "Rate": 10,
+            "TemplateId": 28
+        },
+        {
+            "Gold": 29181464,
+            "Level": 109,
+            "Rate": 10,
+            "TemplateId": 29
+        },
+        {
+            "Gold": 29773682,
+            "Level": 110,
+            "Rate": 10,
+            "TemplateId": 30
+        },
+        {
+            "Gold": 30372395,
+            "Level": 111,
+            "Rate": 10,
+            "TemplateId": 31
+        },
+        {
+            "Gold": 30977617,
+            "Level": 112,
+            "Rate": 10,
+            "TemplateId": 32
+        },
+        {
+            "Gold": 31589357,
+            "Level": 113,
+            "Rate": 10,
+            "TemplateId": 33
+        },
+        {
+            "Gold": 32207629,
+            "Level": 114,
+            "Rate": 10,
+            "TemplateId": 34
+        },
+        {
+            "Gold": 32832443,
+            "Level": 115,
+            "Rate": 10,
+            "TemplateId": 35
+        },
+        {
+            "Gold": 33463812,
+            "Level": 116,
+            "Rate": 10,
+            "TemplateId": 36
+        },
+        {
+            "Gold": 34101745,
+            "Level": 117,
+            "Rate": 10,
+            "TemplateId": 37
+        },
+        {
+            "Gold": 34746255,
+            "Level": 118,
+            "Rate": 10,
+            "TemplateId": 38
+        },
+        {
+            "Gold": 35397353,
+            "Level": 119,
+            "Rate": 10,
+            "TemplateId": 39
+        },
+        {
+            "Gold": 36055050,
+            "Level": 120,
+            "Rate": 10,
+            "TemplateId": 40
+        },
+        {
+            "Gold": 36719357,
+            "Level": 121,
+            "Rate": 10,
+            "TemplateId": 41
+        },
+        {
+            "Gold": 37390285,
+            "Level": 122,
+            "Rate": 10,
+            "TemplateId": 42
+        },
+        {
+            "Gold": 38067845,
+            "Level": 123,
+            "Rate": 10,
+            "TemplateId": 43
+        },
+        {
+            "Gold": 38752047,
+            "Level": 124,
+            "Rate": 10,
+            "TemplateId": 44
+        },
+        {
+            "Gold": 39442903,
+            "Level": 125,
+            "Rate": 10,
+            "TemplateId": 45
+        },
+        {
+            "Gold": 40140423,
+            "Level": 126,
+            "Rate": 10,
+            "TemplateId": 46
+        },
+        {
+            "Gold": 40844618,
+            "Level": 127,
+            "Rate": 10,
+            "TemplateId": 47
+        },
+        {
+            "Gold": 41555499,
+            "Level": 128,
+            "Rate": 10,
+            "TemplateId": 48
+        },
+        {
+            "Gold": 42273075,
+            "Level": 129,
+            "Rate": 10,
+            "TemplateId": 49
+        },
+        {
+            "Gold": 42997357,
+            "Level": 130,
+            "Rate": 10,
+            "TemplateId": 50
+        },
+        {
+            "Gold": 43728357,
+            "Level": 131,
+            "Rate": 10,
+            "TemplateId": 51
+        },
+        {
+            "Gold": 44466083,
+            "Level": 132,
+            "Rate": 10,
+            "TemplateId": 52
+        },
+        {
+            "Gold": 45210546,
+            "Level": 133,
+            "Rate": 10,
+            "TemplateId": 53
+        },
+        {
+            "Gold": 45961757,
+            "Level": 134,
+            "Rate": 10,
+            "TemplateId": 54
+        },
+        {
+            "Gold": 46719725,
+            "Level": 135,
+            "Rate": 10,
+            "TemplateId": 55
+        },
+        {
+            "Gold": 47484461,
+            "Level": 136,
+            "Rate": 10,
+            "TemplateId": 56
+        },
+        {
+            "Gold": 48255974,
+            "Level": 137,
+            "Rate": 10,
+            "TemplateId": 57
+        },
+        {
+            "Gold": 49034275,
+            "Level": 138,
+            "Rate": 10,
+            "TemplateId": 58
+        },
+        {
+            "Gold": 49819373,
+            "Level": 139,
+            "Rate": 10,
+            "TemplateId": 59
+        },
+        {
+            "Gold": 50611279,
+            "Level": 140,
+            "Rate": 10,
+            "TemplateId": 60
+        },
+        {
+            "Gold": 51410001,
+            "Level": 141,
+            "Rate": 10,
+            "TemplateId": 61
+        },
+        {
+            "Gold": 52215550,
+            "Level": 142,
+            "Rate": 10,
+            "TemplateId": 62
+        },
+        {
+            "Gold": 53027935,
+            "Level": 143,
+            "Rate": 10,
+            "TemplateId": 63
+        },
+        {
+            "Gold": 53847167,
+            "Level": 144,
+            "Rate": 10,
+            "TemplateId": 64
+        },
+        {
+            "Gold": 54673253,
+            "Level": 145,
+            "Rate": 10,
+            "TemplateId": 65
+        },
+        {
+            "Gold": 55506205,
+            "Level": 146,
+            "Rate": 10,
+            "TemplateId": 66
+        },
+        {
+            "Gold": 56346031,
+            "Level": 147,
+            "Rate": 10,
+            "TemplateId": 67
+        },
+        {
+            "Gold": 57192741,
+            "Level": 148,
+            "Rate": 10,
+            "TemplateId": 68
+        },
+        {
+            "Gold": 58046344,
+            "Level": 149,
+            "Rate": 10,
+            "TemplateId": 69
+        },
+        {
+            "Gold": 58906850,
+            "Level": 150,
+            "Rate": 10,
+            "TemplateId": 70
+        },
+        {
+            "Gold": 59774267,
+            "Level": 151,
+            "Rate": 10,
+            "TemplateId": 71
+        },
+        {
+            "Gold": 60648605,
+            "Level": 152,
+            "Rate": 10,
+            "TemplateId": 72
+        },
+        {
+            "Gold": 61529873,
+            "Level": 153,
+            "Rate": 10,
+            "TemplateId": 73
+        },
+        {
+            "Gold": 62418080,
+            "Level": 154,
+            "Rate": 10,
+            "TemplateId": 74
+        },
+        {
+            "Gold": 63313235,
+            "Level": 155,
+            "Rate": 10,
+            "TemplateId": 75
+        },
+        {
+            "Gold": 64215348,
+            "Level": 156,
+            "Rate": 10,
+            "TemplateId": 76
+        },
+        {
+            "Gold": 65124426,
+            "Level": 157,
+            "Rate": 10,
+            "TemplateId": 77
+        },
+        {
+            "Gold": 66040480,
+            "Level": 158,
+            "Rate": 10,
+            "TemplateId": 78
+        },
+        {
+            "Gold": 66963517,
+            "Level": 159,
+            "Rate": 10,
+            "TemplateId": 79
+        },
+        {
+            "Gold": 67893547,
+            "Level": 160,
+            "Rate": 10,
+            "TemplateId": 80
+        }
+    ]
+}

@@ -1,0 +1,1494 @@
+{
+    "t_s_gachaset": [
+        {
+            "Data": 1,
+            "ItemId": 209001,
+            "Pickup": "",
+            "PoolId": 1003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 100301,
+            "TemplateName": "神圣骑士卡*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209002,
+            "Pickup": "",
+            "PoolId": 1003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 100302,
+            "TemplateName": "圣域猎手卡*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209003,
+            "Pickup": "",
+            "PoolId": 1003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 100303,
+            "TemplateName": "战斗神官卡*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209101,
+            "Pickup": "",
+            "PoolId": 1002,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 100201,
+            "TemplateName": "神圣骑士灵魂碎片*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209102,
+            "Pickup": "",
+            "PoolId": 1002,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 100202,
+            "TemplateName": "圣域猎手灵魂碎片*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209103,
+            "Pickup": "",
+            "PoolId": 1002,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 100203,
+            "TemplateName": "战斗神官灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209101,
+            "Pickup": "",
+            "PoolId": 1002,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 100204,
+            "TemplateName": "神圣骑士灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209102,
+            "Pickup": "",
+            "PoolId": 1002,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 100205,
+            "TemplateName": "圣域猎手灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209103,
+            "Pickup": "",
+            "PoolId": 1002,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 100206,
+            "TemplateName": "战斗神官灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 1001,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 100101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 1001,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 100102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 1001,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 100103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 1001,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 100104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 1001,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 100105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209004,
+            "Pickup": "",
+            "PoolId": 3003,
+            "Random": 50,
+            "Rare": 4,
+            "TemplateId": 300301,
+            "TemplateName": "天谴法师卡*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3002,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 300201,
+            "TemplateName": "天谴法师灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3002,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 300202,
+            "TemplateName": "天谴法师灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 3001,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 300101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 3001,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 300102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 3001,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 300103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 3001,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 300104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 3001,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 300105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209005,
+            "Pickup": "",
+            "PoolId": 3103,
+            "Random": 50,
+            "Rare": 4,
+            "TemplateId": 310301,
+            "TemplateName": "裂血狂战卡*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3102,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 310201,
+            "TemplateName": "裂血狂战灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3102,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 310202,
+            "TemplateName": "裂血狂战灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 3101,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 310101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 3101,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 310102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 3101,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 310103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 3101,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 310104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 3101,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 310105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010004,
+            "Pickup": "",
+            "PoolId": 4003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 400301,
+            "TemplateName": "迦耶博尔格碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010005,
+            "Pickup": "",
+            "PoolId": 4003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 400302,
+            "TemplateName": "莫尔阿塔克碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010006,
+            "Pickup": "",
+            "PoolId": 4003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 400303,
+            "TemplateName": "迦耶博伊德碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010010,
+            "Pickup": "",
+            "PoolId": 4003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 400304,
+            "TemplateName": "迦耶加里格碎片"
+        },
+        {
+            "Data": 15,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 4002,
+            "Random": 225,
+            "Rare": 2,
+            "TemplateId": 400201,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 10,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 4002,
+            "Random": 525,
+            "Rare": 2,
+            "TemplateId": 400202,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 5,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 4002,
+            "Random": 750,
+            "Rare": 2,
+            "TemplateId": 400203,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 180,
+            "ItemId": 9020001,
+            "Pickup": "",
+            "PoolId": 4001,
+            "Random": 25,
+            "Rare": 1,
+            "TemplateId": 400101,
+            "TemplateName": "斯昆宝石"
+        },
+        {
+            "Data": 120,
+            "ItemId": 9020001,
+            "Pickup": "",
+            "PoolId": 4001,
+            "Random": 75,
+            "Rare": 1,
+            "TemplateId": 400102,
+            "TemplateName": "斯昆宝石"
+        },
+        {
+            "Data": 60,
+            "ItemId": 9020001,
+            "Pickup": "",
+            "PoolId": 4001,
+            "Random": 100,
+            "Rare": 1,
+            "TemplateId": 400103,
+            "TemplateName": "斯昆宝石"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011004,
+            "Pickup": "",
+            "PoolId": 5003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 500301,
+            "TemplateName": "迦耶博尔格"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011005,
+            "Pickup": "",
+            "PoolId": 5003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 500302,
+            "TemplateName": "莫尔阿塔克"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011006,
+            "Pickup": "",
+            "PoolId": 5003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 500303,
+            "TemplateName": "迦耶博伊德"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011010,
+            "Pickup": "",
+            "PoolId": 5003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 500304,
+            "TemplateName": "迦耶加里格"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010004,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 500201,
+            "TemplateName": "迦耶博尔格碎片"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010005,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 500202,
+            "TemplateName": "莫尔阿塔克碎片"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010006,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 500203,
+            "TemplateName": "迦耶博伊德碎片"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010010,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 500204,
+            "TemplateName": "迦耶加里格碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010004,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 500205,
+            "TemplateName": "迦耶博尔格碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010005,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 500206,
+            "TemplateName": "莫尔阿塔克碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010006,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 500207,
+            "TemplateName": "迦耶博伊德碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010010,
+            "Pickup": "",
+            "PoolId": 5002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 500208,
+            "TemplateName": "迦耶加里格碎片"
+        },
+        {
+            "Data": 35,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 5001,
+            "Random": 130,
+            "Rare": 1,
+            "TemplateId": 500101,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 30,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 5001,
+            "Random": 200,
+            "Rare": 1,
+            "TemplateId": 500102,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 25,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 5001,
+            "Random": 500,
+            "Rare": 1,
+            "TemplateId": 500103,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209004,
+            "Pickup": "",
+            "PoolId": 2003,
+            "Random": 300,
+            "Rare": 3,
+            "TemplateId": 200301,
+            "TemplateName": "天谴法师*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 2002,
+            "Random": 300,
+            "Rare": 2,
+            "TemplateId": 200201,
+            "TemplateName": "天谴法师灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 2002,
+            "Random": 1440,
+            "Rare": 2,
+            "TemplateId": 200202,
+            "TemplateName": "天谴法师灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 2001,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 200101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 2001,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 200102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 2001,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 200103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 2001,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 200104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 2001,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 200105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209005,
+            "Pickup": "",
+            "PoolId": 2103,
+            "Random": 300,
+            "Rare": 3,
+            "TemplateId": 210301,
+            "TemplateName": "烈血狂战*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 2102,
+            "Random": 300,
+            "Rare": 2,
+            "TemplateId": 210201,
+            "TemplateName": "烈血狂战灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 2102,
+            "Random": 1440,
+            "Rare": 2,
+            "TemplateId": 210202,
+            "TemplateName": "烈血狂战灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 2101,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 210101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 2101,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 210102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 2101,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 210103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 2101,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 210104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 2101,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 210105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209006,
+            "Pickup": "",
+            "PoolId": 2203,
+            "Random": 300,
+            "Rare": 3,
+            "TemplateId": 220301,
+            "TemplateName": "风语游侠*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209106,
+            "Pickup": "",
+            "PoolId": 2202,
+            "Random": 300,
+            "Rare": 2,
+            "TemplateId": 220201,
+            "TemplateName": "风语游侠灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209106,
+            "Pickup": "",
+            "PoolId": 2202,
+            "Random": 1440,
+            "Rare": 2,
+            "TemplateId": 220202,
+            "TemplateName": "风语游侠灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 2201,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 220101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 2201,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 220102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 2201,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 220103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 2201,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 220104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 2201,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 220105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209004,
+            "Pickup": "",
+            "PoolId": 3203,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 320301,
+            "TemplateName": "天谴法师卡*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209005,
+            "Pickup": "",
+            "PoolId": 3203,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 320302,
+            "TemplateName": "烈血狂战卡*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3202,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 320201,
+            "TemplateName": "天谴法师灵魂碎片*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3202,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 320202,
+            "TemplateName": "烈血狂战灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3202,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 320203,
+            "TemplateName": "天谴法师灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3202,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 320204,
+            "TemplateName": "烈血狂战灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 3201,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 320101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 3201,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 320102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 3201,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 320103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 3201,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 320104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 3201,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 320105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209006,
+            "Pickup": "",
+            "PoolId": 3303,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 330301,
+            "TemplateName": "风语游侠卡*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209005,
+            "Pickup": "",
+            "PoolId": 3303,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 330302,
+            "TemplateName": "烈血狂战卡*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209004,
+            "Pickup": "",
+            "PoolId": 3303,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 330303,
+            "TemplateName": "天谴法师卡*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209106,
+            "Pickup": "",
+            "PoolId": 3302,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 330201,
+            "TemplateName": "风语游侠灵魂碎片*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3302,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 330202,
+            "TemplateName": "烈血狂战灵魂碎片*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3302,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 330203,
+            "TemplateName": "天谴法师灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209106,
+            "Pickup": "",
+            "PoolId": 3302,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 330204,
+            "TemplateName": "风语游侠灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3302,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 330205,
+            "TemplateName": "天谴法师灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3302,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 330206,
+            "TemplateName": "烈血狂战灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 3301,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 330101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 3301,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 330102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 3301,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 330103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 3301,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 330104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 3301,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 330105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209006,
+            "Pickup": "",
+            "PoolId": 3993,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 399301,
+            "TemplateName": "风语游侠卡*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209005,
+            "Pickup": "",
+            "PoolId": 3993,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 399302,
+            "TemplateName": "烈血狂战卡*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209004,
+            "Pickup": "",
+            "PoolId": 3993,
+            "Random": 100,
+            "Rare": 4,
+            "TemplateId": 399303,
+            "TemplateName": "天谴法师卡*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209106,
+            "Pickup": "",
+            "PoolId": 3992,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 399201,
+            "TemplateName": "风语游侠灵魂碎片*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3992,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 399202,
+            "TemplateName": "烈血狂战灵魂碎片*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3992,
+            "Random": 100,
+            "Rare": 2,
+            "TemplateId": 399203,
+            "TemplateName": "天谴法师灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209106,
+            "Pickup": "",
+            "PoolId": 3992,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 399204,
+            "TemplateName": "风语游侠灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209104,
+            "Pickup": "",
+            "PoolId": 3992,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 399205,
+            "TemplateName": "天谴法师灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209105,
+            "Pickup": "",
+            "PoolId": 3992,
+            "Random": 480,
+            "Rare": 2,
+            "TemplateId": 399206,
+            "TemplateName": "烈血狂战灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 3991,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 399101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 3991,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 399102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 3991,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 399103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 3991,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 399104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 3991,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 399105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011004,
+            "Pickup": "",
+            "PoolId": 6003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 600301,
+            "TemplateName": "迦耶博尔格"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011005,
+            "Pickup": "",
+            "PoolId": 6003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 600302,
+            "TemplateName": "莫尔阿塔克"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011006,
+            "Pickup": "",
+            "PoolId": 6003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 600303,
+            "TemplateName": "迦耶博伊德"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9011010,
+            "Pickup": "",
+            "PoolId": 6003,
+            "Random": 100,
+            "Rare": 3,
+            "TemplateId": 600304,
+            "TemplateName": "迦耶加里格"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010004,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 600201,
+            "TemplateName": "迦耶博尔格碎片"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010005,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 600202,
+            "TemplateName": "莫尔阿塔克碎片"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010006,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 600203,
+            "TemplateName": "迦耶博伊德碎片"
+        },
+        {
+            "Data": 3,
+            "ItemId": 9010010,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 366,
+            "Rare": 2,
+            "TemplateId": 600204,
+            "TemplateName": "迦耶加里格碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010004,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 600205,
+            "TemplateName": "迦耶博尔格碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010005,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 600206,
+            "TemplateName": "莫尔阿塔克碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010006,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 600207,
+            "TemplateName": "迦耶博伊德碎片"
+        },
+        {
+            "Data": 1,
+            "ItemId": 9010010,
+            "Pickup": "",
+            "PoolId": 6002,
+            "Random": 1000,
+            "Rare": 2,
+            "TemplateId": 600208,
+            "TemplateName": "迦耶加里格碎片"
+        },
+        {
+            "Data": 35,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 6001,
+            "Random": 130,
+            "Rare": 1,
+            "TemplateId": 600101,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 30,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 6001,
+            "Random": 200,
+            "Rare": 1,
+            "TemplateId": 600102,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 25,
+            "ItemId": 9020002,
+            "Pickup": "",
+            "PoolId": 6001,
+            "Random": 500,
+            "Rare": 1,
+            "TemplateId": 600103,
+            "TemplateName": "萨索陨铁"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209007,
+            "Pickup": "",
+            "PoolId": 2303,
+            "Random": 300,
+            "Rare": 3,
+            "TemplateId": 230301,
+            "TemplateName": "冰魔矮人*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209107,
+            "Pickup": "",
+            "PoolId": 2302,
+            "Random": 300,
+            "Rare": 2,
+            "TemplateId": 230201,
+            "TemplateName": "冰魔矮人灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209107,
+            "Pickup": "",
+            "PoolId": 2302,
+            "Random": 1440,
+            "Rare": 2,
+            "TemplateId": 230202,
+            "TemplateName": "冰魔矮人灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 2301,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 230101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 2301,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 230102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 2301,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 230103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 2301,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 230104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 2301,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 230105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209008,
+            "Pickup": "",
+            "PoolId": 2403,
+            "Random": 300,
+            "Rare": 3,
+            "TemplateId": 240301,
+            "TemplateName": "霜雪豹人*1"
+        },
+        {
+            "Data": 5,
+            "ItemId": 209108,
+            "Pickup": "",
+            "PoolId": 2402,
+            "Random": 300,
+            "Rare": 2,
+            "TemplateId": 240201,
+            "TemplateName": "霜雪豹人灵魂碎片*5"
+        },
+        {
+            "Data": 1,
+            "ItemId": 209108,
+            "Pickup": "",
+            "PoolId": 2402,
+            "Random": 1440,
+            "Rare": 2,
+            "TemplateId": 240202,
+            "TemplateName": "霜雪豹人灵魂碎片*1"
+        },
+        {
+            "Data": 1,
+            "ItemId": 2030102,
+            "Pickup": "",
+            "PoolId": 2401,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 240101,
+            "TemplateName": "大袋黄金*1"
+        },
+        {
+            "Data": 20,
+            "ItemId": 2271001,
+            "Pickup": "",
+            "PoolId": 2401,
+            "Random": 360,
+            "Rare": 1,
+            "TemplateId": 240102,
+            "TemplateName": "白铁矿*20"
+        },
+        {
+            "Data": 10,
+            "ItemId": 2271003,
+            "Pickup": "",
+            "PoolId": 2401,
+            "Random": 150,
+            "Rare": 1,
+            "TemplateId": 240103,
+            "TemplateName": "蓝晶石*10"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2271005,
+            "Pickup": "",
+            "PoolId": 2401,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 240104,
+            "TemplateName": "金砂石*5"
+        },
+        {
+            "Data": 5,
+            "ItemId": 2269002,
+            "Pickup": "",
+            "PoolId": 2401,
+            "Random": 112,
+            "Rare": 1,
+            "TemplateId": 240105,
+            "TemplateName": "守卫通用技能卷轴*5"
+        }
+    ]
+}

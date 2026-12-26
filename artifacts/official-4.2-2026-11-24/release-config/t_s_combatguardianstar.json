@@ -1,0 +1,445 @@
+{
+    "t_s_combatguardianstar": [
+        {
+            "AllAttribute": 0,
+            "Attribute": "20,0|14,0",
+            "Consume": "",
+            "GuardianID": 1,
+            "Material": "",
+            "StarLevel": 0,
+            "TemplateID": 1
+        },
+        {
+            "AllAttribute": 800,
+            "Attribute": "20,75|14,1500",
+            "Consume": "2300211,1|-100,10000000",
+            "GuardianID": 1,
+            "Material": "",
+            "StarLevel": 1,
+            "TemplateID": 2
+        },
+        {
+            "AllAttribute": 1600,
+            "Attribute": "20,150|14,3000",
+            "Consume": "2300211,2|-100,15000000",
+            "GuardianID": 1,
+            "Material": "",
+            "StarLevel": 2,
+            "TemplateID": 3
+        },
+        {
+            "AllAttribute": 2400,
+            "Attribute": "20,225|14,4500",
+            "Consume": "2300211,3|-100,20000000",
+            "GuardianID": 1,
+            "Material": "",
+            "StarLevel": 3,
+            "TemplateID": 4
+        },
+        {
+            "AllAttribute": 3200,
+            "Attribute": "20,300|14,6000",
+            "Consume": "2300211,5|-100,25000000",
+            "GuardianID": 1,
+            "Material": "",
+            "StarLevel": 4,
+            "TemplateID": 5
+        },
+        {
+            "AllAttribute": 4000,
+            "Attribute": "20,375|14,7500",
+            "Consume": "2300211,8|-100,30000000",
+            "GuardianID": 1,
+            "Material": "",
+            "StarLevel": 5,
+            "TemplateID": 6
+        },
+        {
+            "AllAttribute": 4500,
+            "Attribute": "20,481|14,9625",
+            "Consume": "2300211,12|-100,50000000",
+            "GuardianID": 1,
+            "Material": "",
+            "StarLevel": 6,
+            "TemplateID": 1006
+        },
+        {
+            "AllAttribute": 0,
+            "Attribute": "20,0|15,0",
+            "Consume": "",
+            "GuardianID": 2,
+            "Material": "",
+            "StarLevel": 0,
+            "TemplateID": 7
+        },
+        {
+            "AllAttribute": 800,
+            "Attribute": "20,75|15,1500",
+            "Consume": "2300212,1|-100,10000000",
+            "GuardianID": 2,
+            "Material": "",
+            "StarLevel": 1,
+            "TemplateID": 8
+        },
+        {
+            "AllAttribute": 1600,
+            "Attribute": "20,150|15,3000",
+            "Consume": "2300212,2|-100,15000000",
+            "GuardianID": 2,
+            "Material": "",
+            "StarLevel": 2,
+            "TemplateID": 9
+        },
+        {
+            "AllAttribute": 2400,
+            "Attribute": "20,225|15,4500",
+            "Consume": "2300212,3|-100,20000000",
+            "GuardianID": 2,
+            "Material": "",
+            "StarLevel": 3,
+            "TemplateID": 10
+        },
+        {
+            "AllAttribute": 3200,
+            "Attribute": "20,300|15,6000",
+            "Consume": "2300212,5|-100,25000000",
+            "GuardianID": 2,
+            "Material": "",
+            "StarLevel": 4,
+            "TemplateID": 11
+        },
+        {
+            "AllAttribute": 4000,
+            "Attribute": "20,375|15,7500",
+            "Consume": "2300212,8|-100,30000000",
+            "GuardianID": 2,
+            "Material": "",
+            "StarLevel": 5,
+            "TemplateID": 12
+        },
+        {
+            "AllAttribute": 4500,
+            "Attribute": "20,481|15,9625",
+            "Consume": "2300212,12|-100,50000000",
+            "GuardianID": 2,
+            "Material": "",
+            "StarLevel": 6,
+            "TemplateID": 2006
+        },
+        {
+            "AllAttribute": 0,
+            "Attribute": "20,0|16,0",
+            "Consume": "",
+            "GuardianID": 3,
+            "Material": "",
+            "StarLevel": 0,
+            "TemplateID": 13
+        },
+        {
+            "AllAttribute": 800,
+            "Attribute": "20,75|16,1500",
+            "Consume": "2300213,1|-100,10000000",
+            "GuardianID": 3,
+            "Material": "",
+            "StarLevel": 1,
+            "TemplateID": 14
+        },
+        {
+            "AllAttribute": 1600,
+            "Attribute": "20,150|16,3000",
+            "Consume": "2300213,2|-100,15000000",
+            "GuardianID": 3,
+            "Material": "",
+            "StarLevel": 2,
+            "TemplateID": 15
+        },
+        {
+            "AllAttribute": 2400,
+            "Attribute": "20,225|16,4500",
+            "Consume": "2300213,3|-100,20000000",
+            "GuardianID": 3,
+            "Material": "",
+            "StarLevel": 3,
+            "TemplateID": 16
+        },
+        {
+            "AllAttribute": 3200,
+            "Attribute": "20,300|16,6000",
+            "Consume": "2300213,5|-100,25000000",
+            "GuardianID": 3,
+            "Material": "",
+            "StarLevel": 4,
+            "TemplateID": 17
+        },
+        {
+            "AllAttribute": 4000,
+            "Attribute": "20,375|16,7500",
+            "Consume": "2300213,8|-100,30000000",
+            "GuardianID": 3,
+            "Material": "",
+            "StarLevel": 5,
+            "TemplateID": 18
+        },
+        {
+            "AllAttribute": 4500,
+            "Attribute": "20,481|16,9625",
+            "Consume": "2300213,12|-100,50000000",
+            "GuardianID": 3,
+            "Material": "",
+            "StarLevel": 6,
+            "TemplateID": 3006
+        },
+        {
+            "AllAttribute": 0,
+            "Attribute": "20,0|17,0",
+            "Consume": "",
+            "GuardianID": 4,
+            "Material": "",
+            "StarLevel": 0,
+            "TemplateID": 19
+        },
+        {
+            "AllAttribute": 800,
+            "Attribute": "20,75|17,1500",
+            "Consume": "2300214,1|-100,10000000",
+            "GuardianID": 4,
+            "Material": "",
+            "StarLevel": 1,
+            "TemplateID": 20
+        },
+        {
+            "AllAttribute": 1600,
+            "Attribute": "20,150|17,3000",
+            "Consume": "2300214,2|-100,15000000",
+            "GuardianID": 4,
+            "Material": "",
+            "StarLevel": 2,
+            "TemplateID": 21
+        },
+        {
+            "AllAttribute": 2400,
+            "Attribute": "20,225|17,4500",
+            "Consume": "2300214,3|-100,20000000",
+            "GuardianID": 4,
+            "Material": "",
+            "StarLevel": 3,
+            "TemplateID": 22
+        },
+        {
+            "AllAttribute": 3200,
+            "Attribute": "20,300|17,6000",
+            "Consume": "2300214,5|-100,25000000",
+            "GuardianID": 4,
+            "Material": "",
+            "StarLevel": 4,
+            "TemplateID": 23
+        },
+        {
+            "AllAttribute": 4000,
+            "Attribute": "20,375|17,7500",
+            "Consume": "2300214,8|-100,30000000",
+            "GuardianID": 4,
+            "Material": "",
+            "StarLevel": 5,
+            "TemplateID": 24
+        },
+        {
+            "AllAttribute": 4500,
+            "Attribute": "20,481|17,9625",
+            "Consume": "2300214,12|-100,50000000",
+            "GuardianID": 4,
+            "Material": "",
+            "StarLevel": 6,
+            "TemplateID": 4006
+        },
+        {
+            "AllAttribute": 0,
+            "Attribute": "20,0|18,0",
+            "Consume": "",
+            "GuardianID": 5,
+            "Material": "",
+            "StarLevel": 0,
+            "TemplateID": 25
+        },
+        {
+            "AllAttribute": 800,
+            "Attribute": "20,75|18,1500",
+            "Consume": "2300215,1|-100,10000000",
+            "GuardianID": 5,
+            "Material": "",
+            "StarLevel": 1,
+            "TemplateID": 26
+        },
+        {
+            "AllAttribute": 1600,
+            "Attribute": "20,150|18,3000",
+            "Consume": "2300215,2|-100,15000000",
+            "GuardianID": 5,
+            "Material": "",
+            "StarLevel": 2,
+            "TemplateID": 27
+        },
+        {
+            "AllAttribute": 2400,
+            "Attribute": "20,225|18,4500",
+            "Consume": "2300215,3|-100,20000000",
+            "GuardianID": 5,
+            "Material": "",
+            "StarLevel": 3,
+            "TemplateID": 28
+        },
+        {
+            "AllAttribute": 3200,
+            "Attribute": "20,300|18,6000",
+            "Consume": "2300215,5|-100,25000000",
+            "GuardianID": 5,
+            "Material": "",
+            "StarLevel": 4,
+            "TemplateID": 29
+        },
+        {
+            "AllAttribute": 4000,
+            "Attribute": "20,375|18,7500",
+            "Consume": "2300215,8|-100,30000000",
+            "GuardianID": 5,
+            "Material": "",
+            "StarLevel": 5,
+            "TemplateID": 30
+        },
+        {
+            "AllAttribute": 4500,
+            "Attribute": "20,481|18,9625",
+            "Consume": "2300215,12|-100,50000000",
+            "GuardianID": 5,
+            "Material": "",
+            "StarLevel": 6,
+            "TemplateID": 5006
+        },
+        {
+            "AllAttribute": 0,
+            "Attribute": "20,0|19,0",
+            "Consume": "",
+            "GuardianID": 6,
+            "Material": "",
+            "StarLevel": 0,
+            "TemplateID": 31
+        },
+        {
+            "AllAttribute": 800,
+            "Attribute": "20,75|19,1500",
+            "Consume": "2300216,1|-100,10000000",
+            "GuardianID": 6,
+            "Material": "",
+            "StarLevel": 1,
+            "TemplateID": 32
+        },
+        {
+            "AllAttribute": 1600,
+            "Attribute": "20,150|19,3000",
+            "Consume": "2300216,2|-100,15000000",
+            "GuardianID": 6,
+            "Material": "",
+            "StarLevel": 2,
+            "TemplateID": 33
+        },
+        {
+            "AllAttribute": 2400,
+            "Attribute": "20,225|19,4500",
+            "Consume": "2300216,3|-100,20000000",
+            "GuardianID": 6,
+            "Material": "",
+            "StarLevel": 3,
+            "TemplateID": 34
+        },
+        {
+            "AllAttribute": 3200,
+            "Attribute": "20,300|19,6000",
+            "Consume": "2300216,5|-100,25000000",
+            "GuardianID": 6,
+            "Material": "",
+            "StarLevel": 4,
+            "TemplateID": 35
+        },
+        {
+            "AllAttribute": 4000,
+            "Attribute": "20,375|19,7500",
+            "Consume": "2300216,8|-100,30000000",
+            "GuardianID": 6,
+            "Material": "",
+            "StarLevel": 5,
+            "TemplateID": 36
+        },
+        {
+            "AllAttribute": 4500,
+            "Attribute": "20,481|19,9625",
+            "Consume": "2300216,12|-100,50000000",
+            "GuardianID": 6,
+            "Material": "",
+            "StarLevel": 6,
+            "TemplateID": 6006
+        },
+        {
+            "AllAttribute": 0,
+            "Attribute": "20,0",
+            "Consume": "",
+            "GuardianID": 7,
+            "Material": "",
+            "StarLevel": 0,
+            "TemplateID": 37
+        },
+        {
+            "AllAttribute": 800,
+            "Attribute": "20,1050",
+            "Consume": "2300217,1|-100,10000000",
+            "GuardianID": 7,
+            "Material": "",
+            "StarLevel": 1,
+            "TemplateID": 38
+        },
+        {
+            "AllAttribute": 1600,
+            "Attribute": "20,2100",
+            "Consume": "2300217,2|-100,15000000",
+            "GuardianID": 7,
+            "Material": "",
+            "StarLevel": 2,
+            "TemplateID": 39
+        },
+        {
+            "AllAttribute": 2400,
+            "Attribute": "20,3150",
+            "Consume": "2300217,3|-100,20000000",
+            "GuardianID": 7,
+            "Material": "",
+            "StarLevel": 3,
+            "TemplateID": 40
+        },
+        {
+            "AllAttribute": 3200,
+            "Attribute": "20,4200",
+            "Consume": "2300217,5|-100,25000000",
+            "GuardianID": 7,
+            "Material": "",
+            "StarLevel": 4,
+            "TemplateID": 41
+        },
+        {
+            "AllAttribute": 4000,
+            "Attribute": "20,5250",
+            "Consume": "2300217,8|-100,30000000",
+            "GuardianID": 7,
+            "Material": "",
+            "StarLevel": 5,
+            "TemplateID": 42
+        },
+        {
+            "AllAttribute": 4500,
+            "Attribute": "20,6738",
+            "Consume": "2300217,12|-100,50000000",
+            "GuardianID": 7,
+            "Material": "",
+            "StarLevel": 6,
+            "TemplateID": 7006
+        }
+    ]
+}

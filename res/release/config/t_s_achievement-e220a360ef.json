@@ -1,0 +1,137 @@
+{
+    "t_s_achievement": [
+        {
+            "Id": 1,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 1,
+            "Type2Name": "等级"
+        },
+        {
+            "Id": 2,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 2,
+            "Type2Name": "战力"
+        },
+        {
+            "Id": 3,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 3,
+            "Type2Name": "装备"
+        },
+        {
+            "Id": 4,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 4,
+            "Type2Name": "英灵"
+        },
+        {
+            "Id": 5,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 5,
+            "Type2Name": "坐骑"
+        },
+        {
+            "Id": 6,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 6,
+            "Type2Name": "技能"
+        },
+        {
+            "Id": 7,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 7,
+            "Type2Name": "符文"
+        },
+        {
+            "Id": 8,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 8,
+            "Type2Name": "符孔"
+        },
+        {
+            "Id": 9,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 9,
+            "Type2Name": "士兵"
+        },
+        {
+            "Id": 10,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 10,
+            "Type2Name": "星运"
+        },
+        {
+            "Id": 11,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 11,
+            "Type2Name": "灵魂刻印"
+        },
+        {
+            "Id": 12,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 12,
+            "Type2Name": "命运守护"
+        },
+        {
+            "Id": 13,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 13,
+            "Type2Name": "龙纹"
+        },
+        {
+            "Id": 14,
+            "Type1": 1,
+            "Type1Name": "个人成长",
+            "Type2": 13,
+            "Type2Name": "荣誉"
+        },
+        {
+            "Id": 15,
+            "Type1": 2,
+            "Type1Name": "角色旅途",
+            "Type2": 1,
+            "Type2Name": "战役"
+        },
+        {
+            "Id": 16,
+            "Type1": 2,
+            "Type1Name": "角色旅途",
+            "Type2": 2,
+            "Type2Name": "迷宫"
+        },
+        {
+            "Id": 17,
+            "Type1": 2,
+            "Type1Name": "角色旅途",
+            "Type2": 3,
+            "Type2Name": "英灵征战"
+        },
+        {
+            "Id": 18,
+            "Type1": 2,
+            "Type1Name": "角色旅途",
+            "Type2": 4,
+            "Type2Name": "英灵岛"
+        },
+        {
+            "Id": 19,
+            "Type1": 2,
+            "Type1Name": "角色旅途",
+            "Type2": 5,
+            "Type2Name": "外域"
+        }
+    ]
+}

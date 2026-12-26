@@ -1,0 +1,40 @@
+{
+    "t_s_guardpvpintegral": [
+        {
+            "HighVictory": 0,
+            "Id": 1,
+            "LowVictory": 0,
+            "Section": 0
+        },
+        {
+            "HighVictory": 1000,
+            "Id": 2,
+            "LowVictory": 1000,
+            "Section": 50
+        },
+        {
+            "HighVictory": 2000,
+            "Id": 3,
+            "LowVictory": 2000,
+            "Section": 100
+        },
+        {
+            "HighVictory": 4000,
+            "Id": 4,
+            "LowVictory": 4000,
+            "Section": 200
+        },
+        {
+            "HighVictory": 6000,
+            "Id": 5,
+            "LowVictory": 6000,
+            "Section": 400
+        },
+        {
+            "HighVictory": 8000,
+            "Id": 6,
+            "LowVictory": 8000,
+            "Section": 600
+        }
+    ]
+}

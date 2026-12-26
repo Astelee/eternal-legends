@@ -1,0 +1,28 @@
+services:
+  eternal-legends:
+    build: .
+    image: eternal-legends:latest
+    container_name: eternal-legends
+    # Auto-start: o container volta sozinho se cair ou se o host reiniciar.
+    restart: unless-stopped
+    ports:
+      # jogo (RageZone) / admin RageZone / coordenador / jogo (RageZone1) / admin RageZone1
+      - "8899:8899"
+      - "8080:8080"
+      - "8900:8900"
+      - "8901:8901"
+      - "8081:8081"
+    environment:
+      # Escutar em 0.0.0.0 para aceitar conexões externas.
+      WARTUNE_HOST: "0.0.0.0"
+      WARTUNE_COORDINATOR_HOST: "0.0.0.0"
+      # Coordenador e reinos rodam no mesmo container: localhost basta.
+      WARTUNE_COORDINATOR_URL: "http://127.0.0.1:8900"
+    volumes:
+      # Bancos SQLite (contas/progresso) — PRECISAM persistir.
+      - wartune-data:/app/server/data
+      - wartune-logs:/app/logs
+
+volumes:
+  wartune-data:
+  wartune-logs:

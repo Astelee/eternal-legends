@@ -1,0 +1,68 @@
+{
+    "t_s_herowars_fashion": [
+        {
+            "Cloth": "/fashion_cloth_spring_breeze",
+            "Hat": "/fashion_hat_spring_breeze",
+            "Num": 10,
+            "TemplateId": 1,
+            "Weapon": "/fashion_weapon_spring_breeze",
+            "Wing": "0"
+        },
+        {
+            "Cloth": "/fashion_cloth_starry_night",
+            "Hat": "/fashion_hat_starry_night",
+            "Num": 30,
+            "TemplateId": 2,
+            "Weapon": "/fashion_weapon_starry_night",
+            "Wing": "0"
+        },
+        {
+            "Cloth": "/fashion_cloth_goldflame",
+            "Hat": "/fashion_hat_goldflame",
+            "Num": 100,
+            "TemplateId": 3,
+            "Weapon": "/fashion_weapon_goldflame",
+            "Wing": "0"
+        },
+        {
+            "Cloth": "/fashion_cloth_chess",
+            "Hat": "/fashion_hat_chess",
+            "Num": 300,
+            "TemplateId": 4,
+            "Weapon": "/fashion_weapon_chess",
+            "Wing": "0"
+        },
+        {
+            "Cloth": "/fashion_cloth_silverdragon",
+            "Hat": "/fashion_hat_silverdragon",
+            "Num": 600,
+            "TemplateId": 5,
+            "Weapon": "/fashion_weapon_silverdragon",
+            "Wing": "0"
+        },
+        {
+            "Cloth": "/fashion_cloth_mechwarrior",
+            "Hat": "/fashion_hat_mechwarrior",
+            "Num": 1000,
+            "TemplateId": 6,
+            "Weapon": "/fashion_weapon_mechwarrior",
+            "Wing": "0"
+        },
+        {
+            "Cloth": "/fashion_cloth_magicball",
+            "Hat": "/fashion_hat_magicball",
+            "Num": 3000,
+            "TemplateId": 7,
+            "Weapon": "/fashion_weapon_magicball",
+            "Wing": "0"
+        },
+        {
+            "Cloth": "/fashion_cloth_landie",
+            "Hat": "/fashion_hat_landie",
+            "Num": 5000,
+            "TemplateId": 8,
+            "Weapon": "/fashion_weapon_landie",
+            "Wing": "0"
+        }
+    ]
+}

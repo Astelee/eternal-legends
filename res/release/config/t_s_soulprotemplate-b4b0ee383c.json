@@ -1,0 +1,529 @@
+{
+    "t_s_soulprotemplate": [
+        {
+            "Profile": 1,
+            "Property": "2,10",
+            "TemplateId": 1,
+            "Type": 1,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "2,10",
+            "TemplateId": 2,
+            "Type": 1,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "3,20",
+            "TemplateId": 3,
+            "Type": 1,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "2,10",
+            "TemplateId": 4,
+            "Type": 1,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 3,
+            "Property": "3,20",
+            "TemplateId": 5,
+            "Type": 1,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "4,30",
+            "TemplateId": 6,
+            "Type": 1,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "2,10",
+            "TemplateId": 7,
+            "Type": 1,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 4,
+            "Property": "3,20",
+            "TemplateId": 8,
+            "Type": 1,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 4,
+            "Property": "4,30",
+            "TemplateId": 9,
+            "Type": 1,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "5,40",
+            "TemplateId": 10,
+            "Type": 1,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "2,10",
+            "TemplateId": 11,
+            "Type": 1,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 5,
+            "Property": "3,20",
+            "TemplateId": 12,
+            "Type": 1,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 5,
+            "Property": "4,30",
+            "TemplateId": 13,
+            "Type": 1,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 5,
+            "Property": "5,40",
+            "TemplateId": 14,
+            "Type": 1,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "5,50",
+            "TemplateId": 15,
+            "Type": 1,
+            "UnlockLevel": 25
+        },
+        {
+            "Profile": 1,
+            "Property": "2,10",
+            "TemplateId": 16,
+            "Type": 2,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "2,10",
+            "TemplateId": 17,
+            "Type": 2,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "3,20",
+            "TemplateId": 18,
+            "Type": 2,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "2,10",
+            "TemplateId": 19,
+            "Type": 2,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 3,
+            "Property": "3,20",
+            "TemplateId": 20,
+            "Type": 2,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "4,30",
+            "TemplateId": 21,
+            "Type": 2,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "2,10",
+            "TemplateId": 22,
+            "Type": 2,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 4,
+            "Property": "3,20",
+            "TemplateId": 23,
+            "Type": 2,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 4,
+            "Property": "4,30",
+            "TemplateId": 24,
+            "Type": 2,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "5,40",
+            "TemplateId": 25,
+            "Type": 2,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "2,10",
+            "TemplateId": 26,
+            "Type": 2,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 5,
+            "Property": "3,20",
+            "TemplateId": 27,
+            "Type": 2,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 5,
+            "Property": "4,30",
+            "TemplateId": 28,
+            "Type": 2,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 5,
+            "Property": "5,40",
+            "TemplateId": 29,
+            "Type": 2,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "5,50",
+            "TemplateId": 30,
+            "Type": 2,
+            "UnlockLevel": 25
+        },
+        {
+            "Profile": 1,
+            "Property": "2,10",
+            "TemplateId": 31,
+            "Type": 3,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "2,10",
+            "TemplateId": 32,
+            "Type": 3,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "3,20",
+            "TemplateId": 33,
+            "Type": 3,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "2,10",
+            "TemplateId": 34,
+            "Type": 3,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 3,
+            "Property": "3,20",
+            "TemplateId": 35,
+            "Type": 3,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "4,30",
+            "TemplateId": 36,
+            "Type": 3,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "2,10",
+            "TemplateId": 37,
+            "Type": 3,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 4,
+            "Property": "3,20",
+            "TemplateId": 38,
+            "Type": 3,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 4,
+            "Property": "4,30",
+            "TemplateId": 39,
+            "Type": 3,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "5,40",
+            "TemplateId": 40,
+            "Type": 3,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "2,10",
+            "TemplateId": 41,
+            "Type": 3,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 5,
+            "Property": "3,20",
+            "TemplateId": 42,
+            "Type": 3,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 5,
+            "Property": "4,30",
+            "TemplateId": 43,
+            "Type": 3,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 5,
+            "Property": "5,40",
+            "TemplateId": 44,
+            "Type": 3,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "5,50",
+            "TemplateId": 45,
+            "Type": 3,
+            "UnlockLevel": 25
+        },
+        {
+            "Profile": 1,
+            "Property": "2,10",
+            "TemplateId": 46,
+            "Type": 4,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "2,10",
+            "TemplateId": 47,
+            "Type": 4,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "3,20",
+            "TemplateId": 48,
+            "Type": 4,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "2,10",
+            "TemplateId": 49,
+            "Type": 4,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 3,
+            "Property": "3,20",
+            "TemplateId": 50,
+            "Type": 4,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "4,30",
+            "TemplateId": 51,
+            "Type": 4,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "2,10",
+            "TemplateId": 52,
+            "Type": 4,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 4,
+            "Property": "3,20",
+            "TemplateId": 53,
+            "Type": 4,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 4,
+            "Property": "4,30",
+            "TemplateId": 54,
+            "Type": 4,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "5,40",
+            "TemplateId": 55,
+            "Type": 4,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "2,10",
+            "TemplateId": 56,
+            "Type": 4,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 5,
+            "Property": "3,20",
+            "TemplateId": 57,
+            "Type": 4,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 5,
+            "Property": "4,30",
+            "TemplateId": 58,
+            "Type": 4,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 5,
+            "Property": "5,40",
+            "TemplateId": 59,
+            "Type": 4,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "5,50",
+            "TemplateId": 60,
+            "Type": 4,
+            "UnlockLevel": 25
+        },
+        {
+            "Profile": 1,
+            "Property": "2,10",
+            "TemplateId": 61,
+            "Type": 5,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "2,10",
+            "TemplateId": 62,
+            "Type": 5,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 2,
+            "Property": "3,20",
+            "TemplateId": 63,
+            "Type": 5,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "2,10",
+            "TemplateId": 64,
+            "Type": 5,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 3,
+            "Property": "3,20",
+            "TemplateId": 65,
+            "Type": 5,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 3,
+            "Property": "4,30",
+            "TemplateId": 66,
+            "Type": 5,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "2,10",
+            "TemplateId": 67,
+            "Type": 5,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 4,
+            "Property": "3,20",
+            "TemplateId": 68,
+            "Type": 5,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 4,
+            "Property": "4,30",
+            "TemplateId": 69,
+            "Type": 5,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 4,
+            "Property": "5,40",
+            "TemplateId": 70,
+            "Type": 5,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "2,10",
+            "TemplateId": 71,
+            "Type": 5,
+            "UnlockLevel": 5
+        },
+        {
+            "Profile": 5,
+            "Property": "3,20",
+            "TemplateId": 72,
+            "Type": 5,
+            "UnlockLevel": 10
+        },
+        {
+            "Profile": 5,
+            "Property": "4,30",
+            "TemplateId": 73,
+            "Type": 5,
+            "UnlockLevel": 15
+        },
+        {
+            "Profile": 5,
+            "Property": "5,40",
+            "TemplateId": 74,
+            "Type": 5,
+            "UnlockLevel": 20
+        },
+        {
+            "Profile": 5,
+            "Property": "5,50",
+            "TemplateId": 75,
+            "Type": 5,
+            "UnlockLevel": 25
+        }
+    ]
+}

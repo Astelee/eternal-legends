@@ -1,0 +1,83 @@
+'use strict';
+
+function makeDamageRageStatus({
+  templateId,
+  sourceId,
+  targetId,
+  round,
+  attackValue,
+  validRounds,
+  triggerCount,
+}) {
+  const value = Number(attackValue) || 0;
+  const rounds = Math.max(1, Number(validRounds) || 1);
+  const triggers = Math.max(1, Number(triggerCount) || 1);
+  if (value <= 0 || Number(targetId) <= 0) return null;
+  return {
+    templateId: Number(templateId) || 0,
+    sourceId: Number(sourceId) || 0,
+    targetId: Number(targetId),
+    attackType: 6,
+    ragePerDamage: value,
+    remainingTriggers: triggers,
+    expiresRound: Math.max(0, Number(round) || 0) + rounds - 1,
+  };
+}
+
+function triggerDamageRage({ battle, targetId, damage, heroId, maxRage }) {
+  const actualDamage = Math.max(0, Number(damage) || 0);
+  if (!battle || actualDamage <= 0 || Number(targetId) !== Number(heroId)) return 0;
+  const round = Math.max(0, Number(battle.round) || 0);
+  const statuses = Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [];
+  let added = 0;
+  for (const status of statuses) {
+    if (Number(status.targetId) !== Number(heroId) || Number(status.attackType) !== 6
+      || Number(status.expiresRound) < round || Number(status.remainingTriggers) <= 0) continue;
+    const previous = Math.max(0, Number(battle.heroSp) || 0);
+    const cap = Math.max(0, Number(maxRage) || 0);
+    const next = Math.min(cap, previous + Math.max(0, Number(status.ragePerDamage) || 0));
+    added += next - previous;
+    battle.heroSp = next;
+    status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
+  }
+  battle.activeSkillBuffers = statuses.filter((status) =>
+    Number(status.expiresRound) >= round
+      && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0));
+  return added;
+}
+
+function damageTakenPercentForTarget({ battle, targetId }) {
+  if (!battle || Number(targetId) <= 0) return 0;
+  const round = Math.max(0, Number(battle.round) || 0);
+  return (Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [])
+    .filter((status) => Number(status.targetId) === Number(targetId)
+      && Number(status.attackType) === 15
+      && Number(status.expiresRound) >= round
+      && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0))
+    .reduce((sum, status) => sum + (Number(status.valuePercent) || 0), 0);
+}
+
+function consumeDamageTakenTriggers({ battle, targetId, damage }) {
+  if (!battle || Number(targetId) <= 0 || Number(damage) <= 0) return 0;
+  const round = Math.max(0, Number(battle.round) || 0);
+  const statuses = Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [];
+  let consumed = 0;
+  for (const status of statuses) {
+    if (Number(status.targetId) !== Number(targetId) || Number(status.attackType) !== 15
+      || Number(status.expiresRound) < round || status.remainingTriggers == null
+      || Number(status.remainingTriggers) <= 0) continue;
+    status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
+    consumed += 1;
+  }
+  battle.activeSkillBuffers = statuses.filter((status) =>
+    Number(status.expiresRound) >= round
+      && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0));
+  return consumed;
+}
+
+module.exports = {
+  consumeDamageTakenTriggers,
+  damageTakenPercentForTarget,
+  makeDamageRageStatus,
+  triggerDamageRage,
+};

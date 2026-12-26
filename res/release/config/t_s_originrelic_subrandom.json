@@ -1,0 +1,9 @@
+{
+    "t_s_originrelic_subrandom": [
+        {
+            "Random": "1,1000|2,900|3,800|4,700|5,600|6,500|7,400|8,300|9,200|10,100",
+            "SubRandomType": 1,
+            "TemplateId": 1
+        }
+    ]
+}

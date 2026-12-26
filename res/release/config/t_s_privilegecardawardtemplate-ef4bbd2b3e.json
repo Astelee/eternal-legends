@@ -1,0 +1,410 @@
+{
+    "t_s_privilegecardawardtemplate": [
+        {
+            "Count": 5,
+            "Day": 1,
+            "Id": 1,
+            "ItemId": 2300302,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 2,
+            "Id": 2,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 1,
+            "Day": 3,
+            "Id": 3,
+            "ItemId": 2274001,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 4,
+            "Id": 4,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 50,
+            "Day": 5,
+            "Id": 5,
+            "ItemId": 2131105,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 6,
+            "Id": 6,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 1,
+            "Day": 7,
+            "Id": 7,
+            "ItemId": 2131103,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 8,
+            "Id": 8,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 9,
+            "Id": 9,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 25,
+            "Day": 10,
+            "Id": 10,
+            "ItemId": 2300306,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 11,
+            "Id": 11,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 25,
+            "Day": 12,
+            "Id": 12,
+            "ItemId": 2131112,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 13,
+            "Id": 13,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 10,
+            "Day": 14,
+            "Id": 14,
+            "ItemId": 2300302,
+            "Plan": 1
+        },
+        {
+            "Count": 600,
+            "Day": 15,
+            "Id": 15,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 50,
+            "Day": 16,
+            "Id": 16,
+            "ItemId": 2131105,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 17,
+            "Id": 17,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 10,
+            "Day": 18,
+            "Id": 18,
+            "ItemId": 2300302,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 19,
+            "Id": 19,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 600,
+            "Day": 20,
+            "Id": 20,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 25,
+            "Day": 21,
+            "Id": 21,
+            "ItemId": 2300306,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 22,
+            "Id": 22,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 25,
+            "Day": 23,
+            "Id": 23,
+            "ItemId": 2131112,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 24,
+            "Id": 24,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 10,
+            "Day": 25,
+            "Id": 25,
+            "ItemId": 2300302,
+            "Plan": 1
+        },
+        {
+            "Count": 300,
+            "Day": 26,
+            "Id": 26,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 600,
+            "Day": 27,
+            "Id": 27,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 5,
+            "Day": 28,
+            "Id": 28,
+            "ItemId": 2300302,
+            "Plan": 1
+        },
+        {
+            "Count": 600,
+            "Day": 29,
+            "Id": 29,
+            "ItemId": -500,
+            "Plan": 1
+        },
+        {
+            "Count": 10,
+            "Day": 30,
+            "Id": 30,
+            "ItemId": 2300302,
+            "Plan": 1
+        },
+        {
+            "Count": 5,
+            "Day": 1,
+            "Id": 31,
+            "ItemId": 208401,
+            "Plan": 2
+        },
+        {
+            "Count": 300,
+            "Day": 2,
+            "Id": 32,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 1,
+            "Day": 3,
+            "Id": 33,
+            "ItemId": 2274001,
+            "Plan": 2
+        },
+        {
+            "Count": 300,
+            "Day": 4,
+            "Id": 34,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 50,
+            "Day": 5,
+            "Id": 35,
+            "ItemId": 2131105,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 6,
+            "Id": 36,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 1,
+            "Day": 7,
+            "Id": 37,
+            "ItemId": 2131103,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 8,
+            "Id": 38,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 9,
+            "Id": 39,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 5,
+            "Day": 10,
+            "Id": 40,
+            "ItemId": 208402,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 11,
+            "Id": 41,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 25,
+            "Day": 12,
+            "Id": 42,
+            "ItemId": 2131112,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 13,
+            "Id": 43,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 10,
+            "Day": 14,
+            "Id": 44,
+            "ItemId": 208401,
+            "Plan": 2
+        },
+        {
+            "Count": 650,
+            "Day": 15,
+            "Id": 45,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 50,
+            "Day": 16,
+            "Id": 46,
+            "ItemId": 2131105,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 17,
+            "Id": 47,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 10,
+            "Day": 18,
+            "Id": 48,
+            "ItemId": 208401,
+            "Plan": 2
+        },
+        {
+            "Count": 650,
+            "Day": 19,
+            "Id": 49,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 5,
+            "Day": 20,
+            "Id": 50,
+            "ItemId": 208402,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 21,
+            "Id": 51,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 25,
+            "Day": 22,
+            "Id": 52,
+            "ItemId": 2131112,
+            "Plan": 2
+        },
+        {
+            "Count": 350,
+            "Day": 23,
+            "Id": 53,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 10,
+            "Day": 24,
+            "Id": 54,
+            "ItemId": 208401,
+            "Plan": 2
+        },
+        {
+            "Count": 650,
+            "Day": 25,
+            "Id": 55,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 5,
+            "Day": 26,
+            "Id": 56,
+            "ItemId": 208401,
+            "Plan": 2
+        },
+        {
+            "Count": 650,
+            "Day": 27,
+            "Id": 57,
+            "ItemId": -500,
+            "Plan": 2
+        },
+        {
+            "Count": 10,
+            "Day": 28,
+            "Id": 58,
+            "ItemId": 208401,
+            "Plan": 2
+        }
+    ]
+}

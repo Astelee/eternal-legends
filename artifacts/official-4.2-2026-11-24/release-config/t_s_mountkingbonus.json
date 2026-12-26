@@ -1,0 +1,29 @@
+{
+    "t_s_mountkingbonus": [
+        {
+            "Bonus": 1,
+            "Id": 1,
+            "SoulScoreinterval": "1,200"
+        },
+        {
+            "Bonus": 2,
+            "Id": 2,
+            "SoulScoreinterval": "201,400"
+        },
+        {
+            "Bonus": 3,
+            "Id": 3,
+            "SoulScoreinterval": "401,600"
+        },
+        {
+            "Bonus": 4,
+            "Id": 4,
+            "SoulScoreinterval": "601,800"
+        },
+        {
+            "Bonus": 5,
+            "Id": 5,
+            "SoulScoreinterval": "801,10000"
+        }
+    ]
+}

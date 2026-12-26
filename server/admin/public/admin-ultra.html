@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Wartune Ultra · Admin Console</title>
+  <link rel="stylesheet" href="/admin-ultra.css?v=20261123-wtu-history1">
+  <link rel="stylesheet" href="/admin-ultra-overrides.css?v=20261128-event-calendar2">
+  <script src="/admin-ultra.js?v=20261128-event-roster2" defer></script>
+</head>
+<body class="admin-ultra-body">
+  <header class="topbar">
+    <a class="brand admin-brand" href="/admin-ultra" aria-label="Wartune Ultra administrative panel">
+      <span class="brand-crest" aria-hidden="true">W</span>
+      <span class="admin-brand-copy"><strong>Wartune Ultra · Administrative Panel <span class="tag">LOCAL</span></strong><small>LOCAL DEVELOPMENT REALM</small></span>
+    </a>
+    <div class="topbar-actions">
+      <span id="headerRealmStatus" class="api-target-pill">Checking realm health…</span>
+      <span id="headerRealmCount" class="api-target-pill">Configured realms</span>
+      <a class="admin-launch-link" href="/admin" title="Switch to the classic admin page">Switch to Classic Admin</a>
+    </div>
+  </header>
+  <div class="local-banner"><strong>LOCAL ADMIN · LIVE DATA</strong><span>Changes are validated and saved by this server. This panel is available from this computer only.</span></div>
+
+  <div class="admin-shell">
+    <aside class="sidebar" aria-label="Admin navigation">
+      <div class="nav-group-label">OVERVIEW</div>
+      <button type="button" class="nav-item on" data-nav="overview"><span class="nav-num">◈</span><span class="nav-txt">Dashboard</span></button>
+      <div class="nav-group-label">ADMINISTRATIVE MODULES</div>
+      <button type="button" class="nav-item" data-nav="grants"><span class="nav-num">1</span><span class="nav-txt">Characters</span></button>
+      <button type="button" class="nav-item" data-nav="mail"><span class="nav-num">2</span><span class="nav-txt">Shipping Items</span></button>
+      <button type="button" class="nav-item" data-nav="events"><span class="nav-num">3</span><span class="nav-txt">Manage Events</span></button>
+      <button type="button" class="nav-item" data-nav="codes"><span class="nav-num">4</span><span class="nav-txt">Redemption Codes</span></button>
+      <button type="button" class="nav-item" data-nav="coins"><span class="nav-num">5</span><span class="nav-txt">Top-ups &amp; Simulations</span></button>
+      <button type="button" class="nav-item" data-nav="activity"><span class="nav-num">6</span><span class="nav-txt">History and Logs</span></button>
+      <button type="button" class="nav-item" data-nav="gm"><span class="nav-num">7</span><span class="nav-txt">GM Messages</span></button>
+      <button type="button" class="nav-item" data-nav="monitoring"><span class="nav-num">8</span><span class="nav-txt">Monitoring</span></button>
+      <button type="button" class="nav-item" data-nav="servers"><span class="nav-num">9</span><span class="nav-txt">Servers</span></button>
+      <button type="button" class="nav-item" data-nav="store"><span class="nav-num">10</span><span class="nav-txt">Store</span></button>
+      <button type="button" class="nav-item" data-nav="benefits"><span class="nav-num">11</span><span class="nav-txt">Benefits</span></button>
+      <button type="button" class="nav-item" data-nav="new-events"><span class="nav-num">12</span><span class="nav-txt">New Server Events</span></button>
+      <div class="info-box muted fs-12 card">All modules use this server's local realm data, release configuration, and saved operation history.</div>
+    </aside>
+
+    <main class="workspace">
+      <section id="sec-overview" class="module-pane">
+        <div class="pane-head">
+          <div><h2>Local admin overview</h2><p class="muted">Configured realm health, local player activity, selected character, and supported admin tools.</p></div>
+          <button id="btnRefreshAll" type="button" class="ghost">Refresh data</button>
+        </div>
+        <div class="dash-kpis">
+          <div class="dash-kpi"><span class="kpi-title">Accounts with characters</span><strong id="metricAccounts" class="kpi-val">—</strong><small class="muted">Loaded from configured realms</small></div>
+          <div class="dash-kpi"><span class="kpi-title">Selected character</span><strong id="metricCharacter" class="kpi-val kpi-green">—</strong><small id="metricRealm" class="muted">Choose a target below</small></div>
+          <div class="dash-kpi"><span class="kpi-title">Admin Coin wallet</span><strong id="metricCoins" class="kpi-val kpi-gold">—</strong><small class="muted">SQL wallet for the selected character</small></div>
+          <div class="dash-kpi"><span class="kpi-title">API status</span><strong id="metricApi" class="kpi-val kpi-green">Checking</strong><small class="muted">Local loopback admin service</small></div>
+        </div>
+        <div class="dash-shortcuts">
+          <button type="button" class="shortcut-card" data-goto="grants"><strong>Player grants</strong><span>Deliver Gold, Balens, Bound Balens, Admin Coins, or one catalog item.</span></button>
+          <button type="button" class="shortcut-card" data-goto="coins"><strong>Admin Coin activity</strong><span>Review the selected character's wallet balance and recent grants or in-game purchases.</span></button>
+          <button type="button" class="shortcut-card" data-goto="inventory"><strong>Inventory and mail</strong><span>Inspect saved items and mailbox contents for the selected character.</span></button>
+        </div>
+        <div class="two-pane-grid">
+          <div class="card">
+            <div class="row spread"><h3>Current target</h3><button type="button" class="ghost ev-btn-sm" data-goto="grants">Choose character</button></div>
+            <div id="overviewTarget" class="selected-target muted">Select an account and character in Player grants.</div>
+          </div>
+          <div class="card">
+            <h3>Admin Coin behavior</h3>
+            <p class="muted info-box">Admin Coins stay in the SQL wallet, separate from Gold and Balens. Grants and supported local shop purchases use the existing ledger. This panel does not add a fake checkout or change the server's coin rules.</p>
+          </div>
+        </div>
+        <div class="two-pane-grid ev-mt">
+          <section class="card">
+            <div class="row spread"><h3>Configured realms</h3><span id="dashboardUpdated" class="api-target-pill">Checking…</span></div>
+            <div id="realmStatusList" class="realm-status-list"><p class="muted">Loading local realm status…</p></div>
+          </section>
+          <section class="card">
+            <div class="row spread"><h3>Recent admin activity</h3><button type="button" class="ghost ev-btn-sm" data-goto="activity">View history</button></div>
+            <div id="overviewActivityList" class="overview-activity-list"><p class="muted">Loading recent admin operations…</p></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="sec-activity" class="module-pane" hidden>
+        <div class="pane-head">
+          <div><h2>6. Operation History &amp; Audit</h2><p class="muted">Local grants, deliveries, code claims, campaigns, and supported realm actions.</p></div>
+          <button type="button" class="ghost" data-goto="overview">Back to overview</button>
+        </div>
+        <section class="card">
+          <div class="inline-controls">
+            <label class="grow" for="activityRealm">Realm<select id="activityRealm"><option value="">Loading configured realms…</option></select></label>
+            <button id="btnRefreshActivity" type="button" class="ghost">Update logs</button>
+          </div>
+          <div class="activity-filter-grid">
+            <label>Search<input id="activitySearch" type="search" maxlength="100" placeholder="Search admin, character, code, or details…"></label>
+            <label>Action category<select id="activityCategory"><option value="">All action categories</option><option value="grants">Grants and top-ups</option><option value="mail">Mail and campaigns</option><option value="codes">Redemption codes</option><option value="server">Server actions</option></select></label>
+            <label>Character ID (optional)<input id="activityCharacterId" type="number" min="1" step="1" placeholder="Character ID"></label>
+            <button id="btnClearActivityFilters" type="button" class="ghost">Clear filters</button>
+          </div>
+          <p id="activityStatus" class="msg" role="status" aria-live="polite">Select a realm to load its recent admin operations.</p>
+          <div class="ledger-table-wrap"><table class="ledger-table activity-audit-table">
+            <thead><tr><th>#</th><th>Date (UTC)</th><th>Admin</th><th>Action</th><th>Character</th><th>Mode</th><th>Items / Changes</th><th>Result</th></tr></thead>
+            <tbody id="activityBody"><tr><td colspan="8" class="ledger-empty-row">No activity loaded.</td></tr></tbody>
+          </table></div>
+        </section>
+      </section>
+
+      <section id="sec-grants" class="module-pane" hidden>
+        <div class="pane-head">
+          <div><h2>Player grants</h2><p class="muted">Choose a server account and character. The server validates and persists each grant.</p></div>
+          <button type="button" class="ghost" data-goto="overview">Back to overview</button>
+        </div>
+        <form id="grantForm" autocomplete="off">
+        <div class="target-grid">
+          <section class="card">
+            <h3>Target account</h3>
+            <label for="accountSelect">Account</label>
+            <select id="accountSelect" required><option value="">Loading accounts…</option></select>
+            <label for="characterSelect">Character and realm</label>
+            <select id="characterSelect" required disabled><option value="">Select an account first</option></select>
+            <div id="characterSummary" class="field-help">Characters are loaded from the configured realms.</div>
+          </section>
+          <section class="card">
+            <h3>Currency delivery</h3>
+            <div class="currency-grid">
+              <div class="currency-card"><label class="check"><input type="checkbox" data-currency="gold"><span>Gold</span></label><label>Amount<input class="currency-amount" type="number" min="1" max="2147483647" step="1" value="1000" data-amount="gold" disabled></label></div>
+              <div class="currency-card"><label class="check"><input type="checkbox" data-currency="balens"><span>Balens</span></label><label>Amount<input class="currency-amount" type="number" min="1" max="2147483647" step="1" value="100" data-amount="balens" disabled></label></div>
+              <div class="currency-card"><label class="check"><input type="checkbox" data-currency="boundBalens"><span>Bound Balens</span></label><label>Amount<input class="currency-amount" type="number" min="1" max="2147483647" step="1" value="100" data-amount="boundBalens" disabled></label></div>
+              <div class="currency-card"><label class="check"><input type="checkbox" data-currency="adminCoins"><span>Admin Coins</span></label><label>Amount<input class="currency-amount" type="number" min="1" max="2147483647" step="1" value="10" data-amount="adminCoins" disabled></label></div>
+            </div>
+            <p class="field-help">Balens grants update local recharge credit and VIP experience as defined by the current server. Admin Coins are recorded in the SQL wallet ledger.</p>
+          </section>
+        </div>
+
+        <div class="items-module-grid">
+          <section class="card">
+            <h3>Optional item</h3>
+            <label for="itemSearch">Search bundled item catalog</label>
+            <input id="itemSearch" type="search" maxlength="80" placeholder="Item name or template ID" autocomplete="off">
+            <label for="itemSelect">Item result</label>
+            <select id="itemSelect"><option value="">Loading featured items…</option></select>
+            <div id="itemPreview" class="selected-target muted">No item selected.</div>
+            <label for="itemQuantity">Quantity</label>
+            <input id="itemQuantity" type="number" min="1" max="2147483647" step="1" value="1" disabled>
+            <p class="field-help">Items use the server's current inventory/mail delivery behavior.</p>
+          </section>
+          <section class="card">
+            <h3>Review before applying</h3>
+            <p class="muted info-box">The confirmation step summarizes the exact target and grant. The server then validates the account, character, item, limits, and database update.</p>
+            <div id="grantReviewCard" class="review-card card" hidden>
+              <strong id="reviewTarget"></strong>
+              <div id="reviewDetails" class="review-details"></div>
+              <div class="row end wrap">
+                <button id="cancelGrant" type="button" class="ghost">Cancel</button>
+                <button id="confirmGrant" type="button">Confirm grant</button>
+              </div>
+            </div>
+            <p id="grantStatus" class="msg" role="status" aria-live="polite">Choose a character to prepare a grant.</p>
+            <div class="row end"><button id="reviewGrant" type="submit" disabled>Review grant</button></div>
+          </section>
+        </div>
+        </form>
+      </section>
+
+      <section id="sec-inventory" class="module-pane" hidden>
+        <div class="pane-head">
+          <div><h2>Character inventory</h2><p class="muted">Inspect the selected character's saved inventory and recent mailbox contents.</p></div>
+          <div class="inline-controls"><button id="btnRefreshInventory" type="button" class="ghost">Refresh inventory</button><button type="button" class="ghost" data-goto="grants">Choose character</button></div>
+        </div>
+        <div id="inventoryTarget" class="card selected-target muted">Select a character in Player grants.</div>
+        <div class="dash-kpis">
+          <div class="dash-kpi"><span class="kpi-title">Gold</span><strong id="inventoryGold" class="kpi-val">—</strong></div>
+          <div class="dash-kpi"><span class="kpi-title">Balens</span><strong id="inventoryBalens" class="kpi-val">—</strong></div>
+          <div class="dash-kpi"><span class="kpi-title">Bound Balens</span><strong id="inventoryBoundBalens" class="kpi-val">—</strong></div>
+          <div class="dash-kpi"><span class="kpi-title">Saved entries</span><strong id="inventoryCount" class="kpi-val">—</strong></div>
+        </div>
+        <p id="inventoryStatus" class="msg muted" role="status" aria-live="polite">Select a character to inspect its inventory.</p>
+        <div class="two-pane-grid">
+          <section class="card">
+            <div class="row spread"><h3>Items and equipment</h3><span class="api-target-pill">Saved game state</span></div>
+            <div class="ledger-table-wrap"><table class="ledger-table">
+              <thead><tr><th>Area</th><th>Slot</th><th>Item</th><th>Quantity</th><th>Details</th></tr></thead>
+              <tbody id="inventoryBody"><tr><td colspan="5" class="ledger-empty-row">No character selected.</td></tr></tbody>
+            </table></div>
+          </section>
+          <section class="card">
+            <div class="row spread"><h3>Recent mail</h3><span id="mailboxCount" class="api-target-pill">—</span></div>
+            <div id="mailboxList" class="mailbox-list"><p class="muted">Select a character to load recent mail.</p></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="sec-mail" class="module-pane" hidden>
+        <div class="pane-head">
+          <div><h2>Send items by mail</h2><p class="muted">Prepare an item delivery, review the recipient and attachments, then send it to the selected character.</p></div>
+          <button type="button" class="ghost" data-goto="inventory">View inventory</button>
+        </div>
+        <div id="mailTarget" class="card selected-target muted">Select a character in Player grants.</div>
+        <form id="mailForm" autocomplete="off">
+          <div class="two-pane-grid">
+            <section class="card">
+              <h3>Mail details</h3>
+              <label class="check mail-notice-toggle"><input id="mailNoticeOnly" type="checkbox"><span>Send a notice without item attachments</span></label>
+              <label for="mailTitle">Subject</label>
+              <input id="mailTitle" type="text" maxlength="50" value="Item delivery" required>
+              <label for="mailContents">Message</label>
+              <textarea id="mailContents" rows="4" maxlength="1000">The local realm sent you these items. Collect the attachments from this mail.</textarea>
+              <p class="field-help">Subjects support up to 50 characters and messages up to 1,000. Item deliveries use up to five attachments per message.</p>
+            </section>
+            <section id="mailAttachmentTools" class="card">
+              <h3>Choose an item</h3>
+              <label for="mailItemSearch">Search item catalog</label>
+              <input id="mailItemSearch" type="search" maxlength="80" placeholder="Item name or template ID" autocomplete="off">
+              <label for="mailItemSelect">Search result</label>
+              <select id="mailItemSelect"><option value="">Loading featured items…</option></select>
+              <div id="mailItemPreview" class="selected-target muted">No item selected.</div>
+              <div class="row wrap">
+                <label class="grow" for="mailItemQuantity">Quantity<input id="mailItemQuantity" type="number" min="1" max="2147483647" step="1" value="1"></label>
+                <label class="check mail-bind-check"><input id="mailItemBind" type="checkbox"><span>Bind item</span></label>
+                <button id="mailAddItem" type="button" class="ghost ev-btn-sm" disabled>Add attachment</button>
+              </div>
+            </section>
+          </div>
+          <section id="mailCartCard" class="card ev-mt">
+            <div class="row spread"><h3>Attachments</h3><span id="mailCartCount" class="api-target-pill">0 items</span></div>
+            <div id="mailCart" class="mail-cart muted">Add an item to prepare a delivery.</div>
+            <div class="row end"><button id="reviewMail" type="submit" disabled>Review mail</button></div>
+          </section>
+          <section id="mailReviewCard" class="review-card card ev-mt" hidden>
+            <h3>Review delivery</h3>
+            <strong id="mailReviewTarget"></strong>
+            <div id="mailReviewDetails" class="review-details"></div>
+            <div class="row end wrap">
+              <button id="cancelMail" type="button" class="ghost">Cancel</button>
+              <button id="confirmMail" type="button">Send mail</button>
+            </div>
+          </section>
+          <p id="mailStatus" class="msg" role="status" aria-live="polite">Choose a character, add attachments, then review the delivery.</p>
+        </form>
+      </section>
+
+      <section id="sec-coins" class="module-pane" hidden>
+        <div class="pane-head">
+          <div><h2>Admin Coin wallet</h2><p class="muted">Recent grants and local in-game purchases for the selected character.</p></div>
+          <div class="inline-controls"><button id="btnReloadLedger" type="button" class="ghost">Refresh ledger</button><button type="button" class="ghost" data-goto="grants">Select character</button></div>
+        </div>
+        <div class="coin-balance-card">
+          <div><div class="coin-balance-label">Selected character · SQL wallet</div><strong id="walletBalance" class="coin-balance-value">—</strong></div>
+          <div id="walletCharacter" class="muted">Choose a character in Player grants.</div>
+        </div>
+        <form id="simulationForm" class="card"><h3>Simulate a local top-up</h3><p class="muted">Adds the selected character’s Balens or Bound Balens using the normal grant rules. This creates no payment record with an external provider.</p><div class="inline-controls"><label>Currency<select id="simulationCurrency"><option value="balens">Balens</option><option value="boundBalens">Bound Balens</option></select></label><label>Amount<input id="simulationAmount" type="number" min="1" max="2147483647" step="1" value="100" required></label><button id="btnSimulateTopup" type="submit" disabled>Review simulation</button></div><p id="simulationStatus" class="msg" role="status" aria-live="polite">Choose a character to enable a simulation.</p></form>
+        <section class="card">
+          <div class="row spread"><h3>Recent Admin Coin activity</h3><span class="api-target-pill">admin_coin_ledger</span></div>
+          <p id="ledgerStatus" class="msg muted" role="status" aria-live="polite">Select a character to load its wallet history.</p>
+          <div class="ledger-table-wrap">
+            <table class="ledger-table">
+              <thead><tr><th>Time</th><th>Activity</th><th>Details</th><th>Delta</th><th>Balance after</th></tr></thead>
+              <tbody id="coinLedgerBody"><tr><td colspan="5" class="ledger-empty-row">No character selected.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+        <div class="card info-box muted">Players spend Admin Coins through supported local shop and recharge flows in the game. Administrative grants and purchases are persisted by the existing backend; this page only reads the ledger and uses the existing grant route.</div>
+      </section>
+
+      <section id="sec-events" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>Manage Events</h2><p class="muted">Create realm-local announcement and reward campaigns. Drafts send only after you explicitly choose Send.</p></div><button id="btnRefreshCampaigns" type="button" class="ghost">Refresh campaigns</button></div>
+        <div class="card info-box muted">The full-year view uses dated release windows and published recurring timetables. The normal roster includes local event systems, every discovered client route, and each release activity. Manage is enabled only where the matching server handler can enforce the schedule and reward.</div>
+        <section class="card event-calendar-card">
+          <div class="row spread event-calendar-heading"><div><h3>Event calendar &amp; rewards</h3><p class="field-help">Manage wired release events from the roster below or create a separate local event. Saved schedules update the same server handlers and are pushed to online game clients.</p><p id="eventCalendarServerClock" class="event-release-totals">Loading realm Day 1 clock…</p></div><div class="row event-calendar-head-actions"><label>Realm<select id="calendarRealm"></select></label><button id="btnNewCalendarEvent" type="button">New event</button></div></div>
+          <div class="event-calendar-layout">
+            <div class="event-calendar-main">
+              <div class="event-calendar-monthbar"><button id="btnCalendarPrevious" class="ghost" type="button" aria-label="Previous month">‹</button><strong id="eventCalendarMonthLabel"></strong><div class="event-calendar-view-actions"><button id="btnCalendarViewToggle" class="ghost ev-btn-sm" type="button">Year view</button><button id="btnCalendarDayOneView" class="ghost ev-btn-sm" type="button">Year 1</button><button id="btnCalendarNext" class="ghost" type="button" aria-label="Next month">›</button></div></div>
+              <div id="eventCalendarGrid" class="event-calendar-grid" role="grid" aria-label="Scheduled local events"></div>
+              <p id="eventCalendarYearNote" class="event-calendar-year-note"></p>
+            </div>
+            <form id="eventCalendarForm" class="event-calendar-editor">
+              <h4 id="eventCalendarFormTitle">Create local event</h4>
+              <label>Event name<input id="eventCalendarName" maxlength="80" required placeholder="e.g. Weekend bonus"></label>
+              <label>Announcement<textarea id="eventCalendarDescription" maxlength="500" rows="2" placeholder="Shown in the in-game Hot Events panel"></textarea></label>
+              <label>Schedule basis<select id="eventCalendarScheduleMode"><option value="server-day">Realm Day 1 schedule</option><option value="absolute">Calendar dates</option></select></label>
+              <div id="eventCalendarRelativeFields" class="event-calendar-times"><label>Start on server day<input id="eventCalendarStartDay" type="number" min="1" max="366" step="1" value="1" required></label><label>Duration (days)<input id="eventCalendarDurationDays" type="number" min="1" max="366" step="1" value="7" required></label></div>
+              <div class="event-calendar-times"><label>Repeat every days (0 = once)<input id="eventCalendarRepeatEveryDays" type="number" min="0" max="365" step="1" value="0"></label><label>Occurrences<input id="eventCalendarRepeatCount" type="number" min="1" max="52" step="1" value="1"></label></div>
+              <div id="eventCalendarAbsoluteFields" class="event-calendar-times" hidden><label>Starts<input id="eventCalendarStart" type="datetime-local"></label><label>Ends<input id="eventCalendarEnd" type="datetime-local"></label></div>
+              <div class="event-calendar-times"><label>Minimum character level (0 = any)<input id="eventCalendarMinGrade" type="number" min="0" max="160" step="1" value="0"></label><label>Maximum character level (0 = no maximum)<input id="eventCalendarMaxGrade" type="number" min="0" max="160" step="1" value="0"></label></div>
+              <div class="event-reward-builder">
+                <h5 id="eventCalendarRewardHeading">Rewards</h5>
+                <p id="eventCalendarRewardHelp" class="field-help">Add one or more item or currency rewards.</p>
+                <label>Reward type<select id="eventRewardType"><option value="item">Item</option><option value="gold">Gold</option><option value="balens">Balens</option><option value="boundBalens">Bound Balens</option><option value="vipExp">VIP XP</option></select></label>
+                <div class="event-reward-inputs"><label id="eventRewardTemplateField">Item template ID<input id="eventRewardTemplateId" type="number" min="1" step="1" placeholder="Release item ID"></label><label id="eventRewardAmountField" hidden>Amount<input id="eventRewardAmount" type="number" min="1" step="1" value="1000"></label><label id="eventRewardCountField">Item count<input id="eventRewardCount" type="number" min="1" step="1" value="1"></label></div>
+                <label id="eventRewardBindField" class="event-reward-bind"><input id="eventRewardBind" type="checkbox"> Bind item reward</label>
+                <button id="btnAddEventReward" class="ghost ev-btn-sm" type="button">Add reward</button>
+                <div id="eventCalendarRewardList" class="event-calendar-reward-list"><p class="muted">Add at least one reward.</p></div>
+              </div>
+              <div class="row spread event-calendar-form-actions"><button id="btnResetEventCalendar" class="ghost" type="button">Clear</button><button id="btnSaveEventCalendar" type="submit">Save event</button></div>
+              <p id="eventCalendarStatus" class="msg" role="status" aria-live="polite"></p>
+            </form>
+          </div>
+          <section class="event-calendar-list"><div class="row spread"><div><h4>Managed event roster</h4><p class="field-help">These entries control the matching in-game event schedules and rewards.</p></div><button id="btnRefreshEventCalendar" type="button" class="ghost ev-btn-sm">Refresh calendar</button></div><div class="ledger-table-wrap"><table class="ledger-table event-calendar-table"><thead><tr><th>Event</th><th>Duration</th><th>Rewards</th><th>Status</th><th>Actions</th></tr></thead><tbody id="eventCalendarBody"><tr><td colspan="5" class="ledger-empty-row">Loading calendar…</td></tr></tbody></table></div></section>
+          <section class="event-calendar-list event-release-roster"><div class="row spread"><div><h4>Existing release-backed activity</h4><p class="field-help">Manage is enabled only when this calendar can control that activity’s server handler. Memory Flips uses the native game event route and release reward table; other unsupported schedules stay read-only.</p></div><label>Filter<select id="eventCalendarActivityFilter"><option value="all">All activity</option><option value="active">Active now / available</option><option value="scheduled">Upcoming</option><option value="recurring">Recurring timetable</option><option value="other">Ended or inactive</option></select></label></div><div id="eventReleaseTotals" class="event-release-totals"></div><div class="ledger-table-wrap"><table class="ledger-table event-release-table"><thead><tr><th>Event activity</th><th>Duration / timetable</th><th>Reward data</th><th>Status</th><th>Release source</th><th>Actions</th></tr></thead><tbody id="eventReleaseRosterBody"><tr><td colspan="6" class="ledger-empty-row">Loading event activity…</td></tr></tbody></table></div></section>
+        </section>
+        <section class="card">
+          <div class="row spread"><div><h3>Normal event roster</h3><p class="field-help">One searchable list of local server systems, client event routes, release activities, and the WTU historical event catalog. Historical names and dates are references only; they never activate or schedule a game event.</p></div><button id="btnRefreshEventCatalog" type="button" class="ghost ev-btn-sm">Refresh roster</button></div>
+          <div id="eventRosterSummary" class="event-roster-summary"><span>Loading wired event systems…</span></div>
+          <div class="event-roster-filters"><label>Search roster<input id="eventRosterSearch" type="search" placeholder="Name, route, category, config or handler"></label><label>Category<select id="eventRosterCategory"><option value="">All categories</option></select></label><span id="eventRosterCount" class="field-help"></span></div>
+          <div class="ledger-table-wrap event-roster-wrap"><table class="ledger-table event-roster-table"><thead><tr><th>Event system</th><th>Category</th><th>Server coverage</th><th>Roster data</th><th>Runtime / availability</th><th>Admin</th></tr></thead><tbody id="eventRosterBody"><tr><td colspan="6" class="ledger-empty-row">Loading server event roster…</td></tr></tbody></table></div>
+          <p id="eventCatalogStatus" class="msg" role="status" aria-live="polite"></p>
+        </section>
+        <section class="card event-client-inventory">
+          <div class="row spread"><div><h3>Client-discovered event resources</h3><p class="field-help">This inventory includes vanilla UI packages, release-data families, client routes, and WTU historical references. Presence in the client or a history catalog does not prove a live schedule or reward service exists locally.</p></div><button id="btnRefreshEventCatalogDetails" type="button" class="ghost ev-btn-sm">Refresh discovery</button></div>
+          <p id="eventClientInventorySummary" class="event-release-totals">Loading client event resources…</p>
+          <h4>Event UI and release-data families</h4>
+          <div class="ledger-table-wrap event-client-family-wrap"><table class="ledger-table"><thead><tr><th>Client family</th><th>UI assets</th><th>Release data and local coverage</th></tr></thead><tbody id="eventClientFamilyBody"><tr><td colspan="3" class="ledger-empty-row">Loading event resources…</td></tr></tbody></table></div>
+          <h4>Vanilla client UI packages</h4>
+          <div class="ledger-table-wrap event-client-family-wrap"><table class="ledger-table"><thead><tr><th>Package</th><th>FUI files</th><th>Package / art files</th><th>Evidence</th></tr></thead><tbody id="eventClientUiPackageBody"><tr><td colspan="4" class="ledger-empty-row">Loading client UI packages…</td></tr></tbody></table></div>
+          <h4>Client event-operation routes</h4>
+          <div class="ledger-table-wrap event-client-route-wrap"><table class="ledger-table"><thead><tr><th>Route</th><th>Client activity</th><th>Local status</th><th>Evidence and coverage</th></tr></thead><tbody id="eventClientOperationBody"><tr><td colspan="4" class="ledger-empty-row">Loading client routes…</td></tr></tbody></table></div>
+        </section>
+        <form id="campaignForm" class="card">
+          <h3>Campaign draft</h3>
+          <div class="campaign-form-grid">
+            <label>Campaign type<select id="campaignKind"><option value="event">Event announcement</option><option value="new-server">New server campaign</option></select></label>
+            <label>Realm<select id="campaignRealm"></select></label>
+            <label>Internal name<input id="campaignName" maxlength="80" required placeholder="e.g. Weekend launch celebration"></label>
+            <label>Recipients<select id="campaignTarget"><option value="character">Selected character</option><option value="all">All characters in realm</option></select></label>
+            <label>Mail subject<input id="campaignTitle" maxlength="50" required></label>
+            <label>Optional item template ID<input id="campaignItemId" type="number" min="0" step="1" placeholder="Leave 0 for no item"></label>
+            <label>Item quantity<input id="campaignItemCount" type="number" min="1" step="1" value="1"></label>
+            <label>Gold<input id="campaignGold" type="number" min="0" step="1" value="0"></label>
+            <label>Balens<input id="campaignBalens" type="number" min="0" step="1" value="0"></label>
+            <label>Bound Balens<input id="campaignBoundBalens" type="number" min="0" step="1" value="0"></label>
+            <label>Admin Coins<input id="campaignAdminCoins" type="number" min="0" step="1" value="0"></label>
+          </div>
+          <label>Message<textarea id="campaignContents" maxlength="1000" required rows="3"></textarea></label>
+          <p id="campaignTargetHint" class="field-help">Choose a character in Characters, or switch recipients to all characters in the selected realm.</p>
+          <div class="row end"><button id="btnSaveCampaign" type="submit">Save draft</button></div>
+          <p id="campaignStatus" class="msg" role="status" aria-live="polite">Campaigns remain drafts until you send them.</p>
+        </form>
+        <section class="card"><div class="row spread"><h3>Saved campaigns</h3><label class="campaign-filter">Type<select id="campaignFilter"><option value="">All campaigns</option><option value="event">Events</option><option value="new-server">New server</option></select></label></div>
+          <div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th>Created</th><th>Type</th><th>Name / subject</th><th>Target</th><th>Status</th><th>Result</th><th>Actions</th></tr></thead><tbody id="campaignBody"><tr><td colspan="7" class="ledger-empty-row">Loading campaigns…</td></tr></tbody></table></div>
+        </section>
+      </section>
+
+      <section id="sec-codes" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>Redemption Codes</h2><p class="muted">Create realm-local codes and redeem them once for the selected character.</p></div><button id="btnRefreshCodes" type="button" class="ghost">Refresh codes</button></div>
+        <div class="card info-box muted">These codes are administered locally here. The bundled game client has no confirmed player redemption request wired to this code store.</div>
+        <div class="two-pane-grid">
+          <form id="codeForm" class="card">
+            <h3>Create code</h3>
+            <label>Realm<select id="codeRealm"></select></label>
+            <label>Code<input id="codeValue" maxlength="32" required placeholder="WELCOME2026"></label>
+            <label>Maximum claims<input id="codeMaxClaims" type="number" min="1" max="100000" step="1" value="1" required></label>
+            <label>Expires (optional)<input id="codeExpiry" type="datetime-local"></label>
+            <label>Note<input id="codeNote" maxlength="120" placeholder="Internal note"></label>
+            <div class="campaign-form-grid">
+              <label>Gold<input id="codeGold" type="number" min="0" value="0"></label>
+              <label>Balens<input id="codeBalens" type="number" min="0" value="0"></label>
+              <label>Bound Balens<input id="codeBoundBalens" type="number" min="0" value="0"></label>
+              <label>Admin Coins<input id="codeAdminCoins" type="number" min="0" value="0"></label>
+              <label>Item template ID<input id="codeItemId" type="number" min="0" value="0"></label>
+              <label>Item quantity<input id="codeItemCount" type="number" min="1" value="1"></label>
+            </div>
+            <button type="submit">Create code</button><p id="codeStatus" class="msg" role="status" aria-live="polite"></p>
+          </form>
+          <form id="claimCodeForm" class="card">
+            <h3>Redeem for selected character</h3>
+            <p id="claimCodeTarget" class="selected-target muted">Choose a character in Characters first.</p>
+            <label>Code<input id="claimCodeValue" maxlength="32" required></label>
+            <button id="btnClaimCode" type="submit" disabled>Redeem code</button>
+            <p id="claimCodeStatus" class="msg" role="status" aria-live="polite">No code has been redeemed.</p>
+          </form>
+        </div>
+        <section class="card"><h3>Codes in selected realm</h3><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th>Code</th><th>Rewards</th><th>Claims</th><th>Expires</th><th>State</th><th>Note</th><th></th></tr></thead><tbody id="codeBody"><tr><td colspan="7" class="ledger-empty-row">Loading codes…</td></tr></tbody></table></div></section>
+      </section>
+
+      <section id="sec-gm" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>GM Messages</h2><p class="muted">Send a text-only in-game mail notice to one selected character.</p></div><button type="button" class="ghost" data-goto="grants">Choose character</button></div>
+        <form id="gmForm" class="card">
+          <h3>Private GM notice</h3><p id="gmTarget" class="selected-target muted">Choose a character in Characters first.</p>
+          <label>Subject<input id="gmTitle" maxlength="50" required></label><label>Message<textarea id="gmContents" maxlength="1000" required rows="5"></textarea></label>
+          <p class="field-help">This creates in-game mailbox content and pushes a mail update to an online character. It does not send external email or world chat.</p>
+          <div class="row end"><button id="btnSendGm" type="submit" disabled>Review and send notice</button></div><p id="gmStatus" class="msg" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="sec-monitoring" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>Monitoring</h2><p class="muted">Live process, memory, player-session, and local event metrics.</p></div><button id="btnRefreshMonitoring" type="button" class="ghost">Refresh metrics</button></div>
+        <div id="monitoringKpis" class="dash-kpis"><div class="dash-kpi"><span class="kpi-title">Runtime</span><strong id="monitorRuntime" class="kpi-val">—</strong><small class="muted">Node process</small></div><div class="dash-kpi"><span class="kpi-title">Memory</span><strong id="monitorMemory" class="kpi-val">—</strong><small class="muted">RSS / heap</small></div><div class="dash-kpi"><span class="kpi-title">Online characters</span><strong id="monitorOnline" class="kpi-val">—</strong><small class="muted">Active game sessions</small></div><div class="dash-kpi"><span class="kpi-title">Events in 24 hours</span><strong id="monitorEvents" class="kpi-val">—</strong><small class="muted">Local audit store</small></div></div>
+        <section class="card"><h3>Process details</h3><dl id="monitorDetails" class="monitor-details"><dt>Status</dt><dd>Loading…</dd></dl><p id="monitorStatus" class="msg" role="status" aria-live="polite"></p></section>
+      </section>
+
+      <section id="sec-servers" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>Servers</h2><p class="muted">Configured local realm status and this server’s current load.</p></div><button type="button" class="ghost" data-action="refresh-dashboard">Refresh servers</button></div>
+        <div id="serverStatusList" class="server-card-grid"><p class="muted">Loading configured realms…</p></div>
+        <section class="card"><h3>Local realm load</h3><p id="serverMetrics" class="muted">Waiting for status.</p></section>
+      </section>
+
+      <section id="sec-store" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>Store</h2><p class="muted">Bundled recharge and gift-package catalog used by local purchase simulations.</p></div><button id="btnRefreshStore" type="button" class="ghost">Refresh catalog</button></div>
+        <div class="card info-box muted">In-game top-ups and this admin simulator charge Admin Coins. No card payment or external provider is connected. Release Balens, VIP XP, and Star Point values settle locally; the separate FreePoint field is not a local game balance.</div>
+        <p id="storeCatalogStatus" class="msg" role="status" aria-live="polite"></p>
+        <form id="storePurchaseForm" class="card"><h3>Simulate a supported release product</h3><p id="storePurchaseTarget" class="muted">Choose a character in Characters first.</p><div class="inline-controls"><label>Product<select id="storePurchaseProduct" required><option value="">Loading supported products…</option></select></label><label id="storeActiveTypeLabel" hidden>Configured package<select id="storeActiveType"></select></label><button id="btnSimulateStoreProduct" type="submit" disabled>Review local purchase</button></div><p id="storePurchaseStatus" class="msg" role="status" aria-live="polite">Choose a target character and supported product.</p></form>
+        <section class="card"><h3>Recharge products</h3><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th>Product</th><th>Price</th><th>Configured reward</th><th>Type</th><th>Local settlement</th></tr></thead><tbody id="storeRechargeBody"><tr><td colspan="5" class="ledger-empty-row">Loading catalog…</td></tr></tbody></table></div></section>
+        <section class="card"><h3>Local gift packages</h3><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th>ID</th><th>Package</th><th>Min level</th><th>Limit</th><th>Configured price</th></tr></thead><tbody id="storeGiftBody"></tbody></table></div></section>
+      </section>
+
+      <section id="sec-benefits" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>Benefits</h2><p class="muted">Release-backed VIP packages and privileges, plus the implemented first recharge and growth fund totals.</p></div><button id="btnRefreshBenefits" type="button" class="ghost">Refresh benefits</button></div>
+        <div class="two-pane-grid"><section class="card"><h3>VIP packages</h3><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th>Grade</th><th>Name</th><th>Configured price</th></tr></thead><tbody id="vipPackageBody"></tbody></table></div></section><section class="card"><h3>VIP privileges</h3><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th>Grade</th><th>Privilege</th><th>Description</th></tr></thead><tbody id="vipPrivilegeBody"></tbody></table></div></section></div>
+        <div id="benefitCounts" class="dash-kpis"></div><p id="benefitsStatus" class="msg" role="status" aria-live="polite"></p>
+      </section>
+
+      <section id="sec-new-events" class="module-pane" hidden>
+        <div class="pane-head"><div><h2>New Server Events</h2><p class="muted">New-account events and rewards already supported by this server’s game handlers.</p></div><button id="btnRefreshNewEvents" type="button" class="ghost">Refresh</button></div>
+        <section class="card"><div class="row spread"><h3>Release-backed features</h3><button id="btnCreateNewServerCampaign" type="button">Draft new-server mail campaign</button></div><div id="newEventFeatureList" class="catalog-feature-list"><p class="muted">Loading supported event data…</p></div><p id="newEventNote" class="field-help"></p><p id="newEventStatus" class="msg" role="status" aria-live="polite"></p></section>
+        <section class="card"><h3>New server campaigns</h3><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th>Created</th><th>Name / subject</th><th>Target</th><th>Status</th><th>Result</th><th>Actions</th></tr></thead><tbody id="newCampaignBody"></tbody></table></div></section>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,988 @@
+{
+    "t_s_hearttempinfo": [
+        {
+            "Option1": "大拇指",
+            "Option2": "中指",
+            "Option3": "无名指",
+            "Option4": "小指",
+            "Question_zhcn": "你梦想可以设计梦寐以求的戒指，某天你完成这心愿。世界上最好的工匠做了戒指，你会把它戴在哪根手指上?",
+            "TemplateID": 1
+        },
+        {
+            "Option1": "上面放一支做成小白兔形状的蜡烛",
+            "Option2": "很多根",
+            "Option3": "三根",
+            "Option4": "一根",
+            "Question_zhcn": "在一年一度的圣诞夜里买了一个蛋糕和三五好友在家中开派对，接下来就要点蜡烛吃蛋糕了，你会在蛋糕上插几根",
+            "TemplateID": 2
+        },
+        {
+            "Option1": "导演",
+            "Option2": "演员",
+            "Option3": "监制",
+            "Option4": "化妆师",
+            "Question_zhcn": "你更愿意当导演，演员，化妆师，还是监制？",
+            "TemplateID": 3
+        },
+        {
+            "Option1": "不确定",
+            "Option2": "不会",
+            "Option3": "会",
+            "Option4": "",
+            "Question_zhcn": "得不到的东西，你会果断放手吗？",
+            "TemplateID": 4
+        },
+        {
+            "Option1": "有一点",
+            "Option2": "没有",
+            "Option3": "很有兴趣",
+            "Option4": "没想过",
+            "Question_zhcn": "你对去北极旅行有兴趣吗？",
+            "TemplateID": 5
+        },
+        {
+            "Option1": "会",
+            "Option2": "不会",
+            "Option3": "不确定",
+            "Option4": "",
+            "Question_zhcn": "你会很早就准备好送给恋人的生日礼物吗？",
+            "TemplateID": 6
+        },
+        {
+            "Option1": "书房",
+            "Option2": "客厅",
+            "Option3": "卧室",
+            "Option4": "厨房",
+            "Question_zhcn": "落地窗你更喜欢是在哪个房间？",
+            "TemplateID": 7
+        },
+        {
+            "Option1": "会",
+            "Option2": "不会",
+            "Option3": "不一定",
+            "Option4": "偶尔",
+            "Question_zhcn": "晚上睡觉前你总会检查一下门关好了吗？",
+            "TemplateID": 8
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "不确定",
+            "Option4": "",
+            "Question_zhcn": "你是否对自己的未来有规划，并且正努力地为之打好基础？",
+            "TemplateID": 9
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "说不清",
+            "Option4": "",
+            "Question_zhcn": "你会和朋友比较经济情况吗？",
+            "TemplateID": 10
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "说不清",
+            "Option4": "",
+            "Question_zhcn": "你总是圈中最好斗的一个吗？",
+            "TemplateID": 11
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "说不清",
+            "Option4": "",
+            "Question_zhcn": "你觉得贫贱夫妻基本很难长久吗？",
+            "TemplateID": 12
+        },
+        {
+            "Option1": "有一点",
+            "Option2": "没有",
+            "Option3": "有",
+            "Option4": "无所谓",
+            "Question_zhcn": "你认为经典影视剧有翻拍的必要吗？",
+            "TemplateID": 13
+        },
+        {
+            "Option1": "不喜欢",
+            "Option2": "还可以",
+            "Option3": "很喜欢",
+            "Option4": "不知道",
+            "Question_zhcn": "你喜欢古董雕花家具吗？",
+            "TemplateID": 14
+        },
+        {
+            "Option1": "啰嗦",
+            "Option2": "奢侈",
+            "Option3": "说谎",
+            "Option4": "懒散",
+            "Question_zhcn": "你对恋人的下面哪种行为最无法接受？",
+            "TemplateID": 15
+        },
+        {
+            "Option1": "不喜欢",
+            "Option2": "还可以",
+            "Option3": "很喜欢",
+            "Option4": "没看过",
+            "Question_zhcn": "你喜欢看人鬼情未了这个类型的电影吗？",
+            "TemplateID": 16
+        },
+        {
+            "Option1": "刷牙",
+            "Option2": "洗脸",
+            "Option3": "梳头",
+            "Option4": "化妆",
+            "Question_zhcn": "你觉得以下哪一项最重要？",
+            "TemplateID": 17
+        },
+        {
+            "Option1": "不喜欢",
+            "Option2": "还可以",
+            "Option3": "很喜欢",
+            "Option4": "不知道",
+            "Question_zhcn": "你喜欢在论坛上发帖吗？",
+            "TemplateID": 18
+        },
+        {
+            "Option1": "不信，更多的是靠自己努力去争取",
+            "Option2": "相信",
+            "Option3": "不确定",
+            "Option4": "",
+            "Question_zhcn": "你相信两个人相爱是上天注定的吗？",
+            "TemplateID": 19
+        },
+        {
+            "Option1": "不确定",
+            "Option2": "快乐",
+            "Option3": "不快乐",
+            "Option4": "一般般",
+            "Question_zhcn": "你觉得和土豪结婚的人快乐吗？",
+            "TemplateID": 20
+        },
+        {
+            "Option1": "有一次",
+            "Option2": "没有",
+            "Option3": "有多次",
+            "Option4": "",
+            "Question_zhcn": "你曾经有脚踏两条船的经历吗？",
+            "TemplateID": 21
+        },
+        {
+            "Option1": "有一点",
+            "Option2": "没有",
+            "Option3": "有",
+            "Option4": "无所谓",
+            "Question_zhcn": "你对海洋世界有兴趣去探索吗？",
+            "TemplateID": 22
+        },
+        {
+            "Option1": "嘘寒问暖，问他这年过得好不好。",
+            "Option2": "去民政局办离婚。",
+            "Option3": "紧紧地拥抱，诉说自己的相思之苦。",
+            "Option4": "紧紧地拥抱，诉说自己的相思之苦。",
+            "Question_zhcn": "如果你也和牛郎织女一样，每年只能和TA见一次面，相处一天，见面的第一件事你会干嘛？",
+            "TemplateID": 23
+        },
+        {
+            "Option1": "直说没有",
+            "Option2": "少借点",
+            "Option3": "去借来给TA",
+            "Option4": "想办法推掉",
+            "Question_zhcn": "交往愉快的恋人，突然向你借一万块钱，目前你并没有，你会？",
+            "TemplateID": 24
+        },
+        {
+            "Option1": "忍住",
+            "Option2": "去卫生间剔牙",
+            "Option3": "偷偷剔牙",
+            "Option4": "光明正大的剔牙",
+            "Question_zhcn": "如果你在和人相亲时不小心塞牙，你会？",
+            "TemplateID": 25
+        },
+        {
+            "Option1": "同性好友",
+            "Option2": "异性好友",
+            "Option3": "亲人",
+            "Option4": "情人",
+            "Question_zhcn": "如果有了感情烦恼，你会第一时间找下面哪种人倾诉？",
+            "TemplateID": 26
+        },
+        {
+            "Option1": "巴不得家人否定恋情来考验TA",
+            "Option2": "巴不得让生点儿病让TA照顾你",
+            "Option3": "巴不得出现个情敌让TA紧张自己",
+            "Option4": "天然呆没烦恼",
+            "Question_zhcn": "下面哪一种情况会让你最恶心自己？",
+            "TemplateID": 27
+        },
+        {
+            "Option1": "水容量",
+            "Option2": "热水的速度",
+            "Option3": "外观",
+            "Option4": "",
+            "Question_zhcn": "选择热水器的时候，你最注重的是？",
+            "TemplateID": 28
+        },
+        {
+            "Option1": "品牌",
+            "Option2": "容量",
+            "Option3": "外观",
+            "Option4": "",
+            "Question_zhcn": "选择冰箱的时候，你最看重的是？",
+            "TemplateID": 29
+        },
+        {
+            "Option1": "没床上舒服",
+            "Option2": "影响学习",
+            "Option3": "影响同桌",
+            "Option4": "",
+            "Question_zhcn": "上课睡觉有什么不好？",
+            "TemplateID": 30
+        },
+        {
+            "Option1": "老虎",
+            "Option2": "狮子",
+            "Option3": "动物园园长",
+            "Option4": "",
+            "Question_zhcn": "万兽之王是谁？",
+            "TemplateID": 31
+        },
+        {
+            "Option1": "通知邻里",
+            "Option2": "镇妖除邪",
+            "Option3": "增添气氛",
+            "Option4": "",
+            "Question_zhcn": "婚礼上放鞭炮最初是为了",
+            "TemplateID": 32
+        },
+        {
+            "Option1": "如来神掌",
+            "Option2": "降龙十八掌",
+            "Option3": "葵花宝典",
+            "Option4": "太极拳",
+            "Question_zhcn": "电影《功夫》中，火云邪神最后被什么功夫招式打败",
+            "TemplateID": 33
+        },
+        {
+            "Option1": "荷花",
+            "Option2": "玫瑰花",
+            "Option3": "菊花",
+            "Option4": "杜鹃花",
+            "Question_zhcn": "下列那种不属于花",
+            "TemplateID": 34
+        },
+        {
+            "Option1": "大师兄，师傅被抓走了",
+            "Option2": "大师兄、二师兄，师傅被抓走了",
+            "Option3": "大师兄，师傅和二师兄被抓走了",
+            "Option4": "二师兄，师傅被抓走了",
+            "Question_zhcn": "西游记中沙僧常说的是什么？",
+            "TemplateID": 35
+        },
+        {
+            "Option1": "“不如自挂东南枝”",
+            "Option2": "“一枝红杏出墙来”",
+            "Option3": "“壮士一去不复还”",
+            "Option4": "",
+            "Question_zhcn": "“风萧萧兮易水寒”下一句是什么？",
+            "TemplateID": 36
+        },
+        {
+            "Option1": "唐朝",
+            "Option2": "宋朝",
+            "Option3": "元朝",
+            "Option4": "清朝",
+            "Question_zhcn": "油条的由来最早出现在一下那个朝代？",
+            "TemplateID": 37
+        },
+        {
+            "Option1": "会",
+            "Option2": "不会",
+            "Option3": "唱你妹",
+            "Option4": "",
+            "Question_zhcn": "《爸爸去哪儿了》中的爸爸们会不会唱小星星？",
+            "TemplateID": 38
+        },
+        {
+            "Option1": "天马星座",
+            "Option2": "射手星座",
+            "Option3": "仙女星座",
+            "Option4": "凤凰星座",
+            "Question_zhcn": "《圣斗士星矢》中星矢是那个星座的圣斗士？",
+            "TemplateID": 39
+        },
+        {
+            "Option1": "一种食物",
+            "Option2": "一种面料",
+            "Option3": "无奈与自嘲",
+            "Option4": "",
+            "Question_zhcn": "屌丝是什么意思?",
+            "TemplateID": 40
+        },
+        {
+            "Option1": "五毛",
+            "Option2": "无价",
+            "Option3": "20万",
+            "Option4": "",
+            "Question_zhcn": "一车切糕价值多少钱？",
+            "TemplateID": 41
+        },
+        {
+            "Option1": "中指",
+            "Option2": "食指",
+            "Option3": "食指+中指",
+            "Option4": "",
+            "Question_zhcn": "航母style需要伸那个手指？",
+            "TemplateID": 42
+        },
+        {
+            "Option1": "韩寒",
+            "Option2": "百度",
+            "Option3": "360",
+            "Option4": "",
+            "Question_zhcn": "以下哪个人（单位）没被方舟子骂过？",
+            "TemplateID": 43
+        },
+        {
+            "Option1": "谁家姑娘",
+            "Option2": "你怎么看",
+            "Option3": "吃饭了吗",
+            "Option4": "",
+            "Question_zhcn": "元方，……？",
+            "TemplateID": 44
+        },
+        {
+            "Option1": "心形石头",
+            "Option2": "陌陌",
+            "Option3": "切糕",
+            "Option4": "",
+            "Question_zhcn": "号称约炮神器的是？",
+            "TemplateID": 45
+        },
+        {
+            "Option1": "我姓曾",
+            "Option2": "幸福",
+            "Option3": "队被人插了",
+            "Option4": "",
+            "Question_zhcn": "你幸福吗？",
+            "TemplateID": 46
+        },
+        {
+            "Option1": "钓鱼岛",
+            "Option2": "苍井空",
+            "Option3": "哆啦A梦",
+            "Option4": "",
+            "Question_zhcn": "以下哪些是中国的？",
+            "TemplateID": 47
+        },
+        {
+            "Option1": "打酱油",
+            "Option2": "怪兽",
+            "Option3": "奥利奥",
+            "Option4": "",
+            "Question_zhcn": "奥特曼喜欢打什么？",
+            "TemplateID": 48
+        },
+        {
+            "Option1": "杰伦",
+            "Option2": "云迪",
+            "Option3": "段誉",
+            "Option4": "",
+            "Question_zhcn": "力宏的好基友是？",
+            "TemplateID": 49
+        },
+        {
+            "Option1": "很开心",
+            "Option2": "在做梦",
+            "Option3": "很感动然后拒绝了",
+            "Option4": "",
+            "Question_zhcn": "暗恋多年的女（男）神终于答应你了，你觉得？",
+            "TemplateID": 50
+        },
+        {
+            "Option1": "万受无疆",
+            "Option2": "一泻千里",
+            "Option3": "行云流水",
+            "Option4": "",
+            "Question_zhcn": "“功德无量”下一句是什么？",
+            "TemplateID": 51
+        },
+        {
+            "Option1": "唱国歌",
+            "Option2": "好汉歌",
+            "Option3": "喊救命",
+            "Option4": "",
+            "Question_zhcn": "遇到劫匪他说不唱歌不让走，你会唱什么？",
+            "TemplateID": 52
+        },
+        {
+            "Option1": "硬盘",
+            "Option2": "手机",
+            "Option3": "银行卡",
+            "Option4": "",
+            "Question_zhcn": "你的房间着火了你第一个时间要拿的东西是什么？",
+            "TemplateID": 53
+        },
+        {
+            "Option1": "信号不好",
+            "Option2": "洗澡",
+            "Option3": "装10086",
+            "Option4": "",
+            "Question_zhcn": "你不喜欢的人打电话给你，你会找什么借口挂掉？",
+            "TemplateID": 54
+        },
+        {
+            "Option1": "亲人",
+            "Option2": "爱人",
+            "Option3": "欠你钱的人",
+            "Option4": "",
+            "Question_zhcn": "如果有一天你失忆了，上帝只能让你想起一个人，你希望想起谁？",
+            "TemplateID": 55
+        },
+        {
+            "Option1": "照片",
+            "Option2": "钱",
+            "Option3": "内裤",
+            "Option4": "",
+            "Question_zhcn": "上厕所发现没带纸，只有100元和你最爱的那个人的照片，你用哪个？",
+            "TemplateID": 56
+        },
+        {
+            "Option1": "背影杀手",
+            "Option2": "相当惊人",
+            "Option3": "无法直视",
+            "Option4": "",
+            "Question_zhcn": "用四个字形容自己的长相",
+            "TemplateID": 57
+        },
+        {
+            "Option1": "狗",
+            "Option2": "恋人",
+            "Option3": "把狗送给恋人",
+            "Option4": "",
+            "Question_zhcn": "养了10年的狗和交往1周的恋人，你选则谁？",
+            "TemplateID": 58
+        },
+        {
+            "Option1": "默默走开",
+            "Option2": "我也吐了",
+            "Option3": "一脚踹过去",
+            "Option4": "",
+            "Question_zhcn": "你在坐公交，忽然你身边的人看了你一眼然后吐了，你怎么办？",
+            "TemplateID": 59
+        },
+        {
+            "Option1": "捡起来",
+            "Option2": "当没看见",
+            "Option3": "踩两脚",
+            "Option4": "不要了",
+            "Question_zhcn": "如果节操掉了怎么办？",
+            "TemplateID": 60
+        },
+        {
+            "Option1": "渣渣",
+            "Option2": "斯大林",
+            "Option3": "搞比利",
+            "Option4": "嫂夫人",
+            "Question_zhcn": "元首最爱说的话是？",
+            "TemplateID": 61
+        },
+        {
+            "Option1": "喜当爹",
+            "Option2": "幸福来的太突然",
+            "Option3": "很感动然后拒绝了",
+            "Option4": "",
+            "Question_zhcn": "如果女神突然跟你告白，你的第一反应是什么？",
+            "TemplateID": 62
+        },
+        {
+            "Option1": "再来几次",
+            "Option2": "打回去",
+            "Option3": "砍死他",
+            "Option4": "",
+            "Question_zhcn": "如果有人打了你一巴掌，然后留给你500块，你会说什么？",
+            "TemplateID": 63
+        },
+        {
+            "Option1": "飞鸟",
+            "Option2": "猛兽",
+            "Option3": "宠物",
+            "Option4": "",
+            "Question_zhcn": "如果你变成一种动物，你想变成什么？",
+            "TemplateID": 64
+        },
+        {
+            "Option1": "去照镜子",
+            "Option2": "拉开裤子",
+            "Option3": "摸胸口",
+            "Option4": "",
+            "Question_zhcn": "如果你第二天醒来发现自己变性了，你会怎么办？",
+            "TemplateID": 65
+        },
+        {
+            "Option1": "马上过去",
+            "Option2": "无动于衷",
+            "Option3": "询问情况",
+            "Option4": "",
+            "Question_zhcn": "同时发来短息“家里没人”你会怎么办？",
+            "TemplateID": 66
+        },
+        {
+            "Option1": "果断拍照",
+            "Option2": "叫同学一起看",
+            "Option3": "提醒老师",
+            "Option4": "",
+            "Question_zhcn": "上课发现男老师裤子拉链没拉上，露出的大象情趣内内，第一反应是什么？",
+            "TemplateID": 67
+        },
+        {
+            "Option1": "捞出来",
+            "Option2": "冲下去",
+            "Option3": "无视走开",
+            "Option4": "",
+            "Question_zhcn": "当你家金鱼倒进马桶里，还在欢快的游，你会怎么做？",
+            "TemplateID": 68
+        },
+        {
+            "Option1": "不记得",
+            "Option2": "记得",
+            "Option3": "用真名",
+            "Option4": "",
+            "Question_zhcn": "当年用的第一个网名还记得吗？",
+            "TemplateID": 69
+        },
+        {
+            "Option1": "有",
+            "Option2": "没有",
+            "Option3": "果断捡肥皂",
+            "Option4": "",
+            "Question_zhcn": "有没有和自己的好朋友一起洗过澡？",
+            "TemplateID": 70
+        },
+        {
+            "Option1": "被亲人",
+            "Option2": "被恋人",
+            "Option3": "被朋友",
+            "Option4": "没有",
+            "Question_zhcn": "有史以来被骂的最惨的一次是？",
+            "TemplateID": 71
+        },
+        {
+            "Option1": "吓一跳",
+            "Option2": "握手",
+            "Option3": "跑开",
+            "Option4": "",
+            "Question_zhcn": "如果贞子从电视里面怕出来，向你伸一只手，你会？",
+            "TemplateID": 72
+        },
+        {
+            "Option1": "有才华的",
+            "Option2": "温柔持家的",
+            "Option3": "有钱的",
+            "Option4": "",
+            "Question_zhcn": "喜欢的人摆在面前你会选谁？",
+            "TemplateID": 73
+        },
+        {
+            "Option1": "会",
+            "Option2": "不会",
+            "Option3": "大闹婚礼",
+            "Option4": "",
+            "Question_zhcn": "你会去参加前任的婚礼吗？",
+            "TemplateID": 74
+        },
+        {
+            "Option1": "赶快去扶起来",
+            "Option2": "不敢靠近",
+            "Option3": "拨打110",
+            "Option4": "",
+            "Question_zhcn": "看到老奶奶倒地了你回去扶吗？",
+            "TemplateID": 75
+        },
+        {
+            "Option1": "打发空余时间",
+            "Option2": "游戏中成为王者",
+            "Option3": "交朋友",
+            "Option4": "打酱油",
+            "Question_zhcn": "你玩游戏的目的是什么？",
+            "TemplateID": 76
+        },
+        {
+            "Option1": "会",
+            "Option2": "不会",
+            "Option3": "看情况而定",
+            "Option4": "",
+            "Question_zhcn": "游戏中会为你喜欢的人多花一些时间吗？",
+            "TemplateID": 77
+        },
+        {
+            "Option1": "喜欢",
+            "Option2": "不喜欢",
+            "Option3": "养活自己再说",
+            "Option4": "",
+            "Question_zhcn": "现实中你喜欢养宠物吗?",
+            "TemplateID": 78
+        },
+        {
+            "Option1": "2小时以内",
+            "Option2": "2-4小时",
+            "Option3": "4小时以上",
+            "Option4": "",
+            "Question_zhcn": "你每天花多长时间进行游戏？",
+            "TemplateID": 79
+        },
+        {
+            "Option1": "鸡翅膀",
+            "Option2": "鸡腿",
+            "Option3": "鸡爪",
+            "Option4": "鸡胸脯",
+            "Question_zhcn": "晚餐炖了一只鸡，你会吃哪里？",
+            "TemplateID": 80
+        },
+        {
+            "Option1": "1个",
+            "Option2": "2个",
+            "Option3": "3个或更多",
+            "Option4": "",
+            "Question_zhcn": "你希望有几个孩子？",
+            "TemplateID": 81
+        },
+        {
+            "Option1": "男孩",
+            "Option2": "女孩",
+            "Option3": "都喜欢",
+            "Option4": "",
+            "Question_zhcn": "你喜欢男孩还是女孩？",
+            "TemplateID": 82
+        },
+        {
+            "Option1": "刘德华",
+            "Option2": "木村拓哉",
+            "Option3": "周杰伦",
+            "Option4": "张根硕",
+            "Question_zhcn": "老婆最喜欢的演艺明星是？",
+            "TemplateID": 83
+        },
+        {
+            "Option1": "科比",
+            "Option2": "罗纳尔多",
+            "Option3": "老虎伍兹",
+            "Option4": "丁俊晖",
+            "Question_zhcn": "老公最喜欢的体育明星是？",
+            "TemplateID": 84
+        },
+        {
+            "Option1": "老公",
+            "Option2": "老婆",
+            "Option3": "共同掌管",
+            "Option4": "",
+            "Question_zhcn": "你认为经济大权应该由谁来掌管？",
+            "TemplateID": 85
+        },
+        {
+            "Option1": "蛋糕",
+            "Option2": "鲜花",
+            "Option3": "礼物",
+            "Option4": "",
+            "Question_zhcn": "生日礼物你最希望收到什么？",
+            "TemplateID": 86
+        },
+        {
+            "Option1": "咖啡",
+            "Option2": "红酒",
+            "Option3": "茶具",
+            "Option4": "餐具",
+            "Question_zhcn": "TA在节日送给你一份餐具组合礼物，你认为会是什么组合？",
+            "TemplateID": 87
+        },
+        {
+            "Option1": "每天",
+            "Option2": "节日",
+            "Option3": "不送",
+            "Option4": "不定期",
+            "Question_zhcn": "你认为夫妻之间送礼物的频率怎样最合适？",
+            "TemplateID": 88
+        },
+        {
+            "Option1": "兰蔻",
+            "Option2": "美宝莲",
+            "Option3": "雅诗兰黛",
+            "Option4": "",
+            "Question_zhcn": "老婆最喜欢的化妆品品牌是？",
+            "TemplateID": 89
+        },
+        {
+            "Option1": "轿车",
+            "Option2": "SUV",
+            "Option3": "跑车",
+            "Option4": "房车",
+            "Question_zhcn": "老公最喜欢的汽车类型是？",
+            "TemplateID": 90
+        },
+        {
+            "Option1": "睡眠",
+            "Option2": "饮食",
+            "Option3": "运动",
+            "Option4": "保养品",
+            "Question_zhcn": "你认为女人保养最重要的是？",
+            "TemplateID": 91
+        },
+        {
+            "Option1": "苹果",
+            "Option2": "西瓜",
+            "Option3": "芒果",
+            "Option4": "香蕉",
+            "Question_zhcn": "你最喜欢吃哪种水果？",
+            "TemplateID": 92
+        },
+        {
+            "Option1": "需要",
+            "Option2": "不需要",
+            "Option3": "看个人意愿",
+            "Option4": "",
+            "Question_zhcn": "你认为结婚后老婆需要上班吗？",
+            "TemplateID": 93
+        },
+        {
+            "Option1": "爱情",
+            "Option2": "面包",
+            "Option3": "缺一不可",
+            "Option4": "",
+            "Question_zhcn": "你觉得爱情和面包哪个重要？",
+            "TemplateID": 94
+        },
+        {
+            "Option1": "汗蒸",
+            "Option2": "泡温泉",
+            "Option3": "窝在家里",
+            "Option4": "",
+            "Question_zhcn": "冬天的时候你喜欢和TA一起干什么？",
+            "TemplateID": 95
+        },
+        {
+            "Option1": "让TA多盖被子",
+            "Option2": "陪TA一起睡",
+            "Option3": "给TA一个热水袋",
+            "Option4": "",
+            "Question_zhcn": "当TA说冬天冷的睡不着，你会怎么办？",
+            "TemplateID": 96
+        },
+        {
+            "Option1": "会的",
+            "Option2": "不会",
+            "Option3": "看情况",
+            "Option4": "",
+            "Question_zhcn": "大冬天你会在街上等TA半个小时吗？",
+            "TemplateID": 97
+        },
+        {
+            "Option1": "马上出去买",
+            "Option2": "置之不理",
+            "Option3": "抱怨TA不体贴",
+            "Option4": "",
+            "Question_zhcn": "大冬天里TA要你出去买吃的，你会怎么做？",
+            "TemplateID": 98
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "不好说",
+            "Option4": "",
+            "Question_zhcn": "TA曾说过你在恋爱中有点二吗？",
+            "TemplateID": 99
+        },
+        {
+            "Option1": "买药给TA吃买药给TA吃",
+            "Option2": "",
+            "Option3": "置之不理",
+            "Option4": "",
+            "Question_zhcn": "TA在下雨的冬天夜晚发高烧，你会怎么办？",
+            "TemplateID": 100
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "我们是异地恋",
+            "Option4": "",
+            "Question_zhcn": "在冬天里你和TA逛街，过马路时会牵起TA的手吗？",
+            "TemplateID": 101
+        },
+        {
+            "Option1": "自己静静地看着",
+            "Option2": "亲他一下",
+            "Option3": "",
+            "Option4": "",
+            "Question_zhcn": "你看到了广阔的大海，如同你想象那般漂亮，你会怎么向TA表达你的喜爱感呢？",
+            "TemplateID": 102
+        },
+        {
+            "Option1": "自己泡",
+            "Option2": "让TA泡",
+            "Option3": "不知道",
+            "Option4": "",
+            "Question_zhcn": "TA想喝茶时，会让你去泡，还是TA自己去？",
+            "TemplateID": 103
+        },
+        {
+            "Option1": "猫",
+            "Option2": "狗",
+            "Option3": "妹子",
+            "Option4": "帅哥",
+            "Question_zhcn": "你喜欢养什么宠物",
+            "TemplateID": 104
+        },
+        {
+            "Option1": "男的",
+            "Option2": "女的",
+            "Option3": "都行",
+            "Option4": "",
+            "Question_zhcn": "你喜欢男孩还是女孩",
+            "TemplateID": 105
+        },
+        {
+            "Option1": "去海边",
+            "Option2": "回家",
+            "Option3": "找他(她)表白",
+            "Option4": "先自杀",
+            "Question_zhcn": "如果明天是世界末日，你想去哪",
+            "TemplateID": 106
+        },
+        {
+            "Option1": "喜欢",
+            "Option2": "不喜欢",
+            "Option3": "还行",
+            "Option4": "",
+            "Question_zhcn": "你喜欢吃西餐吗",
+            "TemplateID": 107
+        },
+        {
+            "Option1": "咖啡",
+            "Option2": "茶",
+            "Option3": "牛奶",
+            "Option4": "橙汁",
+            "Question_zhcn": "哪种饮料你可以想到TA",
+            "TemplateID": 108
+        },
+        {
+            "Option1": "红",
+            "Option2": "黄",
+            "Option3": "绿",
+            "Option4": "蓝",
+            "Question_zhcn": "TA在你心目中是什么颜色",
+            "TemplateID": 109
+        },
+        {
+            "Option1": "红宝石",
+            "Option2": "玛瑙",
+            "Option3": "翡翠",
+            "Option4": "猫眼",
+            "Question_zhcn": "你最喜欢什么宝石",
+            "TemplateID": 110
+        },
+        {
+            "Option1": "不喜欢",
+            "Option2": "还可以",
+            "Option3": "很喜欢",
+            "Option4": "",
+            "Question_zhcn": "{0}很喜欢牛仔装吗？",
+            "TemplateID": 111
+        },
+        {
+            "Option1": "是的",
+            "Option2": "有一点",
+            "Option3": "不是",
+            "Option4": "",
+            "Question_zhcn": "{0}是一个不安现状的人吗？",
+            "TemplateID": 112
+        },
+        {
+            "Option1": "完全没有磨掉",
+            "Option2": "有磨掉一点",
+            "Option3": "几乎全磨平了",
+            "Option4": "",
+            "Question_zhcn": "{0}的棱角有因为工作的不顺而被磨平吗？",
+            "TemplateID": 113
+        },
+        {
+            "Option1": "两个",
+            "Option2": "两个以上",
+            "Option3": "一个",
+            "Option4": "",
+            "Question_zhcn": "{0}有几个耳洞",
+            "TemplateID": 114
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "不确定",
+            "Option4": "",
+            "Question_zhcn": "{0}是一个心思很敏感又不承认的人吗？",
+            "TemplateID": 115
+        },
+        {
+            "Option1": "喜欢",
+            "Option2": "不喜欢",
+            "Option3": "不确定",
+            "Option4": "",
+            "Question_zhcn": "{0}喜欢穿颜色鲜艳的衣服吗？",
+            "TemplateID": 116
+        },
+        {
+            "Option1": "红色",
+            "Option2": "黑色",
+            "Option3": "白色",
+            "Option4": "",
+            "Question_zhcn": "以下几种颜色{0}更喜欢哪一种？",
+            "TemplateID": 117
+        },
+        {
+            "Option1": "知道",
+            "Option2": "不知道",
+            "Option3": "我不清楚",
+            "Option4": "",
+            "Question_zhcn": "{0}知道自己想要的是什么吗？",
+            "TemplateID": 118
+        },
+        {
+            "Option1": "会",
+            "Option2": "不会",
+            "Option3": "说不清",
+            "Option4": "",
+            "Question_zhcn": "{0}会为了自己想要的而勇敢追求吗？",
+            "TemplateID": 119
+        },
+        {
+            "Option1": "两个以上",
+            "Option2": "一两个",
+            "Option3": "一个都记不住",
+            "Option4": "",
+            "Question_zhcn": "{0}能记住几个好朋友的手机号码？",
+            "TemplateID": 120
+        },
+        {
+            "Option1": "是的",
+            "Option2": "不是",
+            "Option3": "不确定",
+            "Option4": "有点",
+            "Question_zhcn": "{0}的心思很重吗？",
+            "TemplateID": 121
+        },
+        {
+            "Option1": "喜欢",
+            "Option2": "不喜欢",
+            "Option3": "不确定",
+            "Option4": "还可以",
+            "Question_zhcn": "{0}喜欢很夸张的配饰吗？",
+            "TemplateID": 122
+        },
+        {
+            "Option1": "喜欢",
+            "Option2": "不喜欢",
+            "Option3": "不确定",
+            "Option4": "一般般",
+            "Question_zhcn": "夏天{0}喜欢穿颜色鲜艳的衣服吗？",
+            "TemplateID": 123
+        }
+    ]
+}

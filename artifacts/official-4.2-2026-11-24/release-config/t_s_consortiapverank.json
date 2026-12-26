@@ -1,0 +1,52 @@
+{
+    "t_s_consortiapverank": [
+        {
+            "RankDown": 1,
+            "RankUp": 1,
+            "Reward": "-4700,5000",
+            "TemplatedId": 1
+        },
+        {
+            "RankDown": 2,
+            "RankUp": 2,
+            "Reward": "-4700,4000",
+            "TemplatedId": 2
+        },
+        {
+            "RankDown": 3,
+            "RankUp": 3,
+            "Reward": "-4700,3500",
+            "TemplatedId": 3
+        },
+        {
+            "RankDown": 10,
+            "RankUp": 4,
+            "Reward": "-4700,2700",
+            "TemplatedId": 4
+        },
+        {
+            "RankDown": 20,
+            "RankUp": 11,
+            "Reward": "-4700,2400",
+            "TemplatedId": 5
+        },
+        {
+            "RankDown": 50,
+            "RankUp": 21,
+            "Reward": "-4700,2200",
+            "TemplatedId": 6
+        },
+        {
+            "RankDown": 100,
+            "RankUp": 51,
+            "Reward": "-4700,2000",
+            "TemplatedId": 7
+        },
+        {
+            "RankDown": 0,
+            "RankUp": 0,
+            "Reward": "-4700,1000",
+            "TemplatedId": 8
+        }
+    ]
+}

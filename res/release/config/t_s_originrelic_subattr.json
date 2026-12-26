@@ -1,0 +1,964 @@
+{
+    "t_s_originrelic_subattr": [
+        {
+            "AttrNum": 8,
+            "AttrType": 1,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001001,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 8,
+            "AttrType": 2,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001002,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 8,
+            "AttrType": 3,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001003,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 8,
+            "AttrType": 4,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001004,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 6,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001005,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 8,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001006,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 7,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001007,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 9,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001008,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 40,
+            "AttrType": 23,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001009,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 40,
+            "AttrType": 25,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001010,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 40,
+            "AttrType": 24,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001011,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 640,
+            "AttrType": 10,
+            "Level": 1,
+            "SubAttrType": 1,
+            "TemplateId": 1001012,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 16,
+            "AttrType": 1,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001013,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 16,
+            "AttrType": 2,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001014,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 16,
+            "AttrType": 3,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001015,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 16,
+            "AttrType": 4,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001016,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 6,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001017,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 8,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001018,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 7,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001019,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 9,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001020,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 80,
+            "AttrType": 23,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001021,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 80,
+            "AttrType": 25,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001022,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 80,
+            "AttrType": 24,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001023,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 1280,
+            "AttrType": 10,
+            "Level": 2,
+            "SubAttrType": 1,
+            "TemplateId": 1001024,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 24,
+            "AttrType": 1,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001025,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 24,
+            "AttrType": 2,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001026,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 24,
+            "AttrType": 3,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001027,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 24,
+            "AttrType": 4,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001028,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 96,
+            "AttrType": 6,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001029,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 96,
+            "AttrType": 8,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001030,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 96,
+            "AttrType": 7,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001031,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 96,
+            "AttrType": 9,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001032,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 120,
+            "AttrType": 23,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001033,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 120,
+            "AttrType": 25,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001034,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 120,
+            "AttrType": 24,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001035,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 1920,
+            "AttrType": 10,
+            "Level": 3,
+            "SubAttrType": 1,
+            "TemplateId": 1001036,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 1,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001037,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 2,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001038,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 3,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001039,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 32,
+            "AttrType": 4,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001040,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 128,
+            "AttrType": 6,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001041,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 128,
+            "AttrType": 8,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001042,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 128,
+            "AttrType": 7,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001043,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 128,
+            "AttrType": 9,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001044,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 160,
+            "AttrType": 23,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001045,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 160,
+            "AttrType": 25,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001046,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 160,
+            "AttrType": 24,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001047,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 2560,
+            "AttrType": 10,
+            "Level": 4,
+            "SubAttrType": 1,
+            "TemplateId": 1001048,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 40,
+            "AttrType": 1,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001049,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 40,
+            "AttrType": 2,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001050,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 40,
+            "AttrType": 3,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001051,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 40,
+            "AttrType": 4,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001052,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 160,
+            "AttrType": 6,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001053,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 160,
+            "AttrType": 8,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001054,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 160,
+            "AttrType": 7,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001055,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 160,
+            "AttrType": 9,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001056,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 200,
+            "AttrType": 23,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001057,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 200,
+            "AttrType": 25,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001058,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 200,
+            "AttrType": 24,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001059,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 3200,
+            "AttrType": 10,
+            "Level": 5,
+            "SubAttrType": 1,
+            "TemplateId": 1001060,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 48,
+            "AttrType": 1,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001061,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 48,
+            "AttrType": 2,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001062,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 48,
+            "AttrType": 3,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001063,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 48,
+            "AttrType": 4,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001064,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 192,
+            "AttrType": 6,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001065,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 192,
+            "AttrType": 8,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001066,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 192,
+            "AttrType": 7,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001067,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 192,
+            "AttrType": 9,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001068,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 240,
+            "AttrType": 23,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001069,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 240,
+            "AttrType": 25,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001070,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 240,
+            "AttrType": 24,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001071,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 3840,
+            "AttrType": 10,
+            "Level": 6,
+            "SubAttrType": 1,
+            "TemplateId": 1001072,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 56,
+            "AttrType": 1,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001073,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 56,
+            "AttrType": 2,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001074,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 56,
+            "AttrType": 3,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001075,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 56,
+            "AttrType": 4,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001076,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 224,
+            "AttrType": 6,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001077,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 224,
+            "AttrType": 8,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001078,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 224,
+            "AttrType": 7,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001079,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 224,
+            "AttrType": 9,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001080,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 280,
+            "AttrType": 23,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001081,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 280,
+            "AttrType": 25,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001082,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 280,
+            "AttrType": 24,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001083,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 4480,
+            "AttrType": 10,
+            "Level": 7,
+            "SubAttrType": 1,
+            "TemplateId": 1001084,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 1,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001085,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 2,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001086,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 3,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001087,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 64,
+            "AttrType": 4,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001088,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 256,
+            "AttrType": 6,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001089,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 256,
+            "AttrType": 8,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001090,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 256,
+            "AttrType": 7,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001091,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 256,
+            "AttrType": 9,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001092,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 320,
+            "AttrType": 23,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001093,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 320,
+            "AttrType": 25,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001094,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 320,
+            "AttrType": 24,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001095,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 5120,
+            "AttrType": 10,
+            "Level": 8,
+            "SubAttrType": 1,
+            "TemplateId": 1001096,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 72,
+            "AttrType": 1,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001097,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 72,
+            "AttrType": 2,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001098,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 72,
+            "AttrType": 3,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001099,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 72,
+            "AttrType": 4,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001100,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 288,
+            "AttrType": 6,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001101,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 288,
+            "AttrType": 8,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001102,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 288,
+            "AttrType": 7,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001103,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 288,
+            "AttrType": 9,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001104,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 360,
+            "AttrType": 23,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001105,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 360,
+            "AttrType": 25,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001106,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 360,
+            "AttrType": 24,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001107,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 5760,
+            "AttrType": 10,
+            "Level": 9,
+            "SubAttrType": 1,
+            "TemplateId": 1001108,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 80,
+            "AttrType": 1,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001109,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 80,
+            "AttrType": 2,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001110,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 80,
+            "AttrType": 3,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001111,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 80,
+            "AttrType": 4,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001112,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 320,
+            "AttrType": 6,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001113,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 320,
+            "AttrType": 8,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001114,
+            "Weight": 778
+        },
+        {
+            "AttrNum": 320,
+            "AttrType": 7,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001115,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 320,
+            "AttrType": 9,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001116,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 400,
+            "AttrType": 23,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001117,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 400,
+            "AttrType": 25,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001118,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 400,
+            "AttrType": 24,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001119,
+            "Weight": 889
+        },
+        {
+            "AttrNum": 6400,
+            "AttrType": 10,
+            "Level": 10,
+            "SubAttrType": 1,
+            "TemplateId": 1001120,
+            "Weight": 889
+        }
+    ]
+}

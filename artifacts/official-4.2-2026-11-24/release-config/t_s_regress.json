@@ -1,0 +1,211 @@
+{
+    "t_s_regress": [
+        {
+            "AdvanceReward": "",
+            "Day": 1,
+            "Id": 1001,
+            "NormalReward": "2030503,3",
+            "Tips": 0,
+            "Type": 1,
+            "UpgradeExp": 0
+        },
+        {
+            "AdvanceReward": "",
+            "Day": 2,
+            "Id": 1002,
+            "NormalReward": "2030102,5",
+            "Tips": 0,
+            "Type": 1,
+            "UpgradeExp": 0
+        },
+        {
+            "AdvanceReward": "",
+            "Day": 3,
+            "Id": 1003,
+            "NormalReward": "2013003,1",
+            "Tips": 0,
+            "Type": 1,
+            "UpgradeExp": 0
+        },
+        {
+            "AdvanceReward": "",
+            "Day": 4,
+            "Id": 1004,
+            "NormalReward": "2131058,5",
+            "Tips": 0,
+            "Type": 1,
+            "UpgradeExp": 0
+        },
+        {
+            "AdvanceReward": "",
+            "Day": 5,
+            "Id": 1005,
+            "NormalReward": "-500,350",
+            "Tips": 0,
+            "Type": 1,
+            "UpgradeExp": 0
+        },
+        {
+            "AdvanceReward": "",
+            "Day": 6,
+            "Id": 1006,
+            "NormalReward": "2060020,2",
+            "Tips": 0,
+            "Type": 1,
+            "UpgradeExp": 0
+        },
+        {
+            "AdvanceReward": "",
+            "Day": 7,
+            "Id": 1007,
+            "NormalReward": "208062,1",
+            "Tips": 0,
+            "Type": 1,
+            "UpgradeExp": 0
+        },
+        {
+            "AdvanceReward": "-500,800",
+            "Day": 1,
+            "Id": 2001,
+            "NormalReward": "2131112,10",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2032101,2",
+            "Day": 2,
+            "Id": 2002,
+            "NormalReward": "2032101,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2300302,10",
+            "Day": 3,
+            "Id": 2003,
+            "NormalReward": "2131105,20",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2032101,2",
+            "Day": 4,
+            "Id": 2004,
+            "NormalReward": "2032101,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "-500,800",
+            "Day": 5,
+            "Id": 2005,
+            "NormalReward": "2131112,10",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2032101,2",
+            "Day": 6,
+            "Id": 2006,
+            "NormalReward": "2032101,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2300302,10",
+            "Day": 7,
+            "Id": 2007,
+            "NormalReward": "2131105,20",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2032101,2",
+            "Day": 8,
+            "Id": 2008,
+            "NormalReward": "2032101,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "-500,800",
+            "Day": 9,
+            "Id": 2009,
+            "NormalReward": "2131112,10",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2032101,2",
+            "Day": 10,
+            "Id": 2010,
+            "NormalReward": "2032101,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2300302,10",
+            "Day": 11,
+            "Id": 2011,
+            "NormalReward": "2131105,20",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2032101,2",
+            "Day": 12,
+            "Id": 2012,
+            "NormalReward": "2032101,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "-500,800",
+            "Day": 13,
+            "Id": 2013,
+            "NormalReward": "2131112,10",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2032101,2",
+            "Day": 14,
+            "Id": 2014,
+            "NormalReward": "2032101,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "2300302,20",
+            "Day": 15,
+            "Id": 2015,
+            "NormalReward": "2131105,20",
+            "Tips": 1,
+            "Type": 2,
+            "UpgradeExp": 200
+        },
+        {
+            "AdvanceReward": "",
+            "Day": -1,
+            "Id": 2016,
+            "NormalReward": "2131058,1",
+            "Tips": 0,
+            "Type": 2,
+            "UpgradeExp": 200
+        }
+    ]
+}

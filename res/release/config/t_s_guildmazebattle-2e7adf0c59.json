@@ -1,0 +1,1204 @@
+{
+    "t_s_guildmazebattle": [
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 101,
+            "Notes": "1层Boss",
+            "Property": "530101,6",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 1
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 101,
+            "Notes": "1层精英怪",
+            "Property": "520101,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 2
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 101,
+            "Notes": "1层精英怪",
+            "Property": "520102,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 3
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 101,
+            "Notes": "1层精英怪",
+            "Property": "520103,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 4
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 5
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 6
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 7
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 8
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 9
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 10
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 11
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 101,
+            "Notes": "1层普通怪",
+            "Property": "510101,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 12
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 102,
+            "Notes": "2层Boss",
+            "Property": "530201,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 13
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 102,
+            "Notes": "2层精英怪",
+            "Property": "520201,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 14
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 102,
+            "Notes": "2层精英怪",
+            "Property": "520202,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 15
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 102,
+            "Notes": "2层精英怪",
+            "Property": "520203,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 16
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 17
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 18
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 19
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 20
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 21
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 22
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 23
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 102,
+            "Notes": "2层普通怪",
+            "Property": "510201,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 24
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 103,
+            "Notes": "3层Boss",
+            "Property": "530301,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 25
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 103,
+            "Notes": "3层精英怪",
+            "Property": "520301,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 26
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 103,
+            "Notes": "3层精英怪",
+            "Property": "520302,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 27
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 103,
+            "Notes": "3层精英怪",
+            "Property": "520303,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 28
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 29
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 30
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 31
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 32
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 33
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 34
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 35
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 103,
+            "Notes": "3层普通怪",
+            "Property": "510301,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 36
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 104,
+            "Notes": "4层Boss",
+            "Property": "530401,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 37
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 104,
+            "Notes": "4层精英怪",
+            "Property": "520401,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 38
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 104,
+            "Notes": "4层精英怪",
+            "Property": "520402,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 39
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 104,
+            "Notes": "4层精英怪",
+            "Property": "520403,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 40
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 41
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 42
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 43
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 44
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 45
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 46
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 47
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 104,
+            "Notes": "4层普通怪",
+            "Property": "510401,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 48
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 105,
+            "Notes": "5层Boss",
+            "Property": "530501,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 49
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 105,
+            "Notes": "5层精英怪",
+            "Property": "520501,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 50
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 105,
+            "Notes": "5层精英怪",
+            "Property": "520502,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 51
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 105,
+            "Notes": "5层精英怪",
+            "Property": "520503,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 52
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 53
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 54
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 55
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 56
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 57
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 58
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 59
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 105,
+            "Notes": "5层普通怪",
+            "Property": "510501,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 60
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 106,
+            "Notes": "6层Boss",
+            "Property": "530601,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 61
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 106,
+            "Notes": "6层精英怪",
+            "Property": "520601,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 62
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 106,
+            "Notes": "6层精英怪",
+            "Property": "520602,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 63
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 106,
+            "Notes": "6层精英怪",
+            "Property": "520603,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 64
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 65
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 66
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 67
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 68
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 69
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 70
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 71
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 106,
+            "Notes": "6层普通怪",
+            "Property": "510601,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 72
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 107,
+            "Notes": "7层Boss",
+            "Property": "530701,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 73
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 107,
+            "Notes": "7层精英怪",
+            "Property": "520701,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 74
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 107,
+            "Notes": "7层精英怪",
+            "Property": "520702,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 75
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 107,
+            "Notes": "7层精英怪",
+            "Property": "520703,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 76
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 77
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 78
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 79
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 80
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 81
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 82
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 83
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 107,
+            "Notes": "7层普通怪",
+            "Property": "510701,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 84
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 108,
+            "Notes": "8层Boss",
+            "Property": "530801,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 85
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 108,
+            "Notes": "8层精英怪",
+            "Property": "520801,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 86
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 108,
+            "Notes": "8层精英怪",
+            "Property": "520802,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 87
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 108,
+            "Notes": "8层精英怪",
+            "Property": "520803,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 88
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 89
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 90
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 91
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 92
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 93
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 94
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 95
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 108,
+            "Notes": "8层普通怪",
+            "Property": "510801,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 96
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 109,
+            "Notes": "9层Boss",
+            "Property": "530901,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 97
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 109,
+            "Notes": "9层精英怪",
+            "Property": "520901,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 98
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 109,
+            "Notes": "9层精英怪",
+            "Property": "520902,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 99
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 109,
+            "Notes": "9层精英怪",
+            "Property": "520903,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 100
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 101
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 102
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 103
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 104
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 105
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 106
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 107
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 109,
+            "Notes": "9层普通怪",
+            "Property": "510901,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 108
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 1,
+            "FloorId": 110,
+            "Notes": "10层Boss",
+            "Property": "531001,5",
+            "Reward1": "-100,10000000|9020001,200|9020002,6",
+            "Slot": 1,
+            "TemplateId": 109
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 2,
+            "FloorId": 110,
+            "Notes": "10层精英怪",
+            "Property": "521001,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 2,
+            "TemplateId": 110
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 3,
+            "FloorId": 110,
+            "Notes": "10层精英怪",
+            "Property": "521002,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 3,
+            "TemplateId": 111
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 4,
+            "FloorId": 110,
+            "Notes": "10层精英怪",
+            "Property": "521003,5",
+            "Reward1": "-100,1000000|9020001,30|9020002,2",
+            "Slot": 4,
+            "TemplateId": 112
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 5,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 5,
+            "TemplateId": 113
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 6,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 6,
+            "TemplateId": 114
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 7,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 7,
+            "TemplateId": 115
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 8,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 8,
+            "TemplateId": 116
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 9,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 9,
+            "TemplateId": 117
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 10,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 10,
+            "TemplateId": 118
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 11,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 11,
+            "TemplateId": 119
+        },
+        {
+            "BattleGround": 100001,
+            "CondictionID": 12,
+            "FloorId": 110,
+            "Notes": "10层普通怪",
+            "Property": "511001,5",
+            "Reward1": "-100,100000|9020001,10|9020002,1",
+            "Slot": 12,
+            "TemplateId": 120
+        }
+    ]
+}

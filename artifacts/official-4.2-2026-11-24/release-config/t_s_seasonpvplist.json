@@ -1,0 +1,436 @@
+{
+    "t_s_seasonpvplist": [
+        {
+            "Reward": "208096,7000",
+            "SeasonId": 1,
+            "Sort": 1,
+            "TemplateId": 1,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6500",
+            "SeasonId": 1,
+            "Sort": 2,
+            "TemplateId": 2,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6000",
+            "SeasonId": 1,
+            "Sort": 3,
+            "TemplateId": 3,
+            "Topmax": 3,
+            "Topmix": 3,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5800",
+            "SeasonId": 1,
+            "Sort": 4,
+            "TemplateId": 4,
+            "Topmax": 5,
+            "Topmix": 4,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5600",
+            "SeasonId": 1,
+            "Sort": 5,
+            "TemplateId": 5,
+            "Topmax": 10,
+            "Topmix": 6,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5500",
+            "SeasonId": 1,
+            "Sort": 6,
+            "TemplateId": 6,
+            "Topmax": 20,
+            "Topmix": 11,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5400",
+            "SeasonId": 1,
+            "Sort": 7,
+            "TemplateId": 7,
+            "Topmax": 50,
+            "Topmix": 21,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5300",
+            "SeasonId": 1,
+            "Sort": 8,
+            "TemplateId": 8,
+            "Topmax": 100,
+            "Topmix": 51,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5200",
+            "SeasonId": 1,
+            "Sort": 9,
+            "TemplateId": 9,
+            "Topmax": 200,
+            "Topmix": 101,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5100",
+            "SeasonId": 1,
+            "Sort": 10,
+            "TemplateId": 10,
+            "Topmax": 500,
+            "Topmix": 201,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5000",
+            "SeasonId": 1,
+            "Sort": 11,
+            "TemplateId": 11,
+            "Topmax": 999999,
+            "Topmix": 501,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,10000|2183424,1",
+            "SeasonId": 1,
+            "Sort": 1,
+            "TemplateId": 23,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,8000|2183430,1",
+            "SeasonId": 1,
+            "Sort": 2,
+            "TemplateId": 24,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,6000|2183430,1",
+            "SeasonId": 1,
+            "Sort": 3,
+            "TemplateId": 25,
+            "Topmax": 4,
+            "Topmix": 3,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,5000",
+            "SeasonId": 1,
+            "Sort": 4,
+            "TemplateId": 26,
+            "Topmax": 8,
+            "Topmix": 5,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,4000",
+            "SeasonId": 1,
+            "Sort": 5,
+            "TemplateId": 27,
+            "Topmax": 12,
+            "Topmix": 9,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,7000",
+            "SeasonId": 2,
+            "Sort": 1,
+            "TemplateId": 28,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6500",
+            "SeasonId": 2,
+            "Sort": 2,
+            "TemplateId": 29,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6000",
+            "SeasonId": 2,
+            "Sort": 3,
+            "TemplateId": 30,
+            "Topmax": 3,
+            "Topmix": 3,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5800",
+            "SeasonId": 2,
+            "Sort": 4,
+            "TemplateId": 31,
+            "Topmax": 5,
+            "Topmix": 4,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5600",
+            "SeasonId": 2,
+            "Sort": 5,
+            "TemplateId": 32,
+            "Topmax": 10,
+            "Topmix": 6,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5500",
+            "SeasonId": 2,
+            "Sort": 6,
+            "TemplateId": 33,
+            "Topmax": 20,
+            "Topmix": 11,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5400",
+            "SeasonId": 2,
+            "Sort": 7,
+            "TemplateId": 34,
+            "Topmax": 50,
+            "Topmix": 21,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5300",
+            "SeasonId": 2,
+            "Sort": 8,
+            "TemplateId": 35,
+            "Topmax": 100,
+            "Topmix": 51,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5200",
+            "SeasonId": 2,
+            "Sort": 9,
+            "TemplateId": 36,
+            "Topmax": 200,
+            "Topmix": 101,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5100",
+            "SeasonId": 2,
+            "Sort": 10,
+            "TemplateId": 37,
+            "Topmax": 500,
+            "Topmix": 201,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5000",
+            "SeasonId": 2,
+            "Sort": 11,
+            "TemplateId": 38,
+            "Topmax": 999999,
+            "Topmix": 501,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,10000|2183436,1",
+            "SeasonId": 2,
+            "Sort": 1,
+            "TemplateId": 39,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,8000|2183437,1",
+            "SeasonId": 2,
+            "Sort": 2,
+            "TemplateId": 40,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,6000|2183437,1",
+            "SeasonId": 2,
+            "Sort": 3,
+            "TemplateId": 41,
+            "Topmax": 4,
+            "Topmix": 3,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,5000",
+            "SeasonId": 2,
+            "Sort": 4,
+            "TemplateId": 42,
+            "Topmax": 8,
+            "Topmix": 5,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,4000",
+            "SeasonId": 2,
+            "Sort": 5,
+            "TemplateId": 43,
+            "Topmax": 12,
+            "Topmix": 9,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,7000",
+            "SeasonId": 3,
+            "Sort": 1,
+            "TemplateId": 44,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6500",
+            "SeasonId": 3,
+            "Sort": 2,
+            "TemplateId": 45,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,6000",
+            "SeasonId": 3,
+            "Sort": 3,
+            "TemplateId": 46,
+            "Topmax": 3,
+            "Topmix": 3,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5800",
+            "SeasonId": 3,
+            "Sort": 4,
+            "TemplateId": 47,
+            "Topmax": 5,
+            "Topmix": 4,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5600",
+            "SeasonId": 3,
+            "Sort": 5,
+            "TemplateId": 48,
+            "Topmax": 10,
+            "Topmix": 6,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5500",
+            "SeasonId": 3,
+            "Sort": 6,
+            "TemplateId": 49,
+            "Topmax": 20,
+            "Topmix": 11,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5400",
+            "SeasonId": 3,
+            "Sort": 7,
+            "TemplateId": 50,
+            "Topmax": 50,
+            "Topmix": 21,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5300",
+            "SeasonId": 3,
+            "Sort": 8,
+            "TemplateId": 51,
+            "Topmax": 100,
+            "Topmix": 51,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5200",
+            "SeasonId": 3,
+            "Sort": 9,
+            "TemplateId": 52,
+            "Topmax": 200,
+            "Topmix": 101,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5100",
+            "SeasonId": 3,
+            "Sort": 10,
+            "TemplateId": 53,
+            "Topmax": 500,
+            "Topmix": 201,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,5000",
+            "SeasonId": 3,
+            "Sort": 11,
+            "TemplateId": 54,
+            "Topmax": 999999,
+            "Topmix": 501,
+            "Type": 1
+        },
+        {
+            "Reward": "208096,10000",
+            "SeasonId": 3,
+            "Sort": 1,
+            "TemplateId": 55,
+            "Topmax": 1,
+            "Topmix": 1,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,8000",
+            "SeasonId": 3,
+            "Sort": 2,
+            "TemplateId": 56,
+            "Topmax": 2,
+            "Topmix": 2,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,6000",
+            "SeasonId": 3,
+            "Sort": 3,
+            "TemplateId": 57,
+            "Topmax": 4,
+            "Topmix": 3,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,5000",
+            "SeasonId": 3,
+            "Sort": 4,
+            "TemplateId": 58,
+            "Topmax": 8,
+            "Topmix": 5,
+            "Type": 2
+        },
+        {
+            "Reward": "208096,4000",
+            "SeasonId": 3,
+            "Sort": 5,
+            "TemplateId": 59,
+            "Topmax": 12,
+            "Topmix": 9,
+            "Type": 2
+        }
+    ]
+}

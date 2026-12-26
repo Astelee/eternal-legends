@@ -1,0 +1,121 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  applyPassiveSkillStatBonuses,
+  passiveSkillStatBonuses,
+  skillDamageTargetIndexes,
+} = require('./skill-combat');
+
+const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
+function configRows(prefix, tableName) {
+  const filename = fs.readdirSync(configDir)
+    .find((name) => name.startsWith(prefix) && name.endsWith('.json'));
+  assert.ok(filename, `${prefix} release table exists`);
+  return JSON.parse(fs.readFileSync(path.join(configDir, filename), 'utf8'))[tableName];
+}
+
+const skillRows = configRows('t_s_skilltemplate-', 't_s_skilltemplate');
+const skillTemplates = new Map(skillRows.map((row) => [Number(row.TemplateId), row]));
+const skillPropertyRows = configRows('t_s_skillpropertytemplate-', 't_s_skillpropertytemplate');
+
+test('learned passive release stats are applied to hero combat stats and rating inputs', () => {
+  const bonuses = passiveSkillStatBonuses([10711, 10111, 10411], skillTemplates, skillPropertyRows);
+  assert.deepEqual(bonuses, {
+    percentStats: { Attack: 6, Defence: 6, Live: 6 },
+  });
+  assert.deepEqual(applyPassiveSkillStatBonuses({ Attack: 100, Defence: 200, Live: 1000 }, bonuses), {
+    Attack: 6,
+    Defence: 12,
+    Live: 60,
+  });
+  const rankedPassive = passiveSkillStatBonuses([10121], skillTemplates, skillPropertyRows);
+  assert.deepEqual(rankedPassive, { percentStats: { Attack: 12 } },
+    'the upgraded passive rank uses its configured 12% value');
+  assert.deepEqual(applyPassiveSkillStatBonuses({ Attack: 100 }, rankedPassive), { Attack: 12 });
+  assert.deepEqual(passiveSkillStatBonuses([30111], skillTemplates, skillPropertyRows), {
+    percentStats: { MagicAttack: 6 },
+  });
+  assert.deepEqual(passiveSkillStatBonuses([10711], skillTemplates, skillPropertyRows), {},
+    'active skills do not create passive attribute bonuses');
+  assert.deepEqual(passiveSkillStatBonuses([999999], skillTemplates, skillPropertyRows), {},
+    'unknown or non-release skills do not add stats');
+  assert.deepEqual(applyPassiveSkillStatBonuses({ Attack: 100 }, {
+    flatStats: { Attack: 7 },
+  }), { Attack: 7 }, 'AddType=1 rows are applied as flat stats');
+});
+
+test('all-enemy class attacks target every living configured enemy group', () => {
+  const hp = [100, 0, 300, 400, 500];
+  const maxHp = [100, 200, 300, 400, 500];
+  for (const skillId of [10911, 20611, 30811, 31111, 31511, 11611, 21711]) {
+    const skill = skillTemplates.get(skillId);
+    assert.ok(skill, `release skill ${skillId} exists`);
+    assert.deepEqual(skillDamageTargetIndexes(skill, hp, maxHp), [0, 2, 3, 4],
+      `${skill.TemplateName_en} targets the whole opposing group`);
+  }
+  assert.deepEqual(skillDamageTargetIndexes({
+    AcceptObject: 3,
+    Description_en: 'Deals DMG equal to 5% of Max HP to all enemies.',
+  }, hp, maxHp), [0, 2, 3, 4],
+  'generic DMG wording still applies the release-configured all-enemy target');
+});
+
+test('release class skills described as damaging all enemies never collapse to one target', () => {
+  const hp = [100, 200, 300, 400, 500, 600];
+  const damagingGroupSkills = skillRows.filter((skill) => Number(skill.UseWay) === 1
+    && [1, 2, 3].includes(Number(skill.MasterType))
+    && Number(skill.AcceptObject) === 3
+    && /\ball enemies\b|\ball enemy targets\b/i.test(skill.Description_en || '')
+    && /\b(?:deal|deals|inflict|inflicts)\b/i.test(skill.Description_en || '')
+    && /\b(?:dmg|damage)\b/i.test(skill.Description_en || ''));
+  assert.ok(damagingGroupSkills.length > 0, 'release data contains class AoE damage skills');
+  for (const skill of damagingGroupSkills) {
+    assert.deepEqual(skillDamageTargetIndexes(skill, hp), [0, 1, 2, 3, 4, 5],
+      `${skill.TemplateName_en} rank ${skill.Grades} damages each living enemy group`);
+  }
+});
+
+test('front-row, low-health, repeated-hit, and multi-target skills honor release targeting', () => {
+  const hp = [100, 40, 80, 10, 50, 60];
+  const maxHp = [100, 100, 100, 100, 100, 100];
+  const positions = [2, 3, 5, 6, 8, 9];
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(31011), hp, maxHp, positions), [4, 5],
+    'Thunder Frenzy damages all living front-row groups');
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(10711), hp, maxHp, positions), [4],
+    'Slasher remains a single front-row attack');
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(21511), hp, maxHp, positions), [0],
+    'Armor Piercer targets the back row');
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(21211), hp, maxHp, positions), [0],
+    'Deep Freeze treats a rear enemy as a back-row target');
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(10811), hp, maxHp, positions), [3],
+    'Ultimate Slasher selects the lowest-health-percentage enemy');
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(21111), hp, maxHp, positions), [0, 1],
+    'Delphic Death Star resolves its two enemy hits');
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(20811), hp, maxHp, positions), [0, 1],
+    'Multi-shot resolves both strikes');
+});
+
+test('row-limited attacks advance to the next occupied row after their preferred row falls', () => {
+  const positions = [2, 5, 8, 3, 6, 9];
+  const maxHp = [100, 100, 100, 100, 100, 100];
+  const frontGroup = skillTemplates.get(31011);
+  const frontSingle = skillTemplates.get(10711);
+  const backSingle = skillTemplates.get(21511);
+  assert.deepEqual(skillDamageTargetIndexes(frontGroup, [100, 100, 0, 100, 100, 0], maxHp, positions),
+    [1, 4], 'front-row area attacks reach the middle row when both front units are defeated');
+  assert.deepEqual(skillDamageTargetIndexes(frontSingle, [100, 100, 0, 100, 100, 0], maxHp, positions),
+    [1], 'single front-row attacks also reach the middle row');
+  assert.deepEqual(skillDamageTargetIndexes(frontGroup, [100, 0, 0, 100, 0, 0], maxHp, positions),
+    [0, 3], 'front-row area attacks reach the back row after middle and front fall');
+  assert.deepEqual(skillDamageTargetIndexes(backSingle, [0, 100, 100, 0, 100, 100], maxHp, positions),
+    [1], 'back-row attacks reach the middle row when the back row falls');
+});
+
+test('target selection never includes defeated groups', () => {
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(30811), [0, 0, 25]), [2]);
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(30811), [0, 0, 0]), []);
+});

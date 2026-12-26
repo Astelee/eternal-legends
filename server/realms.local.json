@@ -1,0 +1,65 @@
+{
+  "coordinator": {
+    "id": "ragezone-local-coordinator",
+    "host": "127.0.0.1",
+    "port": 8900,
+    "realmHeartbeatMs": 5000,
+    "realmTimeoutMs": 16000,
+    "hostAckTimeoutMs": 8000,
+    "hostStartTimeoutMs": 10000,
+    "queueTimeoutMs": 30000
+  },
+  "guildBattleEntryLeadMs": 300000,
+  "guildBattleDurationMs": 1200000,
+  "groups": [
+    {
+      "id": "nearby-1",
+      "siteGroupId": 1,
+      "name": "Nearby Realms",
+      "scope": "regional",
+      "order": 1,
+      "realmIds": [
+        "ragezone",
+        "ragezone1"
+      ]
+    }
+  ],
+  "realms": [
+    {
+      "id": "ragezone",
+      "siteId": 1,
+      "name": "RageZone",
+      "siteName": "RageZone",
+      "serverDayOneAt": "2026-11-23T08:59:24.000Z",
+      "host": "127.0.0.1",
+      "port": 8899,
+      "adminPort": 8080,
+      "baseUrl": "http://127.0.0.1:8899",
+      "priority": 100,
+      "groups": [
+        "nearby-1"
+      ],
+      "dataDir": "data",
+      "databaseFile": "game.sqlite",
+      "logDir": "logs"
+    },
+    {
+      "id": "ragezone1",
+      "siteId": 2,
+      "name": "RageZone1",
+      "siteName": "RageZone1",
+      "serverDayOneAt": "2026-11-23T08:59:24.000Z",
+      "host": "127.0.0.1",
+      "port": 8901,
+      "adminPort": 8081,
+      "baseUrl": "http://127.0.0.1:8901",
+      "priority": 200,
+      "groups": [
+        "nearby-1"
+      ],
+      "dataDir": "data",
+      "databaseFile": "main1.sqlite",
+      "logDir": "logs/ragezone1"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+    "t_s_dailytarget": [
+        {
+            "SystemID": 127,
+            "TemplateID": 1
+        },
+        {
+            "SystemID": 165,
+            "TemplateID": 2
+        },
+        {
+            "SystemID": 182,
+            "TemplateID": 3
+        },
+        {
+            "SystemID": 123,
+            "TemplateID": 4
+        },
+        {
+            "SystemID": 160,
+            "TemplateID": 5
+        },
+        {
+            "SystemID": 131,
+            "TemplateID": 6
+        },
+        {
+            "SystemID": 132,
+            "TemplateID": 7
+        },
+        {
+            "SystemID": 156,
+            "TemplateID": 8
+        },
+        {
+            "SystemID": 167,
+            "TemplateID": 9
+        },
+        {
+            "SystemID": 152,
+            "TemplateID": 10
+        },
+        {
+            "SystemID": 153,
+            "TemplateID": 11
+        },
+        {
+            "SystemID": 151,
+            "TemplateID": 12
+        },
+        {
+            "SystemID": 15101,
+            "TemplateID": 13
+        },
+        {
+            "SystemID": 15102,
+            "TemplateID": 14
+        },
+        {
+            "SystemID": 154,
+            "TemplateID": 15
+        },
+        {
+            "SystemID": 149,
+            "TemplateID": 16
+        },
+        {
+            "SystemID": 155,
+            "TemplateID": 17
+        },
+        {
+            "SystemID": 159,
+            "TemplateID": 18
+        },
+        {
+            "SystemID": 161,
+            "TemplateID": 19
+        }
+    ]
+}

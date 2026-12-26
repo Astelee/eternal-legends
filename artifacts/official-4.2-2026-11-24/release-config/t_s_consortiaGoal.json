@@ -1,0 +1,148 @@
+{
+    "t_s_consortiaGoal": [
+        {
+            "Plan": 1,
+            "Rewards": "2060009,1|-100,200000",
+            "Sontype": 1,
+            "Type": 3,
+            "detail_zhcn": "创建或加入公会",
+            "para1": 1,
+            "templateID": 1
+        },
+        {
+            "Plan": 1,
+            "Rewards": "2060009,1|-500,10|-100,200000",
+            "Sontype": 2,
+            "Type": 3,
+            "detail_zhcn": "公会等级达到3级",
+            "para1": 3,
+            "templateID": 2
+        },
+        {
+            "Plan": 1,
+            "Rewards": "2060009,2|-500,20|-100,200000",
+            "Sontype": 2,
+            "Type": 3,
+            "detail_zhcn": "公会等级达到4级",
+            "para1": 4,
+            "templateID": 3
+        },
+        {
+            "Plan": 1,
+            "Rewards": "2060010,1|2040103,2|-500,20|-100,200000",
+            "Sontype": 2,
+            "Type": 3,
+            "detail_zhcn": "公会等级达到5级",
+            "para1": 5,
+            "templateID": 4
+        },
+        {
+            "Plan": 1,
+            "Rewards": "208017,2|-500,10|-100,200000",
+            "Sontype": 3,
+            "Type": 3,
+            "detail_zhcn": "公会人数达到10人",
+            "para1": 10,
+            "templateID": 5
+        },
+        {
+            "Plan": 1,
+            "Rewards": "208017,4|-500,20|-100,200000",
+            "Sontype": 3,
+            "Type": 3,
+            "detail_zhcn": "公会人数达到20人",
+            "para1": 20,
+            "templateID": 6
+        },
+        {
+            "Plan": 1,
+            "Rewards": "208051,1|208017,4|-500,20|-100,200000",
+            "Sontype": 3,
+            "Type": 3,
+            "detail_zhcn": "公会人数达到30人",
+            "para1": 30,
+            "templateID": 7
+        },
+        {
+            "Plan": 1,
+            "Rewards": "3020010,2|-500,10|-100,200000",
+            "Sontype": 4,
+            "Type": 3,
+            "detail_zhcn": "消耗个人贡献达到2000",
+            "para1": 2000,
+            "templateID": 8
+        },
+        {
+            "Plan": 1,
+            "Rewards": "3020010,4|-500,20|-100,200000",
+            "Sontype": 4,
+            "Type": 3,
+            "detail_zhcn": "消耗个人贡献达到5000",
+            "para1": 5000,
+            "templateID": 9
+        },
+        {
+            "Plan": 1,
+            "Rewards": "2130005,5|3020010,4|-500,20|-100,200000",
+            "Sontype": 4,
+            "Type": 3,
+            "detail_zhcn": "消耗个人贡献达到8000",
+            "para1": 8000,
+            "templateID": 10
+        },
+        {
+            "Plan": 1,
+            "Rewards": "208023,2|-500,10|-100,200000",
+            "Sontype": 5,
+            "Type": 3,
+            "detail_zhcn": "消耗个人建设达到1000",
+            "para1": 1000,
+            "templateID": 11
+        },
+        {
+            "Plan": 1,
+            "Rewards": "208023,4|-500,20|-100,200000",
+            "Sontype": 5,
+            "Type": 3,
+            "detail_zhcn": "消耗个人建设达到2000",
+            "para1": 2000,
+            "templateID": 12
+        },
+        {
+            "Plan": 1,
+            "Rewards": "208067,1|208023,4|-500,20|-100,200000",
+            "Sontype": 5,
+            "Type": 3,
+            "detail_zhcn": "消耗个人建设达到3000",
+            "para1": 3000,
+            "templateID": 13
+        },
+        {
+            "Plan": 1,
+            "Rewards": "3040001,2|-500,10|-100,200000",
+            "Sontype": 6,
+            "Type": 3,
+            "detail_zhcn": "公会总任务积分达到1000",
+            "para1": 1000,
+            "templateID": 14
+        },
+        {
+            "Plan": 1,
+            "Rewards": "3040001,4|-500,20|-100,200000",
+            "Sontype": 6,
+            "Type": 3,
+            "detail_zhcn": "公会总任务积分达到2000",
+            "para1": 2000,
+            "templateID": 15
+        },
+        {
+            "Plan": 1,
+            "Rewards": "208067,1|3040001,4|-500,20|-100,200000",
+            "Sontype": 6,
+            "Type": 3,
+            "detail_zhcn": "公会总任务积分达到3000",
+            "para1": 3000,
+            "templateID": 16
+        }
+    ]
+}

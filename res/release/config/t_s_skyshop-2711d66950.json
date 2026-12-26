@@ -1,0 +1,454 @@
+{
+    "t_s_skyshop": [
+        {
+            "Count": 30,
+            "Discount": 450,
+            "Id": 1,
+            "ItemId": 208017,
+            "Opinion": 0,
+            "Point": 410,
+            "Prob": 5000,
+            "ShopId": 1000
+        },
+        {
+            "Count": 30,
+            "Discount": 450,
+            "Id": 2,
+            "ItemId": 208023,
+            "Opinion": 0,
+            "Point": 410,
+            "Prob": 5000,
+            "ShopId": 1000
+        },
+        {
+            "Count": 5,
+            "Discount": 380,
+            "Id": 3,
+            "ItemId": 208004,
+            "Opinion": 0,
+            "Point": 340,
+            "Prob": 5000,
+            "ShopId": 1000
+        },
+        {
+            "Count": 300,
+            "Discount": 450,
+            "Id": 4,
+            "ItemId": 208034,
+            "Opinion": 0,
+            "Point": 410,
+            "Prob": 5000,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 450,
+            "Id": 5,
+            "ItemId": 208036,
+            "Opinion": 0,
+            "Point": 410,
+            "Prob": 5000,
+            "ShopId": 1000
+        },
+        {
+            "Count": 10,
+            "Discount": 300,
+            "Id": 6,
+            "ItemId": 3020010,
+            "Opinion": 0,
+            "Point": 270,
+            "Prob": 5000,
+            "ShopId": 1000
+        },
+        {
+            "Count": 1,
+            "Discount": 100,
+            "Id": 7,
+            "ItemId": 2030503,
+            "Opinion": 0,
+            "Point": 90,
+            "Prob": 5000,
+            "ShopId": 1000
+        },
+        {
+            "Count": 200,
+            "Discount": 600,
+            "Id": 8,
+            "ItemId": -910,
+            "Opinion": 0,
+            "Point": 540,
+            "Prob": 4537,
+            "ShopId": 1000
+        },
+        {
+            "Count": 50,
+            "Discount": 750,
+            "Id": 9,
+            "ItemId": 3040001,
+            "Opinion": 0,
+            "Point": 680,
+            "Prob": 4537,
+            "ShopId": 1000
+        },
+        {
+            "Count": 200,
+            "Discount": 300,
+            "Id": 10,
+            "ItemId": -1000,
+            "Opinion": 0,
+            "Point": 270,
+            "Prob": 4537,
+            "ShopId": 1000
+        },
+        {
+            "Count": 1,
+            "Discount": 180,
+            "Id": 11,
+            "ItemId": 208051,
+            "Opinion": 0,
+            "Point": 160,
+            "Prob": 4537,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 300,
+            "Id": 12,
+            "ItemId": 208024,
+            "Opinion": 0,
+            "Point": 270,
+            "Prob": 4537,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 450,
+            "Id": 13,
+            "ItemId": 208052,
+            "Opinion": 0,
+            "Point": 410,
+            "Prob": 4537,
+            "ShopId": 1000
+        },
+        {
+            "Count": 10,
+            "Discount": 300,
+            "Id": 14,
+            "ItemId": 2125152,
+            "Opinion": 0,
+            "Point": 270,
+            "Prob": 3889,
+            "ShopId": 1000
+        },
+        {
+            "Count": 50,
+            "Discount": 1130,
+            "Id": 15,
+            "ItemId": 2300305,
+            "Opinion": 0,
+            "Point": 1020,
+            "Prob": 3889,
+            "ShopId": 1000
+        },
+        {
+            "Count": 30,
+            "Discount": 450,
+            "Id": 16,
+            "ItemId": 208017,
+            "Opinion": 0,
+            "Point": 360,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 30,
+            "Discount": 450,
+            "Id": 17,
+            "ItemId": 208023,
+            "Opinion": 0,
+            "Point": 360,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 5,
+            "Discount": 380,
+            "Id": 18,
+            "ItemId": 208004,
+            "Opinion": 0,
+            "Point": 300,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 300,
+            "Discount": 450,
+            "Id": 19,
+            "ItemId": 208034,
+            "Opinion": 0,
+            "Point": 360,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 450,
+            "Id": 20,
+            "ItemId": 208036,
+            "Opinion": 0,
+            "Point": 360,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 10,
+            "Discount": 300,
+            "Id": 21,
+            "ItemId": 3020010,
+            "Opinion": 0,
+            "Point": 240,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 1,
+            "Discount": 100,
+            "Id": 22,
+            "ItemId": 2030503,
+            "Opinion": 0,
+            "Point": 80,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 200,
+            "Discount": 600,
+            "Id": 23,
+            "ItemId": -910,
+            "Opinion": 0,
+            "Point": 480,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 50,
+            "Discount": 750,
+            "Id": 24,
+            "ItemId": 3040001,
+            "Opinion": 0,
+            "Point": 600,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 200,
+            "Discount": 300,
+            "Id": 25,
+            "ItemId": -1000,
+            "Opinion": 0,
+            "Point": 240,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 1,
+            "Discount": 180,
+            "Id": 26,
+            "ItemId": 208051,
+            "Opinion": 0,
+            "Point": 140,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 300,
+            "Id": 27,
+            "ItemId": 208024,
+            "Opinion": 0,
+            "Point": 240,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 450,
+            "Id": 28,
+            "ItemId": 208052,
+            "Opinion": 0,
+            "Point": 360,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 10,
+            "Discount": 300,
+            "Id": 29,
+            "ItemId": 2125152,
+            "Opinion": 0,
+            "Point": 240,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 50,
+            "Discount": 1130,
+            "Id": 30,
+            "ItemId": 2300305,
+            "Opinion": 0,
+            "Point": 900,
+            "Prob": 0,
+            "ShopId": 1000
+        },
+        {
+            "Count": 30,
+            "Discount": 450,
+            "Id": 31,
+            "ItemId": 208017,
+            "Opinion": 0,
+            "Point": 320,
+            "Prob": 2143,
+            "ShopId": 1000
+        },
+        {
+            "Count": 30,
+            "Discount": 450,
+            "Id": 32,
+            "ItemId": 208023,
+            "Opinion": 0,
+            "Point": 320,
+            "Prob": 2143,
+            "ShopId": 1000
+        },
+        {
+            "Count": 5,
+            "Discount": 380,
+            "Id": 33,
+            "ItemId": 208004,
+            "Opinion": 0,
+            "Point": 270,
+            "Prob": 2143,
+            "ShopId": 1000
+        },
+        {
+            "Count": 300,
+            "Discount": 450,
+            "Id": 34,
+            "ItemId": 208034,
+            "Opinion": 0,
+            "Point": 320,
+            "Prob": 2143,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 450,
+            "Id": 35,
+            "ItemId": 208036,
+            "Opinion": 0,
+            "Point": 320,
+            "Prob": 2143,
+            "ShopId": 1000
+        },
+        {
+            "Count": 10,
+            "Discount": 300,
+            "Id": 36,
+            "ItemId": 3020010,
+            "Opinion": 0,
+            "Point": 210,
+            "Prob": 2143,
+            "ShopId": 1000
+        },
+        {
+            "Count": 1,
+            "Discount": 100,
+            "Id": 37,
+            "ItemId": 2030503,
+            "Opinion": 0,
+            "Point": 70,
+            "Prob": 2143,
+            "ShopId": 1000
+        },
+        {
+            "Count": 200,
+            "Discount": 600,
+            "Id": 38,
+            "ItemId": -910,
+            "Opinion": 0,
+            "Point": 420,
+            "Prob": 1944,
+            "ShopId": 1000
+        },
+        {
+            "Count": 50,
+            "Discount": 750,
+            "Id": 39,
+            "ItemId": 3040001,
+            "Opinion": 0,
+            "Point": 530,
+            "Prob": 1944,
+            "ShopId": 1000
+        },
+        {
+            "Count": 200,
+            "Discount": 300,
+            "Id": 40,
+            "ItemId": -1000,
+            "Opinion": 0,
+            "Point": 210,
+            "Prob": 1944,
+            "ShopId": 1000
+        },
+        {
+            "Count": 1,
+            "Discount": 180,
+            "Id": 41,
+            "ItemId": 208051,
+            "Opinion": 0,
+            "Point": 130,
+            "Prob": 1944,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 300,
+            "Id": 42,
+            "ItemId": 208024,
+            "Opinion": 0,
+            "Point": 210,
+            "Prob": 1944,
+            "ShopId": 1000
+        },
+        {
+            "Count": 20,
+            "Discount": 450,
+            "Id": 43,
+            "ItemId": 208052,
+            "Opinion": 0,
+            "Point": 320,
+            "Prob": 1944,
+            "ShopId": 1000
+        },
+        {
+            "Count": 10,
+            "Discount": 300,
+            "Id": 44,
+            "ItemId": 2125152,
+            "Opinion": 0,
+            "Point": 210,
+            "Prob": 1667,
+            "ShopId": 1000
+        },
+        {
+            "Count": 50,
+            "Discount": 1130,
+            "Id": 45,
+            "ItemId": 2300305,
+            "Opinion": 0,
+            "Point": 790,
+            "Prob": 1667,
+            "ShopId": 1000
+        }
+    ]
+}

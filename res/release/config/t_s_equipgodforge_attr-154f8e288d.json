@@ -1,0 +1,54 @@
+{
+    "t_s_equipgodforge_attr": [
+        {
+            "ForgeId": 1,
+            "GrowthValue": "1,50|2,50",
+            "TemplateId": 1
+        },
+        {
+            "ForgeId": 1,
+            "GrowthValue": "1,60|2,60",
+            "TemplateId": 2
+        },
+        {
+            "ForgeId": 1,
+            "GrowthValue": "1,70|2,70",
+            "TemplateId": 3
+        },
+        {
+            "ForgeId": 1,
+            "GrowthValue": "1,80|2,80",
+            "TemplateId": 4
+        },
+        {
+            "ForgeId": 1,
+            "GrowthValue": "1,50|2,50",
+            "TemplateId": 5
+        },
+        {
+            "ForgeId": 2,
+            "GrowthValue": "1,50|2,50",
+            "TemplateId": 6
+        },
+        {
+            "ForgeId": 2,
+            "GrowthValue": "1,60|2,60",
+            "TemplateId": 7
+        },
+        {
+            "ForgeId": 2,
+            "GrowthValue": "1,70|2,70",
+            "TemplateId": 8
+        },
+        {
+            "ForgeId": 2,
+            "GrowthValue": "1,80|2,80",
+            "TemplateId": 9
+        },
+        {
+            "ForgeId": 2,
+            "GrowthValue": "1,50|2,50",
+            "TemplateId": 10
+        }
+    ]
+}

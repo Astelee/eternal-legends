@@ -1,0 +1,184 @@
+{
+    "t_s_originrelic_up": [
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 1,
+            "UpGold": 500000,
+            "UpItem": "208122,10",
+            "UpLevel": 1,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 2,
+            "UpGold": 1500000,
+            "UpItem": "208122,30",
+            "UpLevel": 2,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 3,
+            "UpGold": 2500000,
+            "UpItem": "208122,50",
+            "UpLevel": 3,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 4,
+            "UpGold": 3500000,
+            "UpItem": "208122,70",
+            "UpLevel": 4,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 5,
+            "UpGold": 4500000,
+            "UpItem": "208122,90",
+            "UpLevel": 5,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 6,
+            "UpGold": 5500000,
+            "UpItem": "208122,110",
+            "UpLevel": 6,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 7,
+            "UpGold": 6500000,
+            "UpItem": "208122,130",
+            "UpLevel": 7,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 8,
+            "UpGold": 7500000,
+            "UpItem": "208122,150",
+            "UpLevel": 8,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 9,
+            "UpGold": 8500000,
+            "UpItem": "208122,170",
+            "UpLevel": 9,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 10,
+            "UpGold": 9500000,
+            "UpItem": "208122,190",
+            "UpLevel": 10,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 11,
+            "UpGold": 10500000,
+            "UpItem": "208122,210",
+            "UpLevel": 11,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 12,
+            "UpGold": 11500000,
+            "UpItem": "208122,230",
+            "UpLevel": 12,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 13,
+            "UpGold": 12500000,
+            "UpItem": "208122,250",
+            "UpLevel": 13,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 14,
+            "UpGold": 13500000,
+            "UpItem": "208122,270",
+            "UpLevel": 14,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 15,
+            "UpGold": 14500000,
+            "UpItem": "208122,290",
+            "UpLevel": 15,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 16,
+            "UpGold": 15500000,
+            "UpItem": "208122,310",
+            "UpLevel": 16,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 17,
+            "UpGold": 16500000,
+            "UpItem": "208122,330",
+            "UpLevel": 17,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 18,
+            "UpGold": 17500000,
+            "UpItem": "208122,350",
+            "UpLevel": 18,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 19,
+            "UpGold": 18500000,
+            "UpItem": "208122,370",
+            "UpLevel": 19,
+            "UpType": 1
+        },
+        {
+            "Rate": 100,
+            "Rebate": 80,
+            "TemplateId": 20,
+            "UpGold": 19500000,
+            "UpItem": "208122,390",
+            "UpLevel": 20,
+            "UpType": 1
+        }
+    ]
+}

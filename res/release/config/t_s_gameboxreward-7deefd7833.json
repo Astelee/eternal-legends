@@ -1,0 +1,39 @@
+{
+    "t_s_gameboxreward": [
+        {
+            "Count": 150,
+            "GameID": 1,
+            "Reward": "2275150,1",
+            "TemplateID": 1,
+            "Type": 1
+        },
+        {
+            "Count": 200,
+            "GameID": 2,
+            "Reward": "2275150,1",
+            "TemplateID": 2,
+            "Type": 1
+        },
+        {
+            "Count": 100,
+            "GameID": 3,
+            "Reward": "2275150,1",
+            "TemplateID": 3,
+            "Type": 1
+        },
+        {
+            "Count": 0,
+            "GameID": 4,
+            "Reward": "",
+            "TemplateID": 4,
+            "Type": 1
+        },
+        {
+            "Count": 0,
+            "GameID": 5,
+            "Reward": "",
+            "TemplateID": 5,
+            "Type": 1
+        }
+    ]
+}

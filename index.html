@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Wartune Ultra (local)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="renderer" content="webkit">
+  <style>
+    html,body{margin:0;padding:0;background:#000;overflow:hidden;width:100%;height:100%;font-family:Inter,"Segoe UI",Arial,sans-serif}
+    [hidden]{display:none!important}
+    .account-gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 18%,rgba(101,67,28,.32),transparent 48%),linear-gradient(135deg,#0d1017 0%,#171923 54%,#090b10 100%);color:#f6f0e6}
+    .account-card{width:min(100%,430px);box-sizing:border-box;padding:36px;border:1px solid rgba(214,177,105,.45);border-radius:18px;background:linear-gradient(155deg,rgba(32,31,35,.96),rgba(13,15,20,.98));box-shadow:0 24px 80px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.05)}
+    .brand-mark{margin:0;text-align:center;color:#e3bd74;font:900 28px/1 Georgia,"Times New Roman",serif;letter-spacing:.11em;text-shadow:0 2px 14px rgba(222,177,89,.28)}
+    .brand-subtitle{margin:10px 0 26px;text-align:center;color:#aaa9ad;font-size:13px;letter-spacing:.05em}
+    .account-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:5px;margin-bottom:22px;border:1px solid #34343b;border-radius:10px;background:#111319}
+    .account-tab{padding:10px;border:0;border-radius:7px;background:transparent;color:#a9a8ae;font:600 14px Inter,"Segoe UI",Arial,sans-serif;cursor:pointer}
+    .account-tab[aria-pressed="true"]{background:linear-gradient(#c89f58,#a97934);color:#17120b;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+    .account-fields{display:grid;gap:15px}
+    .account-field{display:grid;gap:7px;color:#d6d1c8;font-size:13px;font-weight:600}
+    .account-field input{box-sizing:border-box;width:100%;height:44px;padding:0 13px;border:1px solid #44434a;border-radius:8px;outline:none;background:#0d0f14;color:#f8f6f1;font:400 15px Inter,"Segoe UI",Arial,sans-serif}
+    .account-field input:focus{border-color:#d2a75e;box-shadow:0 0 0 3px rgba(210,167,94,.13)}
+    .account-field input::placeholder{color:#73727a}
+    .account-message{min-height:20px;margin:14px 0 8px;color:#c3c0bc;font-size:13px;line-height:1.45}
+    .account-message[data-tone="error"]{color:#ff9d92}
+    .account-message[data-tone="success"]{color:#b7df9b}
+    .account-primary{width:100%;min-height:46px;border:1px solid #e0bc78;border-radius:9px;background:linear-gradient(180deg,#dfbb75,#b78a48);color:#1d170d;font-size:15px;font-weight:800;letter-spacing:.02em;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+    .account-primary:disabled{opacity:.6;cursor:wait}
+    .account-secondary{display:block;width:100%;min-height:40px;margin-top:10px;border:1px solid rgba(214,177,105,.34);border-radius:8px;background:rgba(16,18,24,.82);color:#d4c3a1;font:600 13px Inter,"Segoe UI",Arial,sans-serif;cursor:pointer}
+    .account-secondary:hover{border-color:#d2a75e;color:#f4e6c9;background:rgba(35,30,23,.9)}
+    .account-secondary:disabled{opacity:.6;cursor:wait}
+    .account-guest{display:block;margin:18px auto 0;border:0;background:transparent;color:#a7a5aa;text-decoration:underline;text-underline-offset:3px;font-size:12px;cursor:pointer}
+    .account-footnote{margin:18px 0 0;text-align:center;color:#777780;font-size:11px;line-height:1.5}
+    @media(max-width:520px){.account-card{padding:28px 22px}.account-gate{padding:16px}}
+    .game-intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;box-sizing:border-box;color:#f5ecd9}
+    .game-intro[hidden]{display:none}
+    .game-intro-shade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 35%,rgba(11,13,17,.42),rgba(7,8,11,.82));backdrop-filter:blur(2px)}
+    .game-intro-card{position:relative;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(260px,.88fr);width:min(100%,930px);min-height:440px;overflow:hidden;border:1px solid rgba(224,190,124,.78);border-radius:16px;background:linear-gradient(135deg,rgba(36,31,26,.98),rgba(15,17,22,.98) 67%);box-shadow:0 28px 90px rgba(0,0,0,.66),inset 0 1px rgba(255,255,255,.09)}
+    .game-intro-copy{display:flex;flex-direction:column;justify-content:center;padding:52px 50px}
+    .game-intro-eyebrow{margin:0 0 26px;color:#d7b875;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+    .game-intro-step{margin:0 0 8px;color:#aaa197;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+    .game-intro-copy h2{margin:0 0 18px;color:#f5dfb2;font:700 clamp(30px,4vw,43px)/1.08 Georgia,"Times New Roman",serif;text-shadow:0 2px 18px rgba(228,183,93,.2)}
+    .game-intro-copy p{max-width:520px;margin:0;color:#ded8ce;font-size:16px;line-height:1.7}
+    .game-intro-markers{display:flex;flex-wrap:wrap;gap:9px;margin:25px 0 30px}
+    .game-intro-marker{padding:8px 11px;border:1px solid rgba(218,183,115,.34);border-radius:999px;background:rgba(185,140,67,.1);color:#e0c58e;font-size:11px;font-weight:700;letter-spacing:.06em}
+    .game-intro-actions{display:flex;align-items:center;gap:20px}
+    .game-intro-primary{min-height:46px;padding:0 22px;border:1px solid #ecd08f;border-radius:8px;background:linear-gradient(180deg,#e5c47e,#b88b48);color:#21180b;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 7px 18px rgba(0,0,0,.34)}
+    .game-intro-skip{padding:10px 0;border:0;background:transparent;color:#c2b9ab;font-size:13px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+    .game-intro-character{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-height:440px;overflow:hidden;border-left:1px solid rgba(218,183,115,.18);background:radial-gradient(ellipse at 50% 45%,rgba(167,111,46,.36),transparent 62%),linear-gradient(155deg,rgba(93,63,36,.28),rgba(12,14,18,.18))}
+    .game-intro-character:before{position:absolute;inset:22px 22px 94px;border:1px solid rgba(222,190,126,.22);border-radius:140px 140px 18px 18px;content:"";pointer-events:none}
+    .game-intro-character img{position:absolute;inset:10px 0 58px;width:100%;height:calc(100% - 68px);object-fit:contain;object-position:center bottom;filter:drop-shadow(0 16px 20px rgba(0,0,0,.48))}
+    .game-intro-character-caption{position:relative;z-index:1;display:grid;gap:4px;width:100%;padding:13px 18px 16px;box-sizing:border-box;text-align:center;background:linear-gradient(transparent,rgba(10,11,14,.94) 22%)}
+    .game-intro-character-caption span{color:#c9a96d;font-size:10px;font-weight:800;letter-spacing:.2em}
+    .game-intro-character-caption strong{overflow:hidden;color:#f4e6c9;font:700 20px/1.15 Georgia,"Times New Roman",serif;text-overflow:ellipsis;white-space:nowrap}
+    .game-intro-character-caption small{color:#aaa39a;font-size:11px;letter-spacing:.08em}
+    @media(max-width:680px){.game-intro{padding:14px}.game-intro-card{grid-template-columns:minmax(0,1fr);min-height:0;max-width:480px}.game-intro-copy{padding:34px 28px 24px}.game-intro-eyebrow{margin-bottom:18px}.game-intro-character{grid-row:1;min-height:200px;border-left:0;border-bottom:1px solid rgba(218,183,115,.18)}.game-intro-character:before{inset:10px 22% 48px;border-radius:120px 120px 12px 12px}.game-intro-character img{inset:0 0 35px;height:calc(100% - 35px);width:100%}.game-intro-character-caption{padding:8px 12px 10px}.game-intro-character-caption strong{font-size:17px}.game-intro-copy h2{font-size:31px}.game-intro-copy p{font-size:14px}.game-intro-markers{margin:18px 0 22px}}
+    @media(prefers-reduced-motion:no-preference){.game-intro-card{animation:intro-arrive .4s cubic-bezier(.2,.8,.2,1) both}@keyframes intro-arrive{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}}
+  </style>
+</head>
+<body>
+<main id="account-gate" class="account-gate" aria-label="Local account sign in">
+  <section class="account-card">
+    <h1 class="brand-mark">WARTUNE ULTRA</h1>
+    <p class="brand-subtitle">Local Realm · Account access</p>
+    <div id="account-tabs" class="account-tabs" role="group" aria-label="Account action">
+      <button id="login-tab" class="account-tab" type="button" aria-pressed="true">Sign in</button>
+      <button id="register-tab" class="account-tab" type="button" aria-pressed="false">Register</button>
+    </div>
+    <form id="account-form" novalidate>
+      <div class="account-fields">
+        <label class="account-field">Username
+          <input id="account-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]{3,32}" autocomplete="username" placeholder="3–32 characters" required>
+        </label>
+        <label class="account-field">Password
+          <input id="account-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="At least 8 characters" required>
+        </label>
+        <label id="confirm-field" class="account-field" hidden>Confirm password
+          <input id="account-confirm" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Enter the password again">
+        </label>
+      </div>
+      <p id="account-message" class="account-message" role="status" aria-live="polite"></p>
+      <button id="account-submit" class="account-primary" type="submit">Sign in</button>
+    </form>
+    <section id="account-ready" hidden>
+      <p id="account-ready-message" class="account-message" data-tone="success" role="status"></p>
+      <button id="launch-game" class="account-primary" type="button">Continue to game</button>
+      <button id="logout-account" class="account-secondary" type="button">Log out</button>
+    </section>
+    <p class="account-footnote">Accounts are stored on this computer. No account data is sent to a remote service.</p>
+  </section>
+</main>
+<section id="game-intro" class="game-intro" hidden role="dialog" aria-modal="true" aria-labelledby="game-intro-title" aria-describedby="game-intro-text">
+  <div class="game-intro-shade"></div>
+  <article class="game-intro-card">
+    <div class="game-intro-copy">
+      <p class="game-intro-eyebrow">Wartune Ultra · Local Realm</p>
+      <p id="game-intro-step" class="game-intro-step">Prologue · 01 / 02</p>
+      <h2 id="game-intro-title">Your realm begins here.</h2>
+      <p id="game-intro-text">The road to Enna Pass marks the start of a longer journey. Raise your banner, explore the city, and follow your opening quest as you grow stronger.</p>
+      <div class="game-intro-markers"><span class="game-intro-marker">LEVEL 1 · NEW LORD</span><span class="game-intro-marker">A LOCAL PROLOGUE</span></div>
+      <div class="game-intro-actions"><button id="game-intro-next" class="game-intro-primary" type="button">Continue</button><button id="game-intro-skip" class="game-intro-skip" type="button">Skip intro</button></div>
+    </div>
+    <aside class="game-intro-character" aria-label="Your character">
+      <img src="res/animation/images/head/1-0b18e608a6.png" alt="Warrior portrait">
+      <div class="game-intro-character-caption"><span>YOUR HERO</span><strong id="game-intro-name">Adventurer</strong><small>LORD · LEVEL 1</small></div>
+    </aside>
+  </article>
+</section>
+<script>
+  // The client bundle expects the official host bridge even in the standalone
+  // local browser. Forward host-only requests as messages; with no wrapper this
+  // is a harmless no-op, but it keeps scene startup from rejecting.
+  if (typeof window.callPay !== 'function') {
+    window.callPay = function (param) {
+      try { window.top.postMessage(param, '*'); } catch (e) {}
+    };
+  }
+  // The official page loads Adjust from a remote CDN. Keep its analytics calls
+  // harmless in the offline local client so analytics cannot block game actions.
+  window.Adjust = window.Adjust || {};
+  if (typeof window.Adjust.initSdk !== 'function') window.Adjust.initSdk = function () {};
+  if (typeof window.Adjust.trackEvent !== 'function') window.Adjust.trackEvent = function () {};
+  // Forward page errors to the local server (server/logs/client.log) for diagnosis.
+  (function () {
+    function post(kind, msg) { try { fetch('/clientlog', { method: 'POST', body: JSON.stringify({ kind: kind, msg: String(msg).slice(0, 4000), t: Date.now(), ua: navigator.userAgent }), keepalive: true }).catch(function () {}); } catch (e) {} }
+    window.addEventListener('error', function (e) { post('error', (e.message || e) + ' @ ' + (e.filename || '') + ':' + (e.lineno || '') + (e.error && e.error.stack ? ' | ' + e.error.stack : '')); });
+    window.addEventListener('unhandledrejection', function (e) { post('rejection', e.reason && (e.reason.stack || e.reason)); });
+    // the game's own console output (first 600 lines per page load) and page unloads (self-reloads)
+    var n = 0;
+    var consoleTranslations = [
+      ['发送协议', 'Send protocol'],
+      ['发送数据', 'Request payload'],
+      ['收到协议', 'Received protocol'],
+      ['解析协议', 'Decoded response'],
+      ['收到数据', 'Response payload'],
+      ['连接登录socket', 'Connecting to the login socket'],
+      ['连接登录服成功', 'Login server connection established'],
+      ['连接登录服成功!!!', 'Login server connection established'],
+      ['登录反馈', 'Login result'],
+      ['弱网检测', 'Network connection check'],
+      ['没有接收网络数据', 'No network data received'],
+      ['当前心跳速率', 'Current heartbeat interval'],
+      ['进行socket重新连接', 'Reconnecting the socket'],
+      ['连接网关服务器成功', 'Gateway connection established'],
+      ['请求同步', 'Sync request'],
+      ['关闭界面', 'Closing view']
+    ];
+    function translateConsoleArg(value) {
+      if (typeof value !== 'string') return value;
+      return consoleTranslations.reduce(function (text, entry) {
+        return text.split(entry[0]).join(entry[1]);
+      }, value);
+    }
+    ['log', 'info', 'warn', 'error'].forEach(function (lv) {
+      var orig = console[lv];
+      console[lv] = function () {
+        var translatedArgs = Array.prototype.map.call(arguments, translateConsoleArg);
+        if (n++ < 600) { try { post('console.' + lv, Array.prototype.map.call(translatedArgs, function (a) { try { return typeof a === 'string' ? a : (a && a.stack) || JSON.stringify(a); } catch (e) { return String(a); } }).join(' ')); } catch (e) {} }
+        return orig.apply(console, translatedArgs);
+      };
+    });
+    window.addEventListener('beforeunload', function () { post('unload', 'page unloading after ' + n + ' console lines'); });
+    post('boot', location.href + ' webgl=' + !!document.createElement('canvas').getContext('webgl') + ' localStorageEntries=' + (function () { try { return localStorage.length; } catch (e) { return 'n/a'; } })());
+  })();
+</script>
+<script>
+  window.startLocalGame = window.startLocalGame || function () {
+    if (window.__localGameStarted) return;
+    window.__localGameStarted = true;
+    var gameScript = document.createElement('script');
+    gameScript.src = 'index.js';
+    gameScript.onerror = function () {
+      window.__localGameStarted = false;
+      try { fetch('/clientlog', { method: 'POST', body: JSON.stringify({ kind: 'error', msg: 'Could not load index.js after account authentication.' }) }); } catch (error) {}
+    };
+    document.body.appendChild(gameScript);
+  };
+  (function () {
+    var mode = 'login';
+    var gate = document.getElementById('account-gate');
+    var form = document.getElementById('account-form');
+    var username = document.getElementById('account-username');
+    var password = document.getElementById('account-password');
+    var confirmPassword = document.getElementById('account-confirm');
+    var message = document.getElementById('account-message');
+    var submit = document.getElementById('account-submit');
+    var ready = document.getElementById('account-ready');
+    var readyMessage = document.getElementById('account-ready-message');
+    var tabs = document.getElementById('account-tabs');
+    var logout = document.getElementById('logout-account');
+    function showReady(username, text) {
+      form.hidden = true;
+      tabs.hidden = true;
+      ready.hidden = false;
+      readyMessage.textContent = text || 'Signed in as ' + username + '. Continue to open the game.';
+    }
+
+    function setMode(nextMode) {
+      mode = nextMode;
+      var registering = mode === 'register';
+      document.getElementById('login-tab').setAttribute('aria-pressed', String(!registering));
+      document.getElementById('register-tab').setAttribute('aria-pressed', String(registering));
+      document.getElementById('confirm-field').hidden = !registering;
+      confirmPassword.required = registering;
+      password.autocomplete = registering ? 'new-password' : 'current-password';
+      submit.textContent = registering ? 'Create account' : 'Sign in';
+      message.textContent = '';
+      message.dataset.tone = '';
+    }
+
+    document.getElementById('login-tab').addEventListener('click', function () { setMode('login'); });
+    document.getElementById('register-tab').addEventListener('click', function () { setMode('register'); });
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var name = username.value.trim();
+      var pass = password.value;
+      if (mode === 'register' && pass !== confirmPassword.value) {
+        message.textContent = 'The passwords do not match.';
+        message.dataset.tone = 'error';
+        return;
+      }
+
+      submit.disabled = true;
+      submit.textContent = mode === 'register' ? 'Creating account…' : 'Signing in…';
+      message.textContent = '';
+      try {
+        var registering = mode === 'register';
+        var response = await fetch('/api/auth/' + (registering ? 'register' : 'login'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: name, password: pass })
+        });
+        var result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not complete account request.');
+        password.value = '';
+        confirmPassword.value = '';
+        if (registering) {
+          localStorage.removeItem('localAccountToken');
+          localStorage.removeItem('localAccountUsername');
+          localStorage.removeItem('localAccountNickname');
+          username.value = result.account.userName;
+          setMode('login');
+          message.textContent = 'Account created. Sign in to create your character in the game.';
+          message.dataset.tone = 'success';
+          submit.disabled = false;
+          submit.textContent = 'Sign in';
+          return;
+        }
+        localStorage.setItem('localAccountToken', result.token);
+        localStorage.setItem('localAccountUsername', result.account.userName);
+        localStorage.setItem('localAccountNickname', result.account.nickName || result.account.userName);
+        showReady(result.account.userName, result.account.hasCharacter
+          ? 'Signed in as ' + result.account.userName + '. Continue to open the game.'
+          : 'Signed in as ' + result.account.userName + '. Continue to create your character in the game.');
+      } catch (error) {
+        message.textContent = error.message || 'The local server could not be reached.';
+        message.dataset.tone = 'error';
+        submit.textContent = mode === 'register' ? 'Create account' : 'Sign in';
+        submit.disabled = false;
+      }
+    });
+
+    document.getElementById('launch-game').addEventListener('click', function () {
+      var accountName = localStorage.getItem('localAccountUsername') || '';
+      if (!accountName) { setMode('login'); form.hidden = false; tabs.hidden = false; ready.hidden = true; return; }
+      var query = new URLSearchParams(location.search);
+      if (query.get('user') !== accountName || query.get('from') !== 'WAN') {
+        location.href = '/?user=' + encodeURIComponent(accountName) + '&from=WAN';
+        return;
+      }
+      gate.hidden = true;
+      window.startLocalGame();
+    });
+    logout.addEventListener('click', async function () {
+      var token = localStorage.getItem('localAccountToken') || '';
+      var usernameBeforeLogout = localStorage.getItem('localAccountUsername') || '';
+      logout.disabled = true;
+      logout.textContent = 'Logging out…';
+      var revoked = false;
+      try {
+        var response = await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+        });
+        revoked = response.ok;
+      } catch (error) {
+        // Clear the browser session even when the local server is unreachable.
+      }
+      localStorage.removeItem('localAccountToken');
+      localStorage.removeItem('localAccountUsername');
+      localStorage.removeItem('localAccountNickname');
+      if (usernameBeforeLogout) sessionStorage.setItem('localLogoutUsername', usernameBeforeLogout);
+      sessionStorage.setItem('localLogoutRevoked', String(revoked));
+      sessionStorage.setItem('localLogoutNotice', revoked
+        ? 'You have been signed out. Your character and game progress are saved.'
+        : 'Signed out on this browser. The server could not confirm session revocation.');
+      location.reload();
+    });
+    var savedToken = localStorage.getItem('localAccountToken');
+    var logoutNotice = sessionStorage.getItem('localLogoutNotice');
+    if (logoutNotice) {
+      message.textContent = logoutNotice;
+      message.dataset.tone = sessionStorage.getItem('localLogoutRevoked') === 'true' ? 'success' : 'error';
+      sessionStorage.removeItem('localLogoutNotice');
+      sessionStorage.removeItem('localLogoutRevoked');
+    }
+    var previousUsername = sessionStorage.getItem('localLogoutUsername');
+    if (previousUsername) {
+      username.value = previousUsername;
+      sessionStorage.removeItem('localLogoutUsername');
+    }
+    if (savedToken) {
+      fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + savedToken } })
+        .then(async function (response) {
+          var result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Session expired.');
+          localStorage.setItem('localAccountUsername', result.account.userName);
+          localStorage.setItem('localAccountNickname', result.account.nickName || result.account.userName);
+          var query = new URLSearchParams(location.search);
+          if (query.get('user') === result.account.userName && query.get('from') === 'WAN') {
+            gate.hidden = true;
+            window.startLocalGame();
+            return;
+          }
+          showReady(result.account.userName, result.account.hasCharacter
+            ? 'Welcome back, ' + result.account.userName + '. Continue to open the game.'
+            : 'Signed in as ' + result.account.userName + '. Continue to create your character in the game.');
+        })
+        .catch(function () {
+          localStorage.removeItem('localAccountToken');
+          localStorage.removeItem('localAccountUsername');
+          localStorage.removeItem('localAccountNickname');
+        });
+    }
+  })();
+</script>
+<script>
+  (function () {
+    var intro = document.getElementById('game-intro');
+    var title = document.getElementById('game-intro-title');
+    var text = document.getElementById('game-intro-text');
+    var step = document.getElementById('game-intro-step');
+    var characterName = document.getElementById('game-intro-name');
+    var next = document.getElementById('game-intro-next');
+    var skip = document.getElementById('game-intro-skip');
+    var currentScene = '';
+    var page = 0;
+    var pages = [
+      { step: 'Prologue · 01 / 02', title: 'Your realm begins here.', text: 'The road to Enna Pass marks the start of a longer journey. Raise your banner, explore the city, and follow your opening quest as you grow stronger.', button: 'Continue' },
+      { step: 'First orders · 02 / 02', title: 'Take your first orders.', text: 'Follow the opening quests to grow your character. Wilds becomes available at Lord level 15.', button: 'Enter the city' }
+    ];
+    function finish() {
+      var account = localStorage.getItem('localAccountUsername') || 'guest';
+      localStorage.setItem('localGameIntroSeen:v1:' + account.toLowerCase(), '1');
+      intro.hidden = true;
+    }
+    function showPage() {
+      var item = pages[page];
+      step.textContent = item.step;
+      title.textContent = item.title;
+      text.textContent = item.text;
+      next.textContent = item.button;
+    }
+    window.addEventListener('local-game-scene-changed', function (event) {
+      currentScene = event.detail && event.detail.scene || '';
+    });
+    window.addEventListener('local-game-scene-ready', async function () {
+      var account = localStorage.getItem('localAccountUsername') || 'player';
+      var name = localStorage.getItem('localAccountNickname') || account;
+      if (currentScene !== 'CASTLE_SCENE') return;
+      if (localStorage.getItem('localGameIntroSeen:v1:' + account.toLowerCase()) === '1') return;
+      var token = localStorage.getItem('localAccountToken');
+      if (token) {
+        try {
+          var response = await fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + token } });
+          var result = await response.json();
+          if (response.ok && result.account && result.account.hasCharacter) {
+            name = result.account.nickName || account;
+            localStorage.setItem('localAccountNickname', name);
+          }
+        } catch (error) {}
+      }
+      if (currentScene !== 'CASTLE_SCENE'
+        || localStorage.getItem('localGameIntroSeen:v1:' + account.toLowerCase()) === '1') return;
+      page = 0;
+      characterName.textContent = name;
+      showPage();
+      intro.hidden = false;
+    });
+    next.addEventListener('click', function () {
+      if (page < pages.length - 1) { page += 1; showPage(); }
+      else finish();
+    });
+    skip.addEventListener('click', finish);
+    intro.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') finish();
+    });
+  })();
+</script>
+<script>
+  // Web equivalent of LayaNative's loadLib: ordered, synchronous-execution script tags.
+  // The game also calls loadLib(url, callback) (e.g. libs/h5sdk/yim.*) and waits for the callback, so it
+  // must fire on load and on error (a missing optional lib must not stall the boot).
+  function loadLib(url, cb) {
+    var s = document.createElement("script");
+    s.async = false;
+    s.src = url;
+    if (typeof cb === "function") {
+      var done = false;
+      var fire = function () { if (!done) { done = true; cb(); } };
+      s.onload = fire;
+      s.onerror = function () { try { fetch('/clientlog', { method: 'POST', body: JSON.stringify({ kind: 'error', msg: 'loadLib failed: ' + url }) }); } catch (e) {} fire(); };
+    }
+    document.body.appendChild(s);
+  }
+</script>
+<script>
+  // The packaged client's optional analytics call runs on login. Keep the
+  // offline local build from throwing when the Facebook Pixel SDK is absent.
+  window.fbq = window.fbq || function () {};
+</script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+{
+    "t_s_navigationdrop": [
+        {
+            "Data": 1,
+            "Id": 1,
+            "ItemId": 2040105,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 2,
+            "ItemId": 2040106,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 3,
+            "ItemId": 208005,
+            "Random": 50
+        },
+        {
+            "Data": 6000,
+            "Id": 4,
+            "ItemId": -100,
+            "Random": 250
+        },
+        {
+            "Data": 6000,
+            "Id": 5,
+            "ItemId": -100,
+            "Random": 250
+        },
+        {
+            "Data": 1,
+            "Id": 6,
+            "ItemId": 2040103,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 7,
+            "ItemId": 2040104,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 8,
+            "ItemId": 2040105,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 9,
+            "ItemId": 208005,
+            "Random": 50
+        },
+        {
+            "Data": 7000,
+            "Id": 10,
+            "ItemId": -100,
+            "Random": 200
+        },
+        {
+            "Data": 7000,
+            "Id": 11,
+            "ItemId": -100,
+            "Random": 200
+        },
+        {
+            "Data": 7000,
+            "Id": 12,
+            "ItemId": -100,
+            "Random": 200
+        },
+        {
+            "Data": 1,
+            "Id": 13,
+            "ItemId": 2050101,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 14,
+            "ItemId": 2050201,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 15,
+            "ItemId": 2050301,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 16,
+            "ItemId": 2050401,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 17,
+            "ItemId": 2050501,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 18,
+            "ItemId": 2050601,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 19,
+            "ItemId": 2050801,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 20,
+            "ItemId": 2040103,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 21,
+            "ItemId": 2040104,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 22,
+            "ItemId": 2040105,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 23,
+            "ItemId": 208005,
+            "Random": 50
+        },
+        {
+            "Data": 8000,
+            "Id": 24,
+            "ItemId": -100,
+            "Random": 500
+        },
+        {
+            "Data": 1,
+            "Id": 25,
+            "ItemId": 2050101,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 26,
+            "ItemId": 2050201,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 27,
+            "ItemId": 2050301,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 28,
+            "ItemId": 2050401,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 29,
+            "ItemId": 2050501,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 30,
+            "ItemId": 2050601,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 31,
+            "ItemId": 2050801,
+            "Random": 20
+        },
+        {
+            "Data": 1,
+            "Id": 32,
+            "ItemId": 2040103,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 33,
+            "ItemId": 2040104,
+            "Random": 50
+        },
+        {
+            "Data": 1,
+            "Id": 34,
+            "ItemId": 2040105,
+            "Random": 50
+        }
+    ]
+}

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Wartune Ultra · Local Admin</title>
+  <link rel="stylesheet" href="/admin.css?v=20261122-admin-layout">
+    <script src="/admin.js?v=20261106-keep-selected-character" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="masthead">
+      <a class="brand" href="/" aria-label="Wartune Ultra local game">
+        <span class="brand-mark" aria-hidden="true">W</span>
+        <span><strong>WARTUNE ULTRA</strong><small>LOCAL REALM CONTROL</small></span>
+      </a>
+      <div class="masthead-actions">
+        <a class="admin-launch-link" href="/admin-ultra" title="Switch to the Ultra admin panel">Switch to Ultra Admin <span aria-hidden="true">→</span></a>
+        <div class="realm-badge"><span class="status-dot"></span> LOCAL ONLY</div>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow">PLAYER SERVICES</div>
+        <h1>Deliver resources and items</h1>
+        <p>Choose an account to see its characters on every configured realm.</p>
+      </section>
+
+      <form id="grant-form" autocomplete="off">
+        <div class="work-grid">
+          <section class="panel target-panel" aria-labelledby="target-title">
+            <div class="panel-heading">
+              <span class="panel-index">01</span>
+                <div><h2 id="target-title">Account &amp; currencies</h2><p>Choose an account, then select one of its characters.</p></div>
+            </div>
+
+            <label class="field-label" for="account-select">Account</label>
+            <select id="account-select" required>
+              <option value="">Loading accounts…</option>
+            </select>
+
+            <label class="field-label spaced" for="character-select">Character</label>
+            <select id="character-select" required disabled>
+              <option value="">Select an account first</option>
+            </select>
+            <div id="character-note" class="field-note">Characters are grouped by account and shown across all configured realms.</div>
+
+            <div class="section-rule"></div>
+            <div class="subheading"><h3>Currency delivery</h3><span>SELECTED CHARACTER'S REALM</span></div>
+
+            <div class="currency-list">
+              <div class="currency-row">
+                <input id="gold-enabled" type="checkbox" data-currency="gold">
+                <span class="currency-icon gold-icon" aria-hidden="true">G</span>
+                <label class="currency-name" for="gold-enabled">Gold</label>
+                <input id="gold-amount" class="quantity currency-amount" type="number" min="1" max="2147483647" step="1" value="1000" aria-label="Gold quantity" disabled>
+              </div>
+              <div class="currency-row">
+                <input id="balens-enabled" type="checkbox" data-currency="balens">
+                <span class="currency-icon balens-icon" aria-hidden="true">✦</span>
+                <label class="currency-name" for="balens-enabled">Balens</label>
+                <input id="balens-amount" class="quantity currency-amount" type="number" min="1" max="2147483647" step="1" value="100" aria-label="Balens quantity" disabled>
+              </div>
+              <div class="currency-row">
+                <input id="bound-enabled" type="checkbox" data-currency="boundBalens">
+                <span class="currency-icon bound-icon" aria-hidden="true">✦</span>
+                <label class="currency-name" for="bound-enabled">Bound Balens</label>
+                <input id="bound-amount" class="quantity currency-amount" type="number" min="1" max="2147483647" step="1" value="100" aria-label="Bound Balens quantity" disabled>
+              </div>
+              <div class="currency-row">
+                <input id="admin-coins-enabled" type="checkbox" data-currency="adminCoins">
+                <span class="currency-icon admin-coin-icon" aria-hidden="true">$</span>
+                <label class="currency-name" for="admin-coins-enabled">Admin Coins</label>
+                <input id="admin-coins-amount" class="quantity currency-amount" type="number" min="1" max="2147483647" step="1" value="10" aria-label="Admin Coins quantity" disabled>
+              </div>
+            </div>
+
+            <aside class="recharge-note">
+              <span aria-hidden="true">✧</span>
+              <p>Balens sent here count as local recharge credit, unlock the first-recharge rewards, and add VIP experience. Bound Balens do not.</p>
+            </aside>
+          </section>
+
+          <section class="panel item-panel" aria-labelledby="item-title">
+            <div class="panel-heading">
+              <span class="panel-index">02</span>
+              <div><h2 id="item-title">Item delivery</h2><p>Search the bundled item catalog.</p></div>
+            </div>
+
+            <label class="field-label" for="item-search">Search item</label>
+            <div class="search-wrap">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input id="item-search" type="search" placeholder="Type an item name or ID…" maxlength="80" spellcheck="false">
+            </div>
+            <div class="field-note search-hint">Enter part of an English item name or its template ID.</div>
+
+            <label class="field-label spaced" for="item-select">Search result</label>
+            <select id="item-select" disabled>
+              <option value="">Search to load items</option>
+            </select>
+
+            <div id="item-preview" class="item-preview empty-preview">
+              <span class="item-glyph" aria-hidden="true">✦</span>
+              <div><strong>No item selected</strong><small>Choose a result to set its quantity.</small></div>
+            </div>
+
+            <div class="item-quantity-row">
+              <label class="field-label" for="item-quantity">Quantity</label>
+              <input id="item-quantity" class="quantity item-quantity" type="number" min="1" max="2147483647" step="1" value="1" disabled>
+            </div>
+            <div class="field-note mail-note">If the character bag is full, the item goes to the in-game mailbox with a collectable attachment.</div>
+
+            <div class="submit-row">
+              <div id="status" class="status" role="status" aria-live="polite">Loading local account list…</div>
+              <button id="send-button" type="submit" disabled><span>Send delivery</span><b aria-hidden="true">→</b></button>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel wallet-panel" aria-labelledby="wallet-title">
+          <div class="panel-heading">
+            <span class="panel-index">03</span>
+            <div><h2 id="wallet-title">Admin Coin activity</h2><p>Recent SQL wallet grants and in-game shop purchases for the selected character.</p></div>
+          </div>
+          <div class="ledger-heading"><h3>Recent wallet activity</h3><span>SQL LEDGER</span></div>
+          <div id="coin-ledger" class="coin-ledger" aria-live="polite"><span class="ledger-empty">Choose a character to view wallet activity.</span></div>
+          <div class="field-note checkout-note">In-game recharge and supported packs spend Admin Coins directly from the selected character’s SQL wallet.</div>
+        </section>
+      </form>
+    </main>
+
+    <footer>Wartune Ultra local development realm <span>·</span> grants are saved to SQLite</footer>
+  </div>
+</body>
+</html>
+

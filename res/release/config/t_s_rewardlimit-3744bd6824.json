@@ -1,0 +1,25 @@
+{
+    "t_s_rewardlimit": [
+        {
+            "AddLimit": "208079,-1",
+            "Limit": 2,
+            "Mark": "秘境，秘境钥匙",
+            "SystemId": 156,
+            "TemplateId": 1
+        },
+        {
+            "AddLimit": "",
+            "Limit": 1,
+            "Mark": "王者之塔",
+            "SystemId": 15101,
+            "TemplateId": 2
+        },
+        {
+            "AddLimit": "",
+            "Limit": 1,
+            "Mark": "试炼之塔",
+            "SystemId": 15102,
+            "TemplateId": 3
+        }
+    ]
+}

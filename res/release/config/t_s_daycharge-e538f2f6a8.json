@@ -1,0 +1,28 @@
+{
+    "t_s_daycharge": [
+        {
+            "ActivityType": 1,
+            "Money": 99,
+            "Plan": 1,
+            "Time": "0",
+            "Type": 1,
+            "id": 1
+        },
+        {
+            "ActivityType": 1,
+            "Money": 499,
+            "Plan": 1,
+            "Time": "2025-07-29 00:00:00",
+            "Type": 2,
+            "id": 2
+        },
+        {
+            "ActivityType": 1,
+            "Money": 299,
+            "Plan": 1,
+            "Time": "0",
+            "Type": 3,
+            "id": 5
+        }
+    ]
+}

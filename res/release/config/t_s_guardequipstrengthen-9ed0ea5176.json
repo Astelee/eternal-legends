@@ -1,0 +1,1789 @@
+{
+    "t_s_guardequipstrengthen": [
+        {
+            "Consume": 80000,
+            "EquipLv": 0,
+            "EquipProfile": 2,
+            "Item": "2271001,5",
+            "TemplateId": 1
+        },
+        {
+            "Consume": 81600,
+            "EquipLv": 1,
+            "EquipProfile": 2,
+            "Item": "2271001,6",
+            "TemplateId": 2
+        },
+        {
+            "Consume": 87200,
+            "EquipLv": 2,
+            "EquipProfile": 2,
+            "Item": "2271001,8",
+            "TemplateId": 3
+        },
+        {
+            "Consume": 96800,
+            "EquipLv": 3,
+            "EquipProfile": 2,
+            "Item": "2271001,12",
+            "TemplateId": 4
+        },
+        {
+            "Consume": 106400,
+            "EquipLv": 4,
+            "EquipProfile": 2,
+            "Item": "2271001,18",
+            "TemplateId": 5
+        },
+        {
+            "Consume": 118400,
+            "EquipLv": 5,
+            "EquipProfile": 2,
+            "Item": "2271001,22",
+            "TemplateId": 6
+        },
+        {
+            "Consume": 132000,
+            "EquipLv": 6,
+            "EquipProfile": 2,
+            "Item": "2271001,29",
+            "TemplateId": 7
+        },
+        {
+            "Consume": 147200,
+            "EquipLv": 7,
+            "EquipProfile": 2,
+            "Item": "2271001,36",
+            "TemplateId": 8
+        },
+        {
+            "Consume": 163200,
+            "EquipLv": 8,
+            "EquipProfile": 2,
+            "Item": "2271001,42",
+            "TemplateId": 9
+        },
+        {
+            "Consume": 180000,
+            "EquipLv": 9,
+            "EquipProfile": 2,
+            "Item": "2271001,51",
+            "TemplateId": 10
+        },
+        {
+            "Consume": 198400,
+            "EquipLv": 10,
+            "EquipProfile": 2,
+            "Item": "2271001,59",
+            "TemplateId": 11
+        },
+        {
+            "Consume": 217600,
+            "EquipLv": 11,
+            "EquipProfile": 2,
+            "Item": "2271001,68",
+            "TemplateId": 12
+        },
+        {
+            "Consume": 237600,
+            "EquipLv": 12,
+            "EquipProfile": 2,
+            "Item": "2271001,77",
+            "TemplateId": 13
+        },
+        {
+            "Consume": 258400,
+            "EquipLv": 13,
+            "EquipProfile": 2,
+            "Item": "2271001,86",
+            "TemplateId": 14
+        },
+        {
+            "Consume": 280800,
+            "EquipLv": 14,
+            "EquipProfile": 2,
+            "Item": "2271001,97",
+            "TemplateId": 15
+        },
+        {
+            "Consume": 303200,
+            "EquipLv": 15,
+            "EquipProfile": 2,
+            "Item": "2271001,106",
+            "TemplateId": 16
+        },
+        {
+            "Consume": 326400,
+            "EquipLv": 16,
+            "EquipProfile": 2,
+            "Item": "2271001,118",
+            "TemplateId": 17
+        },
+        {
+            "Consume": 351200,
+            "EquipLv": 17,
+            "EquipProfile": 2,
+            "Item": "2271001,128",
+            "TemplateId": 18
+        },
+        {
+            "Consume": 376000,
+            "EquipLv": 18,
+            "EquipProfile": 2,
+            "Item": "2271001,140",
+            "TemplateId": 19
+        },
+        {
+            "Consume": 401600,
+            "EquipLv": 19,
+            "EquipProfile": 2,
+            "Item": "2271001,152",
+            "TemplateId": 20
+        },
+        {
+            "Consume": "",
+            "EquipLv": 20,
+            "EquipProfile": 2,
+            "Item": "",
+            "TemplateId": 21
+        },
+        {
+            "Consume": 160000,
+            "EquipLv": 0,
+            "EquipProfile": 3,
+            "Item": "2271001,50",
+            "TemplateId": 22
+        },
+        {
+            "Consume": 164000,
+            "EquipLv": 1,
+            "EquipProfile": 3,
+            "Item": "2271001,52",
+            "TemplateId": 23
+        },
+        {
+            "Consume": 178400,
+            "EquipLv": 2,
+            "EquipProfile": 3,
+            "Item": "2271001,58",
+            "TemplateId": 24
+        },
+        {
+            "Consume": 199200,
+            "EquipLv": 3,
+            "EquipProfile": 3,
+            "Item": "2271001,67",
+            "TemplateId": 25
+        },
+        {
+            "Consume": 224800,
+            "EquipLv": 4,
+            "EquipProfile": 3,
+            "Item": "2271001,79",
+            "TemplateId": 26
+        },
+        {
+            "Consume": 253600,
+            "EquipLv": 5,
+            "EquipProfile": 3,
+            "Item": "2271001,93",
+            "TemplateId": 27
+        },
+        {
+            "Consume": 287200,
+            "EquipLv": 6,
+            "EquipProfile": 3,
+            "Item": "2271001,106",
+            "TemplateId": 28
+        },
+        {
+            "Consume": 324000,
+            "EquipLv": 7,
+            "EquipProfile": 3,
+            "Item": "2271001,123",
+            "TemplateId": 29
+        },
+        {
+            "Consume": 362400,
+            "EquipLv": 8,
+            "EquipProfile": 3,
+            "Item": "2271001,141",
+            "TemplateId": 30
+        },
+        {
+            "Consume": 404000,
+            "EquipLv": 9,
+            "EquipProfile": 3,
+            "Item": "2271001,159",
+            "TemplateId": 31
+        },
+        {
+            "Consume": 448800,
+            "EquipLv": 10,
+            "EquipProfile": 3,
+            "Item": "2271001,179",
+            "TemplateId": 32
+        },
+        {
+            "Consume": 495200,
+            "EquipLv": 11,
+            "EquipProfile": 3,
+            "Item": "2271001,200",
+            "TemplateId": 33
+        },
+        {
+            "Consume": 544800,
+            "EquipLv": 12,
+            "EquipProfile": 3,
+            "Item": "2271001,222",
+            "TemplateId": 34
+        },
+        {
+            "Consume": 595200,
+            "EquipLv": 13,
+            "EquipProfile": 3,
+            "Item": "2271001,245",
+            "TemplateId": 35
+        },
+        {
+            "Consume": 648800,
+            "EquipLv": 14,
+            "EquipProfile": 3,
+            "Item": "2271001,268",
+            "TemplateId": 36
+        },
+        {
+            "Consume": 704800,
+            "EquipLv": 15,
+            "EquipProfile": 3,
+            "Item": "2271001,294",
+            "TemplateId": 37
+        },
+        {
+            "Consume": 760800,
+            "EquipLv": 16,
+            "EquipProfile": 3,
+            "Item": "2271001,319",
+            "TemplateId": 38
+        },
+        {
+            "Consume": 820800,
+            "EquipLv": 17,
+            "EquipProfile": 3,
+            "Item": "2271001,345",
+            "TemplateId": 39
+        },
+        {
+            "Consume": 881600,
+            "EquipLv": 18,
+            "EquipProfile": 3,
+            "Item": "2271001,373",
+            "TemplateId": 40
+        },
+        {
+            "Consume": 944000,
+            "EquipLv": 19,
+            "EquipProfile": 3,
+            "Item": "2271001,400",
+            "TemplateId": 41
+        },
+        {
+            "Consume": 1008800,
+            "EquipLv": 20,
+            "EquipProfile": 3,
+            "Item": "2271001,430",
+            "TemplateId": 42
+        },
+        {
+            "Consume": 1074400,
+            "EquipLv": 21,
+            "EquipProfile": 3,
+            "Item": "2271001,459",
+            "TemplateId": 43
+        },
+        {
+            "Consume": 1142400,
+            "EquipLv": 22,
+            "EquipProfile": 3,
+            "Item": "2271001,489",
+            "TemplateId": 44
+        },
+        {
+            "Consume": 1212000,
+            "EquipLv": 23,
+            "EquipProfile": 3,
+            "Item": "2271001,520",
+            "TemplateId": 45
+        },
+        {
+            "Consume": 1282400,
+            "EquipLv": 24,
+            "EquipProfile": 3,
+            "Item": "2271001,552",
+            "TemplateId": 46
+        },
+        {
+            "Consume": 1355200,
+            "EquipLv": 25,
+            "EquipProfile": 3,
+            "Item": "2271001,584",
+            "TemplateId": 47
+        },
+        {
+            "Consume": 1428800,
+            "EquipLv": 26,
+            "EquipProfile": 3,
+            "Item": "2271001,618",
+            "TemplateId": 48
+        },
+        {
+            "Consume": 1504800,
+            "EquipLv": 27,
+            "EquipProfile": 3,
+            "Item": "2271001,651",
+            "TemplateId": 49
+        },
+        {
+            "Consume": 1580800,
+            "EquipLv": 28,
+            "EquipProfile": 3,
+            "Item": "2271001,685",
+            "TemplateId": 50
+        },
+        {
+            "Consume": 1659200,
+            "EquipLv": 29,
+            "EquipProfile": 3,
+            "Item": "2271001,721",
+            "TemplateId": 51
+        },
+        {
+            "Consume": 1739200,
+            "EquipLv": 30,
+            "EquipProfile": 3,
+            "Item": "2271001,756",
+            "TemplateId": 52
+        },
+        {
+            "Consume": 1820000,
+            "EquipLv": 31,
+            "EquipProfile": 3,
+            "Item": "2271001,792",
+            "TemplateId": 53
+        },
+        {
+            "Consume": 1901600,
+            "EquipLv": 32,
+            "EquipProfile": 3,
+            "Item": "2271001,829",
+            "TemplateId": 54
+        },
+        {
+            "Consume": 1986400,
+            "EquipLv": 33,
+            "EquipProfile": 3,
+            "Item": "2271001,866",
+            "TemplateId": 55
+        },
+        {
+            "Consume": 2070400,
+            "EquipLv": 34,
+            "EquipProfile": 3,
+            "Item": "2271001,904",
+            "TemplateId": 56
+        },
+        {
+            "Consume": 2156800,
+            "EquipLv": 35,
+            "EquipProfile": 3,
+            "Item": "2271001,943",
+            "TemplateId": 57
+        },
+        {
+            "Consume": 2244800,
+            "EquipLv": 36,
+            "EquipProfile": 3,
+            "Item": "2271001,982",
+            "TemplateId": 58
+        },
+        {
+            "Consume": 2332800,
+            "EquipLv": 37,
+            "EquipProfile": 3,
+            "Item": "2271001,1022",
+            "TemplateId": 59
+        },
+        {
+            "Consume": 2422400,
+            "EquipLv": 38,
+            "EquipProfile": 3,
+            "Item": "2271001,1061",
+            "TemplateId": 60
+        },
+        {
+            "Consume": 2514400,
+            "EquipLv": 39,
+            "EquipProfile": 3,
+            "Item": "2271001,1103",
+            "TemplateId": 61
+        },
+        {
+            "Consume": "",
+            "EquipLv": 40,
+            "EquipProfile": 3,
+            "Item": "",
+            "TemplateId": 62
+        },
+        {
+            "Consume": 800000,
+            "EquipLv": 0,
+            "EquipProfile": 4,
+            "Item": "2271003,5",
+            "TemplateId": 63
+        },
+        {
+            "Consume": 807200,
+            "EquipLv": 1,
+            "EquipProfile": 4,
+            "Item": "2271003,5",
+            "TemplateId": 64
+        },
+        {
+            "Consume": 833600,
+            "EquipLv": 2,
+            "EquipProfile": 4,
+            "Item": "2271003,6",
+            "TemplateId": 65
+        },
+        {
+            "Consume": 871200,
+            "EquipLv": 3,
+            "EquipProfile": 4,
+            "Item": "2271003,7",
+            "TemplateId": 66
+        },
+        {
+            "Consume": 918400,
+            "EquipLv": 4,
+            "EquipProfile": 4,
+            "Item": "2271003,7",
+            "TemplateId": 67
+        },
+        {
+            "Consume": 972800,
+            "EquipLv": 5,
+            "EquipProfile": 4,
+            "Item": "2271003,9",
+            "TemplateId": 68
+        },
+        {
+            "Consume": 1032000,
+            "EquipLv": 6,
+            "EquipProfile": 4,
+            "Item": "2271003,11",
+            "TemplateId": 69
+        },
+        {
+            "Consume": 1099200,
+            "EquipLv": 7,
+            "EquipProfile": 4,
+            "Item": "2271003,12",
+            "TemplateId": 70
+        },
+        {
+            "Consume": 1170400,
+            "EquipLv": 8,
+            "EquipProfile": 4,
+            "Item": "2271003,13",
+            "TemplateId": 71
+        },
+        {
+            "Consume": 1246400,
+            "EquipLv": 9,
+            "EquipProfile": 4,
+            "Item": "2271003,16",
+            "TemplateId": 72
+        },
+        {
+            "Consume": 1328000,
+            "EquipLv": 10,
+            "EquipProfile": 4,
+            "Item": "2271003,17",
+            "TemplateId": 73
+        },
+        {
+            "Consume": 1413600,
+            "EquipLv": 11,
+            "EquipProfile": 4,
+            "Item": "2271003,20",
+            "TemplateId": 74
+        },
+        {
+            "Consume": 1502400,
+            "EquipLv": 12,
+            "EquipProfile": 4,
+            "Item": "2271003,21",
+            "TemplateId": 75
+        },
+        {
+            "Consume": 1596800,
+            "EquipLv": 13,
+            "EquipProfile": 4,
+            "Item": "2271003,24",
+            "TemplateId": 76
+        },
+        {
+            "Consume": 1693600,
+            "EquipLv": 14,
+            "EquipProfile": 4,
+            "Item": "2271003,25",
+            "TemplateId": 77
+        },
+        {
+            "Consume": 1795200,
+            "EquipLv": 15,
+            "EquipProfile": 4,
+            "Item": "2271003,29",
+            "TemplateId": 78
+        },
+        {
+            "Consume": 1900000,
+            "EquipLv": 16,
+            "EquipProfile": 4,
+            "Item": "2271003,30",
+            "TemplateId": 79
+        },
+        {
+            "Consume": 2007200,
+            "EquipLv": 17,
+            "EquipProfile": 4,
+            "Item": "2271003,34",
+            "TemplateId": 80
+        },
+        {
+            "Consume": 2119200,
+            "EquipLv": 18,
+            "EquipProfile": 4,
+            "Item": "2271003,35",
+            "TemplateId": 81
+        },
+        {
+            "Consume": 2234400,
+            "EquipLv": 19,
+            "EquipProfile": 4,
+            "Item": "2271003,39",
+            "TemplateId": 82
+        },
+        {
+            "Consume": 2351200,
+            "EquipLv": 20,
+            "EquipProfile": 4,
+            "Item": "2271003,41",
+            "TemplateId": 83
+        },
+        {
+            "Consume": 2472800,
+            "EquipLv": 21,
+            "EquipProfile": 4,
+            "Item": "2271003,44",
+            "TemplateId": 84
+        },
+        {
+            "Consume": 2596800,
+            "EquipLv": 22,
+            "EquipProfile": 4,
+            "Item": "2271003,47",
+            "TemplateId": 85
+        },
+        {
+            "Consume": 2723200,
+            "EquipLv": 23,
+            "EquipProfile": 4,
+            "Item": "2271003,50",
+            "TemplateId": 86
+        },
+        {
+            "Consume": 2852800,
+            "EquipLv": 24,
+            "EquipProfile": 4,
+            "Item": "2271003,53",
+            "TemplateId": 87
+        },
+        {
+            "Consume": 2984800,
+            "EquipLv": 25,
+            "EquipProfile": 4,
+            "Item": "2271003,56",
+            "TemplateId": 88
+        },
+        {
+            "Consume": 3120800,
+            "EquipLv": 26,
+            "EquipProfile": 4,
+            "Item": "2271003,59",
+            "TemplateId": 89
+        },
+        {
+            "Consume": 3257600,
+            "EquipLv": 27,
+            "EquipProfile": 4,
+            "Item": "2271003,63",
+            "TemplateId": 90
+        },
+        {
+            "Consume": 3399200,
+            "EquipLv": 28,
+            "EquipProfile": 4,
+            "Item": "2271003,66",
+            "TemplateId": 91
+        },
+        {
+            "Consume": 3541600,
+            "EquipLv": 29,
+            "EquipProfile": 4,
+            "Item": "2271003,69",
+            "TemplateId": 92
+        },
+        {
+            "Consume": 3687200,
+            "EquipLv": 30,
+            "EquipProfile": 4,
+            "Item": "2271003,72",
+            "TemplateId": 93
+        },
+        {
+            "Consume": 3835200,
+            "EquipLv": 31,
+            "EquipProfile": 4,
+            "Item": "2271003,76",
+            "TemplateId": 94
+        },
+        {
+            "Consume": 3985600,
+            "EquipLv": 32,
+            "EquipProfile": 4,
+            "Item": "2271003,79",
+            "TemplateId": 95
+        },
+        {
+            "Consume": 4138400,
+            "EquipLv": 33,
+            "EquipProfile": 4,
+            "Item": "2271003,83",
+            "TemplateId": 96
+        },
+        {
+            "Consume": 4293600,
+            "EquipLv": 34,
+            "EquipProfile": 4,
+            "Item": "2271003,87",
+            "TemplateId": 97
+        },
+        {
+            "Consume": 4451200,
+            "EquipLv": 35,
+            "EquipProfile": 4,
+            "Item": "2271003,90",
+            "TemplateId": 98
+        },
+        {
+            "Consume": 4612000,
+            "EquipLv": 36,
+            "EquipProfile": 4,
+            "Item": "2271003,94",
+            "TemplateId": 99
+        },
+        {
+            "Consume": 4773600,
+            "EquipLv": 37,
+            "EquipProfile": 4,
+            "Item": "2271003,98",
+            "TemplateId": 100
+        },
+        {
+            "Consume": 4937600,
+            "EquipLv": 38,
+            "EquipProfile": 4,
+            "Item": "2271003,102",
+            "TemplateId": 101
+        },
+        {
+            "Consume": 5104800,
+            "EquipLv": 39,
+            "EquipProfile": 4,
+            "Item": "2271003,105",
+            "TemplateId": 102
+        },
+        {
+            "Consume": 5272800,
+            "EquipLv": 40,
+            "EquipProfile": 4,
+            "Item": "2271003,110",
+            "TemplateId": 103
+        },
+        {
+            "Consume": 5444000,
+            "EquipLv": 41,
+            "EquipProfile": 4,
+            "Item": "2271003,113",
+            "TemplateId": 104
+        },
+        {
+            "Consume": 5617600,
+            "EquipLv": 42,
+            "EquipProfile": 4,
+            "Item": "2271003,118",
+            "TemplateId": 105
+        },
+        {
+            "Consume": 5792800,
+            "EquipLv": 43,
+            "EquipProfile": 4,
+            "Item": "2271003,122",
+            "TemplateId": 106
+        },
+        {
+            "Consume": 5969600,
+            "EquipLv": 44,
+            "EquipProfile": 4,
+            "Item": "2271003,125",
+            "TemplateId": 107
+        },
+        {
+            "Consume": 6148800,
+            "EquipLv": 45,
+            "EquipProfile": 4,
+            "Item": "2271003,130",
+            "TemplateId": 108
+        },
+        {
+            "Consume": 6330400,
+            "EquipLv": 46,
+            "EquipProfile": 4,
+            "Item": "2271003,135",
+            "TemplateId": 109
+        },
+        {
+            "Consume": 6513600,
+            "EquipLv": 47,
+            "EquipProfile": 4,
+            "Item": "2271003,138",
+            "TemplateId": 110
+        },
+        {
+            "Consume": 6698400,
+            "EquipLv": 48,
+            "EquipProfile": 4,
+            "Item": "2271003,143",
+            "TemplateId": 111
+        },
+        {
+            "Consume": 6886400,
+            "EquipLv": 49,
+            "EquipProfile": 4,
+            "Item": "2271003,147",
+            "TemplateId": 112
+        },
+        {
+            "Consume": "",
+            "EquipLv": 50,
+            "EquipProfile": 4,
+            "Item": "",
+            "TemplateId": 113
+        },
+        {
+            "Consume": 2800000,
+            "EquipLv": 0,
+            "EquipProfile": 5,
+            "Item": "2271003,50",
+            "TemplateId": 114
+        },
+        {
+            "Consume": 2808800,
+            "EquipLv": 1,
+            "EquipProfile": 5,
+            "Item": "2271003,51",
+            "TemplateId": 115
+        },
+        {
+            "Consume": 2840800,
+            "EquipLv": 2,
+            "EquipProfile": 5,
+            "Item": "2271003,52",
+            "TemplateId": 116
+        },
+        {
+            "Consume": 2888000,
+            "EquipLv": 3,
+            "EquipProfile": 5,
+            "Item": "2271003,55",
+            "TemplateId": 117
+        },
+        {
+            "Consume": 2944800,
+            "EquipLv": 4,
+            "EquipProfile": 5,
+            "Item": "2271003,59",
+            "TemplateId": 118
+        },
+        {
+            "Consume": 3011200,
+            "EquipLv": 5,
+            "EquipProfile": 5,
+            "Item": "2271003,63",
+            "TemplateId": 119
+        },
+        {
+            "Consume": 3084800,
+            "EquipLv": 6,
+            "EquipProfile": 5,
+            "Item": "2271003,67",
+            "TemplateId": 120
+        },
+        {
+            "Consume": 3166400,
+            "EquipLv": 7,
+            "EquipProfile": 5,
+            "Item": "2271003,71",
+            "TemplateId": 121
+        },
+        {
+            "Consume": 3253600,
+            "EquipLv": 8,
+            "EquipProfile": 5,
+            "Item": "2271003,78",
+            "TemplateId": 122
+        },
+        {
+            "Consume": 3347200,
+            "EquipLv": 9,
+            "EquipProfile": 5,
+            "Item": "2271003,82",
+            "TemplateId": 123
+        },
+        {
+            "Consume": 3446400,
+            "EquipLv": 10,
+            "EquipProfile": 5,
+            "Item": "2271003,89",
+            "TemplateId": 124
+        },
+        {
+            "Consume": 3551200,
+            "EquipLv": 11,
+            "EquipProfile": 5,
+            "Item": "2271003,95",
+            "TemplateId": 125
+        },
+        {
+            "Consume": 3661600,
+            "EquipLv": 12,
+            "EquipProfile": 5,
+            "Item": "2271003,101",
+            "TemplateId": 126
+        },
+        {
+            "Consume": 3776000,
+            "EquipLv": 13,
+            "EquipProfile": 5,
+            "Item": "2271003,109",
+            "TemplateId": 127
+        },
+        {
+            "Consume": 3894400,
+            "EquipLv": 14,
+            "EquipProfile": 5,
+            "Item": "2271003,115",
+            "TemplateId": 128
+        },
+        {
+            "Consume": 4019200,
+            "EquipLv": 15,
+            "EquipProfile": 5,
+            "Item": "2271003,123",
+            "TemplateId": 129
+        },
+        {
+            "Consume": 4147200,
+            "EquipLv": 16,
+            "EquipProfile": 5,
+            "Item": "2271003,131",
+            "TemplateId": 130
+        },
+        {
+            "Consume": 4280000,
+            "EquipLv": 17,
+            "EquipProfile": 5,
+            "Item": "2271003,138",
+            "TemplateId": 131
+        },
+        {
+            "Consume": 4416000,
+            "EquipLv": 18,
+            "EquipProfile": 5,
+            "Item": "2271003,147",
+            "TemplateId": 132
+        },
+        {
+            "Consume": 4556800,
+            "EquipLv": 19,
+            "EquipProfile": 5,
+            "Item": "2271003,155",
+            "TemplateId": 133
+        },
+        {
+            "Consume": 4700800,
+            "EquipLv": 20,
+            "EquipProfile": 5,
+            "Item": "2271003,163",
+            "TemplateId": 134
+        },
+        {
+            "Consume": 4849600,
+            "EquipLv": 21,
+            "EquipProfile": 5,
+            "Item": "2271003,173",
+            "TemplateId": 135
+        },
+        {
+            "Consume": 5000800,
+            "EquipLv": 22,
+            "EquipProfile": 5,
+            "Item": "2271003,181",
+            "TemplateId": 136
+        },
+        {
+            "Consume": 5156000,
+            "EquipLv": 23,
+            "EquipProfile": 5,
+            "Item": "2271003,191",
+            "TemplateId": 137
+        },
+        {
+            "Consume": 5315200,
+            "EquipLv": 24,
+            "EquipProfile": 5,
+            "Item": "2271003,201",
+            "TemplateId": 138
+        },
+        {
+            "Consume": 5476800,
+            "EquipLv": 25,
+            "EquipProfile": 5,
+            "Item": "2271003,210",
+            "TemplateId": 139
+        },
+        {
+            "Consume": 5642400,
+            "EquipLv": 26,
+            "EquipProfile": 5,
+            "Item": "2271003,220",
+            "TemplateId": 140
+        },
+        {
+            "Consume": 5812000,
+            "EquipLv": 27,
+            "EquipProfile": 5,
+            "Item": "2271003,230",
+            "TemplateId": 141
+        },
+        {
+            "Consume": 5983200,
+            "EquipLv": 28,
+            "EquipProfile": 5,
+            "Item": "2271003,240",
+            "TemplateId": 142
+        },
+        {
+            "Consume": 6159200,
+            "EquipLv": 29,
+            "EquipProfile": 5,
+            "Item": "2271003,251",
+            "TemplateId": 143
+        },
+        {
+            "Consume": 6336800,
+            "EquipLv": 30,
+            "EquipProfile": 5,
+            "Item": "2271003,261",
+            "TemplateId": 144
+        },
+        {
+            "Consume": 6518400,
+            "EquipLv": 31,
+            "EquipProfile": 5,
+            "Item": "2271003,273",
+            "TemplateId": 145
+        },
+        {
+            "Consume": 6703200,
+            "EquipLv": 32,
+            "EquipProfile": 5,
+            "Item": "2271003,283",
+            "TemplateId": 146
+        },
+        {
+            "Consume": 6889600,
+            "EquipLv": 33,
+            "EquipProfile": 5,
+            "Item": "2271003,294",
+            "TemplateId": 147
+        },
+        {
+            "Consume": 7080800,
+            "EquipLv": 34,
+            "EquipProfile": 5,
+            "Item": "2271003,306",
+            "TemplateId": 148
+        },
+        {
+            "Consume": 7273600,
+            "EquipLv": 35,
+            "EquipProfile": 5,
+            "Item": "2271003,318",
+            "TemplateId": 149
+        },
+        {
+            "Consume": 7468800,
+            "EquipLv": 36,
+            "EquipProfile": 5,
+            "Item": "2271003,329",
+            "TemplateId": 150
+        },
+        {
+            "Consume": 7668000,
+            "EquipLv": 37,
+            "EquipProfile": 5,
+            "Item": "2271003,341",
+            "TemplateId": 151
+        },
+        {
+            "Consume": 7869600,
+            "EquipLv": 38,
+            "EquipProfile": 5,
+            "Item": "2271003,353",
+            "TemplateId": 152
+        },
+        {
+            "Consume": 8073600,
+            "EquipLv": 39,
+            "EquipProfile": 5,
+            "Item": "2271003,365",
+            "TemplateId": 153
+        },
+        {
+            "Consume": 8280000,
+            "EquipLv": 40,
+            "EquipProfile": 5,
+            "Item": "2271003,378",
+            "TemplateId": 154
+        },
+        {
+            "Consume": 8489600,
+            "EquipLv": 41,
+            "EquipProfile": 5,
+            "Item": "2271003,390",
+            "TemplateId": 155
+        },
+        {
+            "Consume": 8701600,
+            "EquipLv": 42,
+            "EquipProfile": 5,
+            "Item": "2271003,403",
+            "TemplateId": 156
+        },
+        {
+            "Consume": 8916800,
+            "EquipLv": 43,
+            "EquipProfile": 5,
+            "Item": "2271003,416",
+            "TemplateId": 157
+        },
+        {
+            "Consume": 9133600,
+            "EquipLv": 44,
+            "EquipProfile": 5,
+            "Item": "2271003,428",
+            "TemplateId": 158
+        },
+        {
+            "Consume": 9352800,
+            "EquipLv": 45,
+            "EquipProfile": 5,
+            "Item": "2271003,442",
+            "TemplateId": 159
+        },
+        {
+            "Consume": 9575200,
+            "EquipLv": 46,
+            "EquipProfile": 5,
+            "Item": "2271003,455",
+            "TemplateId": 160
+        },
+        {
+            "Consume": 9800000,
+            "EquipLv": 47,
+            "EquipProfile": 5,
+            "Item": "2271003,469",
+            "TemplateId": 161
+        },
+        {
+            "Consume": 10026400,
+            "EquipLv": 48,
+            "EquipProfile": 5,
+            "Item": "2271003,482",
+            "TemplateId": 162
+        },
+        {
+            "Consume": 10256000,
+            "EquipLv": 49,
+            "EquipProfile": 5,
+            "Item": "2271003,495",
+            "TemplateId": 163
+        },
+        {
+            "Consume": 10488000,
+            "EquipLv": 50,
+            "EquipProfile": 5,
+            "Item": "2271003,510",
+            "TemplateId": 164
+        },
+        {
+            "Consume": 10722400,
+            "EquipLv": 51,
+            "EquipProfile": 5,
+            "Item": "2271003,524",
+            "TemplateId": 165
+        },
+        {
+            "Consume": 10958400,
+            "EquipLv": 52,
+            "EquipProfile": 5,
+            "Item": "2271003,537",
+            "TemplateId": 166
+        },
+        {
+            "Consume": 11197600,
+            "EquipLv": 53,
+            "EquipProfile": 5,
+            "Item": "2271003,552",
+            "TemplateId": 167
+        },
+        {
+            "Consume": 11438400,
+            "EquipLv": 54,
+            "EquipProfile": 5,
+            "Item": "2271003,567",
+            "TemplateId": 168
+        },
+        {
+            "Consume": 11681600,
+            "EquipLv": 55,
+            "EquipProfile": 5,
+            "Item": "2271003,581",
+            "TemplateId": 169
+        },
+        {
+            "Consume": 11927200,
+            "EquipLv": 56,
+            "EquipProfile": 5,
+            "Item": "2271003,596",
+            "TemplateId": 170
+        },
+        {
+            "Consume": 12175200,
+            "EquipLv": 57,
+            "EquipProfile": 5,
+            "Item": "2271003,610",
+            "TemplateId": 171
+        },
+        {
+            "Consume": 12424800,
+            "EquipLv": 58,
+            "EquipProfile": 5,
+            "Item": "2271003,625",
+            "TemplateId": 172
+        },
+        {
+            "Consume": 12677600,
+            "EquipLv": 59,
+            "EquipProfile": 5,
+            "Item": "2271003,641",
+            "TemplateId": 173
+        },
+        {
+            "Consume": "",
+            "EquipLv": 60,
+            "EquipProfile": 5,
+            "Item": "",
+            "TemplateId": 174
+        },
+        {
+            "Consume": 5200000,
+            "EquipLv": 0,
+            "EquipProfile": 6,
+            "Item": "2271005,5",
+            "TemplateId": 175
+        },
+        {
+            "Consume": 5210400,
+            "EquipLv": 1,
+            "EquipProfile": 6,
+            "Item": "2271005,5",
+            "TemplateId": 176
+        },
+        {
+            "Consume": 5248000,
+            "EquipLv": 2,
+            "EquipProfile": 6,
+            "Item": "2271005,7",
+            "TemplateId": 177
+        },
+        {
+            "Consume": 5302400,
+            "EquipLv": 3,
+            "EquipProfile": 6,
+            "Item": "2271005,9",
+            "TemplateId": 178
+        },
+        {
+            "Consume": 5368800,
+            "EquipLv": 4,
+            "EquipProfile": 6,
+            "Item": "2271005,10",
+            "TemplateId": 179
+        },
+        {
+            "Consume": 5445600,
+            "EquipLv": 5,
+            "EquipProfile": 6,
+            "Item": "2271005,14",
+            "TemplateId": 180
+        },
+        {
+            "Consume": 5532000,
+            "EquipLv": 6,
+            "EquipProfile": 6,
+            "Item": "2271005,16",
+            "TemplateId": 181
+        },
+        {
+            "Consume": 5626400,
+            "EquipLv": 7,
+            "EquipProfile": 6,
+            "Item": "2271005,20",
+            "TemplateId": 182
+        },
+        {
+            "Consume": 5728800,
+            "EquipLv": 8,
+            "EquipProfile": 6,
+            "Item": "2271005,23",
+            "TemplateId": 183
+        },
+        {
+            "Consume": 5838400,
+            "EquipLv": 9,
+            "EquipProfile": 6,
+            "Item": "2271005,27",
+            "TemplateId": 184
+        },
+        {
+            "Consume": 5952800,
+            "EquipLv": 10,
+            "EquipProfile": 6,
+            "Item": "2271005,31",
+            "TemplateId": 185
+        },
+        {
+            "Consume": 6076000,
+            "EquipLv": 11,
+            "EquipProfile": 6,
+            "Item": "2271005,35",
+            "TemplateId": 186
+        },
+        {
+            "Consume": 6203200,
+            "EquipLv": 12,
+            "EquipProfile": 6,
+            "Item": "2271005,39",
+            "TemplateId": 187
+        },
+        {
+            "Consume": 6336800,
+            "EquipLv": 13,
+            "EquipProfile": 6,
+            "Item": "2271005,44",
+            "TemplateId": 188
+        },
+        {
+            "Consume": 6476800,
+            "EquipLv": 14,
+            "EquipProfile": 6,
+            "Item": "2271005,49",
+            "TemplateId": 189
+        },
+        {
+            "Consume": 6620000,
+            "EquipLv": 15,
+            "EquipProfile": 6,
+            "Item": "2271005,54",
+            "TemplateId": 190
+        },
+        {
+            "Consume": 6770400,
+            "EquipLv": 16,
+            "EquipProfile": 6,
+            "Item": "2271005,59",
+            "TemplateId": 191
+        },
+        {
+            "Consume": 6924000,
+            "EquipLv": 17,
+            "EquipProfile": 6,
+            "Item": "2271005,64",
+            "TemplateId": 192
+        },
+        {
+            "Consume": 7084000,
+            "EquipLv": 18,
+            "EquipProfile": 6,
+            "Item": "2271005,70",
+            "TemplateId": 193
+        },
+        {
+            "Consume": 7246400,
+            "EquipLv": 19,
+            "EquipProfile": 6,
+            "Item": "2271005,75",
+            "TemplateId": 194
+        },
+        {
+            "Consume": 7416000,
+            "EquipLv": 20,
+            "EquipProfile": 6,
+            "Item": "2271005,81",
+            "TemplateId": 195
+        },
+        {
+            "Consume": 7587200,
+            "EquipLv": 21,
+            "EquipProfile": 6,
+            "Item": "2271005,87",
+            "TemplateId": 196
+        },
+        {
+            "Consume": 7764800,
+            "EquipLv": 22,
+            "EquipProfile": 6,
+            "Item": "2271005,93",
+            "TemplateId": 197
+        },
+        {
+            "Consume": 7945600,
+            "EquipLv": 23,
+            "EquipProfile": 6,
+            "Item": "2271005,99",
+            "TemplateId": 198
+        },
+        {
+            "Consume": 8131200,
+            "EquipLv": 24,
+            "EquipProfile": 6,
+            "Item": "2271005,106",
+            "TemplateId": 199
+        },
+        {
+            "Consume": 8319200,
+            "EquipLv": 25,
+            "EquipProfile": 6,
+            "Item": "2271005,112",
+            "TemplateId": 200
+        },
+        {
+            "Consume": 8512800,
+            "EquipLv": 26,
+            "EquipProfile": 6,
+            "Item": "2271005,119",
+            "TemplateId": 201
+        },
+        {
+            "Consume": 8709600,
+            "EquipLv": 27,
+            "EquipProfile": 6,
+            "Item": "2271005,125",
+            "TemplateId": 202
+        },
+        {
+            "Consume": 8909600,
+            "EquipLv": 28,
+            "EquipProfile": 6,
+            "Item": "2271005,133",
+            "TemplateId": 203
+        },
+        {
+            "Consume": 9114400,
+            "EquipLv": 29,
+            "EquipProfile": 6,
+            "Item": "2271005,139",
+            "TemplateId": 204
+        },
+        {
+            "Consume": 9321600,
+            "EquipLv": 30,
+            "EquipProfile": 6,
+            "Item": "2271005,147",
+            "TemplateId": 205
+        },
+        {
+            "Consume": 9533600,
+            "EquipLv": 31,
+            "EquipProfile": 6,
+            "Item": "2271005,154",
+            "TemplateId": 206
+        },
+        {
+            "Consume": 9748000,
+            "EquipLv": 32,
+            "EquipProfile": 6,
+            "Item": "2271005,161",
+            "TemplateId": 207
+        },
+        {
+            "Consume": 9966400,
+            "EquipLv": 33,
+            "EquipProfile": 6,
+            "Item": "2271005,168",
+            "TemplateId": 208
+        },
+        {
+            "Consume": 10187200,
+            "EquipLv": 34,
+            "EquipProfile": 6,
+            "Item": "2271005,177",
+            "TemplateId": 209
+        },
+        {
+            "Consume": 10413600,
+            "EquipLv": 35,
+            "EquipProfile": 6,
+            "Item": "2271005,184",
+            "TemplateId": 210
+        },
+        {
+            "Consume": 10640800,
+            "EquipLv": 36,
+            "EquipProfile": 6,
+            "Item": "2271005,192",
+            "TemplateId": 211
+        },
+        {
+            "Consume": 10872800,
+            "EquipLv": 37,
+            "EquipProfile": 6,
+            "Item": "2271005,199",
+            "TemplateId": 212
+        },
+        {
+            "Consume": 11107200,
+            "EquipLv": 38,
+            "EquipProfile": 6,
+            "Item": "2271005,208",
+            "TemplateId": 213
+        },
+        {
+            "Consume": 11345600,
+            "EquipLv": 39,
+            "EquipProfile": 6,
+            "Item": "2271005,216",
+            "TemplateId": 214
+        },
+        {
+            "Consume": 11586400,
+            "EquipLv": 40,
+            "EquipProfile": 6,
+            "Item": "2271005,225",
+            "TemplateId": 215
+        },
+        {
+            "Consume": 11830400,
+            "EquipLv": 41,
+            "EquipProfile": 6,
+            "Item": "2271005,232",
+            "TemplateId": 216
+        },
+        {
+            "Consume": 12077600,
+            "EquipLv": 42,
+            "EquipProfile": 6,
+            "Item": "2271005,241",
+            "TemplateId": 217
+        },
+        {
+            "Consume": 12327200,
+            "EquipLv": 43,
+            "EquipProfile": 6,
+            "Item": "2271005,250",
+            "TemplateId": 218
+        },
+        {
+            "Consume": 12580800,
+            "EquipLv": 44,
+            "EquipProfile": 6,
+            "Item": "2271005,259",
+            "TemplateId": 219
+        },
+        {
+            "Consume": 12836000,
+            "EquipLv": 45,
+            "EquipProfile": 6,
+            "Item": "2271005,267",
+            "TemplateId": 220
+        },
+        {
+            "Consume": 13095200,
+            "EquipLv": 46,
+            "EquipProfile": 6,
+            "Item": "2271005,276",
+            "TemplateId": 221
+        },
+        {
+            "Consume": 13356800,
+            "EquipLv": 47,
+            "EquipProfile": 6,
+            "Item": "2271005,285",
+            "TemplateId": 222
+        },
+        {
+            "Consume": 13621600,
+            "EquipLv": 48,
+            "EquipProfile": 6,
+            "Item": "2271005,294",
+            "TemplateId": 223
+        },
+        {
+            "Consume": 13888800,
+            "EquipLv": 49,
+            "EquipProfile": 6,
+            "Item": "2271005,304",
+            "TemplateId": 224
+        },
+        {
+            "Consume": 14159200,
+            "EquipLv": 50,
+            "EquipProfile": 6,
+            "Item": "2271005,312",
+            "TemplateId": 225
+        },
+        {
+            "Consume": 14432000,
+            "EquipLv": 51,
+            "EquipProfile": 6,
+            "Item": "2271005,322",
+            "TemplateId": 226
+        },
+        {
+            "Consume": 14707200,
+            "EquipLv": 52,
+            "EquipProfile": 6,
+            "Item": "2271005,332",
+            "TemplateId": 227
+        },
+        {
+            "Consume": 14985600,
+            "EquipLv": 53,
+            "EquipProfile": 6,
+            "Item": "2271005,341",
+            "TemplateId": 228
+        },
+        {
+            "Consume": 15266400,
+            "EquipLv": 54,
+            "EquipProfile": 6,
+            "Item": "2271005,350",
+            "TemplateId": 229
+        },
+        {
+            "Consume": 15550400,
+            "EquipLv": 55,
+            "EquipProfile": 6,
+            "Item": "2271005,361",
+            "TemplateId": 230
+        },
+        {
+            "Consume": 15836000,
+            "EquipLv": 56,
+            "EquipProfile": 6,
+            "Item": "2271005,370",
+            "TemplateId": 231
+        },
+        {
+            "Consume": 16124800,
+            "EquipLv": 57,
+            "EquipProfile": 6,
+            "Item": "2271005,380",
+            "TemplateId": 232
+        },
+        {
+            "Consume": 16416800,
+            "EquipLv": 58,
+            "EquipProfile": 6,
+            "Item": "2271005,390",
+            "TemplateId": 233
+        },
+        {
+            "Consume": 16709600,
+            "EquipLv": 59,
+            "EquipProfile": 6,
+            "Item": "2271005,401",
+            "TemplateId": 234
+        },
+        {
+            "Consume": 17007200,
+            "EquipLv": 60,
+            "EquipProfile": 6,
+            "Item": "2271005,410",
+            "TemplateId": 235
+        },
+        {
+            "Consume": 17304800,
+            "EquipLv": 61,
+            "EquipProfile": 6,
+            "Item": "2271005,421",
+            "TemplateId": 236
+        },
+        {
+            "Consume": 17607200,
+            "EquipLv": 62,
+            "EquipProfile": 6,
+            "Item": "2271005,431",
+            "TemplateId": 237
+        },
+        {
+            "Consume": 17910400,
+            "EquipLv": 63,
+            "EquipProfile": 6,
+            "Item": "2271005,441",
+            "TemplateId": 238
+        },
+        {
+            "Consume": 18216800,
+            "EquipLv": 64,
+            "EquipProfile": 6,
+            "Item": "2271005,452",
+            "TemplateId": 239
+        },
+        {
+            "Consume": 18525600,
+            "EquipLv": 65,
+            "EquipProfile": 6,
+            "Item": "2271005,463",
+            "TemplateId": 240
+        },
+        {
+            "Consume": 18836800,
+            "EquipLv": 66,
+            "EquipProfile": 6,
+            "Item": "2271005,473",
+            "TemplateId": 241
+        },
+        {
+            "Consume": 19150400,
+            "EquipLv": 67,
+            "EquipProfile": 6,
+            "Item": "2271005,484",
+            "TemplateId": 242
+        },
+        {
+            "Consume": 19466400,
+            "EquipLv": 68,
+            "EquipProfile": 6,
+            "Item": "2271005,495",
+            "TemplateId": 243
+        },
+        {
+            "Consume": 19784000,
+            "EquipLv": 69,
+            "EquipProfile": 6,
+            "Item": "2271005,506",
+            "TemplateId": 244
+        },
+        {
+            "Consume": 20104800,
+            "EquipLv": 70,
+            "EquipProfile": 6,
+            "Item": "2271005,516",
+            "TemplateId": 245
+        },
+        {
+            "Consume": 20427200,
+            "EquipLv": 71,
+            "EquipProfile": 6,
+            "Item": "2271005,528",
+            "TemplateId": 246
+        },
+        {
+            "Consume": 20752800,
+            "EquipLv": 72,
+            "EquipProfile": 6,
+            "Item": "2271005,539",
+            "TemplateId": 247
+        },
+        {
+            "Consume": 21080000,
+            "EquipLv": 73,
+            "EquipProfile": 6,
+            "Item": "2271005,551",
+            "TemplateId": 248
+        },
+        {
+            "Consume": 21409600,
+            "EquipLv": 74,
+            "EquipProfile": 6,
+            "Item": "2271005,561",
+            "TemplateId": 249
+        },
+        {
+            "Consume": 21742400,
+            "EquipLv": 75,
+            "EquipProfile": 6,
+            "Item": "2271005,573",
+            "TemplateId": 250
+        },
+        {
+            "Consume": 22075200,
+            "EquipLv": 76,
+            "EquipProfile": 6,
+            "Item": "2271005,585",
+            "TemplateId": 251
+        },
+        {
+            "Consume": 22412800,
+            "EquipLv": 77,
+            "EquipProfile": 6,
+            "Item": "2271005,596",
+            "TemplateId": 252
+        },
+        {
+            "Consume": 22750400,
+            "EquipLv": 78,
+            "EquipProfile": 6,
+            "Item": "2271005,608",
+            "TemplateId": 253
+        },
+        {
+            "Consume": 23092000,
+            "EquipLv": 79,
+            "EquipProfile": 6,
+            "Item": "2271005,619",
+            "TemplateId": 254
+        },
+        {
+            "Consume": "",
+            "EquipLv": 80,
+            "EquipProfile": 6,
+            "Item": "",
+            "TemplateId": 255
+        }
+    ]
+}

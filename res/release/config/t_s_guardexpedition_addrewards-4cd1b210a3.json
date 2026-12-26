@@ -1,0 +1,64 @@
+{
+    "t_s_guardexpedition_addrewards": [
+        {
+            "AccumulateRewards": "2273001,10|2273005,10|-500,50",
+            "Id": 1,
+            "Num": 5
+        },
+        {
+            "AccumulateRewards": "2273001,20|2273005,20|-500,50",
+            "Id": 2,
+            "Num": 10
+        },
+        {
+            "AccumulateRewards": "2273001,10|2273005,10|-500,50",
+            "Id": 3,
+            "Num": 15
+        },
+        {
+            "AccumulateRewards": "2273001,20|2273005,20|-500,50",
+            "Id": 4,
+            "Num": 20
+        },
+        {
+            "AccumulateRewards": "2273001,10|2273005,10|-500,50",
+            "Id": 5,
+            "Num": 25
+        },
+        {
+            "AccumulateRewards": "2273001,20|2273006,20|-500,50",
+            "Id": 6,
+            "Num": 30
+        },
+        {
+            "AccumulateRewards": "2273001,10|2273006,10|-500,50",
+            "Id": 7,
+            "Num": 35
+        },
+        {
+            "AccumulateRewards": "2273001,20|2273006,20|-500,50",
+            "Id": 8,
+            "Num": 40
+        },
+        {
+            "AccumulateRewards": "2273001,10|2273006,10|-500,50",
+            "Id": 9,
+            "Num": 45
+        },
+        {
+            "AccumulateRewards": "2273001,20|2273006,20|-500,50",
+            "Id": 10,
+            "Num": 50
+        },
+        {
+            "AccumulateRewards": "2273001,10|2273006,10|-500,50",
+            "Id": 11,
+            "Num": 55
+        },
+        {
+            "AccumulateRewards": "2273001,20|2273006,20|-500,50",
+            "Id": 12,
+            "Num": 60
+        }
+    ]
+}
