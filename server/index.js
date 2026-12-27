@@ -9207,6 +9207,31 @@ function questInfoPayload(entry, isSelect = false, account = null) {
 }
 
 function questUpdatePayload(account) {
+  // Drop active quests the player cannot take yet (their minimum level is
+  // above the player's grade). A stale high-level quest (e.g. quest 174,
+  // "Blessings of God", NeedMinLevel 15) on a low-level character makes the
+  // client hide the whole tracker, because it will not display a quest the
+  // player is not eligible for. Removing it lets the correct quest for the
+  // player's level (the tutorial quest) take its place in the tracker.
+  // The quest is not lost: it becomes available again once the player
+  // reaches its minimum level.
+  {
+    const progress = currentQuestProgress(account);
+    const grade = Math.max(1, Math.floor(Number(account.grade) || 1));
+    const kept = progress.active.filter((entry) => {
+      const template = questTemplates.get(Number(entry && entry.templateId));
+      if (!template) return true;
+      const needMin = Math.max(1, Math.floor(Number(template.NeedMinLevel) || 1));
+      return grade >= needMin;
+    });
+    if (kept.length !== progress.active.length) {
+      const removed = progress.active.length - kept.length;
+      progress.active = kept;
+      account.gameState = { ...(account.gameState || {}), questProgress: progress };
+      saveAccount(account);
+      addEvent('quest-level-cleanup', { userId: account.userId, removed });
+    }
+  }
   ensureTutorialQuest(account);
   ensureWorgQuest(account);
   if (recordWildsGoldMineQuestProgress(account, questConditionTemplates, { wildsMineTemplate })) {
