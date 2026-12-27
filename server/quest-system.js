@@ -1,6 +1,6 @@
 'use strict';
 
-const LOCAL_MAINLINE_QUEST_IDS = [52, 70, 80, 81, 82, 101, 120, 130];
+const LOCAL_MAINLINE_QUEST_IDS = [51, 52, 70, 80, 81, 82, 101, 120, 130];
 const QUEST_MAZE_CAMPAIGN_IDS = new Map([[8001, 0], [8101, 1], [8301, 2]]);
 
 function asMap(value) {

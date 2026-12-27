@@ -34,9 +34,9 @@ const cloudCityNodes = loadTable('t_s_mapnode').filter((row) => Number(row.MapId
 
 test('local mainline advances by shipped prerequisite IDs through the supported city chain', () => {
   assert.equal(Number(nextLocalMainlineQuest(questTemplates, {
-    active: [], completed: [51],
+    active: [], completed: [45, 51],
   }).TemplateId), 52);
-  let progress = { active: [], completed: [52] };
+  let progress = { active: [], completed: [45, 51, 52] };
   for (const expected of [70, 80, 81, 82, 101]) {
     const next = nextLocalMainlineQuest(questTemplates, progress);
     assert.equal(Number(next && next.TemplateId), expected);
@@ -47,12 +47,12 @@ test('local mainline advances by shipped prerequisite IDs through the supported 
   }
   assert.equal(Number(nextLocalMainlineQuest(questTemplates, progress).TemplateId), 120);
   assert.equal(nextLocalMainlineQuest(questTemplates, {
-    active: [{ templateId: 80 }], completed: [52, 70],
+    active: [{ templateId: 80 }], completed: [45, 51, 52, 70],
   }), null);
 });
 
 test('local mainline follows the shipped troop-upgrade prerequisite into Baylon quests', () => {
-  let progress = { active: [], completed: [52, 70, 80, 81, 82] };
+  let progress = { active: [], completed: [45, 51, 52, 70, 80, 81, 82] };
   assert.equal(Number(nextLocalMainlineQuest(questTemplates, progress).TemplateId), 101);
   progress = { active: [], completed: [...progress.completed, 101] };
   assert.equal(Number(nextLocalMainlineQuest(questTemplates, progress).TemplateId), 120);

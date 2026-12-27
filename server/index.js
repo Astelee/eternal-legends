@@ -9086,6 +9086,40 @@ function currentTutorialQuestId(account) {
   return nextTutorialQuestId(progress.completed);
 }
 
+// The current main quest after the tutorial: the mainline quest the player
+// is (or should be) working on right now, one at a time. It is the active
+// mainline quest when one is in progress, otherwise the next uncompleted
+// mainline quest whose prerequisites are met (51 after tutorial quest 45,
+// then 52, 70, 80, ... via nextLocalMainlineQuest). Past the local list
+// (e.g. 944 after 130) it follows the shipped PreQuestId chain: the single
+// quest whose only prerequisite is the last completed mainline quest.
+// Returns the templateId, or 0 when there is no current main quest.
+function currentMainQuestId(account) {
+  if (!account) return 0;
+  const progress = currentQuestProgress(account);
+  const activeMain = progress.active
+    .map((entry) => Number(entry && entry.templateId))
+    .find((id) => LOCAL_MAINLINE_QUEST_ID_SET.has(id));
+  if (activeMain) return activeMain;
+  const next = nextLocalMainlineQuest(questTemplates, progress, (template) => (
+    isQuestLevelEligible(template, account.grade, questConditionTemplates, WILDS_UNLOCK_GRADE)
+  ));
+  if (next) return Number(next.TemplateId);
+  const completed = new Set(progress.completed.map(Number));
+  const lastCompletedMain = [...LOCAL_MAINLINE_QUEST_IDS].reverse()
+    .find((id) => completed.has(id));
+  if (!lastCompletedMain) return 0;
+  const followers = [...questTemplates.values()].filter((template) => {
+    const prerequisites = String(template.PreQuestId || '').split(',')
+      .map(Number).filter((value) => value > 0);
+    return prerequisites.length === 1 && prerequisites[0] === lastCompletedMain
+      && !completed.has(Number(template.TemplateId))
+      && isQuestLevelEligible(template, account.grade, questConditionTemplates, WILDS_UNLOCK_GRADE);
+  });
+  if (followers.length === 1) return Number(followers[0].TemplateId);
+  return 0;
+}
+
 function ensureTutorialQuest(account) {
   // Returns the templateId of the tutorial quest added to the active list,
   // or 0 when nothing was added. Callers treat a non-zero id as "changed"
@@ -9183,8 +9217,11 @@ function questSiteBytes(progress) {
   return bytes;
 }
 
-function questInfoPayload(entry, isSelect = false, account = null) {
-  const evaluated = evaluateQuestObjectives(account, entry.templateId, questConditionTemplates, {
+// Shared evaluation context for quest objectives (buildings, inventory,
+// guild, Wilds mine, ...). Used both when building the 112 payload and
+// when deciding whether an active quest has real progress.
+function questEvaluationOptions() {
+  return {
     buildingTemplates,
     pawnTemplates,
     heroTemplates: playerTemplates,
@@ -9199,7 +9236,11 @@ function questInfoPayload(entry, isSelect = false, account = null) {
       const guild = targetAccount && localGuildForUser(targetAccount.userId);
       return guild ? localGuildLevelForType(guild, type) : 0;
     },
-  });
+  };
+}
+
+function questInfoPayload(entry, isSelect = false, account = null) {
+  const evaluated = evaluateQuestObjectives(account, entry.templateId, questConditionTemplates, questEvaluationOptions());
   const conditions = evaluated.conditions;
   return {
     templateId: Number(entry.templateId),
@@ -9263,6 +9304,48 @@ function questUpdatePayload(account) {
       account.gameState = { ...(account.gameState || {}), questProgress: tutorialProgress };
       saveAccount(account);
       addEvent('quest-tutorial-cleanup', { userId: account.userId, removed });
+    }
+  } else {
+    // After the tutorial the tracker must show ONLY the current main quest.
+    // The client requests every available IsAuto quest on load (5012
+    // U_C_QUEST_ADD, via requestCanAcceptTask -> getAvailableTasks), and once
+    // the tutorial gate lifts the server used to accept them all, so a player
+    // arriving in the city got the main quest plus a pile of unrelated
+    // level-1 quests (90 "Dentes de Worg", 100 "Pilhar uma Cidade Hostil",
+    // 21, 55, 191, 229, ...) all at once in the tracker. Drop every active
+    // quest that is not the current main quest, not part of the mainline,
+    // not a class-advancement quest, and not one the player has actually
+    // made progress on (evaluated fresh here: the stored conditions array
+    // is never updated after acceptance, so it always reads [0,0,0,0]).
+    // A dropped quest is not lost: it stays in the shipped quest table and
+    // can be accepted again later with a targeted request.
+    // Only bulk-accepted quests are dropped here. A quest the player
+    // deliberately accepted with a targeted request (source 'targeted') is
+    // never cleaned up, even with no progress yet — otherwise the cleanup,
+    // which also runs right after an accept inside sendQuestUpdate, would
+    // delete the quest the player just picked. Entries accepted before this
+    // tracking existed have no source marker and are treated as bulk.
+    const cityProgress = currentQuestProgress(account);
+    const mainQuestId = currentMainQuestId(account);
+    const kept = [];
+    let removed = 0;
+    for (const entry of cityProgress.active) {
+      const id = Number(entry && entry.templateId);
+      if (!id) { removed += 1; continue; }
+      if (id === mainQuestId || LOCAL_MAINLINE_QUEST_ID_SET.has(id)) { kept.push(entry); continue; }
+      if (FIRST_CLASS_ADVANCEMENT_QUESTS.includes(id)
+        || id === FIRST_CLASS_ADVANCEMENT_COMPLETION_QUEST) { kept.push(entry); continue; }
+      if (entry.source === 'targeted') { kept.push(entry); continue; }
+      const evaluated = evaluateQuestObjectives(account, id, questConditionTemplates, questEvaluationOptions());
+      if (!evaluated.supported || evaluated.complete
+        || evaluated.conditions.some((value) => Number(value) > 0)) { kept.push(entry); continue; }
+      removed += 1;
+    }
+    if (removed) {
+      cityProgress.active = kept;
+      account.gameState = { ...(account.gameState || {}), questProgress: cityProgress };
+      saveAccount(account);
+      addEvent('quest-city-cleanup', { userId: account.userId, removed });
     }
   }
   // The client registers a new quest in its list from the QuestAddedMsg
@@ -9340,7 +9423,7 @@ function questIsAvailableForAccount(account, template, progress) {
   return prerequisites.every((requiredId) => progress.completed.includes(requiredId));
 }
 
-function acceptRequestedQuests(account, requestedIds) {
+function acceptRequestedQuests(account, requestedIds, options = {}) {
   ensureTutorialQuest(account);
   const progress = currentQuestProgress(account);
   const acceptedIds = [];
@@ -9350,16 +9433,31 @@ function acceptRequestedQuests(account, requestedIds) {
   const normalizedIds = [...new Set(requestedIds.map((id) => (
     tutorialActive ? normalizeTutorialQuestRequestId(id, completedQuestIds) : Number(id)
   )))];
+  // After the tutorial a bulk request (the client asking for every available
+  // IsAuto quest at once on load) must only yield the current main quest.
+  // Accepting the whole list floods the tracker with unrelated level-1
+  // quests (90, 100, 21, 55, ...) the moment the player reaches the city.
+  // A targeted request (one quest id, e.g. the player clicking a quest in
+  // the panel, or the class-advancement flow calling here directly) is not
+  // gated, so side quests can still be picked up deliberately later.
+  const bulkAfterTutorial = Boolean(options.bulk) && !tutorialActive;
+  const mainQuestId = bulkAfterTutorial ? currentMainQuestId(account) : 0;
   for (const id of normalizedIds) {
     // During the tutorial only the tutorial quest may be accepted. The
     // client requests every available IsAuto quest on load, and accepting
     // the unrelated level-1 quests (90, 21, 55, ...) clutters the tracker
     // and sends Autodirigir to targets that are not on the tutorial map.
     if (tutorialActive && !TUTORIAL_QUEST_ID_SET.has(Number(id))) continue;
+    if (bulkAfterTutorial && Number(id) !== mainQuestId
+      && !progress.active.some((entry) => Number(entry.templateId) === Number(id))) continue;
     const template = questTemplates.get(id);
     if (!template || !questIsAvailableForAccount(account, template, progress)) continue;
     if (!progress.active.some((entry) => Number(entry.templateId) === id)) {
-      progress.active.push({ templateId: id, conditions: [0, 0, 0, 0], addDate: new Date().toISOString().replace('T', ' ').slice(0, 19) });
+      // Record how the quest was accepted: the city cleanup only drops
+      // bulk-accepted quests (and pre-fix entries, which have no marker).
+      // A quest the player deliberately accepted with a targeted request
+      // is never cleaned up, even before it has any progress.
+      progress.active.push({ templateId: id, conditions: [0, 0, 0, 0], addDate: new Date().toISOString().replace('T', ' ').slice(0, 19), source: options.bulk ? 'bulk' : 'targeted' });
       changed = true;
     }
     acceptedIds.push(id);
@@ -56108,7 +56206,12 @@ function handleGamePacket(session, packet) {
       if (!account || !Array.isArray(request.questId) || !request.questId.length) return;
       // Accept only the IDs the bundled client requested, and only when their
       // shipped level/date/prerequisite data says they are currently available.
-      const { acceptedIds } = acceptRequestedQuests(account, request.questId);
+      // A multi-id request is the client's bulk "every available IsAuto
+      // quest" load; after the tutorial it must only yield the current main
+      // quest, or the tracker floods the moment the player reaches the city.
+      // A single-id request is a deliberate accept (player clicking a quest),
+      // so it is not bulk-gated.
+      const { acceptedIds } = acceptRequestedQuests(account, request.questId, { bulk: request.questId.length > 1 });
       if (!acceptedIds.length) return;
       sendGamePacket(session, 5012, gameProto.quest.QuestAddedMsg, { questId: acceptedIds }, packet.clientId);
       sendQuestUpdate(session, account, packet.clientId);
