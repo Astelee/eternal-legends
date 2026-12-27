@@ -1232,7 +1232,7 @@ function applySylphGrowth(account, pet, request, pets, inventory, state, options
   }
   const payType = integer(request && request.payType);
   if (![0, 1].includes(payType)) return { ok: false, reason: 'invalid-sylph-growth-payment', opType: 4 };
-  const requested = Math.max(1, Math.min(1000, positive(request && request.value, 1)));
+  const requested = Math.max(1, Math.min(99999, positive(request && request.value, 1)));
   const pointsNeeded = sylphQualityPointsNeeded(pet, rows);
   if (pointsNeeded <= 0) return { ok: false, reason: 'sylph-growth-maxed', opType: 4 };
   const attempts = Math.min(requested, Math.ceil(pointsNeeded / SYLPH_GROWTH_POINTS_PER_ITEM));
@@ -1367,7 +1367,7 @@ function applySylphEnchant(account, pet, pets, inventory, state, request, option
   const eligible = () => stats.filter(([field]) => positive(pet[field]) < maxima.get(field));
   if (!eligible().length) return { ok: false, reason: 'sylph-aptitudes-maxed', opType: 7 };
 
-  const requested = Math.max(1, Math.min(1000, positive(request && request.value, 1)));
+  const requested = Math.max(1, Math.min(99999, positive(request && request.value, 1)));
   const attempts = Math.min(requested, countSylphEnchantStones(inventory, selection));
   if (!attempts) return { ok: false, reason: 'sylph-sepulcrum-required', opType: 7 };
   const random = typeof options.random === 'function' ? options.random : Math.random;
