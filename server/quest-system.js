@@ -311,7 +311,7 @@ function objectiveForCondition(account, questId, condition, options = {}) {
       ? occupiedWildsGoldMineCount(account, options) : 0));
   } else if (type === 35 || type === 36 || type === 40 || type === 41
     || type === 46 || type === 47 || type === 53 || type === 12 || type === 15 || type === 16
-    || type === 30 || type === 31 || type === 77) {
+    || type === 30 || type === 31 || type === 77 || type === 8) {
     current = Math.min(target, asInt(state.questCounters
       && state.questCounters[`${Number(questId)}:${id}`]));
   } else if (type === 85) {

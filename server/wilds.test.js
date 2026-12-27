@@ -170,3 +170,48 @@ test('wilds response payload matches bundled PhysicListUpdateMsg', () => {
   assert.deepEqual(decoded.wildLand.map(fields), response.wildLand.map(fields));
   assert.ok(decoded.wildLand.length > 0);
 });
+
+test('bot city is served as an attackable Type 1 wilds city', () => {
+  // Mirrors the bot city row injected at server startup (server/index.js):
+  // a level-appropriate NPC city so a lone player can complete the
+  // "attack a city" quest (condition type 8).
+  const botCity = {
+    ID: 105,
+    Type: 1,
+    SonType: 101,
+    Grade: 96,
+    Heroes: '24999,3',
+    Soldiers: '',
+    PhysicId: 850600,
+    Name_en: 'Bot City',
+    Name_pt: 'Cidade Bot',
+    Property1: 300000,
+    Property2: 1000000,
+    RefreshCoordinateRange: '',
+    RefreshMinute: 0,
+    RefreshNum: 1,
+  };
+  const rows = [...positionRows, botCity];
+  const positions = wildsCastlePositions({ mapId: WILDS_MAP_ID, mapRows, positionRows: rows });
+  const position = positions.get(105);
+  assert.ok(position && Number.isInteger(position.posX) && Number.isInteger(position.posY),
+    'bot city must resolve to a collision-safe wilds cell');
+  // The grid key follows from the resolved cell, so the city is served
+  // wherever collision resolution placed it.
+  const gridKey = `${Math.floor(position.posX * 20 / 1000)}_${Math.floor(position.posY * 20 / 1000)}`;
+  const response = buildWildsGridResponse({
+    mapId: WILDS_MAP_ID,
+    reqGrid: gridKey,
+    grade: 96,
+    mapRows,
+    positionRows: rows,
+  });
+  const served = response.baseCastle.find((entry) => Number(entry.id) === 105);
+  assert.ok(served, 'bot city should be served as a baseCastle');
+  assert.equal(served.type, 1);
+  assert.equal(served.grade, 96);
+  assert.equal(served.castleName, 'Bot City');
+  assert.equal(served.posX, position.posX);
+  assert.equal(served.posY, position.posY);
+  assert.ok(String(botCity.Heroes || '').trim(), 'bot city must have a hero formation to be attackable');
+});

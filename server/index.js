@@ -1974,6 +1974,30 @@ const wildsMineCatalog = expandWildsMineSites(
 );
 const wildsPositionRows = wildsMineCatalog.positionRows;
 const wildsMineRows = wildsMineCatalog.mapMineRows;
+// Bot city for the single-player realm: the "Pilhar uma Cidade Hostil"
+// quest needs the player to attack a city once, but there are no other
+// players and the static cities are far from the spawn. This NPC city sits
+// near the existing cities (pos 850,600), uses a level-appropriate guard
+// formation (Resource Recovery Officer, Grades 99, x3), and is attackable
+// like any Type 1 wilds city. Winning against it records quest type 8.
+if (!wildsPositionRows.some((row) => Number(row.ID) === 105)) {
+  wildsPositionRows.push({
+    ID: 105,
+    Type: 1,
+    SonType: 101,
+    Grade: 96,
+    Heroes: '24999,3',
+    Soldiers: '',
+    PhysicId: 850600,
+    Name_en: 'Bot City',
+    Name_pt: 'Cidade Bot',
+    Property1: 300000,
+    Property2: 1000000,
+    RefreshCoordinateRange: '',
+    RefreshMinute: 0,
+    RefreshNum: 1,
+  });
+}
 const wildsMineUpperLimit = String(loadReleaseConfigTable('t_s_config')
   .find((row) => String(row.ConfigName) === 'Mine_UpperLimit')?.ConfigValue || '');
 const tutorialMap = tutorialMaps.get(10001);
@@ -23011,6 +23035,15 @@ function finishTutorialBattle(session, account, battle, clientId) {
       signId: '',
     }, clientId);
     const mineCaptured = completeWildsMineOccupation(session, account, battle, clientId);
+    // Quest condition type 8 ("attack a city", e.g. "Pilhar uma Cidade
+    // Hostil") is completed by winning a Wilds battle against a city.
+    // A city is a Type 1 wilds position, which the attack handler maps to
+    // battleType 4. Record it so the quest can complete on a real win.
+    let cityQuestProgressed = false;
+    if (Number(battle.result) === 1 && Number(battle.battleType) === 4) {
+      cityQuestProgressed = recordQuestActionProgress(account, questConditionTemplates, [8]);
+    }
+    if (cityQuestProgressed) sendQuestUpdate(session, account, clientId);
     addEvent('wilds-battle-finished', {
       userId: Number(account.userId) || 0,
       battleId: battle.battleId,

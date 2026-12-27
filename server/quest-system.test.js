@@ -389,7 +389,7 @@ test('event-backed objectives expose recorded progress for every locally wired c
 
 test('every shipped main and side objective type is evaluated or explicitly unavailable locally', () => {
   const locallyUnavailableTypes = new Set([
-    1, 7, 8, 33, 37, 44, 48, 50, 52, 56, 57,
+    1, 7, 33, 37, 44, 48, 50, 52, 56, 57,
     63, 64, 65, 66, 74, 79, 80, 86, 87, 89, 90, 93, 216,
   ]);
   const options = {
