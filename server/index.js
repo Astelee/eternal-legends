@@ -9817,7 +9817,7 @@ function serveStatic(req, res, url) {
     '/admin-ultra-overrides.css': 'admin-ultra-overrides.css',
   };
   const adminPublicFile = adminPublicFiles[pathname];
-  if (adminPublicFile && !isAdminLoopbackRequest(req)) {
+  if (adminPublicFile && !isAdminAuthorizedRequest(req, url)) {
     return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
   }
   // The 4.2 bundle requests the packed release tables by their logical
