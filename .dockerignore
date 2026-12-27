@@ -28,6 +28,11 @@ res/release/UI/*
 !res/release/UI/Login_atlas0_en-4026b51207.png
 !res/release/UI/Login_atlas0_en-461857484e.webp
 !res/release/xml
+# Login gate assets (redesenho da tela de login, Dec 27): logo WARTUNE e
+# texturas recortadas do Login_atlas0. Sao ~1,4 MB no total e o servidor
+# serve /res/game/ localmente quando o arquivo existe no disco (senao
+# redireciona para o assets-4, onde esses arquivos nao existem).
+!res/game
 !res/animation
 res/animation/*
 !res/animation/maps
