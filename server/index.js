@@ -58068,7 +58068,12 @@ function handleGamePacket(session, packet) {
         sendStarSystemSnapshot(session, account, packet.clientId);
       }
       if (request.kingContract) sendKingContractSnapshot(session, account, packet.clientId);
-      if (request.quest) send(112, gameProto.quest.QuestUpdatedRspMsg, questUpdatePayload(account));
+      // Always send the quest list on load, not only when the client sets the
+      // quest flag: the tutorial quest (Defeat Huntera) must reach the quest
+      // tracker so the player can see it and use auto-drive. A client that
+      // did not ask for quest data yet simply ignores the early copy; the
+      // second load request (after its loader completes) delivers it again.
+      send(112, gameProto.quest.QuestUpdatedRspMsg, questUpdatePayload(account));
       if (request.bag) {
         // The inventory reads current appearance when it opens. Build it from
         // equipped fashion pieces and the saved outfit, including empty values.
