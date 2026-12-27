@@ -12,6 +12,7 @@ const {
   createStandardBountyOffers,
   recordBountyProgress,
   refreshBountyLiveProgress,
+  refreshStandardBountyOffers,
 } = require('./offer-rewards');
 
 function accountWithOffers(ids, quality = 1) {
@@ -179,4 +180,45 @@ test('abandoning a bounty removes it without recording a completion', () => {
   assert.equal(abandoned.removedInfo.isComplete, true);
   assert.equal(account.gameState.offerRewardActiveTask, null);
   assert.equal(bountyDailyCount(account.gameState), 0);
+});
+
+test('accepting a bounty removes it from the board so it cannot be accepted again', () => {
+  const account = accountWithOffers([26, 100, 101, 102, 103]);
+  const template = [{ TemplateId: 26, Type: 0, NeedMinLevel: 1, NeedMaxLevel: 100, Rands: 5 }];
+  const condition = [{ TemplateId: 26, CondictionId: 1, CondictionType: 6, Para1: 0, Para2: 1 }];
+  const accepted = acceptBountyTask(account, 0, template, condition);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.taskInfo.templateId, 26);
+  assert.deepEqual(account.gameState.offerRewardOffers.templateId, [100, 101, 102, 103]);
+  assert.deepEqual(account.gameState.offerRewardOffers.qualitys, [1, 1, 1, 1]);
+  assert.deepEqual(account.gameState.offerRewardOffers.isIsValid, [true, true, true, true]);
+  // The removed offer can no longer be resolved for acceptance.
+  const again = acceptBountyTask(account, 0, template, condition);
+  assert.equal(again.ok, false);
+  assert.equal(again.reason, 'bounty-already-active');
+});
+
+test('completing a bounty removes it from the board for bounties accepted before the fix', () => {
+  const account = {
+    userId: 9,
+    grade: 80,
+    gameState: {
+      offerRewardOffers: { templateId: [26, 100], qualitys: [1, 1], isIsValid: [true, true] },
+      offerRewardActiveTask: { templateId: 26, quality: 5, conditionProgress: [1] },
+    },
+  };
+  const completed = completeBountyTask(account, 26);
+  assert.equal(completed.ok, true);
+  assert.equal(account.gameState.offerRewardActiveTask, null);
+  assert.deepEqual(account.gameState.offerRewardOffers.templateId, [100]);
+});
+
+test('a partially consumed board is reused on reopen instead of regenerating', () => {
+  const rows = Array.from({ length: 10 }, (_, index) => ({
+    TemplateId: 700 + index, Type: 0, NeedMinLevel: 1, NeedMaxLevel: 100, Rands: 1,
+  }));
+  const account = accountWithOffers([700, 701, 702, 703]);
+  const result = refreshStandardBountyOffers(account, { isButton: false }, rows, 3, { nowMs: Date.now() });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.offerRewardPayload.templateId, [700, 701, 702, 703]);
 });

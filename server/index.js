@@ -37764,6 +37764,11 @@ function handleStarRandomDraw(session, packet) {
 
   recordBeginnerGuideProgress(account, 6, 10, 1);
   const questProgressed = recordQuestActionProgress(account, questConditionTemplates, [36]);
+  // Capturing an Astral (the draw itself) counts toward bounty condition
+  // type 6 ("Capture 1 Astral"). It used to count only when the star was
+  // later collected from the temporary list, so the bounty never progressed
+  // for players who only captured.
+  recordAndSendBountyProgress(session, account, 6, { amount: 1 }, packet.clientId);
   saveAccount(account);
   session.account = account;
   if (questProgressed) sendQuestUpdate(session, account, packet.clientId);
@@ -37909,6 +37914,8 @@ function handleStarAuto(session, packet) {
     const questProgressed = recordQuestActionProgress(account, questConditionTemplates, [36], {
       amount: draws,
     });
+    // Each auto capture also counts toward bounty condition type 6.
+    recordAndSendBountyProgress(session, account, 6, { amount: draws }, packet.clientId);
     saveAccount(account);
     session.account = account;
     if (questProgressed) sendQuestUpdate(session, account, packet.clientId);
@@ -50569,7 +50576,7 @@ function handleGamePacket(session, packet) {
         const current = account.gameState && account.gameState.offerRewardOffers;
         if (result.reason === 'insufficient-balens' && current
           && Array.isArray(current.templateId)
-          && current.templateId.length === 5) {
+          && current.templateId.length > 0) {
           sendGamePacket(session, 4197, gameProto.reward.RewardFreshRspMsg, current, packet.clientId);
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: `Refreshing bounty offers costs ${OFFER_REWARD_REFRESH_PRICE} Balens. Your current offers were kept.`,

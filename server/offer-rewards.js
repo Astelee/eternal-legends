@@ -124,7 +124,7 @@ function refreshStandardBountyOffers(account, request, rows, price = 3, options 
 
   if (!isButton && gameState.offerRewardOffers
     && Array.isArray(gameState.offerRewardOffers.templateId)
-    && gameState.offerRewardOffers.templateId.length === OFFER_REWARD_LIST_SIZE) {
+    && gameState.offerRewardOffers.templateId.length > 0) {
     const payload = {
       ...gameState.offerRewardOffers,
       rewardTimes: bountyDailyCount(gameState, nowMs),
@@ -366,6 +366,22 @@ function resolveBountyOfferIndex(gameState, rewardId) {
   return Number(offers.templateId[offerIndex]) || 0;
 }
 
+function removeBountyOfferFromList(offers, templateId) {
+  if (!offers || !Array.isArray(offers.templateId)) return offers;
+  const index = offers.templateId.findIndex((id) => Number(id) === Number(templateId));
+  const isAdditional = offers.additionalReward
+    && Number(offers.additionalReward.id) === Number(templateId);
+  if (index < 0 && !isAdditional) return offers;
+  const next = { ...offers };
+  if (index >= 0) {
+    next.templateId = offers.templateId.filter((_, i) => i !== index);
+    if (Array.isArray(offers.isIsValid)) next.isIsValid = offers.isIsValid.filter((_, i) => i !== index);
+    if (Array.isArray(offers.qualitys)) next.qualitys = offers.qualitys.filter((_, i) => i !== index);
+  }
+  if (isAdditional) delete next.additionalReward;
+  return next;
+}
+
 function acceptBountyTask(account, rewardId, templateRows, conditionRows, options = {}) {
   if (!account) return { ok: false, reason: 'missing-account' };
   const nowMs = Number.isFinite(Number(options.nowMs)) ? Number(options.nowMs) : Date.now();
@@ -405,6 +421,9 @@ function acceptBountyTask(account, rewardId, templateRows, conditionRows, option
     offerRewardDailyDayKey: bountyDayKey(nowMs),
     offerRewardDailyCount: dailyCount,
     offerRewardActiveTask: activeTask,
+    // The accepted offer leaves the board so it cannot be accepted again
+    // while it is active or after it is completed.
+    offerRewardOffers: removeBountyOfferFromList(gameState.offerRewardOffers, templateId),
   };
   return {
     ok: true,
@@ -509,6 +528,10 @@ function completeBountyTask(account, templateId, nowMs = Date.now()) {
     offerRewardDailyCount: nextCount,
     offerRewardActiveTask: null,
     heroRoadProgress,
+    // Also drop the offer here so a bounty accepted before this fix does
+    // not stay on the board after it is completed.
+    offerRewardOffers: removeBountyOfferFromList(
+      account.gameState.offerRewardOffers, templateId),
   };
   return {
     ok: true,
