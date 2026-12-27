@@ -17796,13 +17796,26 @@ function sendTutorialAutoPathTarget(session, account, mapId, clientId) {
 // when its route is fully done the character is on map 10002.
 function resumeTutorialAutoPath(session, account, clientId) {
   if (!session || !account || session.socket.destroyed) return false;
-  let mapId = Number(tutorialMap && tutorialMap.Id) || 10001;
-  if (!nextTutorialAutoPathNodeId(account, mapId)) mapId = 10002;
+  // Prefer the map the character is actually on (the client's last reported
+  // position, or the map the server last placed them on) instead of always
+  // assuming map 10001. If that map's route is done, fall back to the other
+  // tutorial map. Sending a map-10001 target to a character standing on map
+  // 10002 leaves them with nowhere to walk to.
+  const reportedMapId = Number(session.localTutorialPosition && session.localTutorialPosition.mapId)
+    || Number(session.localTutorialMapId)
+    || Number(tutorialMap && tutorialMap.Id)
+    || 10001;
+  let mapId = (reportedMapId === 10001 || reportedMapId === 10002) ? reportedMapId : 10001;
+  if (!nextTutorialAutoPathNodeId(account, mapId)) mapId = mapId === 10001 ? 10002 : 10001;
   session.localTutorialMapId = mapId;
   session.localTutorialSceneState = 4;
   session.localTutorialStarted = true;
   flushTutorialDialoguesForScene(session, account, clientId);
   const sent = sendTutorialAutoPathTarget(session, account, mapId, clientId);
+  // Re-announce the quest list now that the client is in-scene (its quest
+  // manager is set up), so a resumed character sees the current tutorial
+  // quest instead of the stale fallback.
+  sendQuestUpdate(session, account, clientId);
   addEvent('tutorial-auto-path-resumed', { userId: account.userId, mapId, sent });
   return sent;
 }
