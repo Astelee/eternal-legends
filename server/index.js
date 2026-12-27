@@ -10303,7 +10303,11 @@ function serveStatic(req, res, url) {
     if (error || !stat.isFile()) {
       const redirectUrl = assetsRedirectUrl(pathname);
       if (redirectUrl) {
-        res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'no-store' });
+        // Cache the redirect so the client skips a game-server round trip
+        // on repeat loads (bag icons). The target is a stable GitHub raw
+        // URL; the file content is re-fetched from GitHub under GitHub's
+        // own cache headers, so updating an asset still reaches the client.
+        res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
         return res.end();
       }
       return sendJson(res, 404, { error: 'Not found' });

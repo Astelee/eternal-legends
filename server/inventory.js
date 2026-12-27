@@ -1020,8 +1020,13 @@ function usePlayerBagItem(inventory, request, template, {
   }
 
   let amountAdded = amountPerItem * requestedCount;
+  // Experience is exempt from the int32 resource cap: the level table
+  // legitimately uses values above 0x7fffffff (the next grade needs
+  // 2,546,415,498 XP), and applyPlayerExperience converts the gain into
+  // levels, so the stored gp stays below the next requirement. Capping
+  // it here rejected bulk EXP-book use once gp neared the int32 max.
   if (!Number.isSafeInteger(amountAdded)
-    || (amountAdded > MAX_ITEM_RESOURCE && resource !== 'honor')) {
+    || (amountAdded > MAX_ITEM_RESOURCE && resource !== 'honor' && resource !== 'experience')) {
     return { ok: false, reason: 'item-effect-out-of-range', inventory: items };
   }
   let consumed = requestedCount;
@@ -1043,7 +1048,7 @@ function usePlayerBagItem(inventory, request, template, {
     amountAdded = amountPerItem * requestedCount;
   } else {
     const current = Math.max(0, Math.floor(Number(resourceBalance) || 0));
-    if (resource !== 'honor' && current + amountAdded > MAX_ITEM_RESOURCE) {
+    if (resource !== 'honor' && resource !== 'experience' && current + amountAdded > MAX_ITEM_RESOURCE) {
       return { ok: false, reason: 'resource-limit', inventory: items };
     }
     if (resource === 'honor') {
