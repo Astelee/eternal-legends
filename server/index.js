@@ -9242,6 +9242,29 @@ function questUpdatePayload(account) {
       addEvent('quest-level-cleanup', { userId: account.userId, removed });
     }
   }
+  // During the tutorial the tracker must show ONLY the current tutorial
+  // quest. The client requests every available IsAuto quest on first load
+  // (5012 U_C_QUEST_ADD), and the server used to accept them all, so a new
+  // character arrived with the tutorial quest plus a pile of unrelated
+  // level-1 quests (90 "Dentes de Worg", 21, 55, 191, 229, ...). The tracker
+  // showed them all at once, Autodirigir followed the wrong one (its target
+  // is not on the tutorial map), and after a fight the current quest was
+  // buried among them. Drop every non-tutorial quest from the active list
+  // while the tutorial is unfinished; they become available again once the
+  // tutorial is done (the client re-requests them).
+  if (!isTutorialCampaignFinished(account)) {
+    const tutorialProgress = currentQuestProgress(account);
+    const tutorialKept = tutorialProgress.active.filter((entry) => (
+      TUTORIAL_QUEST_ID_SET.has(Number(entry && entry.templateId))
+    ));
+    if (tutorialKept.length !== tutorialProgress.active.length) {
+      const removed = tutorialProgress.active.length - tutorialKept.length;
+      tutorialProgress.active = tutorialKept;
+      account.gameState = { ...(account.gameState || {}), questProgress: tutorialProgress };
+      saveAccount(account);
+      addEvent('quest-tutorial-cleanup', { userId: account.userId, removed });
+    }
+  }
   // The client registers a new quest in its list from the QuestAddedMsg
   // (5012 "quest added" notification); the QuestUpdatedRspMsg (112) only
   // refreshes quests the client already tracks. A quest the server
@@ -9328,6 +9351,11 @@ function acceptRequestedQuests(account, requestedIds) {
     tutorialActive ? normalizeTutorialQuestRequestId(id, completedQuestIds) : Number(id)
   )))];
   for (const id of normalizedIds) {
+    // During the tutorial only the tutorial quest may be accepted. The
+    // client requests every available IsAuto quest on load, and accepting
+    // the unrelated level-1 quests (90, 21, 55, ...) clutters the tracker
+    // and sends Autodirigir to targets that are not on the tutorial map.
+    if (tutorialActive && !TUTORIAL_QUEST_ID_SET.has(Number(id))) continue;
     const template = questTemplates.get(id);
     if (!template || !questIsAvailableForAccount(account, template, progress)) continue;
     if (!progress.active.some((entry) => Number(entry.templateId) === id)) {
