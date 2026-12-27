@@ -166,6 +166,13 @@
   window.startLocalGame = window.startLocalGame || function () {
     if (window.__localGameStarted) return;
     window.__localGameStarted = true;
+    // Remember that a game session is running in this tab. The in-game
+    // 'Retornar ao Login' button calls platform logout + location.reload();
+    // the platform logout does not clear our localStorage token, so a plain
+    // reload would auto-start the game again and the button would look
+    // broken. Marking the session here lets the page-load logic below show
+    // the account screen instead of auto-starting after such a reload.
+    try { sessionStorage.setItem('localGameWasRunning', '1'); } catch (error) {}
     var gameScript = document.createElement('script');
     gameScript.src = 'index.js';
     gameScript.onerror = function () {
@@ -317,7 +324,15 @@
           localStorage.setItem('localAccountUsername', result.account.userName);
           localStorage.setItem('localAccountNickname', result.account.nickName || result.account.userName);
           var query = new URLSearchParams(location.search);
-          if (query.get('user') === result.account.userName && query.get('from') === 'WAN') {
+          var reloadedFromGame = false;
+          try { reloadedFromGame = sessionStorage.getItem('localGameWasRunning') === '1'; } catch (error) {}
+          if (reloadedFromGame) {
+            // The page reloaded while a game session was running (e.g. the
+            // in-game 'Retornar ao Login' button). Show the account screen
+            // instead of auto-starting, so the player can switch accounts.
+            try { sessionStorage.removeItem('localGameWasRunning'); } catch (error) {}
+          }
+          if (!reloadedFromGame && query.get('user') === result.account.userName && query.get('from') === 'WAN') {
             gate.hidden = true;
             window.startLocalGame();
             return;
