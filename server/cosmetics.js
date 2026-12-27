@@ -172,7 +172,15 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
   const levelMap = new Map(levels.map((row) => [Number(row.Grades), row]));
   let fashionGrade = Math.max(1, Math.floor(Number(gameState.fashionGrade) || 1));
   let fashionGp = Math.max(0, Math.floor(Number(gameState.fashionGp) || 0));
-  if (!levelMap.has(fashionGrade + 1)) return { ok: false, reason: 'fashion-level-maxed' };
+  // A maxed fashion grade used to reject the whole engulf, so a NEW style
+  // could never be activated (the collection unlock only happens inside
+  // engulf). A new piece still unlocks its style when maxed; it just
+  // grants no EXP. Materials and already-unlocked pieces stay rejected.
+  const fashionMaxed = !levelMap.has(fashionGrade + 1);
+  if (fashionMaxed && !collectionUnlocked) {
+    return { ok: false, reason: 'fashion-level-maxed' };
+  }
+  if (fashionMaxed) experience = 0;
 
   item.count = Math.floor(Number(item.count) || 0) - count;
   if (item.count <= 0) inventory.splice(itemIndex, 1);

@@ -33,6 +33,7 @@ const itemTemplates = new Map([
   [1098058, { TemplateId: 1098058, MasterType: 1, SonType: 109, NeedGrades: 1, Avata: '/locked-wing' }],
   [1118057, { TemplateId: 1118057, MasterType: 1, SonType: 111, NeedGrades: 18, Avata: '/arms' }],
   [1128057, { TemplateId: 1128057, MasterType: 1, SonType: 112, NeedGrades: 1, Avata: '/robe' }],
+  [208020, { TemplateId: 208020, MasterType: 2, SonType: 208 }],
 ]);
 const fashionUpgradeRows = loadTable('t_s_upgradetemplate').filter((row) => Number(row.Types) === 113);
 const fashionSkillPropertyRows = loadTable('t_s_skillpropertytemplate');
@@ -218,16 +219,47 @@ test('engulfing a duplicate collection piece consumes it and grants EXP without 
 test('engulf rejects invalid counts, unrelated items, and max-level fashion without consuming anything', () => {
   const account = { grade: 22, gameState: {
     fashionGrade: 3,
+    unlockedFashionIds: [1098057],
     inventory: [{ id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 }],
   } };
   const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
   const invalid = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 2 }, itemTemplates, rows);
   assert.equal(invalid.ok, false);
   assert.equal(account.gameState.inventory[0].count, 1);
+  // Already-unlocked piece at max level: nothing new to unlock, still rejected.
   const maxed = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 }, itemTemplates, rows);
   assert.equal(maxed.ok, false);
   assert.equal(maxed.reason, 'fashion-level-maxed');
   assert.equal(account.gameState.inventory[0].count, 1);
+});
+
+test('a maxed fashion grade still unlocks a new style instead of blocking it', () => {
+  const account = { grade: 22, gameState: {
+    fashionGrade: 3,
+    unlockedFashionIds: [],
+    inventory: [{ id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 }],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const result = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 }, itemTemplates, rows, new Map([['Fashion_Wing', '1600']]));
+  assert.equal(result.ok, true);
+  assert.equal(result.collectionUnlocked, true);
+  assert.deepEqual(result.newlyUnlockedTemplateIds, [1098057]);
+  assert.equal(result.experienceAdded, 0);
+  assert.equal(result.fashionGrade, 3);
+  assert.deepEqual(account.gameState.inventory, []);
+  assert.deepEqual(account.gameState.unlockedFashionIds, [1098057]);
+});
+
+test('a maxed fashion grade still rejects fashion cores, which unlock nothing', () => {
+  const account = { grade: 22, gameState: {
+    fashionGrade: 3,
+    inventory: [{ id: 1, templateId: 208020, count: 5, bagType: 1, pos: 2 }],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const result = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 208020, count: 5 }, itemTemplates, rows, new Map([['Fashion_Soul', '200']]));
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'fashion-level-maxed');
+  assert.equal(account.gameState.inventory[0].count, 5);
 });
 
 test('fashion level restrictions still apply before the item is consumed', () => {
