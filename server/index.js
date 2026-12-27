@@ -19428,6 +19428,14 @@ function flushTutorialDialoguesForScene(session, account, clientId) {
     const delivered = sendTutorialDialogue(session, account, id, clientId);
     if (delivered) sent += 1;
   }
+  // The 4.2.1.0 client bundle does not contain the tutorial patch that resumes
+  // the walk to the Bear after dialogue 2, so without this the character
+  // stands still forever after the dialogue. Resume server-side: once dialogue
+  // 2 is delivered, send the next auto-path target (the Bear, node 1000106).
+  if (queued.includes(2) && sent > 0) {
+    const mapId = Number(session.localTutorialMapId) || 10001;
+    sendTutorialAutoPathTarget(session, account, mapId, clientId);
+  }
   return sent;
 }
 
