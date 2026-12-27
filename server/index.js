@@ -20638,7 +20638,11 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     battleId,
     battleType: Math.max(0, Number(options.battleType) || Number(node.BattleType) || 6),
     mapTempId: Math.max(0, Number(options.mapTempId) || Number(node.CampaignId)),
-    needAnimation: Boolean(options.needAnimation),
+    // needAnimation drives the battle idle/ready stance (character in attack
+    // position, clothing swaying) between attacks. It used to default to
+    // false, so the character stood frozen while the attack animation alone
+    // played. Default it on; callers that need it off pass false explicitly.
+    needAnimation: options.needAnimation === undefined ? true : Boolean(options.needAnimation),
     side: 1,
     hasAssault: false,
     useWay: 0,
