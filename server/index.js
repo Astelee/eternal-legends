@@ -2156,10 +2156,11 @@ const battleGuardUnlockRows = loadReleaseConfigTable('t_s_upgradetemplate')
   .filter((row) => Number(row.Types) === 28);
 const USER_STORAGE_BAG_COUNT = Math.max(1, Number(releaseConfig.get('Player_WarehouseCount')) || 200);
 const HONOR_UPPER_LIMIT_CONFIG = String(releaseConfig.get('Geste_UpperLimit') || '');
-const HONOR_DAILY_LIMIT_VALUE = Number(releaseConfig.get('DayAddGeste'));
-const HONOR_DAILY_LIMIT = Number.isFinite(HONOR_DAILY_LIMIT_VALUE) && HONOR_DAILY_LIMIT_VALUE >= 0
-  ? Math.floor(HONOR_DAILY_LIMIT_VALUE)
-  : DEFAULT_HONOR_DAILY_LIMIT;
+// Daily Honor cap removed at the player's request (Dec 27): the shipped
+// DayAddGeste value (6000/day) blocked using Honor certificates to max
+// Honor, so the daily limit is now the int32 maximum (effectively none).
+// The total Honor cap (Geste_UpperLimit, 1,000,000,000) still applies.
+const HONOR_DAILY_LIMIT = DEFAULT_HONOR_DAILY_LIMIT;
 const playerGradeExp = new Map(loadReleaseConfigTable('t_s_upgradetemplate')
   .filter((row) => Number(row.Types) === 3)
   .map((row) => [Number(row.Grades), Number(row.Data)]));
