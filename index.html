@@ -8,29 +8,34 @@
   <style>
     html,body{margin:0;padding:0;background:#000;overflow:hidden;width:100%;height:100%;font-family:Inter,"Segoe UI",Arial,sans-serif}
     [hidden]{display:none!important}
-    .account-gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 18%,rgba(101,67,28,.32),transparent 48%),linear-gradient(135deg,#0d1017 0%,#171923 54%,#090b10 100%);color:#f6f0e6}
-    .account-card{width:min(100%,430px);box-sizing:border-box;padding:36px;border:1px solid rgba(214,177,105,.45);border-radius:18px;background:linear-gradient(155deg,rgba(32,31,35,.96),rgba(13,15,20,.98));box-shadow:0 24px 80px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.05)}
-    .brand-mark{margin:0;text-align:center;color:#e3bd74;font:900 28px/1 Georgia,"Times New Roman",serif;letter-spacing:.11em;text-shadow:0 2px 14px rgba(222,177,89,.28)}
-    .brand-subtitle{margin:10px 0 26px;text-align:center;color:#aaa9ad;font-size:13px;letter-spacing:.05em}
-    .account-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:5px;margin-bottom:22px;border:1px solid #34343b;border-radius:10px;background:#111319}
-    .account-tab{padding:10px;border:0;border-radius:7px;background:transparent;color:#a9a8ae;font:600 14px Inter,"Segoe UI",Arial,sans-serif;cursor:pointer}
-    .account-tab[aria-pressed="true"]{background:linear-gradient(#c89f58,#a97934);color:#17120b;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+    .account-gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;box-sizing:border-box;overflow-y:auto;color:#f6f0e6;background:radial-gradient(ellipse 90% 55% at 50% -8%,rgba(212,175,105,.30),transparent 55%),radial-gradient(ellipse 75% 50% at 50% 112%,rgba(64,116,186,.22),transparent 62%),radial-gradient(ellipse 130% 100% at 50% 50%,rgba(8,12,22,.28),transparent 72%),linear-gradient(180deg,#0a0f1e 0%,#101a2e 46%,#0a0d16 100%)}
+    .gate-inner{display:flex;flex-direction:column;align-items:center;width:min(100%,460px);margin:auto}
+    .gate-logo{display:block;width:min(340px,84vw);height:auto;filter:drop-shadow(0 10px 24px rgba(0,0,0,.7)) drop-shadow(0 0 28px rgba(222,177,89,.20))}
+    .gate-divider{display:block;width:min(264px,62vw);height:auto;margin:12px 0 10px;opacity:.96;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+    .gate-realm{margin:0 0 18px;color:#d8b978;font:700 11px/1.5 Georgia,"Times New Roman",serif;letter-spacing:.34em;text-transform:uppercase;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.75)}
+    .account-card{position:relative;width:min(100%,430px);box-sizing:border-box;padding:34px 30px 26px;border:1px solid rgba(214,177,105,.6);border-radius:14px;background:linear-gradient(180deg,#2c1c12 0%,#1e150e 38%,#12100c 100%);box-shadow:0 24px 80px rgba(0,0,0,.72),inset 0 0 0 1px rgba(0,0,0,.5),inset 0 1px rgba(255,255,255,.06)}
+    .account-card:before{content:"";position:absolute;left:0;right:0;top:0;height:12px;border-radius:13px 13px 0 0;background:linear-gradient(180deg,#9a322c,#5f1d1a 72%,#4a1512);box-shadow:0 1px 0 rgba(214,177,105,.55),inset 0 1px rgba(255,255,255,.16)}
+    .account-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:5px;margin-bottom:22px;border:1px solid #4a3a24;border-radius:10px;background:#14100b}
+    .account-tab{padding:10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#cbb37e;font:700 14px Georgia,"Times New Roman",serif;letter-spacing:.04em;cursor:pointer}
+    .account-tab[aria-pressed="true"]{background-image:url(res/game/login-web/button-gold.png);background-size:100% 100%;color:#241a08;box-shadow:0 3px 12px rgba(0,0,0,.4),inset 0 1px rgba(255,255,255,.4);text-shadow:0 1px rgba(255,240,200,.5)}
     .account-fields{display:grid;gap:15px}
-    .account-field{display:grid;gap:7px;color:#d6d1c8;font-size:13px;font-weight:600}
-    .account-field input{box-sizing:border-box;width:100%;height:44px;padding:0 13px;border:1px solid #44434a;border-radius:8px;outline:none;background:#0d0f14;color:#f8f6f1;font:400 15px Inter,"Segoe UI",Arial,sans-serif}
-    .account-field input:focus{border-color:#d2a75e;box-shadow:0 0 0 3px rgba(210,167,94,.13)}
-    .account-field input::placeholder{color:#73727a}
-    .account-message{min-height:20px;margin:14px 0 8px;color:#c3c0bc;font-size:13px;line-height:1.45}
+    .account-field{display:grid;gap:7px;color:#d9c9a3;font-size:13px;font-weight:700;font-family:Georgia,"Times New Roman",serif;letter-spacing:.05em}
+    .account-field input{box-sizing:border-box;width:100%;height:44px;padding:0 13px;border:1px solid #4a3a24;border-radius:8px;outline:none;background:#0d0b08;color:#f8f6f1;font:400 15px Inter,"Segoe UI",Arial,sans-serif;box-shadow:inset 0 2px 8px rgba(0,0,0,.55)}
+    .account-field input:focus{border-color:#d2a75e;box-shadow:inset 0 2px 8px rgba(0,0,0,.55),0 0 0 3px rgba(210,167,94,.16)}
+    .account-field input::placeholder{color:#6f6a60}
+    .account-message{min-height:20px;margin:14px 0 8px;color:#c3bda9;font-size:13px;line-height:1.45}
     .account-message[data-tone="error"]{color:#ff9d92}
     .account-message[data-tone="success"]{color:#b7df9b}
-    .account-primary{width:100%;min-height:46px;border:1px solid #e0bc78;border-radius:9px;background:linear-gradient(180deg,#dfbb75,#b78a48);color:#1d170d;font-size:15px;font-weight:800;letter-spacing:.02em;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+    .account-primary{width:100%;min-height:48px;border:1px solid #6b4d1c;border-radius:9px;background-image:url(res/game/login-web/button-gold.png);background-size:100% 100%;color:#241a08;font-size:15px;font-weight:800;font-family:Georgia,"Times New Roman",serif;letter-spacing:.05em;cursor:pointer;text-shadow:0 1px rgba(255,240,200,.55);box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 1px rgba(255,255,255,.4)}
+    .account-primary:hover{filter:brightness(1.07)}
     .account-primary:disabled{opacity:.6;cursor:wait}
-    .account-secondary{display:block;width:100%;min-height:40px;margin-top:10px;border:1px solid rgba(214,177,105,.34);border-radius:8px;background:rgba(16,18,24,.82);color:#d4c3a1;font:600 13px Inter,"Segoe UI",Arial,sans-serif;cursor:pointer}
-    .account-secondary:hover{border-color:#d2a75e;color:#f4e6c9;background:rgba(35,30,23,.9)}
+    .account-secondary{display:block;width:100%;min-height:40px;margin-top:10px;border:1px solid rgba(214,177,105,.4);border-radius:8px;background:linear-gradient(180deg,#3a1d18,#241210);color:#d4c3a1;font:700 13px Georgia,"Times New Roman",serif;letter-spacing:.04em;cursor:pointer}
+    .account-secondary:hover{border-color:#d2a75e;color:#f4e6c9}
     .account-secondary:disabled{opacity:.6;cursor:wait}
     .account-guest{display:block;margin:18px auto 0;border:0;background:transparent;color:#a7a5aa;text-decoration:underline;text-underline-offset:3px;font-size:12px;cursor:pointer}
-    .account-footnote{margin:18px 0 0;text-align:center;color:#777780;font-size:11px;line-height:1.5}
-    @media(max-width:520px){.account-card{padding:28px 22px}.account-gate{padding:16px}}
+    .account-footnote{margin:18px 0 0;text-align:center;color:#8a8272;font-size:11px;line-height:1.6}
+    @media(max-width:520px){.account-card{padding:30px 22px 22px}.account-gate{padding:14px}.gate-logo{width:min(280px,78vw)}}
+    @media(max-height:640px){.gate-logo{width:min(230px,60vw)}.gate-divider{margin:8px 0 6px}.gate-realm{margin-bottom:12px}.account-card{padding-top:28px}.account-gate{padding-top:12px;padding-bottom:12px}}
     .game-intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;box-sizing:border-box;color:#f5ecd9}
     .game-intro[hidden]{display:none}
     .game-intro-shade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 35%,rgba(11,13,17,.42),rgba(7,8,11,.82));backdrop-filter:blur(2px)}
@@ -57,10 +62,12 @@
   </style>
 </head>
 <body>
-<main id="account-gate" class="account-gate" aria-label="Local account sign in">
-  <section class="account-card">
-    <h1 class="brand-mark">WARTUNE ULTRA</h1>
-    <p class="brand-subtitle">Local Realm · Account access</p>
+<main id="account-gate" class="account-gate" aria-label="Eternal Legends account sign in">
+  <div class="gate-inner">
+    <img class="gate-logo" src="res/game/login-web/logo-wartune.png" alt="Wartune Ultra">
+    <img class="gate-divider" src="res/game/login-web/divider-gold.png" alt="" aria-hidden="true">
+    <p class="gate-realm">RageZone &middot; v4.2.1.0</p>
+    <section class="account-card">
     <div id="account-tabs" class="account-tabs" role="group" aria-label="Account action">
       <button id="login-tab" class="account-tab" type="button" aria-pressed="true">Sign in</button>
       <button id="register-tab" class="account-tab" type="button" aria-pressed="false">Register</button>
@@ -85,8 +92,9 @@
       <button id="launch-game" class="account-primary" type="button">Continue to game</button>
       <button id="logout-account" class="account-secondary" type="button">Log out</button>
     </section>
-    <p class="account-footnote">Accounts are stored on this computer. No account data is sent to a remote service.</p>
-  </section>
+    <p class="account-footnote">RageZone realm &middot; Your account and progress are saved on the server.</p>
+    </section>
+  </div>
 </main>
 <section id="game-intro" class="game-intro" hidden role="dialog" aria-modal="true" aria-labelledby="game-intro-title" aria-describedby="game-intro-text">
   <div class="game-intro-shade"></div>
