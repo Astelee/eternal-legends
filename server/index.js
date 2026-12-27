@@ -10146,43 +10146,6 @@ function assetsRedirectUrl(pathname) {
   return null;
 }
 
-// Proxy a game asset through this server so the browser can remember it.
-// GitHub raw only allows a 5-minute cache, so the client re-downloaded
-// every icon, map tile, sound and sprite on each visit. The game server
-// streams the file through once and answers with a long cache; the
-// browser then loads it straight from its own cache on later visits.
-// Content-hashed filenames (a -<hex> suffix) are immutable, so they get
-// a 1-year cache; plain logical names get 1 day so an updated asset
-// still reaches the client. Falls back to a redirect if the fetch fails.
-async function proxyGameAsset(res, redirectUrl, filename) {
-  try {
-    const upstream = await fetch(redirectUrl, { signal: AbortSignal.timeout(15000) });
-    if (!upstream.ok || !upstream.body) {
-      res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
-      return res.end();
-    }
-    const isHashed = /-[0-9a-f]{8,}\.[^.]+$/.test(filename);
-    const headers = {
-      'Content-Type': upstream.headers.get('content-type') || contentType(filename),
-      'Cache-Control': isHashed
-        ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=86400',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-    };
-    const length = upstream.headers.get('content-length');
-    if (length) headers['Content-Length'] = length;
-    res.writeHead(200, headers);
-    const { Readable } = require('node:stream');
-    Readable.fromWeb(upstream.body).pipe(res);
-  } catch {
-    if (!res.headersSent) {
-      res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
-    }
-    res.end();
-  }
-}
-
 function serveStatic(req, res, url) {
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); }
@@ -10340,10 +10303,13 @@ function serveStatic(req, res, url) {
     if (error || !stat.isFile()) {
       const redirectUrl = assetsRedirectUrl(pathname);
       if (redirectUrl) {
-        // Proxy instead of redirecting so the browser caches the asset
-        // long-term (see proxyGameAsset). Falls back to a redirect.
-        proxyGameAsset(res, redirectUrl, filename);
-        return;
+        // Redirect (not proxy): proxying streamed GitHub files through
+        // this server cached truncated responses as immutable in the
+        // browser, which made the bag character and some items invisible.
+        // The redirect keeps the asset loading working; the browser still
+        // caches the redirect itself for a day.
+        res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
+        return res.end();
       }
       return sendJson(res, 404, { error: 'Not found' });
     }
