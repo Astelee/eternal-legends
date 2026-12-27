@@ -122,7 +122,7 @@ test('King mount training rejects unowned, invalid, and capped requests without 
   assert.equal(trainMountKing(account, { param1: 9001, param2: 1 }, mountKingOptions).reason,
     'mount-king-not-owned');
   assert.deepEqual(account.gameState, before);
-  assert.equal(trainMountKing(account, { param1: 9001, param2: 1001 }, mountKingOptions).reason,
+  assert.equal(trainMountKing(account, { param1: 9001, param2: 10000 }, mountKingOptions).reason,
     'invalid-mount-king-training-count');
   const owned = accountFor({ templateId: 9001, inventory: [{ templateId: 208017, count: 1 }] });
   const capGp = Math.max(...mountKingUpgradeRows

@@ -5,7 +5,7 @@ const MOUNT_ESSENCE_ID = 208051;
 const DEFAULT_MOUNT_TEMPLATE_ID = 1000;
 const MOUNT_UNLOCK_GRADE = 16;
 const MOUNT_MAX_STAR_LEVEL = 5;
-const MOUNT_KING_MAX_REQUEST = 1000;
+const MOUNT_KING_MAX_REQUEST = 9999;
 const MOUNT_KING_EXP_PER_WHIP = 10;
 const MOUNT_KING_PROPERTY_FIELDS = new Map([
   [1, 'Power'],
@@ -586,7 +586,7 @@ function trainMount(account, request, options = {}) {
   if (!property) return { ok: false, reason: 'invalid-mount-property' };
   if (Number(request && request.payType) !== 1) return { ok: false, reason: 'unsupported-mount-training-type' };
   const requestedWhips = Math.floor(Number(request && request.param1));
-  if (!Number.isInteger(requestedWhips) || requestedWhips < 1 || requestedWhips > 1000) {
+  if (!Number.isInteger(requestedWhips) || requestedWhips < 1 || requestedWhips > 9999) {
     return { ok: false, reason: 'invalid-mount-training-count' };
   }
 
