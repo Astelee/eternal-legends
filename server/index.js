@@ -9294,6 +9294,77 @@ function startingBuildingState(account) {
   return research.buildings;
 }
 
+// Starter kit for new characters: they spawn with no troops, no decent
+// weapon and too little gold for the first campaign. Granted once, the first
+// time a genuinely new character loads (login or city). Existing characters
+// are only marked, so they never receive it later.
+const STARTER_KIT_TROOP_TEMPLATE_ID = 10101; // Lancer (Cottage level 1 cap: 900)
+const STARTER_KIT_TROOP_COUNT = 900;
+const STARTER_KIT_GOLD = 500000;
+const STARTER_KIT_WEAPONS = {
+  1: 1011004, // Knight: Sword of the Righteous (Attack 44, level 1)
+  2: 1012004, // Archer: Earthen Short Bow (Attack 44, level 1)
+  3: 1013004, // Mage: Elementalist's Staff (MagicAttack 44, level 1)
+};
+
+function ensureStarterKit(account) {
+  if (!account) return false;
+  if (!account.gameState || typeof account.gameState !== 'object') account.gameState = {};
+  const gameState = account.gameState;
+  if (gameState.starterKitGranted) return false;
+
+  // A character only counts as new while it is still low level, owns no
+  // troops and has not cleared Worg Lair. Anything else is an existing
+  // character: mark it so the kit is never granted to it later.
+  const hasTroops = (Array.isArray(gameState.armyPawns)
+    && gameState.armyPawns.some((entry) => Number(entry && entry.count) > 0))
+    || (Array.isArray(gameState.troopStock)
+      && gameState.troopStock.some((entry) => Number(entry && entry.count) > 0));
+  const hasClearedWorg = Boolean(gameState.worgLair && gameState.worgLair.firstClear);
+  const isNewCharacter = Math.max(1, Number(account.grade) || 1) <= 10 && !hasTroops && !hasClearedWorg;
+  if (!isNewCharacter) {
+    gameState.starterKitGranted = true;
+    saveAccount(account);
+    addEvent('starter-kit-skipped-existing', {
+      userId: Number(account.userId) || 0,
+      grade: Math.max(1, Number(account.grade) || 1),
+    });
+    return false;
+  }
+
+  // Gold + class weapon through the same grant path the admin panel uses.
+  // The weapon is delivered to the in-game mailbox for the player to collect.
+  const weaponTemplateId = STARTER_KIT_WEAPONS[Number(account.job)] || 0;
+  const grant = applyAdminGrant(account, {
+    currencies: { gold: STARTER_KIT_GOLD },
+    ...(weaponTemplateId ? { item: { templateId: weaponTemplateId, count: 1 } } : {}),
+  }, {
+    itemTemplates,
+    bagCapacity: playerBagCapacity(account, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE),
+    vipGradeThresholds,
+  });
+  if (!grant.ok) return false;
+
+  // applyAdminGrant assigns a fresh gameState object; re-read it before
+  // adding the troops so nothing is lost.
+  const state = account.gameState || {};
+  state.armyPawns = [{ site: 0, templateId: STARTER_KIT_TROOP_TEMPLATE_ID, count: STARTER_KIT_TROOP_COUNT }];
+  // Keep population accounting consistent: 900 Lancers occupy 900 population
+  // (1 each), exactly the Cottage level 1 cap.
+  state.curPopulation = Math.max(0, Math.floor(Number(state.curPopulation ?? state.population) || 0))
+    + STARTER_KIT_TROOP_COUNT;
+  state.starterKitGranted = true;
+  saveAccount(account);
+  addEvent('starter-kit-granted', {
+    userId: Number(account.userId) || 0,
+    job: Number(account.job) || 0,
+    troops: STARTER_KIT_TROOP_COUNT,
+    gold: STARTER_KIT_GOLD,
+    weaponTemplateId,
+  });
+  return true;
+}
+
 function buildingInfoRecord(building) {
   return {
     buildingId: Number(building.buildingId),
@@ -9307,6 +9378,7 @@ function buildingInfoRecord(building) {
 
 function buildingInfoPayload(account) {
   const buildings = startingBuildingState(account);
+  ensureStarterKit(account);
   const levyState = normalizeGoldLevyState(account.gameState || {}, buildingTemplates);
   if (levyState.changed) {
     account.gameState = levyState.gameState;
@@ -32109,6 +32181,7 @@ function sendPlayerInfo(session, account, clientId = 0) {
     })
     .map((building) => Number(building.sonType)));
   const buildings = startingBuildingState(account);
+  ensureStarterKit(account);
   sendGamePacket(session, 3, gameProto.player.PlayerMsg, playerInfoPayload(account), clientId);
   if (!session.clientSkinBootstrapSent && sendClientSkinList(session, account, clientId)) {
     session.clientSkinBootstrapSent = true;
@@ -57901,6 +57974,7 @@ function handleGamePacket(session, packet) {
       if (request.army) {
         const cityUnlocked = isTutorialCampaignFinished(account);
         if (cityUnlocked) startingBuildingState(account);
+        if (cityUnlocked) ensureStarterKit(account);
         const heroInfo = heroInfoPayload(account);
         if (heroInfo) {
           const mountInfo = mountInfoPayload(account);
