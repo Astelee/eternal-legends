@@ -479,6 +479,8 @@ const {
   updateTutorialRage,
   queueTutorialHeroSkill,
   takeQueuedTutorialHeroSkill,
+  startingHeroRage,
+  clampHeroRage,
 } = require('./tutorial-combat');
 const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds } = require('./tutorial-skills');
 const {
@@ -20547,9 +20549,11 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       hp: heroHp,
       initHp2: 0,
       hp2: 0,
-      // Clothing Engulf supplies its release-configured starting rage. Combat
-      // actions then add or spend rage using the bundled skill Cost values.
-      sp: fashionEffects.initialRage,
+      // Clothing Engulf supplies its release-configured starting rage. Carry
+      // over the rage left from the previous battle (persisted in gameState)
+      // so the bar does not reset to zero between fights; the tutorial asks
+      // for a rage skill while the character has none otherwise.
+      sp: startingHeroRage(account.gameState, fashionEffects.initialRage),
       awake: 0,
       // The shipped battle model clamps updateSp() to this field. Omitting it
       // leaves the client-side maximum at its default zero, so valid spAdded
@@ -22822,6 +22826,15 @@ function finishTutorialBattle(session, account, battle, clientId) {
     clearTimeout(battle.turnTimer);
     battle.turnTimer = null;
   }
+  // Persist the hero's leftover rage so the next battle starts with it
+  // instead of resetting to the fashion-only initial rage (0 for a new
+  // character). Without this the tutorial asks for a rage skill while the
+  // bar is empty at the start of every fight.
+  account.gameState = {
+    ...(account.gameState || {}),
+    heroRage: clampHeroRage(battle.heroSp),
+  };
+  saveAccount(account);
   battle.awaitingBlessingSkillInput = false;
   battle.awaitingPlayerAction = false;
   battle.queuedHeroSkillId = 0;

@@ -46,6 +46,28 @@ function takeQueuedTutorialHeroSkill(battle) {
   return skillId;
 }
 
+// Rage left over from the previous battle, persisted in gameState.heroRage.
+// Clamped to [0, MAX_TUTORIAL_RAGE]; a missing or corrupt value reads as 0.
+function persistedHeroRage(gameState) {
+  return Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(gameState && gameState.heroRage) || 0)));
+}
+
+// Starting rage for a new battle: the fashion-granted initial rage, or the
+// rage carried over from the previous battle, whichever is higher. A new
+// character with no fashion starts at 0, so without the carry-over the bar
+// resets to empty at the start of every fight.
+function startingHeroRage(gameState, initialRage) {
+  return Math.min(MAX_TUTORIAL_RAGE, Math.max(
+    Math.floor(Number(initialRage) || 0),
+    persistedHeroRage(gameState),
+  ));
+}
+
+// Rage to persist when a battle ends (victory or defeat).
+function clampHeroRage(value) {
+  return Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(value) || 0)));
+}
+
 module.exports = {
   MAX_TUTORIAL_RAGE,
   LOCAL_BATTLE_PLAYER_HERO_ID,
@@ -53,4 +75,7 @@ module.exports = {
   updateTutorialRage,
   queueTutorialHeroSkill,
   takeQueuedTutorialHeroSkill,
+  persistedHeroRage,
+  startingHeroRage,
+  clampHeroRage,
 };

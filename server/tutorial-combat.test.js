@@ -10,6 +10,9 @@ const {
   isLocalBattlePlayerHeroOrder,
   queueTutorialHeroSkill,
   takeQueuedTutorialHeroSkill,
+  persistedHeroRage,
+  startingHeroRage,
+  clampHeroRage,
 } = require('./tutorial-combat');
 
 const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
@@ -69,4 +72,29 @@ test('using the queued blessing skill clears its one-time battle prompt', () => 
   assert.equal(takeQueuedTutorialHeroSkill(battle), 10811);
   assert.equal(battle.awaitingBlessingSkillInput, false);
   assert.equal(battle.queuedBlessingSkillId, 0);
+});
+
+test('rage left over from the previous battle carries into the next one', () => {
+  // A new character with no fashion starts at 0 and keeps what it earned.
+  assert.equal(startingHeroRage({}, 0), 0);
+  assert.equal(startingHeroRage({ heroRage: 40 }, 0), 40);
+  assert.equal(startingHeroRage({ heroRage: 40 }, 25), 40, 'carry-over beats a lower fashion bonus');
+  assert.equal(startingHeroRage({ heroRage: 10 }, 25), 25, 'a higher fashion bonus still applies');
+  assert.equal(startingHeroRage({ heroRage: 100 }, 0), 100, 'a full bar carries over');
+  assert.equal(startingHeroRage({ heroRage: 150 }, 0), 100, 'carry-over is capped at the 100 rage maximum');
+  assert.equal(startingHeroRage({ heroRage: -5 }, 0), 0, 'a negative stored value reads as 0');
+  assert.equal(startingHeroRage(null, 0), 0, 'a missing gameState reads as 0');
+  assert.equal(startingHeroRage({ heroRage: 'not a number' }, 0), 0);
+});
+
+test('rage persisted at battle end is clamped to the 0-100 bar', () => {
+  assert.equal(clampHeroRage(37), 37);
+  assert.equal(clampHeroRage(0), 0);
+  assert.equal(clampHeroRage(100), 100);
+  assert.equal(clampHeroRage(250), 100);
+  assert.equal(clampHeroRage(-20), 0);
+  assert.equal(clampHeroRage(undefined), 0);
+  assert.equal(persistedHeroRage({ heroRage: 63 }), 63);
+  assert.equal(persistedHeroRage({}), 0);
+  assert.equal(persistedHeroRage({ heroRage: 101 }), 100);
 });
