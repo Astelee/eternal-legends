@@ -19,7 +19,11 @@ let accountsByKey = new Map();
 const jobNames = new Map([[1, 'Knight'], [2, 'Archer'], [3, 'Mage']]);
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
+  const adminToken = new URLSearchParams(location.search).get('adminToken') || '';
+  const url = adminToken
+    ? path + (path.includes('?') ? '&' : '?') + 'adminToken=' + encodeURIComponent(adminToken)
+    : path;
+  const response = await fetch(url, {
     cache: 'no-store',
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },

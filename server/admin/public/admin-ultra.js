@@ -101,7 +101,11 @@
   }
 
   async function api(path, options = {}) {
-    const response = await fetch(path, {
+    const adminToken = new URLSearchParams(location.search).get('adminToken') || '';
+    const url = adminToken
+      ? path + (path.includes('?') ? '&' : '?') + 'adminToken=' + encodeURIComponent(adminToken)
+      : path;
+    const response = await fetch(url, {
       cache: 'no-store',
       credentials: 'same-origin',
       ...options,
