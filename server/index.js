@@ -1190,7 +1190,7 @@ const TUTORIAL_BATTLE_RESULT_DELAY_MS = configuredBattleDelay(
 const MAX_BATTLE_AWAKEN = 3000;
 const MAX_GUARD_AWAKEN = 100;
 const GUARD_AWAKEN_PER_ACTION = 10;
-const BATTLE_AWAKEN_PER_HERO_TURN = 250;
+const BATTLE_AWAKEN_PER_HERO_TURN = 1000;
 // Standard campaign interactions use the client contact radius. Combat nodes
 // need a larger minimum because the client's path can finish adjacent to the
 // node rather than at its exact center.
