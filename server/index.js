@@ -62287,51 +62287,6 @@ async function handleApi(req, res, url) {
         deletedIds: result.deletedIds,
       });
     }
-    // TEMPORARY one-time account deletion (no UI, no permanent feature).
-    // Deletes the account row (PRAGMA foreign_keys=ON cascades sessions,
-    // guild rows, mail, etc.) plus the linked global account + sessions.
-    // Remove this endpoint after the cleanup.
-    if (req.method === 'POST' && url.pathname === '/api/admin/delete-account') {
-      const body = await readJson(req);
-      const deleteAll = body.deleteAll === true;
-      let targets = [];
-      if (deleteAll) {
-        targets = db.prepare('SELECT user_id, username, global_account_id FROM accounts').all();
-      } else {
-        const accountId = Number(body.accountId);
-        const username = String(body.username || '').trim();
-        let row = null;
-        if (Number.isSafeInteger(accountId) && accountId > 0) {
-          row = db.prepare('SELECT user_id, username, global_account_id FROM accounts WHERE user_id = ?').get(accountId);
-        } else if (username) {
-          row = db.prepare('SELECT user_id, username, global_account_id FROM accounts WHERE username = ? COLLATE NOCASE').get(username);
-        }
-        if (!row) return sendJson(res, 404, { error: 'Account not found.' });
-        targets = [row];
-      }
-      const deleted = [];
-      for (const target of targets) {
-        const userId = Number(target.user_id);
-        let globalId = Number(target.global_account_id) || 0;
-        if (!globalId && target.username) {
-          const linked = crossDb.prepare('SELECT global_account_id FROM global_accounts WHERE username = ? COLLATE NOCASE').get(target.username);
-          globalId = Number(linked && linked.global_account_id) || 0;
-        }
-        for (const session of [...activeGameSessions]) {
-          if (Number(session.userId) !== userId) continue;
-          try { if (session.socket && !session.socket.destroyed) session.socket.destroy(); } catch {}
-          try { activeGameSessions.delete(session); } catch {}
-        }
-        db.prepare('DELETE FROM accounts WHERE user_id = ?').run(userId);
-        if (globalId > 0) {
-          try { crossDb.prepare('DELETE FROM global_sessions WHERE global_account_id = ?').run(globalId); } catch {}
-          try { crossDb.prepare('DELETE FROM global_accounts WHERE global_account_id = ?').run(globalId); } catch {}
-        }
-        deleted.push({ userId, username: target.username });
-      }
-      addEvent('admin-delete-account', { deleted: deleted.map((entry) => entry.username), count: deleted.length });
-      return sendJson(res, 200, { ok: true, deleted });
-    }
     if (req.method === 'POST' && url.pathname === '/api/admin/grants') {
       const body = await readJson(req);
       const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
