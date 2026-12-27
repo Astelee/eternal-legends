@@ -60146,6 +60146,18 @@ function isAdminAuthorizedRequest(req, url) {
   if (queryToken && queryToken === ADMIN_TOKEN) return true;
   const auth = String((req.headers && req.headers.authorization) || '').trim();
   if (auth.toLowerCase().startsWith('bearer ') && auth.slice(7).trim() === ADMIN_TOKEN) return true;
+  // The admin page loads its JS/CSS with a ?v= cache-buster instead of the
+  // token, so the browser's asset requests carry no adminToken. Accept the
+  // token from the Referer (the admin page URL the browser came from).
+  const referer = String((req.headers && (req.headers.referer || req.headers.referrer)) || '').trim();
+  if (referer) {
+    try {
+      const refererToken = new URL(referer).searchParams.get('adminToken');
+      if (refererToken && refererToken === ADMIN_TOKEN) return true;
+    } catch (_) {
+      // Ignore a malformed Referer; fall through to deny.
+    }
+  }
   return false;
 }
 
