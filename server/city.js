@@ -11,6 +11,7 @@ function upgradeBuildingImmediately(
   nowMs = Date.now(),
   activeBuildingOrders = [],
   technologyQueue = null,
+  vipConstructionCooldownReduction = 0,
 ) {
   const currentBuildings = Array.isArray(buildings) ? buildings.map((building) => ({ ...building })) : [];
   const buildingId = Number(request && request.buildingId);
@@ -85,7 +86,11 @@ function upgradeBuildingImmediately(
   if (availableGold < goldCost) return { ok: false, reason: 'not-enough-gold', buildings: currentBuildings };
   if (availableCrystals < crystalCost) return { ok: false, reason: 'not-enough-crystals', buildings: currentBuildings };
 
-  const upgradeTime = Math.max(0, Math.ceil(Number(nextTemplate.UpgradeTime) || 0));
+  const rawUpgradeTime = Math.max(0, Math.ceil(Number(nextTemplate.UpgradeTime) || 0));
+  // VIP Construction Cooldown (prerogative type 29) shaves seconds off the
+  // build time. VIP 9+ grants 999999s, making every upgrade instant.
+  const vipReduction = Math.max(0, Math.floor(Number(vipConstructionCooldownReduction) || 0));
+  const upgradeTime = Math.max(0, rawUpgradeTime - vipReduction);
   if (upgradeTime > 0) {
     const startedAt = Number.isFinite(Number(nowMs)) ? Math.floor(Number(nowMs)) : Date.now();
     const isTechnology = [13, 14].includes(Number(nextTemplate.MasterType));

@@ -58064,6 +58064,17 @@ function handleGamePacket(session, packet) {
       if (teams.changed) saveAccount(account);
       const gameState = account.gameState || {};
       const buildings = startingBuildingState(account);
+      // VIP Construction Cooldown (prerogative type 29) reduces build time.
+      // VIP 9+ grants 999999s, making upgrades instant. Without this, max-VIP
+      // players still waited out the full template UpgradeTime.
+      const upgradeVipGrade = vipGradeForExperience(
+        gameState.vipGp ?? gameState.vipExp,
+        vipGradeThresholds,
+      );
+      const upgradeVipCooldownRow = (Array.isArray(vipPrivilegeRows) ? vipPrivilegeRows : [])
+        .find((row) => Number(row.type) === 29 && Number(row.grade) === upgradeVipGrade);
+      const vipConstructionCooldownReduction = Math.max(0,
+        Math.floor(Number(upgradeVipCooldownRow && upgradeVipCooldownRow.para1) || 0));
       const result = upgradeBuildingImmediately(
         buildings,
         request,
@@ -58075,6 +58086,7 @@ function handleGamePacket(session, packet) {
         Date.now(),
         Array.isArray(gameState.buildingOrders) ? gameState.buildingOrders : [],
         academyResearchOrder(gameState, account.userId),
+        vipConstructionCooldownReduction,
       );
       if (!result.ok) {
         addEvent('building-upgrade-rejected', {
