@@ -31161,9 +31161,18 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
       }
     }
     if (experienceGranted > 0) applyPlayerExperience(account, experienceGranted, playerGradeExp);
+    // A settled Blitz clears the campaign, just like a fought win: record it
+    // so the mission that requires this campaign completes and the next
+    // campaign in the chain unlocks.
+    const completedCampaignIds = [...new Set((Array.isArray(account.gameState.completedCampaignIds)
+      ? account.gameState.completedCampaignIds : []).map(Number).filter(Number.isInteger))];
+    if (blitzCampaignId > 0 && !completedCampaignIds.includes(blitzCampaignId)) {
+      completedCampaignIds.push(blitzCampaignId);
+    }
     account.gameState = {
       ...(account.gameState || {}),
       campaignSweep: settled.sweep,
+      completedCampaignIds,
     };
     recordSevenTargetProgress(account, 47, Math.max(1, Number(settled.sweep.count) || 1),
       sevenTargetRows, { unlockGrade: sevenTargetUnlockGrade });
@@ -31603,14 +31612,24 @@ function handleCampaignBlitzPacket(session, packet) {
 
   if (opType === 1) { // Mopup: reserve stamina and prepare rewards.
     const campaign = campaignTemplates.get(campaignId);
-    const cleared = campaignRankEntries(account).some((entry) => (
+    const rankEntries = campaignRankEntries(account);
+    const cleared = rankEntries.some((entry) => (
       Number(entry.campaignId) === campaignId
+    ));
+    // Blitz is allowed on any campaign the player can already enter: one
+    // they cleared, or one whose prerequisite campaign is cleared. This
+    // keeps the sequential unlock (a locked campaign still cannot be
+    // blitzed) while removing the requirement to fight a campaign once
+    // before blitzing it.
+    const preCampaignId = Number(campaign && campaign.PreCampaignId) || 0;
+    const previousCleared = preCampaignId <= 0 || rankEntries.some((entry) => (
+      Number(entry.campaignId) === preCampaignId
     ));
     const started = startCampaignBlitz(account, {
       campaign,
       campaignId,
       count: request.count,
-      completed: cleared,
+      completed: cleared || previousCleared,
       itemTemplates,
       staminaCost: CAMPAIGN_BLITZ_STAMINA_COST,
       secondsPerRun: CAMPAIGN_BLITZ_SECONDS_PER_RUN,

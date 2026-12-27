@@ -21,4 +21,27 @@ function patchCampaignBlitzClientBundle(source) {
   return patched;
 }
 
-module.exports = { patchCampaignBlitzClientBundle };
+function replaceOnce42(contents, native, patched, label) {
+  const occurrences = contents.split(native).length - 1;
+  if (occurrences === 1) return contents.replace(native, patched);
+  if (occurrences === 0 && contents.includes(patched)) return contents;
+  throw new Error(`Expected one 4.2 ${label} client hook, found ${occurrences}`);
+}
+
+// 4.2.1.0 live bundle: the campaign panel (PveCampaignWnd) enables the Blitz
+// button only when the selected campaign is OVER_CAMPAIGN (cleared), and
+// shows "Desbloqueia após a primeira conclusão" otherwise. Blitz is now
+// allowed on any campaign the player can already enter (OPEN_CAMPAIGN:
+// prerequisite cleared, this one not yet cleared), so the button must be
+// enabled for OPEN campaigns too and the tip hidden for them. The sequential
+// unlock is unchanged: a NO_ACCEPT_CAMPAIGN (locked) campaign still shows
+// the tip and keeps both buttons disabled.
+const NATIVE_BLITZ_BUTTON_42 = 'this.btnSweep.enabled=this.model.selectCampaign.state==vT.OVER_CAMPAIGN,this.txtSweepTip.visible=this.model.selectCampaign.state!=vT.OVER_CAMPAIGN,';
+const MATCHED_BLITZ_BUTTON_42 = 'this.btnSweep.enabled=this.model.selectCampaign.state==vT.OVER_CAMPAIGN||this.model.selectCampaign.state==vT.OPEN_CAMPAIGN,this.txtSweepTip.visible=this.model.selectCampaign.state!=vT.OVER_CAMPAIGN&&this.model.selectCampaign.state!=vT.OPEN_CAMPAIGN,';
+
+function patchCampaignBlitzButtonClientBundle42(contents) {
+  return replaceOnce42(contents, NATIVE_BLITZ_BUTTON_42,
+    MATCHED_BLITZ_BUTTON_42, 'campaign Blitz button');
+}
+
+module.exports = { patchCampaignBlitzClientBundle, patchCampaignBlitzButtonClientBundle42 };
