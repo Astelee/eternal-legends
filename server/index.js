@@ -26079,6 +26079,18 @@ function tutorialBattleAttack(
       castTime: Math.max(0, Number(skill.CastTime) || 0),
       targetIndexs: damageResults.map((result) => Number(result.livingId) || 0),
     });
+  } else if (isHero) {
+    // AFK/auto hero attacks never go through C_HERO_ORDER, so no caller sends
+    // the HeroOrderMsg for them. Send it here so the client plays the ready
+    // stance (attack position, fashion swaying) for the cast duration in AFK
+    // mode too, instead of jumping straight to the attack animation.
+    sendHeroBattleSkillOrderResponse(session, battle, clientId, {
+      heroIndexId: livingId,
+      skillId,
+      result: 0,
+      castTime: Math.max(0, Number(skill.CastTime) || 0),
+      targetIndexs: damageResults.map((result) => Number(result.livingId) || 0),
+    });
   }
   const sharedActionIndex = battle.campaignType === 'guild-battle-pvp' && (isHero || isGuard)
     ? Math.max(0, Number(battle.guildBattleActionIndex) || 0) : -1;
