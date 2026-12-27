@@ -15,6 +15,7 @@ res/*
 res/release/*
 !res/release/config
 !res/release/UI
+!res/release/config-ee98bc35d4.zip
 res/release/UI/*
 !res/release/UI/*.fui
 !res/release/UI/BaseInit_atlas0-baa0ef2806.png
