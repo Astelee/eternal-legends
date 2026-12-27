@@ -9301,6 +9301,7 @@ function startingBuildingState(account) {
 const STARTER_KIT_TROOP_TEMPLATE_ID = 10101; // Lancer (Cottage level 1 cap: 900)
 const STARTER_KIT_TROOP_COUNT = 900;
 const STARTER_KIT_GOLD = 500000;
+const STARTER_KIT_STAMINA = 200; // Client shows 200 as the max for a new character; server default is 120.
 const STARTER_KIT_WEAPONS = {
   1: 1011004, // Knight: Sword of the Righteous (Attack 44, level 1)
   2: 1012004, // Archer: Earthen Short Bow (Attack 44, level 1)
@@ -9353,6 +9354,9 @@ function ensureStarterKit(account) {
   // (1 each), exactly the Cottage level 1 cap.
   state.curPopulation = Math.max(0, Math.floor(Number(state.curPopulation ?? state.population) || 0))
     + STARTER_KIT_TROOP_COUNT;
+  // Start with a full energy bar: the server default is 120, but the client
+  // shows 200 as the max for a new character, so it would start at 120/200.
+  state.weary = STARTER_KIT_STAMINA;
   state.starterKitGranted = true;
   saveAccount(account);
   addEvent('starter-kit-granted', {
