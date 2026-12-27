@@ -2159,8 +2159,12 @@ const HONOR_UPPER_LIMIT_CONFIG = String(releaseConfig.get('Geste_UpperLimit') ||
 // Daily Honor cap removed at the player's request (Dec 27): the shipped
 // DayAddGeste value (6000/day) blocked using Honor certificates to max
 // Honor, so the daily limit is now the int32 maximum (effectively none).
-// The total Honor cap (Geste_UpperLimit, 1,000,000,000) still applies.
+// Total Honor cap removed too (Dec 27): the shipped Geste_UpperLimit
+// (320,000 at grade 142) blocked bulk use - a 9,999 bulk use stopped
+// after ~160 certificates - so the total cap is now the int32 maximum
+// as well. The Honor equipment stage costs still apply.
 const HONOR_DAILY_LIMIT = DEFAULT_HONOR_DAILY_LIMIT;
+const HONOR_TOTAL_LIMIT = 0x7fffffff;
 const playerGradeExp = new Map(loadReleaseConfigTable('t_s_upgradetemplate')
   .filter((row) => Number(row.Types) === 3)
   .map((row) => [Number(row.Grades), Number(row.Data)]));
@@ -56801,6 +56805,7 @@ function handleGamePacket(session, packet) {
       }
       if (itemTemplateId === 2130005) itemUseOptions.rewardTemplateRows = offerRewardTemplateRows;
       itemUseOptions.honorUpperLimitConfig = HONOR_UPPER_LIMIT_CONFIG;
+      itemUseOptions.honorUpperLimit = HONOR_TOTAL_LIMIT;
       itemUseOptions.honorDailyLimit = HONOR_DAILY_LIMIT;
       const result = useBagItemForAccount(
         account,

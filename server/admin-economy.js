@@ -51,7 +51,18 @@ function applyAdminGrant(account, request, {
     const count = positiveInteger(request.item.count);
     if (!templateId || !count || count > MAX_CURRENCY) return { ok: false, reason: 'invalid-item-quantity' };
     if (!itemTemplates || !itemTemplates.has(templateId)) return { ok: false, reason: 'unknown-item', templateId };
+    const template = itemTemplates.get(templateId);
     item = { itemId: templateId, count, isBind: false };
+    // Medals are timed items: the template Property1 is the validity in
+    // seconds. Give a granted medal a validity starting now (validDate is
+    // in minutes), so it is not born expired and can be extended.
+    if (Number(template.MasterType) === 1 && [1301, 1302].includes(Number(template.SonType))) {
+      const durationSeconds = Math.max(0, Math.floor(Number(template.Property1) || 0));
+      if (durationSeconds > 0) {
+        item.validDate = Math.ceil(durationSeconds / 60);
+        item.beginDate = new Date(now).toISOString().slice(0, 19).replace('T', ' ');
+      }
+    }
   }
   if (!Object.keys(currencies).length && !item && !adminCoins) return { ok: false, reason: 'nothing-selected' };
 

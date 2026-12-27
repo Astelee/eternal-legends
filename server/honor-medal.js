@@ -188,9 +188,16 @@ function performHonorMedalOperation(account, request, context = {}) {
       return failure('medal-extension-config-invalid');
     }
     const validMinutes = Math.max(0, Math.floor(Number(equipped.item.validDate) || 0));
-    if (validMinutes <= 0) return failure('medal-has-no-expiration');
     const dateStart = parseGameDate(equipped.item.beginDate);
-    const currentExpiry = (dateStart === null ? now : dateStart) + validMinutes * MINUTE_MS;
+    // A medal granted without a validity (no validDate/beginDate) is
+    // treated as expired: the extension starts a fresh validity from now.
+    // This only applies to timed medals (template Property1 > 0 seconds);
+    // a permanent medal has no expiration to extend.
+    const templateDurationSeconds = Math.max(0, Math.floor(Number(equipped.template && equipped.template.Property1) || 0));
+    if (validMinutes <= 0 && templateDurationSeconds <= 0) return failure('medal-has-no-expiration');
+    const currentExpiry = (validMinutes > 0 && dateStart !== null)
+      ? dateStart + validMinutes * MINUTE_MS
+      : now;
     const updatedExpiry = Math.max(now, currentExpiry) + delayDays * extensionDays * DAY_MS;
     const newValidMinutes = Math.ceil((updatedExpiry - now) / MINUTE_MS);
     if (!Number.isSafeInteger(newValidMinutes) || newValidMinutes <= 0 || newValidMinutes > 0x7fffffff) {
