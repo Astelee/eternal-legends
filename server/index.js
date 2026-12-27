@@ -1981,7 +1981,10 @@ const wildsMineRows = wildsMineCatalog.mapMineRows;
 // near the existing cities (pos 850,600), uses a level-appropriate guard
 // formation (Resource Recovery Officer, Grades 99, x3), and is attackable
 // like any Type 1 wilds city. Winning against it records quest type 8.
-if (!wildsPositionRows.some((row) => Number(row.ID) === 105)) {
+// TEMPORARILY DISABLED (Dec 27 ~15:49): Diego reports the Wilds world-map
+// (globe) view freezes, and asked to remove the bot city to test whether
+// it is the cause. Re-enable once the freeze is isolated.
+if (false && !wildsPositionRows.some((row) => Number(row.ID) === 105)) {
   wildsPositionRows.push({
     ID: 105,
     Type: 1,
