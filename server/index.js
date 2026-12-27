@@ -20029,6 +20029,20 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     const count = Math.max(0, Math.floor(Number(pawn && pawn.ownPawns) || 0));
     return pawnTemplates.has(templateId) && count > 0;
   });
+  // The original game fields each troop type as TWO squads on the front line
+  // (positions 3 and 9 in the official packet capture), but this server only
+  // ever mobilizes one entry. Mirror a single squad into two with half the
+  // count each, so the front line is full without inflating total troop HP
+  // (HP is Live * count / 200, so the split preserves the total).
+  if (battleTroopEntries.length === 1) {
+    const sole = battleTroopEntries[0];
+    const count = Math.max(0, Math.floor(Number(sole && sole.ownPawns) || 0));
+    if (count >= 2) {
+      const half = Math.floor(count / 2);
+      battleTroopEntries[0] = { ...sole, ownPawns: count - half };
+      battleTroopEntries.push({ ...sole, ownPawns: half });
+    }
+  }
   // Keep the selected troop row intact when a full troop line would otherwise
   // collide with the active Sylph. In that case, the Sylph uses a free middle
   // cell for this battle; its saved formation is not changed.
