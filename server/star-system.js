@@ -345,8 +345,14 @@ function moveStar(account, request, options = {}) {
   if (!sourceTemplate || destination && !destinationTemplate) {
     return fail('unknown-star-template', original);
   }
+  // Only MasterType 100 (Infortúnio / Energine / Energia Astral) is not an
+  // equipable Star — those are Astro materials/energy. Every other star
+  // MasterType (1–16, 101, 131) is a real Astral type and must be equipable;
+  // the duplicate-type check below already enforces one per type. The old
+  // [1, 2, 3] allowlist wrongly rejected most star types (e.g. Crueldade,
+  // Misticismo, Força de Vontade) with "That Star cannot be equipped."
   if (endBagType === STAR_BAG.THANE
-    && ![1, 2, 3].includes(Number(sourceTemplate.MasterType))) {
+    && Number(sourceTemplate.MasterType) === 100) {
     return fail('star-not-equipable', original);
   }
 
