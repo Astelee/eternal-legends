@@ -27844,6 +27844,92 @@ function worldBossSecondsToNextTransition(campaignId, now = new Date()) {
   return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 1000));
 }
 
+// World Boss waiting room (original flow): the player enters a room and waits
+// WorldBossTimeCondition (300s / 5 min) before the fight starts. The local
+// implementation used to drop the player straight into the battle, so they
+// faced the boss's one-shot EX with no time to prepare.
+function worldBossWaitSeconds() {
+  return Math.max(0, Number(releaseConfig.get('WorldBossTimeCondition')) || 300);
+}
+
+function clearWorldBossWait(session) {
+  if (session && session.worldBossWaitTimer) {
+    clearTimeout(session.worldBossWaitTimer);
+    session.worldBossWaitTimer = null;
+  }
+  if (session) session.worldBossWait = null;
+}
+
+function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
+  const campaign = campaignTemplates.get(Number(campaignId));
+  const level = Math.max(1, Number(account && account.grade) || 1);
+  if (!session || !account || ![5001, 5003].includes(Number(campaignId))
+    || !campaign || level < Number(campaign.MinLevel || 1)
+    || !worldBossCampaignIsOpen(campaignId)
+    || (session.localTutorialBattle && session.localTutorialBattle.state !== 'finished')) return false;
+  if (session.worldBossWait) return true;
+  const waitSeconds = worldBossWaitSeconds();
+  const roomPlayer = tutorialRoomPlayerPayload(account);
+  sendGamePacket(session, 6, gameProto.player.LoginStateMsg, {
+    playerId: account.userId, state: 4,
+  }, clientId);
+  sendGamePacket(session, 125, gameProto.room.RoomCreatedMsg, {
+    createdType: 0,
+    room: {
+      roomId: account.userId,
+      campaignId: Number(campaignId),
+      masterId: account.userId,
+      name: String(campaign.CampaignName_en || 'Bloodfang'),
+      count: 1,
+      capacity: Math.max(1, Number(campaign.Capacity) || 1),
+      roomState: 0,
+      roomType: 0,
+      isSetPassword: false,
+      roomPlayer: [roomPlayer],
+      masterServerName: REALM_NAME,
+    },
+    isCross: false,
+    campignId: Number(campaignId),
+  }, clientId);
+  sendGamePacket(session, 21, gameProto.room.RoomEnterMsg, {
+    result: 1,
+    player: [roomPlayer],
+    userIds: [account.userId],
+  }, clientId);
+  sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+    encodeMsg: `${campaign.CampaignName_en} starts in ${Math.ceil(waitSeconds / 60)} minutes. Prepare for the fight!`,
+  }, clientId);
+  const wait = {
+    campaignId: Number(campaignId),
+    clientId,
+    enteredAt: Date.now(),
+    deadline: Date.now() + waitSeconds * 1000,
+  };
+  session.worldBossWait = wait;
+  wait.timer = setTimeout(() => {
+    if (!session || session.socket.destroyed || session.worldBossWait !== wait) return;
+    session.worldBossWait = null;
+    session.worldBossWaitTimer = null;
+    const liveAccount = session.account || getAccountById(session.userId);
+    if (!liveAccount) return;
+    if (!worldBossCampaignIsOpen(wait.campaignId)) {
+      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: `${campaign.CampaignName_en} has ended for today.`,
+      }, wait.clientId);
+      return;
+    }
+    startWorldBossBattle(session, liveAccount, wait.campaignId, wait.clientId);
+  }, waitSeconds * 1000);
+  wait.timer.unref?.();
+  session.worldBossWaitTimer = wait.timer;
+  addEvent('world-boss-waiting-room-entered', {
+    userId: account.userId,
+    campaignId: Number(campaignId),
+    waitSeconds,
+  });
+  return true;
+}
+
 function startWorldBossBattle(session, account, campaignId, clientId) {
   const campaign = campaignTemplates.get(Number(campaignId));
   const level = Math.max(1, Number(account && account.grade) || 1);
@@ -59236,7 +59322,7 @@ function handleGamePacket(session, packet) {
       traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
       const account = session.account || getAccountById(session.userId);
       if (!account) return;
-      if (startWorldBossBattle(session, account, Number(request.param1), packet.clientId)) return;
+      if (enterWorldBossWaitingRoom(session, account, Number(request.param1), packet.clientId)) return;
       const campaignId = Number(request.param1) || 0;
       const campaign = campaignTemplates.get(campaignId);
       const state = worldBossCampaignState(campaignId);
@@ -60506,6 +60592,7 @@ function upgradeWebSocket(req, socket, head, pathname) {
       const account = session.account || getAccountById(session.userId);
       leaveCloudCitySession(session, account);
     }
+    if (kind === 'game' && session.worldBossWait) clearWorldBossWait(session);
     activeGameSessions.delete(session);
     if (kind === 'game' && session.userId) {
       removeLocalTeamMember(session.userId, 'disconnect', session);
