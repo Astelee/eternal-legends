@@ -10146,6 +10146,50 @@ function assetsRedirectUrl(pathname) {
   return null;
 }
 
+// Safe asset proxy: downloads the COMPLETE file from GitHub first and
+// only then serves it with a long cache. Unlike the earlier streaming
+// proxy, a truncated download never reaches the browser, so no broken
+// file can be cached as immutable. Only small files (<= 2 MB, the icons
+// and UI images that fill the bag and panels) are proxied; larger files
+// (maps, sounds, zips) keep the redirect. Falls back to the redirect on
+// any failure or when the size is unknown/too large.
+async function proxyGameAssetSafe(res, redirectUrl, filename) {
+  const MAX_PROXY_BYTES = 2 * 1024 * 1024;
+  try {
+    const upstream = await fetch(redirectUrl, { signal: AbortSignal.timeout(15000) });
+    if (!upstream.ok || !upstream.body) {
+      res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
+      return res.end();
+    }
+    const length = Number(upstream.headers.get('content-length') || 0);
+    if (!length || length > MAX_PROXY_BYTES) {
+      res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
+      return res.end();
+    }
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (buf.length !== length) {
+      res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
+      return res.end();
+    }
+    const isHashed = /-[0-9a-f]{8,}\.[^.]+$/.test(filename);
+    res.writeHead(200, {
+      'Content-Type': upstream.headers.get('content-type') || contentType(filename),
+      'Content-Length': buf.length,
+      'Cache-Control': isHashed
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    });
+    res.end(buf);
+  } catch {
+    if (!res.headersSent) {
+      res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
+    }
+    res.end();
+  }
+}
+
 function serveStatic(req, res, url) {
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); }
@@ -10303,13 +10347,11 @@ function serveStatic(req, res, url) {
     if (error || !stat.isFile()) {
       const redirectUrl = assetsRedirectUrl(pathname);
       if (redirectUrl) {
-        // Redirect (not proxy): proxying streamed GitHub files through
-        // this server cached truncated responses as immutable in the
-        // browser, which made the bag character and some items invisible.
-        // The redirect keeps the asset loading working; the browser still
-        // caches the redirect itself for a day.
-        res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'public, max-age=86400' });
-        return res.end();
+        // Safe proxy for small files (icons/UI): the server downloads
+        // the complete file first, so the browser only ever caches a
+        // whole file. Large files keep the redirect.
+        proxyGameAssetSafe(res, redirectUrl, filename);
+        return;
       }
       return sendJson(res, 404, { error: 'Not found' });
     }
