@@ -1111,6 +1111,7 @@ let interRealmConnected = false;
 let interRealmFailureLogged = false;
 let interRealmOnlineRealmIds = new Set([REALM_ID]);
 const SUPERVISOR_SHUTDOWN_TOKEN = String(process.env.WARTUNE_SUPERVISOR_SHUTDOWN_TOKEN || '');
+const ADMIN_TOKEN = String(process.env.WARTUNE_ADMIN_TOKEN || '').trim();
 const configuredRealmDbFile = String(LOCAL_REALM.databaseFile || 'game.sqlite');
 if (path.basename(configuredRealmDbFile) !== configuredRealmDbFile || !configuredRealmDbFile.toLowerCase().endsWith('.sqlite')) {
   throw new Error(`Invalid SQLite file name for realm ${REALM_ID}`);
@@ -17411,14 +17412,11 @@ function refreshMountAppearanceInActiveScenes(session, account, clientId = 0) {
 }
 
 function restartUnfinishedTutorial(account) {
-  if (!account || isTutorialCampaignFinished(account)) return false;
-  account.grade = 1;
-  // Each unfinished-tutorial retest starts from the opening. Preserve the
-  // SQLite account, character identity, and class selection.
-  account.gameState = { weary: NORMAL_STAMINA_CAP };
-  saveAccount(account);
-  addEvent('tutorial-restarted-on-login', { userId: account.userId, grade: account.grade });
-  return true;
+  // Progress is preserved across logins: an unfinished tutorial resumes where
+  // the player left off (tutorialPositionForAccount / ensureTutorialQuest).
+  // Previously this wiped grade, quests, position and items on every login,
+  // so no player could keep progress until the whole tutorial was finished.
+  return false;
 }
 
 function campaignNodePayload(row, options = null) {
@@ -60133,6 +60131,16 @@ function isAdminLoopbackRequest(req) {
   }
 }
 
+function isAdminAuthorizedRequest(req, url) {
+  if (isAdminLoopbackRequest(req)) return true;
+  if (!ADMIN_TOKEN) return false;
+  const queryToken = url && url.searchParams ? String(url.searchParams.get('adminToken') || '').trim() : '';
+  if (queryToken && queryToken === ADMIN_TOKEN) return true;
+  const auth = String((req.headers && req.headers.authorization) || '').trim();
+  if (auth.toLowerCase().startsWith('bearer ') && auth.slice(7).trim() === ADMIN_TOKEN) return true;
+  return false;
+}
+
 function adminCharacterSummary(account, realmId = REALM_ID) {
   const accountUid = supportAccountUid(account, realmId);
   return {
@@ -60245,7 +60253,7 @@ async function handleApi(req, res, url) {
     return res.end(encoded);
   }
   if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
-    if (!isAdminLoopbackRequest(req)) return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
+    if (!isAdminAuthorizedRequest(req, url)) return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
     if (req.method === 'POST' && url.pathname === '/api/admin/guild-battle/start') {
       if (!interRealmClient.enabled || !GUILD_BATTLE_EVENT_GROUP_ID) {
         return sendJson(res, 503, { error: 'Guild Battle requires the shared coordinator.' });
@@ -62333,7 +62341,7 @@ async function handleHttpRequest(req, res) {
     }
     if ((url.pathname === '/admin' || url.pathname === '/admin/' || url.pathname === '/admin.html'
       || url.pathname === '/admin-ultra' || url.pathname === '/admin-ultra/' || url.pathname === '/admin-ultra.html')
-      && !isAdminLoopbackRequest(req)) {
+      && !isAdminAuthorizedRequest(req, url)) {
       return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
     }
     const handled = await handleApi(req, res, url);
