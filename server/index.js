@@ -1000,6 +1000,7 @@ const {
   tutorialQuestRewardUpdatePlan,
 } = require('./tutorial-progression');
 const {
+  LOCAL_MAINLINE_QUEST_IDS,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   recordQuestActionProgress,
@@ -1994,6 +1995,7 @@ const TUTORIAL_ROUTE_BY_MAP = new Map([
   [10002, [1000203, 1000205]],
 ]);
 const TUTORIAL_QUEST_ID_SET = new Set(TUTORIAL_QUEST_IDS);
+const LOCAL_MAINLINE_QUEST_ID_SET = new Set(LOCAL_MAINLINE_QUEST_IDS);
 const releaseConfig = new Map(loadReleaseConfigTable('t_s_config').map((row) => [row.ConfigName, row.ConfigValue]));
 const GUARD_WAR_BOSS_BUFF_IDS = String(releaseConfig.get('guardwar_boss_normal_buff') || '')
   .split(',').map((value) => value.trim()).filter((value) => /^\d+$/.test(value));
@@ -9083,12 +9085,15 @@ function currentTutorialQuestId(account) {
 }
 
 function ensureTutorialQuest(account) {
-  if (!account || isTutorialCampaignFinished(account)) return false;
+  // Returns the templateId of the tutorial quest added to the active list,
+  // or 0 when nothing was added. Callers treat a non-zero id as "changed"
+  // (it is truthy, so existing boolean checks keep working).
+  if (!account || isTutorialCampaignFinished(account)) return 0;
   const expectedId = currentTutorialQuestId(account);
-  if (!expectedId) return false;
+  if (!expectedId) return 0;
   const progress = currentQuestProgress(account);
   const storyActive = progress.active.filter((entry) => TUTORIAL_QUEST_ID_SET.has(Number(entry.templateId)));
-  if (storyActive.length === 1 && Number(storyActive[0].templateId) === expectedId) return false;
+  if (storyActive.length === 1 && Number(storyActive[0].templateId) === expectedId) return 0;
 
   progress.active = progress.active.filter((entry) => !TUTORIAL_QUEST_ID_SET.has(Number(entry.templateId)));
   progress.active.unshift({
@@ -9099,11 +9104,13 @@ function ensureTutorialQuest(account) {
   account.gameState = { ...(account.gameState || {}), questProgress: progress };
   saveAccount(account);
   addEvent('tutorial-quest-sequenced', { userId: account.userId, templateId: expectedId });
-  return true;
+  return expectedId;
 }
 
 function ensureWorgQuest(account) {
-  if (!account || !(account.gameState && account.gameState.tutorialCompletedAt)) return false;
+  // Returns the templateId of the mainline quest added to the active list,
+  // or 0 when nothing was added. Callers treat a non-zero id as "changed".
+  if (!account || !(account.gameState && account.gameState.tutorialCompletedAt)) return 0;
   const progress = currentQuestProgress(account);
   // This is the locally implemented city/Worg mainline. Follow the shipped
   // prerequisite graph one step at a time so later city objectives do not
@@ -9111,16 +9118,17 @@ function ensureWorgQuest(account) {
   const next = nextLocalMainlineQuest(questTemplates, progress, (template) => (
     isQuestLevelEligible(template, account.grade, questConditionTemplates, WILDS_UNLOCK_GRADE)
   ));
-  if (!next) return false;
+  if (!next) return 0;
+  const nextId = Number(next.TemplateId);
   progress.active.push({
-    templateId: Number(next.TemplateId),
+    templateId: nextId,
     conditions: [0, 0, 0, 0],
     addDate: new Date().toISOString().replace('T', ' ').slice(0, 19),
   });
   account.gameState = { ...(account.gameState || {}), questProgress: progress };
   saveAccount(account);
-  addEvent('worg-quest-available', { userId: account.userId, templateId: Number(next.TemplateId) });
-  return true;
+  addEvent('worg-quest-available', { userId: account.userId, templateId: nextId });
+  return nextId;
 }
 
 function isWorgQuestConditionComplete(account, questId) {
@@ -9232,12 +9240,45 @@ function questUpdatePayload(account) {
       addEvent('quest-level-cleanup', { userId: account.userId, removed });
     }
   }
-  ensureTutorialQuest(account);
-  ensureWorgQuest(account);
+  // The client registers a new quest in its list from the QuestAddedMsg
+  // (5012 "quest added" notification); the QuestUpdatedRspMsg (112) only
+  // refreshes quests the client already tracks. A quest the server
+  // auto-sequences (the tutorial quest, or the next Worg mainline quest)
+  // therefore never shows up in the tracker or the quest panel unless the
+  // server also announces it with a 5012. That is why a brand-new character
+  // saw an empty quest list and the client fell back to displaying its own
+  // local "current main quest" (174, Blessings of God, level 15) in the
+  // detail pane, with a broken "({0}/200 completo)" objective and no
+  // tracker entry for Autodirigir to follow. Report the ids added by this
+  // call in `addedQuestIds` so the callers can send the 5012 right after
+  // the 112. `addedQuestIds` and `announceQuestIds` are server-side only:
+  // the protobuf encoder ignores unknown fields, so they never reach the
+  // wire.
+  const addedQuestIds = [];
+  const sequencedTutorialQuestId = ensureTutorialQuest(account);
+  if (sequencedTutorialQuestId) addedQuestIds.push(sequencedTutorialQuestId);
+  const sequencedWorgQuestId = ensureWorgQuest(account);
+  if (sequencedWorgQuestId) addedQuestIds.push(sequencedWorgQuestId);
   if (recordWildsGoldMineQuestProgress(account, questConditionTemplates, { wildsMineTemplate })) {
     saveAccount(account);
   }
   const progress = currentQuestProgress(account);
+  // `announceQuestIds` is the set of auto-sequenced quests currently active
+  // for this account (tutorial quest + next Worg mainline quest), whether
+  // they were just added by this call or were already active. The 8224 load
+  // handler re-sends the 5012 for these on EVERY load request: the client
+  // sends two C_LONIG_LOAD_REQ and ignores the early copy (its quest UI is
+  // not initialized yet), and a quest is usually sequenced by that first
+  // copy — so announcing only newly added quests would deliver the 5012
+  // exactly on the copy the client drops, and never again. Re-announcing
+  // the currently active quest on each load is safe: quest models are keyed
+  // by templateId, and the server's own accept path treats re-accepting an
+  // already-active quest as a no-op. Mid-game updates (sendQuestUpdate)
+  // keep using `addedQuestIds` only, so a player is not re-notified for a
+  // quest they already have.
+  const announceQuestIds = progress.active
+    .map((entry) => Number(entry && entry.templateId))
+    .filter((id) => TUTORIAL_QUEST_ID_SET.has(id) || LOCAL_MAINLINE_QUEST_ID_SET.has(id));
   const active = filterVisibleQuestEntries(
     progress.active,
     progress.completed,
@@ -9250,6 +9291,8 @@ function questUpdatePayload(account) {
     quest: active.map((entry, index) => questInfoPayload(entry, index === 0, account)),
     statesLength: states.length,
     states,
+    addedQuestIds,
+    announceQuestIds,
   };
 }
 
@@ -17741,6 +17784,27 @@ function sendTutorialAutoPathTarget(session, account, mapId, clientId) {
   sendGamePacket(session, 129, gameProto.campaign.CampaignNodeSuccMsg, { nodeId }, clientId);
   addEvent('tutorial-auto-path-target', { userId: account.userId, mapId: Number(mapId), nodeId });
   return true;
+}
+
+// Resume a mid-tutorial character whose session never ran startLocalTutorial
+// (the client did not resend U_C_CAMPAIGN_TRAINING / 5127 for this session,
+// so no room, node list or auto-path target was ever sent, yet the client is
+// standing in the tutorial map with nothing to walk to). Re-attach the
+// session to the tutorial and send the next route node so the walk resumes.
+// Only the auto-path target is sent: the client is already in the scene, so
+// re-sending the room/node-list packets would disrupt it. Map 10001 first;
+// when its route is fully done the character is on map 10002.
+function resumeTutorialAutoPath(session, account, clientId) {
+  if (!session || !account || session.socket.destroyed) return false;
+  let mapId = Number(tutorialMap && tutorialMap.Id) || 10001;
+  if (!nextTutorialAutoPathNodeId(account, mapId)) mapId = 10002;
+  session.localTutorialMapId = mapId;
+  session.localTutorialSceneState = 4;
+  session.localTutorialStarted = true;
+  flushTutorialDialoguesForScene(session, account, clientId);
+  const sent = sendTutorialAutoPathTarget(session, account, mapId, clientId);
+  addEvent('tutorial-auto-path-resumed', { userId: account.userId, mapId, sent });
+  return sent;
 }
 
 function sendWorgAutoPathTarget(session, account, clientId) {
@@ -33880,7 +33944,15 @@ function sendQuestUpdate(session, account, clientId = 0) {
       reason: 'prior-successful-reward-attempt',
     });
   }
-  sendGamePacket(session, 112, gameProto.quest.QuestUpdatedRspMsg, questUpdatePayload(account), clientId);
+  // Announce quests the server just auto-sequenced (see questUpdatePayload):
+  // without the 5012 the client never registers them in its quest list and
+  // the tracker stays empty. Only newly added quests are announced, so a
+  // steady-state update does not re-notify.
+  const questUpdate = questUpdatePayload(account);
+  sendGamePacket(session, 112, gameProto.quest.QuestUpdatedRspMsg, questUpdate, clientId);
+  if (Array.isArray(questUpdate.addedQuestIds) && questUpdate.addedQuestIds.length) {
+    sendGamePacket(session, 5012, gameProto.quest.QuestAddedMsg, { questId: questUpdate.addedQuestIds }, clientId);
+  }
 }
 
 function bagUpdatePayloadChunks(payload) {
@@ -52150,6 +52222,15 @@ function handleGamePacket(session, packet) {
       }
       if (account && session.localTutorialStarted) {
         flushTutorialDialoguesForScene(session, account, packet.clientId);
+      } else if (account && Number(request.state) === 4 && !isTutorialCampaignFinished(account)
+        && !serverStartedCampaign) {
+        // The client re-entered the tutorial map scene (state 4) without
+        // sending U_C_CAMPAIGN_TRAINING (5127) for this session, so
+        // startLocalTutorial never ran: no auto-path target was sent and the
+        // character stands still with nowhere to walk to. A mid-tutorial
+        // character cannot be in any other campaign, so scene state 4 here
+        // can only be the tutorial map. Resume the walk.
+        resumeTutorialAutoPath(session, account, packet.clientId);
       }
       if (Number(request.state) !== 4) session.localHomeMapId = 0;
       return;
@@ -58098,7 +58179,19 @@ function handleGamePacket(session, packet) {
       // tracker so the player can see it and use auto-drive. A client that
       // did not ask for quest data yet simply ignores the early copy; the
       // second load request (after its loader completes) delivers it again.
-      send(112, gameProto.quest.QuestUpdatedRspMsg, questUpdatePayload(account));
+      // Announce quests the server just auto-sequenced with a 5012 as well:
+      // the client only registers new quests from the QuestAddedMsg, so
+      // without it the tutorial quest never appears in the tracker even
+      // though the 112 carries it. Use `announceQuestIds` (the currently
+      // active auto-sequenced quests), not just the newly added ones: the
+      // quest is usually sequenced by the first load request, whose 5012
+      // the client ignores, so the announcement must be repeated on the
+      // second load request the client actually processes.
+      const questUpdate = questUpdatePayload(account);
+      send(112, gameProto.quest.QuestUpdatedRspMsg, questUpdate);
+      if (Array.isArray(questUpdate.announceQuestIds) && questUpdate.announceQuestIds.length) {
+        send(5012, gameProto.quest.QuestAddedMsg, { questId: questUpdate.announceQuestIds });
+      }
       if (request.bag) {
         // The inventory reads current appearance when it opens. Build it from
         // equipped fashion pieces and the saved outfit, including empty values.

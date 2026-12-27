@@ -610,6 +610,7 @@ function recordCloudCityNpcQuestProgress(account, conditionRows, node) {
 }
 
 module.exports = {
+  LOCAL_MAINLINE_QUEST_IDS,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   isCampaignNpcQuestNode,
