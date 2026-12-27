@@ -9970,13 +9970,13 @@ function serveStatic(req, res, url) {
       // hard page reload, so always fetch the manifest that names local assets.
       'Cache-Control': /\.(?:html|json|js|mjs|xml|zip)$/.test(filename) ? 'no-store' : 'public, max-age=3600',
       'Content-Security-Policy': [
-        "default-src 'self' data: blob:",
+        "default-src 'self' data: blob: https://raw.githubusercontent.com",
         "script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:",
         "style-src 'self' 'unsafe-inline' data:",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data: blob:",
-        "media-src 'self' data: blob:",
-        `connect-src 'self' ${[...new Set(DIRECTORY_REALMS.flatMap((realm) => {
+        "img-src 'self' data: blob: https://raw.githubusercontent.com",
+        "font-src 'self' data: blob: https://raw.githubusercontent.com",
+        "media-src 'self' data: blob: https://raw.githubusercontent.com",
+        `connect-src 'self' https://raw.githubusercontent.com ${[...new Set(DIRECTORY_REALMS.flatMap((realm) => {
           const origin = String(realm.baseUrl || `http://${realm.host || HOST}:${realm.port || PORT}`).replace(/\/+$/, '');
           return [origin, origin.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:')];
         }))].join(' ')}`,
