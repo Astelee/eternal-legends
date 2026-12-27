@@ -1,6 +1,15 @@
 'use strict';
 
-const LOCAL_MAINLINE_QUEST_IDS = [51, 52, 70, 80, 81, 82, 101, 120, 130];
+const LOCAL_MAINLINE_QUEST_IDS = [51, 52, 70, 80, 81, 82, 101, 120, 130,
+  944, 121, 160, 181, 182, 225, 265, 264, 210, 190, 312, 230, 240, 250,
+  351, 281, 270, 188, 391, 280, 412, 300, 310, 441, 471, 360, 945, 461,
+  769, 946, 472, 764, 350, 380, 400, 410, 420, 502, 551, 6, 430, 440,
+  581, 460, 470, 480, 621, 3, 623];
+// Side quests the city-tracker cleanup must never drop, even with no
+// progress yet: the Wilds "attack a city" quests. They are the only way a
+// lone player can use the bot city, and dropping them strands the player
+// with no way to re-accept them (the bulk gate only accepts the main quest).
+const PROTECTED_SIDE_QUEST_IDS = [100, 411];
 const QUEST_MAZE_CAMPAIGN_IDS = new Map([[8001, 0], [8101, 1], [8301, 2]]);
 
 function asMap(value) {
@@ -611,6 +620,7 @@ function recordCloudCityNpcQuestProgress(account, conditionRows, node) {
 
 module.exports = {
   LOCAL_MAINLINE_QUEST_IDS,
+  PROTECTED_SIDE_QUEST_IDS,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   isCampaignNpcQuestNode,

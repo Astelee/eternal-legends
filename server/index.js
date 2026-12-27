@@ -1003,6 +1003,7 @@ const {
 } = require('./tutorial-progression');
 const {
   LOCAL_MAINLINE_QUEST_IDS,
+  PROTECTED_SIDE_QUEST_IDS,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   recordQuestActionProgress,
@@ -2022,6 +2023,7 @@ const TUTORIAL_ROUTE_BY_MAP = new Map([
 ]);
 const TUTORIAL_QUEST_ID_SET = new Set(TUTORIAL_QUEST_IDS);
 const LOCAL_MAINLINE_QUEST_ID_SET = new Set(LOCAL_MAINLINE_QUEST_IDS);
+const PROTECTED_SIDE_QUEST_ID_SET = new Set(PROTECTED_SIDE_QUEST_IDS);
 const releaseConfig = new Map(loadReleaseConfigTable('t_s_config').map((row) => [row.ConfigName, row.ConfigValue]));
 const GUARD_WAR_BOSS_BUFF_IDS = String(releaseConfig.get('guardwar_boss_normal_buff') || '')
   .split(',').map((value) => value.trim()).filter((value) => /^\d+$/.test(value));
@@ -9191,6 +9193,33 @@ function ensureWorgQuest(account) {
   return nextId;
 }
 
+function ensureWildsCityQuest(account) {
+  // Re-adds the "attack a city" quest (100) when the player has not
+  // completed it and does not have it active. The city-tracker cleanup
+  // used to drop it (it is not mainline and had no progress yet), which
+  // stranded the player: the bulk accept gate only re-accepts the main
+  // quest, so the dropped quest could never come back on its own. The
+  // cleanup now protects it, but accounts that already lost it need it
+  // restored once. Returns the templateId added, or 0.
+  if (!account || !(account.gameState && account.gameState.tutorialCompletedAt)) return 0;
+  const progress = currentQuestProgress(account);
+  const completed = new Set((Array.isArray(progress.completed) ? progress.completed : []).map(Number));
+  if (completed.has(100)) return 0;
+  if ((Array.isArray(progress.active) ? progress.active : [])
+    .some((entry) => Number(entry && entry.templateId) === 100)) return 0;
+  const template = questTemplates.get(100);
+  if (!template || !isQuestLevelEligible(template, account.grade, questConditionTemplates, WILDS_UNLOCK_GRADE)) return 0;
+  progress.active.push({
+    templateId: 100,
+    conditions: [0, 0, 0, 0],
+    addDate: new Date().toISOString().replace('T', ' ').slice(0, 19),
+  });
+  account.gameState = { ...(account.gameState || {}), questProgress: progress };
+  saveAccount(account);
+  addEvent('wilds-city-quest-restored', { userId: account.userId, templateId: 100 });
+  return 100;
+}
+
 function isWorgQuestConditionComplete(account, questId) {
   const worg = account && account.gameState && account.gameState.worgLair;
   if (Number(questId) === 70) return Boolean(worg && worg.firstClear);
@@ -9357,6 +9386,7 @@ function questUpdatePayload(account) {
       const id = Number(entry && entry.templateId);
       if (!id) { removed += 1; continue; }
       if (id === mainQuestId || LOCAL_MAINLINE_QUEST_ID_SET.has(id)) { kept.push(entry); continue; }
+      if (PROTECTED_SIDE_QUEST_ID_SET.has(id)) { kept.push(entry); continue; }
       if (FIRST_CLASS_ADVANCEMENT_QUESTS.includes(id)
         || id === FIRST_CLASS_ADVANCEMENT_COMPLETION_QUEST) { kept.push(entry); continue; }
       if (entry.source === 'targeted') { kept.push(entry); continue; }
@@ -9391,6 +9421,8 @@ function questUpdatePayload(account) {
   if (sequencedTutorialQuestId) addedQuestIds.push(sequencedTutorialQuestId);
   const sequencedWorgQuestId = ensureWorgQuest(account);
   if (sequencedWorgQuestId) addedQuestIds.push(sequencedWorgQuestId);
+  const restoredWildsCityQuestId = ensureWildsCityQuest(account);
+  if (restoredWildsCityQuestId) addedQuestIds.push(restoredWildsCityQuestId);
   if (recordWildsGoldMineQuestProgress(account, questConditionTemplates, { wildsMineTemplate })) {
     saveAccount(account);
   }

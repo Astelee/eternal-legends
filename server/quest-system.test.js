@@ -59,6 +59,27 @@ test('local mainline follows the shipped troop-upgrade prerequisite into Baylon 
   progress = { active: [], completed: [...progress.completed, 120] };
   assert.equal(Number(nextLocalMainlineQuest(questTemplates, progress).TemplateId), 130);
   progress = { active: [], completed: [...progress.completed, 130] };
+  assert.equal(Number(nextLocalMainlineQuest(questTemplates, progress).TemplateId), 944);
+  progress = { active: [], completed: [...progress.completed, 944] };
+  assert.equal(Number(nextLocalMainlineQuest(questTemplates, progress).TemplateId), 121);
+});
+
+test('extended mainline continues past 130 so the story does not stall', () => {
+  // The mainline used to end at 130, so a player who finished it had no
+  // next quest and the client showed "all tasks completed". The chain now
+  // runs through the shipped prerequisites to 623.
+  const fullChain = [51, 52, 70, 80, 81, 82, 101, 120, 130, 944, 121, 160,
+    181, 182, 225, 265, 264, 210, 190, 312, 230, 240, 250, 351, 281, 270,
+    188, 391, 280, 412, 300, 310, 441, 471, 360, 945, 461, 769, 946, 472,
+    764, 350, 380, 400, 410, 420, 502, 551, 6, 430, 440, 581, 460, 470,
+    480, 621, 3, 623];
+  let progress = { active: [], completed: [45] };
+  for (const expected of fullChain) {
+    const next = nextLocalMainlineQuest(questTemplates, progress);
+    assert.equal(Number(next && next.TemplateId), expected,
+      `expected mainline quest ${expected} after completing ${progress.completed.join(',')}`);
+    progress = { active: [], completed: [...progress.completed, expected] };
+  }
   assert.equal(nextLocalMainlineQuest(questTemplates, progress), null);
 });
 
