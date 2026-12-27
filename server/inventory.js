@@ -994,7 +994,23 @@ function usePlayerBagItem(inventory, request, template, {
   if (Number(item.templateId) !== Number(template.TemplateId)) {
     return { ok: false, reason: 'item-template-mismatch', inventory: items };
   }
-  const count = Math.max(0, Math.floor(Number(item.count) || 0));
+  // Bulk use spans every stack of the same item, not just the clicked one:
+  // the client caps one stack at 9,999, so using e.g. 30,000 certificates
+  // otherwise fails with 'insufficient-count' even though the bag holds
+  // plenty. Consume from the clicked stack first, then the other stacks
+  // of the same template in position order.
+  const stackIndexes = items
+    .map((entry, entryIndex) => ({ entry, entryIndex }))
+    .filter(({ entry }) => Number(entry.bagType ?? PLAYER_BAG_TYPE) === PLAYER_BAG_TYPE
+      && Number(entry.templateId) === Number(template.TemplateId))
+    .sort((a, b) => {
+      if (a.entryIndex === index) return -1;
+      if (b.entryIndex === index) return 1;
+      return Number(a.entry.pos) - Number(b.entry.pos);
+    })
+    .map(({ entryIndex }) => entryIndex);
+  const count = stackIndexes.reduce((total, stackIndex) => total
+    + Math.max(0, Math.floor(Number(items[stackIndex].count) || 0)), 0);
   if (requestedCount > count) return { ok: false, reason: 'insufficient-count', inventory: items };
 
   const propertyType = Number(template.Property1);
@@ -1046,8 +1062,20 @@ function usePlayerBagItem(inventory, request, template, {
     }
   }
 
-  item.count = count - consumed;
-  if (item.count === 0) items.splice(index, 1);
+  // Consume across the stacks of this item (clicked stack first), removing
+  // stacks that are fully used.
+  let remaining = consumed;
+  const emptied = [];
+  for (const stackIndex of stackIndexes) {
+    if (remaining <= 0) break;
+    const stack = items[stackIndex];
+    const stackCount = Math.max(0, Math.floor(Number(stack.count) || 0));
+    const take = Math.min(stackCount, remaining);
+    stack.count = stackCount - take;
+    remaining -= take;
+    if (stack.count === 0) emptied.push(stackIndex);
+  }
+  for (const stackIndex of emptied.sort((a, b) => b - a)) items.splice(stackIndex, 1);
   return {
     ok: true,
     changed: true,
