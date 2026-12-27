@@ -22877,7 +22877,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
         addEvent('worg-first-clear', { userId: account.userId, attempt: progression.state.attempts });
       }
       ensureWorgQuest(account);
-      if (progression.kind === 'boss' && progression.runFinished) {
+      if (progression.firstRunFinished || (progression.kind === 'boss' && progression.runFinished)) {
         const run = progression.state.activeRun;
         const totalGp = campaignRunExperienceWithVip(
           account, run.clearedNodeIds, worgCampaignNodes, 'worg',
@@ -43981,8 +43981,10 @@ function finishLocalTutorialCampaign(session, account, clientId, source) {
 
 function finishWorgCampaign(session, account, clientId, source) {
   const state = worgCampaignState(account && account.gameState || {});
-  if (!session || !account || session.socket.destroyed || !state.bossDefeated
-    || !state.activeRun || state.activeRun.status !== 'boss-defeated') return false;
+  const runFinished = state.activeRun
+    && ((state.bossDefeated && state.activeRun.status === 'boss-defeated')
+      || (state.firstClear && state.activeRun.status === 'first-clear'));
+  if (!session || !account || session.socket.destroyed || !runFinished) return false;
 
   const gameState = { ...(account.gameState || {}) };
   gameState.worgLair = {
@@ -51902,6 +51904,25 @@ function handleGamePacket(session, packet) {
           reason: result.reason,
           remainingSkillPoints: remainingSkillPoints(account, skillTemplates),
         });
+        // Tell the player why the upgrade did not happen, instead of failing
+        // silently and leaving the skill-point badge lit with no way forward.
+        const requestedTemplate = skillTemplates.get(Number(request.skillTempId));
+        const requiredGrade = requestedTemplate ? Number(requestedTemplate.NeedPlayerGrade) || 0 : 0;
+        const reasonMessages = {
+          'character-level-too-low': requiredGrade > 0
+            ? `Essa habilidade precisa do nível ${requiredGrade} para ser melhorada.`
+            : 'Essa habilidade precisa de um nível maior para ser melhorada.',
+          'skill-prerequisite-not-learned': 'Aprenda a habilidade anterior antes de melhorar esta.',
+          'no-skill-points': 'Você não tem pontos de habilidade.',
+          'skill-rank-not-next': 'Essa habilidade não pode ser melhorada agora.',
+          'skill-chain-not-found': 'Habilidade não encontrada.',
+          'skill-not-in-character-class': 'Essa habilidade não é da sua classe.',
+          'invalid-skill-index': 'Habilidade inválida.',
+          'unsupported-skill-type': 'Esse tipo de habilidade não pode ser melhorado aqui.',
+        };
+        sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+          encodeMsg: reasonMessages[result.reason] || 'A habilidade não pôde ser melhorada.',
+        }, packet.clientId);
         // Keep the client’s visible point count and learned skill script in
         // sync when its selected node is stale or still level/prerequisite
         // locked. Do not send a templateId=0 upgrade acknowledgement: the
@@ -53347,7 +53368,9 @@ function handleGamePacket(session, packet) {
       if (account && session.localWorgStarted) {
         const worg = worgCampaignState(account.gameState || {});
         const accepted = Number(request.paraInt1) === 1
-          && worg.bossDefeated && worg.activeRun && worg.activeRun.status === 'boss-defeated';
+          && worg.activeRun
+          && ((worg.bossDefeated && worg.activeRun.status === 'boss-defeated')
+            || (worg.firstClear && worg.activeRun.status === 'first-clear'));
         addEvent('worg-campaign-finish-request', {
           userId: account.userId,
           mapId: Number(session.localTutorialMapId) || 0,
