@@ -107,6 +107,12 @@ if (realm.baseUrl !== publicUrl) {
   console.log(`baseUrl do reino ${realmId} já é ${publicUrl}`);
 }
 EOF
+  # O socket do jogo (/ws/game) também é anunciado pelo servidor via
+  # WS_URL = ws://HOST:PORT — no Railway isso dá ws://0.0.0.0:8080, um
+  # endereço de escuta inválido para conectar. Aponta para a URL pública
+  # (wss, sem porta — o domínio público é 443) para que o cliente conecte.
+  PUBLIC_WS_URL="wss://$PUBLIC_DOMAIN"
+  echo "URL pública do socket do jogo: $PUBLIC_WS_URL"
 fi
 
 # --- seed dos bancos -------------------------------------------------------
@@ -159,6 +165,7 @@ start_realm() { # $1=id $2=port $3=admin_port $4=token $5=shutdown_token $6=mode
   WARTUNE_REALM_ID="$id" \
   WARTUNE_HOST="$REALM_HOST" \
   WARTUNE_PORT="$port" \
+  WARTUNE_PUBLIC_WS_URL="${PUBLIC_WS_URL:-}" \
   WARTUNE_ADMIN_PORT="$admin_port" \
   WARTUNE_DATA_DIR="$DATA_DIR" \
   WARTUNE_LOG_DIR="$LOG_DIR/$id" \

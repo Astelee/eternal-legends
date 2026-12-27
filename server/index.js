@@ -1134,7 +1134,7 @@ const ADMIN_PORT = Number.isInteger(configuredAdminPort) && configuredAdminPort 
 const EVENT_LOG_RETENTION_LIMIT = Math.max(500, Math.min(10000,
   Math.floor(Number(process.env.WARTUNE_EVENT_RETENTION_LIMIT) || 500)));
 let retainedEventRowCount = null;
-const WS_URL = `ws://${HOST}:${PORT}`;
+const WS_URL = process.env.WARTUNE_PUBLIC_WS_URL || `ws://${HOST}:${PORT}`;
 const BUILDING_INFO_UPDATE_CODE = 4130;
 // The bundled Resource Info window listens for the same CastleYieldMsg on
 // U_C_SECURITY_INFO_UPDATE, while the city resource HUD listens on code 109.
