@@ -560,6 +560,31 @@ function initializeSylphEquipmentAttributes(account, options = {}) {
   if (!Array.isArray(inventory)) return false;
   let changed = false;
   const templates = itemTemplates(options);
+  // Sylph equipment granted via admin/mail lands in the main bag (1), but
+  // the Equipar tab only reads the Sylph equipment bag (27), so granted
+  // gear never appears for equipping. Move it into bag 27 here (this runs
+  // whenever the Sylph panel is opened) so it shows up ready to equip.
+  const PET_EQUIPMENT_BAG_TYPE = 27;
+  const usedPositions = new Set(inventory
+    .filter((entry) => integer(entry && entry.bagType) === PET_EQUIPMENT_BAG_TYPE)
+    .map((entry) => integer(entry && entry.pos, -1)));
+  let nextPos = 0;
+  const nextFreePosition = () => {
+    while (usedPositions.has(nextPos)) nextPos += 1;
+    const pos = nextPos;
+    usedPositions.add(pos);
+    nextPos += 1;
+    return pos;
+  };
+  for (const item of inventory) {
+    if (integer(item && item.bagType, 1) !== 1 || positive(item && item.count) <= 0) continue;
+    const template = templates.get(integer(item.templateId));
+    if (!template || integer(template.MasterType) !== 5) continue;
+    item.bagType = PET_EQUIPMENT_BAG_TYPE;
+    item.objectId = 0;
+    item.pos = nextFreePosition();
+    changed = true;
+  }
   for (const item of inventory) {
     if (![27, 28].includes(integer(item && item.bagType)) || positive(item && item.count) <= 0) continue;
     const template = templates.get(integer(item.templateId));
