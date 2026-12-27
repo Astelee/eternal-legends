@@ -24546,6 +24546,36 @@ function sendGuardBattleSkillOrderResponse(session, battle, clientId, {
   return sent;
 }
 
+function sendHeroBattleSkillOrderResponse(session, battle, clientId, {
+  heroIndexId = 0,
+  skillId = 0,
+  result = 1,
+  castTime = 0,
+  targetIndexs = [],
+} = {}) {
+  if (!session || !battle) return false;
+  const payload = {
+    heroIndexId: Number(heroIndexId) || 0,
+    skillId: Number(skillId) || 0,
+    result: Number(result) === 0 ? 0 : 1,
+    castTime: Math.max(0, Number(castTime) || 0),
+    targetIndexs: Array.isArray(targetIndexs)
+      ? targetIndexs.map(Number).filter((id) => Number.isFinite(id) && id > 0) : [],
+  };
+  const sent = sendGamePacket(session, 75, gameProto.battle.HeroOrderMsg, payload, clientId);
+  if (sent) {
+    addEvent('hero-battle-skill-order-response', {
+      userId: Number(session.userId || (session.account && session.account.userId)) || 0,
+      battleId: String(battle.battleId || ''),
+      heroIndexId: payload.heroIndexId,
+      skillId: payload.skillId,
+      result: payload.result,
+      targetCount: payload.targetIndexs.length,
+    });
+  }
+  return sent;
+}
+
 function sendSylphArenaSkillOrderResponse(session, battle, clientId, {
   heroIndexId = 0,
   skillId = 0,
@@ -55909,7 +55939,17 @@ function handleGamePacket(session, packet) {
         if (battle.awaitingBlessingSkillInput) battle.awaitingBlessingSkillInput = false;
         battle.awaitingPlayerAction = false;
         battle.queuedBlessingSkillId = 0;
-        if (!tutorialBattleAttack(session, account, battle, 'hero', packet.clientId, requestedSkillId)
+        // The HeroOrderMsg (75) with the skill's castTime is what tells the
+        // client to play the ready/casting stance (attack position, fashion
+        // swaying) before the attack animation. Without it the client only
+        // ever played the attack itself, so the waiting animation never showed.
+        if (!tutorialBattleAttack(session, account, battle, 'hero', packet.clientId, requestedSkillId,
+            'skill', (accepted) => {
+              sendHeroBattleSkillOrderResponse(session, battle, packet.clientId, {
+                ...accepted,
+                result: 0,
+              });
+            })
           && battle.state === 'active' && !battle.finishing) {
           battle.awaitingBlessingSkillInput = awaitingBlessingSkillInput;
           awaitTutorialBattleHeroAction(session, account, battle, packet.clientId,
