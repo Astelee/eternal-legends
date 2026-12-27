@@ -116,8 +116,10 @@ function grantVipPackItem(account, item, itemTemplates, bagCapacity, now) {
   }
   if (item.itemId === VIP_EXP_ITEM_ID) {
     const current = nonNegativeInt(account.gameState.vipGp ?? account.gameState.vipExp);
-    if (current + item.count > MAX_CURRENCY) return { ok: false, reason: 'vip-exp-limit' };
-    account.gameState.vipGp = current + item.count;
+    // VIP XP must never block a package purchase. At max VIP the XP is
+    // meaningless, but the package's other items still have to deliver, so
+    // clamp to the currency cap instead of failing with 'vip-exp-limit'.
+    account.gameState.vipGp = Math.min(MAX_CURRENCY, current + item.count);
     return { ok: true, delivery: 'vip-exp', reward: item };
   }
   if ([VIP_RUNE_GEM_SHARD_ITEM_ID, VIP_SYLPH_SOUL_CRYSTAL_ITEM_ID].includes(item.itemId)) {
