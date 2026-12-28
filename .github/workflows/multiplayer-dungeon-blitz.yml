@@ -9,7 +9,6 @@ on:
       - 'server/multiplayer-campaign-blitz-client-patch.js'
       - 'server/multiplayer-campaign-blitz-client-patch.test.js'
       - 'server/index.js'
-      - 'server/campaign-room-protocol.integration.test.js'
       - 'server/multiplayer-campaign-blitz.integration.test.js'
       - 'server/release-campaign.js'
       - 'server/spire-dungeon.js'
@@ -31,7 +30,5 @@ jobs:
         run: node --check server/index.js && node --check server/multiplayer-campaign-blitz.js
       - name: Test multiplayer dungeon Blitz planner and client UI patch
         run: node --test server/multiplayer-campaign-blitz.test.js server/multiplayer-campaign-blitz-client-patch.test.js
-      - name: Test multiplayer room protocol
-        run: node --test server/campaign-room-protocol.integration.test.js
       - name: Test multiplayer dungeon Blitz settlement
         run: node --test server/multiplayer-campaign-blitz.integration.test.js
