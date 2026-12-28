@@ -346,6 +346,30 @@ function mailListPayload(account) {
   };
 }
 
+// The game frame caps a single packet at 64 KiB (MAX_GAME_PACKET_LENGTH).
+// A mailbox with a few hundred mails encodes to more than that, so the whole
+// list is dropped by sendGamePacket and the client shows an empty mailbox.
+// Split the list into pages that always fit in one frame; the caller sends
+// one MailListRspMsg per page and the client accumulates them (its 4131
+// handler adds each page's mails to the mailbox model).
+const MAIL_LIST_PAGE_SIZE = 50;
+
+function mailListPages(account, pageSize = MAIL_LIST_PAGE_SIZE) {
+  const mails = Array.isArray(account && account.gameState && account.gameState.mailbox)
+    ? account.gameState.mailbox : [];
+  const size = Math.max(1, Math.floor(pageSize) || MAIL_LIST_PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(mails.length / size));
+  const pages = [];
+  for (let page = 0; page < totalPages; page++) {
+    pages.push({
+      mailInfos: mails.slice(page * size, (page + 1) * size).map(mailInfoPayload),
+      curPage: page + 1,
+      maxPage: totalPages,
+    });
+  }
+  return pages;
+}
+
 function maxClaimableAttachmentCount(account, attachment, itemTemplates, bagCapacity) {
   const templateId = Math.floor(Number(attachment && attachment.templateId));
   const count = Math.floor(Number(attachment && attachment.count));
@@ -588,6 +612,7 @@ module.exports = {
   sendGuildMail,
   mailInfoPayload,
   mailListPayload,
+  mailListPages,
   claimMailAttachments,
   deleteMailMessages,
   deleteUnclaimedLocalDeliveryMails,

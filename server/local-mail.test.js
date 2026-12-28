@@ -2,14 +2,22 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const {
   createItemDeliveryMail,
   sendPlayerMail,
   mailInfoPayload,
   mailListPayload,
+  mailListPages,
   claimMailAttachments,
   deleteMailMessages,
 } = require('./local-mail');
+const { MAX_GAME_PACKET_BODY_BYTES } = require('./protocol-frame');
+
+globalThis.window = globalThis;
+require(path.join(__dirname, '..', 'libs/min/release/protobuf-library-022e3876bb.min.js'));
+require(path.join(__dirname, '..', 'libs/min/release/protobuf-bundles-85ef1dfc9b.min.js'));
+const gameProto = globalThis.com.road.yishi.proto;
 
 const itemTemplates = new Map([[701, { TemplateId: 701, MaxCount: 10 }]]);
 
@@ -203,3 +211,59 @@ test('delete read mail filters by category and removes read messages with attach
   assert.deepEqual(account.gameState.mailbox.map((mail) => mail.id), [3]);
 });
 
+
+test('mail list is split into pages that fit the 64 KiB game frame', () => {
+  const account = createAccount();
+  account.gameState.mailbox = [];
+  // 255 mails like a full mailbox: mostly 5-attachment system mails.
+  for (let id = 1; id <= 255; id++) {
+    account.gameState.mailbox.push({
+      id,
+      mailType: 2,
+      sendId: 0,
+      sendNickName: 'Local Realm',
+      receiveId: 12,
+      receiveNickName: 'Hero',
+      sendDate: '2026-12-28 06:49:08',
+      readDate: '2999-01-01 00:00:00',
+      title: 'Todas as modas',
+      contents: 'Todas as 1.153 modas do catálogo para ativar na coleção. Use cada uma para desbloquear.',
+      removeDate: '2027-01-27 06:49:08',
+      validityDate: 30,
+      attachments: [1, 2, 3, 4, 5].map((n) => ({
+        templateId: 1129000 + id * 10 + n,
+        count: 1,
+        grade: 0,
+        claimed: false,
+        bind: false,
+      })),
+    });
+  }
+  const pages = mailListPages(account);
+  assert.equal(pages.length, 6);
+  assert.deepEqual(pages.map((page) => page.mailInfos.length), [50, 50, 50, 50, 50, 5]);
+  assert.deepEqual(pages.map((page) => page.curPage), [1, 2, 3, 4, 5, 6]);
+  assert.ok(pages.every((page) => page.maxPage === 6));
+  const ids = pages.flatMap((page) => page.mailInfos.map((mail) => mail.id));
+  assert.deepEqual(ids, Array.from({ length: 255 }, (_, i) => i + 1));
+  for (const page of pages) {
+    const body = gameProto.mail.MailListRspMsg.encode(page).finish();
+    assert.ok(body.length <= MAX_GAME_PACKET_BODY_BYTES,
+      `mail list page is ${body.length} bytes, over the ${MAX_GAME_PACKET_BODY_BYTES}-byte frame body limit`);
+  }
+  // The unpaged payload overflows the frame, which is why the client saw an
+  // empty mailbox: sendGamePacket drops the whole list.
+  const whole = mailListPayload(account);
+  const wholeBody = gameProto.mail.MailListRspMsg.encode(whole).finish();
+  assert.ok(wholeBody.length > MAX_GAME_PACKET_BODY_BYTES);
+});
+
+test('mail list pages cover an empty mailbox with a single empty page', () => {
+  const account = createAccount();
+  account.gameState.mailbox = [];
+  const pages = mailListPages(account);
+  assert.equal(pages.length, 1);
+  assert.deepEqual(pages[0].mailInfos, []);
+  assert.equal(pages[0].curPage, 1);
+  assert.equal(pages[0].maxPage, 1);
+});

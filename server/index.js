@@ -917,6 +917,7 @@ const {
   deleteUnclaimedLocalDeliveryMails,
   mailInfoPayload,
   mailListPayload,
+  mailListPages,
 } = require('./local-mail');
 const { farmShopPurchase } = require('./farm-shop');
 const { nativeShopPurchase, shopPurchaseHistory } = require('./game-shop');
@@ -51829,8 +51830,13 @@ function handleGamePacket(session, packet) {
       traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
       const account = session.account || getAccountById(session.userId);
       if (!account) return;
-      sendGamePacket(session, 4131, gameProto.mail.MailListRspMsg,
-        mailListPayload(account), packet.clientId);
+      // Send the mailbox in pages: the whole list in one MailListRspMsg can
+      // exceed the 64 KiB game frame (a few hundred mails already do), and
+      // sendGamePacket then drops the entire list, leaving the client mailbox
+      // empty. The client accumulates each page into its mailbox model.
+      for (const page of mailListPages(account)) {
+        sendGamePacket(session, 4131, gameProto.mail.MailListRspMsg, page, packet.clientId);
+      }
       // The initial gateway rank packet can arrive before the bundled client
       // registers CampaignRankManager (campaign templates load immediately
       // after player info). Mail-list initialization is requested after that
