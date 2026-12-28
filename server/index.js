@@ -1075,6 +1075,9 @@ const RUNTIME_SOURCE_FILES = [
 const SERVER_STARTED_AT = Date.now();
 const campaignBlitzTimers = new Map();
 const campaignBlitzResultDeliveryTimers = new Map();
+// Prevent simultaneous or immediately replayed room Blitz requests from settling twice.
+const roomCampaignBlitzInFlight = new Set();
+const roomCampaignBlitzLastCompletedAt = new Map();
 const loadedRuntimeSourceHashes = new Map(RUNTIME_SOURCE_FILES.map((filename) => [
   filename,
   crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, filename))).digest('hex'),
@@ -32037,7 +32040,24 @@ function handleRoomCampaignBlitzPacket(session, packet) {
   const account = session.account || getAccountById(session.userId);
   if (!account) return true;
   const room = getLocalCampaignRoomForSession(session);
-  const gate = canBlitzRoom(room, account.userId);
+  if (room && Number(room.ownerUserId) !== Number(account.userId)) {
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: 'Only the room owner can start Modo Blitz.',
+    }, packet.clientId);
+    return true;
+  }
+  const roomId = Number(room && room.roomId) || 0;
+  const lastCompletedAt = roomCampaignBlitzLastCompletedAt.get(roomId) || 0;
+  if (roomId && (roomCampaignBlitzInFlight.has(roomId)
+    || Date.now() - lastCompletedAt < 2000)) {
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: 'Modo Blitz is already being processed. Wait a moment before trying again.',
+    }, packet.clientId);
+    return true;
+  }
+  if (roomId) roomCampaignBlitzInFlight.add(roomId);
+  try {
+    const gate = canBlitzRoom(room, account.userId);
   if (!gate.ok) {
     const message = gate.reason === 'no-room'
       ? 'Create or enter a multiplayer room first to use Modo Blitz.'
@@ -32123,6 +32143,7 @@ function handleRoomCampaignBlitzPacket(session, packet) {
   // re-checking the room's Recompensa Tentativa checkbox.
   room.rewardAttemptSelected = false;
   broadcastRoomRoster(room, packet.clientId, session);
+  roomCampaignBlitzLastCompletedAt.set(roomId, Date.now());
   addEvent('room-campaign-blitz-completed', {
     userId: Number(account.userId),
     roomId: room.roomId,
@@ -32131,6 +32152,9 @@ function handleRoomCampaignBlitzPacket(session, packet) {
     results,
   });
   return true;
+  } finally {
+    if (roomId) roomCampaignBlitzInFlight.delete(roomId);
+  }
 }
 
 function handleCampaignBlitzPacket(session, packet) {
