@@ -2351,7 +2351,7 @@ test('observed native client requests receive their release-protocol replies', {
     );
     assert.equal(Number(formationSnapshot.armyFightPos[0].heroPos), 5);
     const formationEditId = send(8277, gameProto.army.ArmyFightPosEditListMsg, {
-      armyFightPos: [{ userId: accountId, heroPos: 2 }], serverName: 'RageZone',
+      armyFightPos: [{ userId: accountId, heroPos: 2 }], serverName: 'Eternal Legends',
     });
     await waitFor(() => received.some((packet) => packet.clientId === formationEditId && packet.code === 4186),
       child, diagnostics, 'local campaign room formation update');
@@ -2366,7 +2366,7 @@ test('observed native client requests receive their release-protocol replies', {
     formationPersistedDb.close();
     assert.equal(Number(formationPersisted.campaignRoomHeroPos), 2);
     const invalidFormationId = send(8277, gameProto.army.ArmyFightPosEditListMsg, {
-      armyFightPos: [{ userId: accountId, heroPos: 4 }], serverName: 'RageZone',
+      armyFightPos: [{ userId: accountId, heroPos: 4 }], serverName: 'Eternal Legends',
     });
     await waitFor(() => received.some((packet) => packet.clientId === invalidFormationId && packet.code === 4186),
       child, diagnostics, 'illegal campaign room formation update rejection');
@@ -2376,7 +2376,7 @@ test('observed native client requests receive their release-protocol replies', {
     assert.equal(Number(invalidFormation.armyFightPos[0].heroPos), 2,
       'invalid formation slots preserve the last valid value');
     const restoreFormationId = send(8277, gameProto.army.ArmyFightPosEditListMsg, {
-      armyFightPos: [{ userId: accountId, heroPos: 5 }], serverName: 'RageZone',
+      armyFightPos: [{ userId: accountId, heroPos: 5 }], serverName: 'Eternal Legends',
     });
     await waitFor(() => received.some((packet) => packet.clientId === restoreFormationId && packet.code === 4186),
       child, diagnostics, 'restore the center slot after formation checks');
@@ -3761,7 +3761,7 @@ test('observed native client requests receive their release-protocol replies', {
       assert.equal(message.info.grades, 15);
       assert.ok(message.info.fightingCapacity > 0);
       assert.ok(message.info.heroTempId > 0);
-      assert.equal(message.info.serverName, 'RageZone');
+      assert.equal(message.info.serverName, 'Eternal Legends');
     });
     assert.equal(ownProfile.info.state, 1, 'the requesting character is reported online');
 
@@ -3776,7 +3776,7 @@ test('observed native client requests receive their release-protocol replies', {
       assert.equal(message.info.grades, 15);
       assert.ok(message.info.fightingCapacity > 0);
       assert.ok(message.info.heroTempId > 0);
-      assert.equal(message.info.serverName, 'RageZone');
+      assert.equal(message.info.serverName, 'Eternal Legends');
     });
     assert.equal(ownPlayerSearch.info.state, 1);
 
@@ -3821,7 +3821,7 @@ test('observed native client requests receive their release-protocol replies', {
       payload: { otherId: accountId, itemInfo: true, armyInfo: true, heroInfo: true, pawnInfo: true },
     }, 4125, gameProto.simple.DetailRspMsg, (message) => {
       assert.equal(message.otherId, accountId);
-      assert.equal(message.serverName, 'RageZone');
+      assert.equal(message.serverName, 'Eternal Legends');
       assert.equal(message.army.playerId, accountId);
       assert.equal(message.army.nickName, 'ObservedRequestProbe');
       assert.equal(message.army.storeGrade, 15);

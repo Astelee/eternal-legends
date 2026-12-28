@@ -28,8 +28,8 @@
     {
       "id": "ragezone",
       "siteId": 1,
-      "name": "RageZone",
-      "siteName": "RageZone",
+      "name": "Eternal Legends",
+      "siteName": "Eternal Legends",
       "serverDayOneAt": "2026-11-23T08:59:24.000Z",
       "host": "127.0.0.1",
       "port": 8899,
@@ -46,8 +46,8 @@
     {
       "id": "ragezone1",
       "siteId": 2,
-      "name": "RageZone1",
-      "siteName": "RageZone1",
+      "name": "Eternal Legends 2",
+      "siteName": "Eternal Legends 2",
       "serverDayOneAt": "2026-11-23T08:59:24.000Z",
       "host": "127.0.0.1",
       "port": 8901,
