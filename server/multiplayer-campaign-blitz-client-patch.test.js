@@ -174,7 +174,7 @@ test('room Blitz patch also applies to the 4.2 bundle shapes', () => {
   assert.match(dialogs[0][3], /Modo Blitz/);
 });
 
-test('room Blitz confirmation explains that opting out preserves only the daily attempt', () => {
+test('room Blitz confirmation explains that opting out does not consume the daily attempt', () => {
   const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
   const patched = patchMultiplayerCampaignBlitzClientBundle(source);
   const dialogs = [];
@@ -200,6 +200,6 @@ test('room Blitz confirmation explains that opting out preserves only the daily 
   assert.equal(children.length, 1, 'the Blitz button is added to the room panel');
   panel.btn_blitz.click();
   assert.equal(dialogs.length, 1);
-  assert.match(dialogs[0][3], /preserva a tentativa diária/);
+  assert.match(dialogs[0][3], /não consumirá uma tentativa diária/);
   assert.match(dialogs[0][3], /recompensas comuns, EXP e progresso da missão/);
 });
