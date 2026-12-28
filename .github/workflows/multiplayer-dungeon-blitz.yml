@@ -6,6 +6,9 @@ on:
     paths:
       - 'server/multiplayer-campaign-blitz.js'
       - 'server/multiplayer-campaign-blitz.test.js'
+      - 'server/multiplayer-campaign-blitz-client-patch.js'
+      - 'server/multiplayer-campaign-blitz-client-patch.test.js'
+      - 'server/index.js'
       - 'server/release-campaign.js'
       - 'server/spire-dungeon.js'
       - 'res/release/config/**'
@@ -22,5 +25,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Test multiplayer dungeon Blitz progression
-        run: node --test server/multiplayer-campaign-blitz.test.js
+      - name: Check server syntax
+        run: node --check server/index.js && node --check server/multiplayer-campaign-blitz.js
+      - name: Test multiplayer dungeon Blitz progression and client UI patch
+        run: node --test server/multiplayer-campaign-blitz.test.js server/multiplayer-campaign-blitz-client-patch.test.js
