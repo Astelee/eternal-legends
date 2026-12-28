@@ -37,28 +37,32 @@ const ROOM_BLITZ_SENDERS = Object.freeze([
   }),
 ]);
 
-const ROOM_BLITZ_CTOR_REQUESTS = Object.freeze([
-  'this.btnStart.soundRes=on.CAMPAIGN_READY_SOUND,this.btnStart.setCommonClickInternal(),',
-  'this.btnStart.soundRes=_n.CAMPAIGN_READY_SOUND,this.btnStart.setCommonClickInternal(),',
-]);
-const ROOM_BLITZ_CTOR_PATCHED_SUFFIX = 'this.__initBlitzBtn(),';
-
+// The button is created LAZILY on the first refreshOptBtn, never in the
+// panel constructor: creating it during construction (addChild) could abort
+// the whole room panel, leaving a blank dungeon name, no member models and
+// no free-slot markers. refreshOptBtn already runs once roomInfo is set, so
+// the button appears as soon as the room is displayed. __initBlitzBtn is
+// idempotent and failure-proof (try/catch): if button creation ever fails,
+// the room simply shows without the Blitz button instead of breaking.
 const ROOM_BLITZ_REFRESH_REQUEST = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,';
 // STATE_COMPETEING is 2 in both bundle families (legacy DI and 4.2 yI), so
 // compare against the number instead of a bundle-specific enum. The button
 // is re-glued below Começar on every refresh so it follows the layout.
-const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomType===0&&this.roomInfo.capacity>=2&&this.roomInfo.capacity<=4,this.btn_blitz.enabled=this.roomInfo.allPlayerReader,this.btn_blitz.x=this.btnStart.x,this.btn_blitz.y=this.btnStart.y+this.btnStart.height+8),';
+const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.__initBlitzBtn(),this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomType===0&&this.roomInfo.capacity>=2&&this.roomInfo.capacity<=4,this.btn_blitz.enabled=this.roomInfo.allPlayerReader,this.btn_blitz.x=this.btnStart.x,this.btn_blitz.y=this.btnStart.y+this.btnStart.height+8),';
 
 // Recreate the exact FairyGUI component used by the existing Começar button
 // so the Blitz action inherits its original background, border, font and
-// states. The button is created once per panel lifetime; its click listener
-// is re-attached on every init, and its visibility/enabled state is synced
-// in refreshOptBtn next to btnStart. It sits directly BELOW Começar (same x
-// and width): Começar spans the panel width, so placing Blitz to its left
-// pushed it off-panel and on top of the other controls.
+// states. The button is created lazily on the first refreshOptBtn (once per
+// panel lifetime); its click listener is re-attached on every init, and its
+// visibility/enabled state is synced in refreshOptBtn next to btnStart. It
+// sits directly BELOW Começar (same x and width): Começar spans the panel
+// width, so placing Blitz to its left pushed it off-panel and on top of the
+// other controls. It is never created in the panel constructor: a
+// constructor-time addChild could abort the whole panel, leaving the room
+// blank (no dungeon name, no member models, no free-slot markers).
 const ROOM_BLITZ_METHODS_REQUEST = '__pveStartClick(t,e){if(this.roomInfo&&t){';
 function roomBlitzMethods(senderClass, dialogClass) {
-  return '__initBlitzBtn(){if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção não consumirá uma tentativa diária; recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?":"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção usará uma tentativa diária, se disponível. Recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?";'+dialogClass+'.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz(this.model.isNoGet)}__pveStartClick(t,e){if(this.roomInfo&&t){';
+  return '__initBlitzBtn(){try{if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}catch(e){}}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção não consumirá uma tentativa diária; recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?":"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção usará uma tentativa diária, se disponível. Recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?";'+dialogClass+'.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz(this.model.isNoGet)}__pveStartClick(t,e){if(this.roomInfo&&t){';
 }
 
 function replaceOnce(contents, nativeText, patchedText, label) {
@@ -85,18 +89,15 @@ function patchMultiplayerCampaignBlitzClientBundle(source) {
   }
   const sender = senderMatches[0];
   contents = replaceOnce(contents, sender.request, sender.patched, 'room Blitz packet sender');
-  const ctorMatches = ROOM_BLITZ_CTOR_REQUESTS.filter((anchor) => contents.includes(anchor));
   const refreshPresent = contents.includes(ROOM_BLITZ_REFRESH_REQUEST);
   const methodsPresent = contents.includes(ROOM_BLITZ_METHODS_REQUEST);
-  if (ctorMatches.length === 0 && !refreshPresent && !methodsPresent) {
+  if (!refreshPresent && !methodsPresent) {
     if (contents.length > 100000) throw new Error('Room Blitz sender found, but PVE room panel hooks are missing');
     return contents;
   }
-  if (ctorMatches.length !== 1 || !refreshPresent || !methodsPresent) {
-    throw new Error(`Expected all room Blitz panel hooks, found ctor ${ctorMatches.length}, refresh ${refreshPresent ? 1 : 0}, methods ${methodsPresent ? 1 : 0}`);
+  if (!refreshPresent || !methodsPresent) {
+    throw new Error(`Expected all room Blitz panel hooks, found refresh ${refreshPresent ? 1 : 0}, methods ${methodsPresent ? 1 : 0}`);
   }
-  contents = replaceOnce(contents, ctorMatches[0],
-    ctorMatches[0] + ROOM_BLITZ_CTOR_PATCHED_SUFFIX, 'room Blitz button init');
   contents = replaceOnce(contents, ROOM_BLITZ_REFRESH_REQUEST,
     ROOM_BLITZ_REFRESH_PATCHED, 'room Blitz button state refresh');
   contents = replaceOnce(contents, ROOM_BLITZ_METHODS_REQUEST,

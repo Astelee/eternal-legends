@@ -92,7 +92,10 @@ test('room panel gains a Modo Blitz button beside Começar that asks before send
   panel.btnCrossStart = makeFakeButton();
   panel.ctrl = { data: { isOwner: true, isNoGet: false } };
   context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
-  assert.equal(children.length, 1, 'the Blitz button is added to the room panel');
+  assert.equal(children.length, 0,
+    'the Blitz button is NOT created in the panel constructor (a constructor-time addChild could abort the whole room panel)');
+  panel.refreshOptBtn();
+  assert.equal(children.length, 1, 'the Blitz button is added to the room panel on the first refresh');
   const blitzButton = children[0];
   assert.equal(blitzButton.title, 'Modo Blitz');
   assert.equal(blitzButton.height, 40);
@@ -179,11 +182,60 @@ test('room Blitz patch also applies to the 4.2 bundle shapes', () => {
   assert.ok(Number(sent[0].request.paraInt1) > 0, 'the 4.2 request carries a nonce');
   assert.equal(sent[0].request.paraBool1, true, 'the 4.2 request carries the no-attempt choice');
   const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
   panel.ctrl = { data: { isOwner: true, isNoGet: false } };
   context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
+  assert.equal(children.length, 0, 'the 4.2 button is not created in the constructor either');
+  panel.refreshOptBtn();
   children[0].click();
   assert.equal(dialogs.length, 1, 'the 4.2 bundle uses Zr for its confirmation dialog');
   assert.match(dialogs[0][3], /Modo Blitz/);
+});
+
+test('a failing Blitz button creation never breaks the room panel refresh', () => {
+  const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  const children = [];
+  const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: () => {} } },
+    // Both button factories throw, and addChild throws too: the worst case
+    // for the lazy button creation. The room panel must keep working.
+    fgui: {
+      UIPackage: {
+        createObjectFromURL: () => { throw new Error('no such component'); },
+        createObject: () => { throw new Error('no such component'); },
+      },
+    },
+    Kr: { Instance: { Show: () => {} } },
+    on: { CAMPAIGN_READY_SOUND: 'ready' },
+    DI: { STATE_COMPETEING: 3 },
+    nq: { Instance: { roomInfo: null } },
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
+  panel.ctrl = { data: { isOwner: true, isNoGet: false } };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
+  assert.equal(children.length, 0, 'no button is created in the constructor');
+  // The refresh must not throw even when button creation fails, and the
+  // native Começar button must still be updated by the same refresh.
+  assert.doesNotThrow(() => panel.refreshOptBtn(), 'refresh survives a failing Blitz button');
+  assert.equal(children.length, 0, 'no button is added when creation fails');
+  assert.equal(panel.btnStart.visible, true, 'Começar is still shown');
+  assert.equal(panel.btnStart.enabled, true, 'Começar is still enabled when everyone is ready');
+  assert.doesNotThrow(() => panel.refreshOptBtn(), 'a second refresh also survives');
 });
 
 test('room Blitz confirmation explains that opting out does not consume the daily attempt', () => {
@@ -207,9 +259,14 @@ test('room Blitz confirmation explains that opting out does not consume the dail
   context.globalThis = context;
   vm.runInNewContext(patched, context);
   const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
   panel.ctrl = { data: { isOwner: true, isNoGet: true } };
   context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
-  assert.equal(children.length, 1, 'the Blitz button is added to the room panel');
+  panel.refreshOptBtn();
+  assert.equal(children.length, 1, 'the Blitz button is added to the room panel on refresh');
   panel.btn_blitz.click();
   assert.equal(dialogs.length, 1);
   assert.match(dialogs[0][3], /não consumirá uma tentativa diária/);
