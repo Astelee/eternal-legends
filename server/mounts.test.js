@@ -11,7 +11,9 @@ const {
   changeActiveMount,
   ensureStarterMount,
   effectivePropertyGradeLimit,
+  grantNormalMountsForGrade,
   mountAvatarListPayload,
+  mountGrade,
   mountInfoPayload,
   mountKingListPayload,
   mountStatBonuses,
@@ -36,6 +38,7 @@ const itemTemplateRows = loadTable('t_s_itemtemplate');
 const itemTemplates = new Map(itemTemplateRows.map((row) => [Number(row.TemplateId), row]));
 const upgradeRows = loadTable('t_s_upgradetemplate');
 const mountExpRows = upgradeRows.filter((row) => Number(row.Types) === 18);
+const mountGradeRows = upgradeRows.filter((row) => Number(row.Types) === 19);
 const playerGradeRows = new Map(upgradeRows.filter((row) => Number(row.Types) === 17)
   .map((row) => [Number(row.Grades), row]));
 const refineRows = upgradeRows.filter((row) => Number(row.Types) === 37);
@@ -68,6 +71,11 @@ function accountFor({ grade = 30, templateId = DEFAULT_MOUNT_TEMPLATE_ID, invent
 }
 
 const trainingOptions = { mountTemplates, mountExpRows, playerGradeRows };
+const gradeGrantOptions = { mountTemplates, mountExpRows, playerGradeRows, mountGradeRows };
+
+function ownedMountIds(account) {
+  return (account.gameState.mountAvatars || []).map((entry) => Number(entry.mountTempId)).sort((a, b) => a - b);
+}
 const mountKingOptions = { mountTemplates, mountKingUpgradeRows };
 
 test('King mount list initializes all release-defined progress records and derives attributes from level data', () => {
@@ -202,6 +210,98 @@ test('invalid, locked, and underfunded training requests leave inventory and sta
   assert.equal(trainMount(underfunded, { propertyType: 9, payType: 1, param1: 1 }, trainingOptions).reason,
     'invalid-mount-property');
   assert.equal(JSON.stringify(underfunded.gameState), before);
+});
+
+test('mount grade follows the Types=19 total-GP thresholds', () => {
+  assert.equal(mountGrade(0, mountGradeRows), 1);
+  assert.equal(mountGrade(12999, mountGradeRows), 1);
+  assert.equal(mountGrade(13000, mountGradeRows), 2);
+  assert.equal(mountGrade(63999, mountGradeRows), 2);
+  assert.equal(mountGrade(64000, mountGradeRows), 3);
+  assert.equal(mountGrade(564999, mountGradeRows), 6);
+  assert.equal(mountGrade(565000, mountGradeRows), 7);
+  assert.equal(mountGrade(583260, mountGradeRows), 7);
+  assert.equal(mountGrade(739999, mountGradeRows), 7);
+  assert.equal(mountGrade(740000, mountGradeRows), 8);
+  assert.equal(mountGrade(0, []), 1);
+});
+
+test('training across a mount-grade boundary grants that grade\'s Normal mount', () => {
+  const account = accountFor({
+    inventory: [{ templateId: 208017, count: 40 }],
+    training: { powerGp: 12990, totalGp: 12990 },
+  });
+  const result = trainMount(account, { propertyType: 0, payType: 1, param1: 1 }, gradeGrantOptions);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.grantedMounts, [1006]);
+  assert.equal(account.gameState.mountTraining.totalGp, 13000);
+  assert.ok(ownedMountIds(account).includes(1006), 'Corcel Imperial is owned after crossing grade 2');
+  const granted = account.gameState.mountAvatars.find((entry) => Number(entry.mountTempId) === 1006);
+  assert.equal(granted.isExist, true);
+  assert.equal(granted.expairDate, '2000-01-01 00:00:00');
+});
+
+test('training without crossing a mount grade grants nothing', () => {
+  const account = accountFor({
+    inventory: [{ templateId: 208017, count: 40 }],
+    training: { powerGp: 100, totalGp: 100 },
+  });
+  const result = trainMount(account, { propertyType: 0, payType: 1, param1: 1 }, gradeGrantOptions);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.grantedMounts, []);
+  assert.deepEqual(ownedMountIds(account), [1000]);
+});
+
+test('a player already at mount grade 7 retroactively receives Normal mounts 2-7', () => {
+  // Dex's shape: grade 7 at 583260 total GP, starter mount only.
+  const account = accountFor({ training: { powerGp: 583260, totalGp: 583260 } });
+  const granted = grantNormalMountsForGrade(account, mountTemplates, mountGradeRows);
+  assert.deepEqual(granted, [1006, 2001, 3001, 4001, 5001, 6001]);
+  assert.deepEqual(ownedMountIds(account), [1000, 1006, 2001, 3001, 4001, 5001, 6001]);
+  const payload = mountAvatarListPayload(account.gameState, mountTemplates);
+  assert.ok(payload.avatarInfo.some((entry) => Number(entry.mountTempId) === 6001),
+    'Leão de Hades shows up in the Stables list');
+  assert.ok(payload.soulScore > 0, 'newly granted mounts count toward the mount value');
+  assert.deepEqual(grantNormalMountsForGrade(account, mountTemplates, mountGradeRows), [],
+    'a second grant is a no-op and never duplicates');
+  assert.deepEqual(ownedMountIds(account), [1000, 1006, 2001, 3001, 4001, 5001, 6001]);
+});
+
+test('mount grade 8 grants Dragão Azul-celeste and leaves card mounts untouched', () => {
+  const cardMount = mountTemplates.find((row) => Number(row.MountType) === 1 && Number(row.NeedItemId) > 0);
+  assert.ok(cardMount, 'a card mount template exists in the release data');
+  const account = accountFor({ training: { powerGp: 740000, totalGp: 740000 } });
+  account.gameState.mountAvatars.push({
+    mountTempId: Number(cardMount.TemplateId),
+    isExist: true,
+    activeDate: '2026-10-29 00:00:00',
+    expairDate: '2000-01-01 00:00:00',
+    starLevel: 0,
+    blessing: 0,
+  });
+  const before = ownedMountIds(account);
+  const granted = grantNormalMountsForGrade(account, mountTemplates, mountGradeRows);
+  assert.deepEqual(granted, [1006, 2001, 3001, 4001, 5001, 6001, 7001]);
+  assert.ok(ownedMountIds(account).includes(Number(cardMount.TemplateId)),
+    'the card mount is still owned after the grade grant');
+  assert.equal(ownedMountIds(account).filter((id) => id === Number(cardMount.TemplateId)).length, 1,
+    'the card mount is not duplicated');
+  assert.equal(ownedMountIds(account).length, before.length + 7);
+});
+
+test('training that crosses grade 8 grants the grade-8 mount only once', () => {
+  const account = accountFor({
+    inventory: [{ templateId: 208017, count: 40 }],
+    training: { powerGp: 369995, agilityGp: 370000, totalGp: 739995 },
+  });
+  const first = trainMount(account, { propertyType: 0, payType: 1, param1: 1 }, gradeGrantOptions);
+  assert.equal(first.ok, true);
+  assert.equal(account.gameState.mountTraining.totalGp, 740005);
+  assert.deepEqual(first.grantedMounts, [1006, 2001, 3001, 4001, 5001, 6001, 7001]);
+  const second = trainMount(account, { propertyType: 0, payType: 1, param1: 1 }, gradeGrantOptions);
+  assert.equal(second.ok, true);
+  assert.deepEqual(second.grantedMounts, [], 'the next training does not re-grant');
+  assert.equal(ownedMountIds(account).filter((id) => id === 7001).length, 1);
 });
 
 test('refining uses one duplicate mount card per click and follows the shipped star thresholds', () => {

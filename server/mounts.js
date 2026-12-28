@@ -221,6 +221,72 @@ function propertyGrade(exp, mountExpRows) {
   return Math.max(1, int(selected.Grades, 1));
 }
 
+// Overall mount grade ("Estábulos Nv.") from the total training GP, using the
+// Types=19 rows of t_s_upgradetemplate (grade 1 at 0 GP, grade 8 at 740000).
+function mountGrade(totalGp, mountGradeRows) {
+  const rows = rowsFor(mountGradeRows, 19);
+  const value = int(totalGp);
+  let selected = rows[0] || { Grades: 1, Data: 0 };
+  for (const row of rows) {
+    if (Number(row.Data) > value) break;
+    selected = row;
+  }
+  return Math.max(1, int(selected.Grades, 1));
+}
+
+function normalMountTemplates(mountTemplates = []) {
+  return (Array.isArray(mountTemplates) ? mountTemplates : [])
+    .filter((row) => row && Number(row.MountType) === 0
+      && Number(row.TemplateId) !== DEFAULT_MOUNT_TEMPLATE_ID
+      && int(row.Property2) >= 1)
+    .sort((left, right) => int(left.Property2) - int(right.Property2)
+      || Number(left.TemplateId) - Number(right.TemplateId));
+}
+
+// Grants the Normal (MountType 0) mounts earned by mount grade. Each Normal
+// mount's Property2 is the grade that unlocks it (1-8), so a player at a
+// grade owns every Normal mount up to that grade. The grade-1 mount (1000)
+// is owned by ensureStarterMount and is intentionally excluded here.
+// The grant is idempotent — mounts the player already owns are never
+// duplicated — and it also covers players who already sit at a grade
+// (retroactive grant: they receive every missing Normal mount up to their
+// current grade). Returns the templateIds granted by this call.
+function grantNormalMountsForGrade(account, mountTemplates = [], mountGradeRows = [], nowMs = Date.now()) {
+  if (!account) return [];
+  const gameState = account.gameState || {};
+  const grade = mountGrade(normalizedTraining(gameState.mountTraining).totalGp, mountGradeRows);
+  if (grade < 2) return [];
+  const activeDate = new Date(Number(nowMs)).toISOString().replace('T', ' ').slice(0, 19);
+  const nextMountAvatars = Array.isArray(gameState.mountAvatars) ? gameState.mountAvatars.slice() : [];
+  const granted = [];
+  for (const template of normalMountTemplates(mountTemplates)) {
+    const templateId = int(template.TemplateId);
+    if (int(template.Property2) > grade) break;
+    const existingIndex = nextMountAvatars.findIndex((entry) => Number(entry && entry.mountTempId) === templateId);
+    const existing = existingIndex >= 0 ? nextMountAvatars[existingIndex] : null;
+    if (existing && !mountEntryIsExpired(existing, Number(nowMs))) continue;
+    const grantedEntry = {
+      ...(existing || {}),
+      mountTempId: templateId,
+      isExist: true,
+      activeDate,
+      expairDate: '2000-01-01 00:00:00',
+      param1: int(existing && existing.param1),
+      param2: int(existing && existing.param2),
+      starLevel: Math.min(MOUNT_MAX_STAR_LEVEL, int(existing && existing.starLevel)),
+      blessing: int(existing && existing.blessing),
+    };
+    if (existingIndex >= 0) nextMountAvatars[existingIndex] = grantedEntry;
+    else nextMountAvatars.push(grantedEntry);
+    granted.push(templateId);
+  }
+  if (!granted.length) return [];
+  const nextState = { ...gameState, mountAvatars: nextMountAvatars };
+  nextState.mountSoulScore = mountSoulScore(nextState, mountTemplates);
+  account.gameState = nextState;
+  return granted;
+}
+
 function mountPropertyGradeLimit(account, playerGradeRows) {
   const rows = rowMap(playerGradeRows);
   const grade = int(account && account.grade, 1);
@@ -617,6 +683,7 @@ function trainMount(account, request, options = {}) {
     totalGp: training.totalGp + experienceAdded,
   };
   account.gameState = { ...gameState, inventory: nextInventory, mountTraining: nextTraining };
+  const grantedMounts = grantNormalMountsForGrade(account, options.mountTemplates, options.mountGradeRows);
   return {
     ok: true,
     resource: 'mount-training',
@@ -627,6 +694,7 @@ function trainMount(account, request, options = {}) {
     propertyAtCap: nextTraining[field] >= capExp,
     gradeBefore: grade,
     gradeAfter: grade,
+    grantedMounts,
   };
 }
 
@@ -704,7 +772,9 @@ module.exports = {
   changeActiveMount,
   ensureStarterMount,
   effectivePropertyGradeLimit,
+  grantNormalMountsForGrade,
   mountAvatarListPayload,
+  mountGrade,
   mountInfoPayload,
   mountKingListPayload,
   mountSoulScore,

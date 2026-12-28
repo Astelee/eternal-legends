@@ -265,6 +265,7 @@ const {
   activateMount,
   changeActiveMount,
   ensureStarterMount,
+  grantNormalMountsForGrade,
   effectivePropertyGradeLimit,
   mountAvatarListPayload: buildMountAvatarListPayload,
   mountInfoPayload: buildMountInfoPayload,
@@ -1785,6 +1786,7 @@ const mountPlayerGradeRows = new Map(mountUpgradeRows
   .filter((row) => Number(row.Types) === 17)
   .map((row) => [Number(row.Grades), row]));
 const mountPropertyExpRows = mountUpgradeRows.filter((row) => Number(row.Types) === 18);
+const mountGradeRows = mountUpgradeRows.filter((row) => Number(row.Types) === 19);
 const mountRefineRows = mountUpgradeRows.filter((row) => Number(row.Types) === 37);
 const dragonSoulUpgradeRows = mountUpgradeRows
   .filter((row) => Number(row.Types) === DRAGON_SOUL_TYPE);
@@ -59923,6 +59925,7 @@ function handleGamePacket(session, packet) {
       const result = trainMount(account, request, {
         mountTemplates,
         mountExpRows: mountPropertyExpRows,
+        mountGradeRows,
         playerGradeRows: mountPlayerGradeRows,
       });
       if (!result.ok) {
@@ -59952,6 +59955,10 @@ function handleGamePacket(session, packet) {
       sendBagUpdate(session, account, packet.clientId);
       sendPlayerInfo(session, account, packet.clientId);
       sendHeroInfo(session, account, packet.clientId);
+      if (Array.isArray(result.grantedMounts) && result.grantedMounts.length) {
+        sendGamePacket(session, 4427, gameProto.campaign.MountAvatarMsg,
+          mountAvatarListPayload(account), packet.clientId);
+      }
       sendQuestUpdate(session, account, packet.clientId);
       refreshBeginnerGuide(session, account, 7, packet.clientId);
       addEvent('mount-trained', {
@@ -59960,6 +59967,7 @@ function handleGamePacket(session, packet) {
         consumed: result.consumed,
         experienceAdded: result.experienceAdded,
         propertyGrade: result.propertyGrade,
+        grantedMounts: result.grantedMounts || [],
         mountInfoRecipientCount,
         armyRecipientCount: appearanceRefresh.armyRecipientCount,
         cloudCityRecipientCount: appearanceRefresh.cloudCityRecipientCount,
@@ -60161,9 +60169,14 @@ function handleGamePacket(session, packet) {
       traceGameProtocol('inbound', session, packet.code, packet.clientId, {});
       if (account) {
         const starterChanged = ensureStarterMount(account, mountTemplates);
+        // Retroactive grade grant: a player who already sits at a mount grade
+        // receives every Normal mount up to that grade the first time the
+        // Stables list is requested after this ships.
+        const grantedMounts = grantNormalMountsForGrade(account, mountTemplates, mountGradeRows);
         const previousKingProgress = JSON.stringify(account.gameState && account.gameState.mountKingProgress || []);
         const kingPayload = buildMountKingListPayload(account, mountTemplates, mountKingUpgradeRows);
-        if (starterChanged || previousKingProgress !== JSON.stringify(kingPayload.kingList)) saveAccount(account);
+        if (starterChanged || grantedMounts.length > 0
+          || previousKingProgress !== JSON.stringify(kingPayload.kingList)) saveAccount(account);
         session.account = account;
         const payload = mountAvatarListPayload(account);
         sendGamePacket(session, 4427, gameProto.campaign.MountAvatarMsg, payload, packet.clientId);
@@ -60173,6 +60186,7 @@ function handleGamePacket(session, packet) {
         addEvent('mount-avatar-list-served', {
           userId: account.userId,
           avatarCount: payload.avatarInfo.length,
+          grantedMounts,
         });
       }
       return;

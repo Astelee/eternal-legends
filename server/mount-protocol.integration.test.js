@@ -400,3 +400,196 @@ test('mount packets train attributes, refine owned mounts, and push live state w
     }
   }
 });
+
+test('a grade-7 player retroactively receives Normal mounts 2-7 and training across grade 8 grants Dragão Azul-celeste', {
+  timeout: 30000,
+}, async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-mount-grade-grant-'));
+  const databasePath = path.join(dataDir, 'game.sqlite');
+  const [gamePort, adminPort] = await Promise.all([freePort(), freePort()]);
+  const gameBase = `http://127.0.0.1:${gamePort}`;
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: path.join(dataDir, 'logs'),
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(gamePort),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  const received = [];
+  const packetErrors = [];
+  let socket;
+  const diagnostics = () => `${output}\nreceived codes: ${received.map((packet) => packet.code).join(',')}`
+    + `\npacket errors: ${packetErrors.map((error) => error.message).join('; ')}`;
+
+  try {
+    await waitFor(async () => {
+      try { return (await fetch(`${gameBase}/health`)).ok; } catch { return false; }
+    }, child, diagnostics, 'isolated server health');
+
+    const login = await registerAndLogin(gameBase, `mount-grade-${Date.now()}`);
+    assert.equal(login.status, 200);
+    const { account } = await login.json();
+
+    const setupDb = new DatabaseSync(databasePath);
+    const setupRow = setupDb.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
+    const setupState = JSON.parse(setupRow.game_state || '{}');
+    setupState.tutorialCompletedAt = Date.now();
+    setupState.inventory = [
+      { id: 1, templateId: 208017, count: 20000, bagType: 1, objectId: 0, pos: 0 },
+    ];
+    setupState.mountAvatars = [{
+      mountTempId: 1000,
+      isExist: true,
+      activeDate: '2026-10-29 00:00:00',
+      expairDate: '2000-01-01 00:00:00',
+      param1: 0,
+      param2: 0,
+      starLevel: 0,
+      blessing: 0,
+    }];
+    // Dex's shape: mount grade 7 at 583260 total GP (565000 threshold),
+    // spread across two attributes so each stays under its per-attribute cap.
+    setupState.mountTraining = {
+      powerGp: 300000, agilityGp: 283260, intellectGp: 0, physiqueGp: 0, totalGp: 583260,
+    };
+    setupDb.prepare(`UPDATE accounts SET grade = 30, has_character = 1, nick_name = ?,
+      sex = 1, job = 2, head_id = 4, game_state = ? WHERE user_id = ?`)
+      .run(`MountGradeTest${Date.now()}`, JSON.stringify(setupState), account.userId);
+    setupDb.close();
+
+    socket = new WebSocket(`ws://127.0.0.1:${gamePort}/ws/game`);
+    socket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    const rxKey = DEFAULT_KEY.slice();
+    socket.addEventListener('message', (event) => {
+      try {
+        const packet = transformPacket(Buffer.from(event.data), rxKey, false);
+        assert.equal(packet.readUInt16BE(0), 29099);
+        assert.equal(packet.readUInt16BE(2), packet.length);
+        assert.equal(packet.readUInt16BE(4), checksum(packet));
+        received.push({
+          code: packet.readUInt16BE(6),
+          clientId: packet.readInt32BE(8),
+          body: packet.subarray(20),
+        });
+      } catch (error) {
+        packetErrors.push(error);
+      }
+    });
+
+    let txKey = DEFAULT_KEY.slice();
+    const send = (code, messageType, payload, clientId) => {
+      const body = messageType ? Buffer.from(messageType.encode(payload).finish()) : Buffer.alloc(0);
+      socket.send(encodePacket(code, clientId, body, txKey));
+    };
+    send(20001, gameProto.player.LoginReqMsg, { playerId: account.userId, ekeys: DEFAULT_KEY }, 61);
+    txKey = DEFAULT_KEY.slice();
+    await waitFor(() => received.some((packet) => packet.code === 3), child, diagnostics, 'gateway login');
+    send(8224, gameProto.player.PlayerDataMsg, { army: true }, 60);
+    await waitFor(() => received.some((packet) => packet.code === 150)
+      && received.some((packet) => packet.code === 113), child, diagnostics, 'character initialization');
+
+    const decodeAvatars = (from, clientId) => gameProto.campaign.MountAvatarMsg.decode(
+      received.slice(from).find((packet) => packet.clientId === clientId && packet.code === 4427).body,
+    );
+    const avatarIds = (decoded) => decoded.avatarInfo.map((entry) => Number(entry.mountTempId));
+    const GRADE_7_MOUNTS = [1006, 2001, 3001, 4001, 5001, 6001];
+
+    // Opening the Stables retroactively grants every Normal mount up to grade 7.
+    const listStart = received.length;
+    send(8530, gameProto.campaign.MountAvatarMsg, {}, 70);
+    await waitFor(() => received.slice(listStart).some((packet) => packet.clientId === 70 && packet.code === 4427),
+      child, diagnostics, 'mount list retroactively grants grade mounts');
+    const retroactiveMounts = decodeAvatars(listStart, 70);
+    for (const templateId of GRADE_7_MOUNTS) {
+      assert.ok(avatarIds(retroactiveMounts).includes(templateId),
+        `opening the Stables grants mount ${templateId}`);
+    }
+    assert.equal(avatarIds(retroactiveMounts).includes(7001), false,
+      'Dragão Azul-celeste stays locked below mount grade 8');
+    let saved = readSavedState(databasePath, account.userId);
+    for (const templateId of GRADE_7_MOUNTS) {
+      assert.ok(saved.mountAvatars.some((entry) => Number(entry.mountTempId) === templateId),
+        `the retroactive grant of mount ${templateId} persists`);
+    }
+
+    // Training within grade 7 grants nothing new.
+    const trainStart = received.length;
+    send(8529, gameProto.campaign.MountEditMsg, { propertyType: 1, payType: 1, param1: 9999 }, 71);
+    await waitFor(() => received.slice(trainStart).some((packet) => packet.clientId === 71 && packet.code === 4426),
+      child, diagnostics, 'training inside grade 7');
+    saved = readSavedState(databasePath, account.userId);
+    assert.equal(saved.mountTraining.totalGp, 683250);
+    assert.equal(saved.mountAvatars.some((entry) => Number(entry.mountTempId) === 7001), false,
+      'training inside grade 7 does not grant the grade-8 mount');
+
+    // Training across the grade-8 threshold (740000 total GP) grants Dragão Azul-celeste.
+    const crossStart = received.length;
+    send(8529, gameProto.campaign.MountEditMsg, { propertyType: 0, payType: 1, param1: 5675 }, 72);
+    await waitFor(() => received.slice(crossStart).some((packet) => packet.clientId === 72 && packet.code === 4427)
+      && received.slice(crossStart).some((packet) => packet.clientId === 72 && packet.code === 4426),
+    child, diagnostics, 'training across grade 8 pushes the granted mount to the client');
+    const crossedMounts = decodeAvatars(crossStart, 72);
+    assert.ok(avatarIds(crossedMounts).includes(7001),
+      'crossing mount grade 8 grants Dragão Azul-celeste');
+    saved = readSavedState(databasePath, account.userId);
+    assert.equal(saved.mountTraining.totalGp, 740000);
+    assert.ok(saved.mountAvatars.some((entry) => Number(entry.mountTempId) === 7001),
+      'the grade-8 grant persists');
+
+    // Reopening the Stables never duplicates a granted mount.
+    const relistStart = received.length;
+    send(8530, gameProto.campaign.MountAvatarMsg, {}, 73);
+    await waitFor(() => received.slice(relistStart).some((packet) => packet.clientId === 73 && packet.code === 4427),
+      child, diagnostics, 'mount list after the grade grants');
+    const listedMounts = decodeAvatars(relistStart, 73);
+    for (const templateId of [...GRADE_7_MOUNTS, 7001]) {
+      assert.equal(avatarIds(listedMounts).filter((id) => id === templateId).length, 1,
+        `reopening the Stables keeps exactly one mount ${templateId}`);
+    }
+    saved = readSavedState(databasePath, account.userId);
+    for (const templateId of [...GRADE_7_MOUNTS, 7001]) {
+      assert.equal(saved.mountAvatars.filter((entry) => Number(entry.mountTempId) === templateId).length, 1,
+        `the persisted grant of mount ${templateId} stays a single entry`);
+    }
+    assert.equal(socket.readyState, WebSocket.OPEN, 'grade grants do not disconnect the client');
+    assert.deepEqual(packetErrors, []);
+  } finally {
+    if (socket && socket.readyState < WebSocket.CLOSING) {
+      await new Promise((resolve) => {
+        socket.addEventListener('close', resolve, { once: true });
+        socket.close();
+        setTimeout(resolve, 1000).unref();
+      });
+    }
+    if (child.exitCode === null) child.kill('SIGTERM');
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      child.once('exit', resolve);
+      setTimeout(() => {
+        if (child.exitCode === null) child.kill('SIGKILL');
+        resolve();
+      }, 3000).unref();
+    });
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        fs.rmSync(dataDir, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        if (attempt === 3 || error.code !== 'EPERM') throw error;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+  }
+});
