@@ -37,166 +37,31 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
       var vanillaLogo = target.__wartuneUltraVanillaLogo || target._children[0];
       target.__wartuneUltraVanillaLogo = vanillaLogo;
       if (vanillaLogo) vanillaLogo.visible = false;
-
-      var fallback = target.__wartuneUltraLogoFallback;
-      if (!fallback) {
-        fallback = new Laya.Sprite();
-        fallback.name = 'wartuneUltraLogoStaticFallback';
-        fallback.visible = false;
-        target.__wartuneUltraLogoFallback = fallback;
-        target.addChild(fallback);
-        try {
-          Laya.loader.load('res/game/logo/wartune-ultra-z.png', Laya.Handler.create(null, function(texture) {
-            if (!texture) {
-              window.__wartuneUltraLogoFallbackError = 'Could not load the static custom logo texture';
-              if (!target.__wartuneUltraLogoMounted && vanillaLogo) vanillaLogo.visible = true;
-              return;
-            }
-            if (target.__wartuneUltraLogoMounted) return;
-            var fallbackScale = Math.min((target.width - 12) / 1774, (target.height - 24) / 887);
-            var fallbackWidth = 1774 * fallbackScale;
-            var fallbackHeight = 887 * fallbackScale;
-            var fallbackFrame = Laya.Texture.createFromTexture(texture, 0, 0, 1774, 887);
-            fallback.graphics.drawTexture(
-              fallbackFrame,
-              (target.width - fallbackWidth) / 2,
-              (target.height - fallbackHeight) / 2,
-              fallbackWidth,
-              fallbackHeight
-            );
-            fallback.visible = true;
-          }), null, Laya.Loader.IMAGE);
-        } catch (fallbackError) {
-          window.__wartuneUltraLogoFallbackError = String(fallbackError && fallbackError.message || fallbackError);
-        }
-      }
-      var template = window.__wartuneUltraLogoTemplate;
-      if (!template) {
-        template = new Laya.Templet();
-        window.__wartuneUltraLogoTemplate = template;
-        template.once(Laya.Event.COMPLETE, template, function() {
-          window.__wartuneUltraLogoReady = true;
-          if (window.__wartuneUltraLogoWaiters) {
-            window.__wartuneUltraLogoWaiters.splice(0).forEach(function(waiter) { waiter(); });
-          }
-        });
-        template.once(Laya.Event.ERROR, template, function() {
-          window.__wartuneUltraLogoFailed = true;
-          window.__wartuneUltraLogoPending = false;
-        });
-        template.loadAni('res/game/logo/wartune-ultra-z.sk');
-      }
-      var mount = function() {
-        if (window.__wartuneUltraLogoFailed || !window.__wartuneUltraLogoReady) {
-          window.__wartuneUltraLogoPending = false;
+      // Eternal Legends crest (512x512) in place of the Wartune Ultra logo.
+      // The crest is square, so it is scaled to the logo slot height and
+      // centered; no Wartune skeleton animation is loaded anymore.
+      Laya.loader.load('res/game/logo/eternal-legends-crest.png', Laya.Handler.create(null, function(texture) {
+        window.__wartuneUltraLogoPending = false;
+        if (!texture) {
+          window.__wartuneUltraLogoFallbackError = 'Could not load the Eternal Legends crest texture';
+          if (!target.__wartuneUltraLogoMounted && vanillaLogo) vanillaLogo.visible = true;
           return;
         }
         try {
-          var armature = template.buildArmature(1);
-          var scale = Math.min((target.width - 12) / 1774, (target.height - 24) / 887);
-          armature.scale(scale, scale);
-          armature.pos(target.width / 2, target.height / 2);
-          var oldShimmer = armature.getSlotByName('shimmerSlot');
-          if (oldShimmer) oldShimmer.showDisplayByIndex(-1);
-          if (vanillaLogo) vanillaLogo.visible = false;
-          target.addChild(armature);
-          armature.play(0, true);
-          target.scrollRect = new Laya.Rectangle(0, 0, target.width, target.height);
-
-          var baseTexture = template.getTexture('wartune-ultra-z.png');
-          var logoArtwork = new Laya.Sprite();
-          var artworkWidth = 1774 * scale;
-          var artworkHeight = 887 * scale;
-          var artworkFrame = Laya.Texture.createFromTexture(baseTexture, 0, 0, 1774, 887);
-          logoArtwork.graphics.drawTexture(
-            artworkFrame,
-            (target.width - artworkWidth) / 2,
-            (target.height - artworkHeight) / 2,
-            artworkWidth,
-            artworkHeight
-          );
-          target.addChild(logoArtwork);
-          if (target.__wartuneUltraLogoFallback) target.__wartuneUltraLogoFallback.visible = false;
-          var logoMask = new Laya.Sprite();
-          var baseRow = artworkFrame;
-          var artWidth = artworkWidth;
-          var artHeight = artworkHeight;
-          logoMask.graphics.drawTexture(
-            baseRow,
-            (target.width - artWidth) / 2,
-            (target.height - artHeight) / 2,
-            artWidth,
-            artHeight
-          );
-          var sparkleTexture = window.__wartuneUltraSparkleTexture;
-          if (!sparkleTexture) {
-            var sparkleCanvas = new Laya.HTMLCanvas(true);
-            sparkleCanvas.size(64, 64);
-            var sparkleContext = sparkleCanvas.source.getContext('2d');
-            var halo = sparkleContext.createRadialGradient(32, 32, 0, 32, 32, 31);
-            halo.addColorStop(0, 'rgba(255,255,238,0.24)');
-            halo.addColorStop(0.16, 'rgba(255,238,180,0.18)');
-            halo.addColorStop(0.46, 'rgba(255,195,72,0.055)');
-            halo.addColorStop(1, 'rgba(255,186,48,0)');
-            sparkleContext.fillStyle = halo;
-            sparkleContext.fillRect(0, 0, 64, 64);
-            sparkleContext.fillStyle = 'rgba(255,255,246,0.96)';
-            sparkleContext.beginPath();
-            sparkleContext.moveTo(32, 6); sparkleContext.quadraticCurveTo(35, 27, 58, 32);
-            sparkleContext.quadraticCurveTo(35, 35, 32, 58); sparkleContext.quadraticCurveTo(29, 35, 6, 32);
-            sparkleContext.quadraticCurveTo(29, 27, 32, 6); sparkleContext.fill();
-            sparkleTexture = sparkleCanvas.getTexture();
-            window.__wartuneUltraSparkleTexture = sparkleTexture;
-            window.__wartuneUltraSparkleCanvas = sparkleCanvas;
-          }
-
-          var glintPoints = [
-            { x: 112, y: 133, size: 34, period: 3700, offset: 0 },
-            { x: 194, y: 145, size: 32, period: 4300, offset: 900 },
-            { x: 292, y: 128, size: 33, period: 3900, offset: 2050 },
-            { x: 405, y: 144, size: 32, period: 4500, offset: 1450 },
-            { x: 491, y: 135, size: 34, period: 4100, offset: 2900 },
-            { x: 264, y: 221, size: 32, period: 4400, offset: 700 },
-            { x: 351, y: 245, size: 34, period: 3800, offset: 2500 }
-          ];
-          var glintLayer = new Laya.Sprite();
-          glintLayer.mask = logoMask;
-          target.addChild(glintLayer);
-          var glints = glintPoints.map(function(point) {
-            var sprite = new Laya.Sprite();
-            var size = point.size;
-            sprite.graphics.drawTexture(sparkleTexture, -size / 2, -size / 2, size, size);
-            sprite.pos(point.x, point.y);
-            sprite.alpha = 0;
-            glintLayer.addChild(sprite);
-            return { sprite: sprite, point: point };
-          });
-          var glintStart = Date.now();
-          Laya.timer.frameLoop(1, target, function() {
-            if (oldShimmer && oldShimmer.displayIndex !== -1) oldShimmer.showDisplayByIndex(-1);
-            var elapsed = Date.now() - glintStart;
-            glints.forEach(function(entry) {
-              var point = entry.point;
-              var phase = ((elapsed + point.offset) % point.period) / point.period;
-              var pulse = phase < 0.14 ? Math.sin(Math.PI * phase / 0.14) : 0;
-              entry.sprite.alpha = pulse * 0.7;
-              var scalePulse = 0.88 + pulse * 0.2;
-              entry.sprite.scale(scalePulse, scalePulse);
-            });
-          });
+          var crest = new Laya.Sprite();
+          crest.name = 'eternalLegendsLogoCrest';
+          var scale = Math.min((target.width - 12) / 512, (target.height - 24) / 512);
+          var size = 512 * scale;
+          var frame = Laya.Texture.createFromTexture(texture, 0, 0, 512, 512);
+          crest.graphics.drawTexture(frame, (target.width - size) / 2, (target.height - size) / 2, size, size);
+          target.addChild(crest);
           target.__wartuneUltraLogoMounted = true;
           window.__wartuneUltraLogoMounted = true;
-          window.__wartuneUltraLogoPending = false;
         } catch (error) {
           window.__wartuneUltraLogoError = String(error && error.message || error);
-          window.__wartuneUltraLogoPending = false;
+          if (!target.__wartuneUltraLogoMounted && vanillaLogo) vanillaLogo.visible = true;
         }
-      };
-      if (window.__wartuneUltraLogoReady) mount();
-      else {
-        window.__wartuneUltraLogoWaiters = window.__wartuneUltraLogoWaiters || [];
-        window.__wartuneUltraLogoWaiters.push(mount);
-      }
+      }), null, Laya.Loader.IMAGE);
     } catch (error) {
       window.__wartuneUltraLogoError = String(error && error.message || error);
       window.__wartuneUltraLogoPending = false;

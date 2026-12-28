@@ -10451,15 +10451,18 @@ function serveStatic(req, res, url) {
           const loginLogoPatchPath = require.resolve('./login-logo-client-patch');
           delete require.cache[loginLogoPatchPath];
           const { patchLoginLogoClientBundle } = require(loginLogoPatchPath);
+          const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
+          delete require.cache[switchAccountPatchPath];
+          const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
           const campaignRoomSelectionPatchPath = require.resolve('./campaign-room-selection-client-patch');
           delete require.cache[campaignRoomSelectionPatchPath];
           const { patchCampaignRoomSelectionClientBundle } = require(campaignRoomSelectionPatchPath);
           const coreStatPatchPath = require.resolve('./core-stat-derived-client-patch');
           delete require.cache[coreStatPatchPath];
           const { patchCoreStatDerivedClientBundle } = require(coreStatPatchPath);
-          const gameBoxAndLogoBundle = patchLoginLogoClientBundle(
+          const gameBoxAndLogoBundle = patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGameBoxScheduleBundle(fashionReadyBundle),
-          );
+          ));
           const roomSelectionBundle = patchCampaignRoomSelectionClientBundle(gameBoxAndLogoBundle);
           const patched = Buffer.from(patchCoreStatDerivedClientBundle(roomSelectionBundle));
           const farmPanelPatchPath = require.resolve('./farm-panel-client-patch');
@@ -10587,6 +10590,9 @@ function serveStatic(req, res, url) {
           const loginLogoPatchPath = require.resolve('./login-logo-client-patch');
           delete require.cache[loginLogoPatchPath];
           const { patchLoginLogoClientBundle } = require(loginLogoPatchPath);
+          const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
+          delete require.cache[switchAccountPatchPath];
+          const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
           const localClient = patchTutorialClientBundle(source.toString('utf8'));
           const rechargeClient = patchFirstRechargeClientBundle(localClient);
           const campaignClient = patchCampaignBlitzClientBundle(rechargeClient);
@@ -10625,9 +10631,9 @@ function serveStatic(req, res, url) {
           const persistentFixClient = applyPersistentClientFixes(bagJobClient, 'legacy');
           const bagRenderClient = patchBagRenderClientBundle(persistentFixClient);
           const lostTowerClient = patchLostTowerClientBundle(bagRenderClient);
-          patched = Buffer.from(patchLoginLogoClientBundle(
+          patched = Buffer.from(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGuardArenaClientBundle(lostTowerClient),
-          ));
+          )));
         }
         catch (patchError) {
           console.error('Could not apply the local tutorial handoff patch:', patchError.message);

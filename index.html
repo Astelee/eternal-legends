@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Wartune Ultra (local)</title>
+  <title>Eternal Legends</title>
   <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="renderer" content="webkit">
   <style>
@@ -22,7 +22,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     .gate-gear svg{width:24px;height:24px}
     .gate-inner{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(340px,440px);gap:28px;align-items:center;width:min(100%,1060px);margin:auto;padding:26px 30px;box-sizing:border-box}
     .gate-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 8px}
-    .gate-logo{display:block;width:min(430px,86vw);height:auto;filter:drop-shadow(0 12px 26px rgba(0,0,0,.7)) drop-shadow(0 0 30px rgba(222,177,89,.22))}
+    .gate-logo{display:block;width:auto;height:min(150px,22vh);filter:drop-shadow(0 12px 26px rgba(0,0,0,.7)) drop-shadow(0 0 30px rgba(222,177,89,.22))}
     .gate-title{margin:14px 0 4px;color:#f0d79a;font:800 clamp(26px,4.4vw,40px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:.14em;text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 26px rgba(222,177,89,.28)}
     .gate-subtitle{margin:0 0 4px;color:#d8b978;font:700 12px/1.6 Georgia,"Times New Roman",serif;letter-spacing:.34em;text-transform:uppercase;text-shadow:0 1px 8px rgba(0,0,0,.75)}
     .gate-divider{display:block;width:min(264px,62vw);height:auto;margin:10px 0 8px;opacity:.96;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
@@ -88,6 +88,9 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     .volume-row.disabled{opacity:.45}
     .settings-note{margin:6px 0 16px;color:#9a917c;font-size:11px;line-height:1.6}
     .settings-saved{min-height:18px;margin:0 0 4px;text-align:center;color:#b7df9b;font-size:12px}
+    .settings-account-btn{flex:0 0 auto;min-height:38px;padding:0 16px;border:1px solid rgba(214,177,105,.4);border-radius:8px;background:linear-gradient(180deg,#3a1d18,#241210);color:#d4c3a1;font:700 13px Georgia,"Times New Roman",serif;letter-spacing:.04em;cursor:pointer;white-space:nowrap}
+    .settings-account-btn:hover{border-color:#d2a75e;color:#f4e6c9}
+    .settings-account-btn:disabled{opacity:.55;cursor:not-allowed}
     /* ---- Intro pós-login ---- */
     .game-intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;box-sizing:border-box;color:#f5ecd9}
     .game-intro[hidden]{display:none}
@@ -118,14 +121,14 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       .gate-heroine{display:none}
       .gate-pegasus{position:static;width:min(150px,38vw);margin:0 auto 2px;order:-1}
       .gate-hero{order:-1}
-      .gate-logo{width:min(300px,80vw)}
+      .gate-logo{height:min(120px,18vh)}
       .gate-title{font-size:26px;margin-top:8px}
       .gate-tagline{display:none}
       .gate-inner{padding-top:14px}
     }
     @media(max-height:620px) and (orientation:landscape){
       .gate-heroine{height:min(78vh,560px)}
-      .gate-logo{width:min(300px,60vw)}
+      .gate-logo{height:min(110px,20vh)}
       .gate-title{font-size:24px;margin-top:6px}
       .gate-tagline{display:none}
       .gate-inner{padding:12px 24px;gap:20px}
@@ -144,7 +147,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
   </button>
   <div class="gate-inner">
     <div class="gate-hero">
-      <img class="gate-logo" src="res/game/logo/wartune-ultra-z.png" alt="Wartune Ultra">
+      <img class="gate-logo" src="res/game/logo/eternal-legends-crest.png" alt="Eternal Legends">
       <h1 class="gate-title">ETERNAL LEGENDS</h1>
       <p class="gate-subtitle">MMORPG de Fantasia Medieval</p>
       <img class="gate-divider" src="res/game/login-web/divider-gold.png" alt="" aria-hidden="true">
@@ -223,6 +226,13 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       <div class="settings-row">
         <label for="setting-reduce-motion">Reduzir animações da tela de login<small>Desliga as partículas douradas</small></label>
         <span class="switch"><input id="setting-reduce-motion" type="checkbox"><span class="track" aria-hidden="true"></span></span>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h3>Conta</h3>
+      <div class="settings-row">
+        <label>Conta atual<small id="settings-account-name">Nenhuma conta conectada</small></label>
+        <button id="settings-switch-account" class="settings-account-btn" type="button">Mudar de conta</button>
       </div>
     </div>
     <p class="settings-note">As opções de áudio e efeitos do cenário usam o mesmo sistema de configurações do jogo e valem para sua conta ao entrar.</p>
@@ -323,6 +333,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     gameScript.onerror = function () {
       window.__localGameStarted = false;
       try { fetch('/clientlog', { method: 'POST', body: JSON.stringify({ kind: 'error', msg: 'Could not load index.js after account authentication.' }) }); } catch (error) {}
+      if (typeof window.__elGameLoadFailed === 'function') { try { window.__elGameLoadFailed(); } catch (error) {} }
     };
     document.body.appendChild(gameScript);
   };
@@ -385,6 +396,28 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       ready.hidden = false;
       readyMessage.textContent = text || 'Você entrou como ' + username + '. Continue para abrir o jogo.';
     }
+    // Vai direto para o cliente e a tela de "Começar jogo", como no cliente
+    // oficial: depois de entrar na conta não há um passo intermediário.
+    // A navegação para ?user=&from=WAN recarrega a página e o carregamento
+    // automático (abaixo) abre o jogo. O painel "Continuar para o jogo"
+    // continua existindo só como retorno (ex.: voltar do jogo, ou se o
+    // cliente falhar ao carregar).
+    function goToGame(accountName) {
+      var query = new URLSearchParams(location.search);
+      if (query.get('user') === accountName && query.get('from') === 'WAN') {
+        gate.hidden = true;
+        window.startLocalGame();
+        return;
+      }
+      location.href = '/?user=' + encodeURIComponent(accountName) + '&from=WAN';
+    }
+    // Se o cliente falhar ao carregar depois do avanço automático, volta a
+    // mostrar a tela de conta com o botão "Continuar para o jogo".
+    window.__elGameLoadFailed = function () {
+      gate.hidden = false;
+      var accountName = readStored('localAccountUsername');
+      if (accountName) showReady(accountName, 'Não foi possível carregar o jogo. Toque em "Continuar para o jogo" para tentar novamente.');
+    };
 
     function setMode(nextMode) {
       mode = nextMode;
@@ -455,9 +488,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
           return;
         }
         storeAccount(result.token, result.account);
-        showReady(result.account.userName, result.account.hasCharacter
-          ? 'Você entrou como ' + result.account.userName + '. Continue para abrir o jogo.'
-          : 'Você entrou como ' + result.account.userName + '. Continue para criar seu personagem no jogo.');
+        goToGame(result.account.userName);
       } catch (error) {
         message.textContent = translateError(error.message) || 'Não foi possível falar com o servidor.';
         message.dataset.tone = 'error';
@@ -469,19 +500,14 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     document.getElementById('launch-game').addEventListener('click', function () {
       var accountName = readStored('localAccountUsername');
       if (!accountName) { setMode('login'); form.hidden = false; tabs.hidden = false; ready.hidden = true; return; }
-      var query = new URLSearchParams(location.search);
-      if (query.get('user') !== accountName || query.get('from') !== 'WAN') {
-        location.href = '/?user=' + encodeURIComponent(accountName) + '&from=WAN';
-        return;
-      }
-      gate.hidden = true;
-      window.startLocalGame();
+      goToGame(accountName);
     });
-    logout.addEventListener('click', async function () {
+    // Encerra a sessão (revoga no servidor e limpa o token) e volta para a
+    // tela de login. Usado pelo "Sair" e pelo "Mudar de conta" da engrenagem.
+    async function performLogout(button) {
       var token = readStored('localAccountToken');
       var usernameBeforeLogout = readStored('localAccountUsername');
-      logout.disabled = true;
-      logout.textContent = 'Saindo…';
+      if (button) { button.disabled = true; button.textContent = 'Saindo…'; }
       var revoked = false;
       try {
         var response = await fetch('/api/auth/logout', {
@@ -502,7 +528,10 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         ? 'Você saiu. Seu personagem e seu progresso estão salvos.'
         : 'Você saiu neste navegador. O servidor não confirmou o encerramento da sessão.');
       location.reload();
-    });
+    }
+    logout.addEventListener('click', function () { performLogout(logout); });
+    var switchAccountBtn = document.getElementById('settings-switch-account');
+    if (switchAccountBtn) switchAccountBtn.addEventListener('click', function () { performLogout(switchAccountBtn); });
     var savedToken = readStored('localAccountToken');
     var logoutNotice = sessionStorage.getItem('localLogoutNotice');
     if (logoutNotice) {
@@ -527,7 +556,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
             store.setItem('localAccountNickname', result.account.nickName || result.account.userName);
             if (result.account.userId) store.setItem('localAccountUserId', String(result.account.userId));
           } catch (error) {}
-          var query = new URLSearchParams(location.search);
           var reloadedFromGame = false;
           try { reloadedFromGame = sessionStorage.getItem('localGameWasRunning') === '1'; } catch (error) {}
           if (reloadedFromGame) {
@@ -536,9 +564,9 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
             // instead of auto-starting, so the player can switch accounts.
             try { sessionStorage.removeItem('localGameWasRunning'); } catch (error) {}
           }
-          if (!reloadedFromGame && query.get('user') === result.account.userName && query.get('from') === 'WAN') {
-            gate.hidden = true;
-            window.startLocalGame();
+          if (!reloadedFromGame) {
+            // Sessão lembrada: vai direto para o jogo (tela de "Começar jogo").
+            goToGame(result.account.userName);
             return;
           }
           showReady(result.account.userName, result.account.hasCharacter
@@ -669,6 +697,12 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       els.sceneFx.checked = !!s.sceneFx;
       els.reduceMotion.checked = !!s.reduceMotion;
       applyReduceMotion(s.reduceMotion);
+      var accountName = '';
+      try { accountName = sessionStorage.getItem('localAccountUsername') || localStorage.getItem('localAccountUsername') || ''; } catch (error) {}
+      var accountNameEl = document.getElementById('settings-account-name');
+      if (accountNameEl) accountNameEl.textContent = accountName ? ('Conectado como ' + accountName) : 'Nenhuma conta conectada';
+      var switchBtn = document.getElementById('settings-switch-account');
+      if (switchBtn) switchBtn.disabled = !accountName;
     }
     function collectSettings() {
       return {
