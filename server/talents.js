@@ -143,9 +143,20 @@ function talentSkillUpgradeResult(account, request, skillTemplates) {
   if (!Number.isInteger(index) || index < 0) return { ok: false, reason: 'invalid-talent-skill-index' };
 
   const tree = state.trees[String(state.index)];
+  // A branch root (MasterType 100) can only be upgraded while its branch is
+  // selected. But when no branch was ever selected (currentBranch 0), the
+  // player is stuck: every branch root is rejected, and since every base
+  // node requires its branch root, nothing in the whole talent tree can be
+  // leveled at all. The client defaults to branch 1002 when the panel
+  // opens, so auto-select the skill's branch on the first upgrade instead
+  // of rejecting — the player is clearly choosing that branch by tapping it.
   if (Number(target.MasterType) === 100
     && Number(target.SonType) !== Number(tree.currentBranch)) {
-    return { ok: false, reason: 'talent-branch-not-selected' };
+    if (Number(tree.currentBranch) === 0) {
+      tree.currentBranch = Number(target.SonType);
+    } else {
+      return { ok: false, reason: 'talent-branch-not-selected' };
+    }
   }
   const sameTalentFamily = (row) => row
     && Number(row.MasterType) === Number(target.MasterType)
