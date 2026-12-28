@@ -196,11 +196,28 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
   }
   if (!levelMap.has(fashionGrade + 1)) fashionGp = 0;
 
+  // Auto-equip a newly unlocked style in its appearance slot, like the
+  // official game: activating a fashion puts it on the character, so the
+  // unlock is visible immediately instead of silently joining the book.
+  // Duplicates and materials do not change the outfit. The other slots
+  // are preserved from the previous appearance.
+  let fashionAppearance = null;
+  if (collectionUnlocked) {
+    const slotField = Object.entries(FASHION_SLOT_FIELDS)
+      .find(([, slotSonType]) => slotSonType === sonType)?.[0];
+    if (slotField) {
+      const previousAppearance = gameState.fashionAppearance
+        && typeof gameState.fashionAppearance === 'object' ? gameState.fashionAppearance : {};
+      fashionAppearance = { ...previousAppearance, [slotField]: templateId };
+    }
+  }
+
   account.gameState = {
     ...gameState,
     inventory,
     unlockedFashionIds: [...unlocked].sort((left, right) => left - right),
     ...(collectionUnlocked ? { fashionBookSeenIds: seenIdsBeforeUnlock } : {}),
+    ...(fashionAppearance ? { fashionAppearance } : {}),
     fashionGrade,
     fashionGp,
   };
@@ -214,6 +231,7 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
     collectionUnlocked,
     newlyUnlockedTemplateIds: collectionUnlocked ? [templateId] : [],
     unlockedFashionIds: [...unlocked].sort((left, right) => left - right),
+    fashionAppearance,
     experienceAdded: experience,
     fashionGrade,
     fashionGp,
@@ -475,32 +493,34 @@ function fashionBookPayload(account, itemTemplates, skillTemplates) {
   // The collection is a full catalog: every fashion in the game, so the
   // player can SEE the styles he does not own yet. But the two lists
   // play different roles client-side, and mixing them up is what made
-  // every style look acquired:
+  // every bag style look activated:
   // - `info` drives bookList (tempId -> isSwitch). The client treats a
-  //   style as owned/active only when its id is a key in bookList, so
-  //   `info` must list ONLY the styles the player owns (activated +
-  //   physical pieces in the bag). Putting an unowned style here made
-  //   the client render it in full color, as if acquired.
+  //   style as owned/active when its id is a key in bookList, and the
+  //   bag stamps such a style "Ativado". So `info` must list ONLY the
+  //   styles the player actually unlocked by engulfing them. A physical
+  //   piece sitting in the bag is NOT unlocked: engulfing consumes the
+  //   piece, so a fashion item in the bag is by definition not yet
+  //   activated, and putting it in `info` made the client stamp every
+  //   bag fashion "Ativado" the moment the book synced after one engulf.
   // - `fashionIds` is the display list. An id here that is NOT in
   //   bookList is rendered by the client in black and white (the
   //   not-owned group), which is how an unactivated style should look.
   //   (It is only dropped when bookList is null AND Property3 == 1;
   //   every fashion template has Property3 == 0, so none are dropped.)
-  // So: owned styles go in `info` AND first in `fashionIds`; the styles
-  // he does not own go only in `fashionIds`, after the owned ones.
+  // So: unlocked styles go in `info` AND first in `fashionIds`; the
+  // styles he does not own yet (including physical pieces in the bag)
+  // go only in `fashionIds`, after the unlocked ones.
   // Equipping still requires owning the piece (validateFashionAppearance),
-  // so this only makes the styles visible, it does not grant them.
+  // so this only changes what the collection reports as activated.
   const ownedIds = ownedFashionTemplateIds(account, itemTemplates);
   const ownedSet = new Set(ownedIds);
   const allIds = allFashionTemplateIds(itemTemplates);
-  // "Seen" only ever covers activated styles: a bag-only style has never
-  // been in the collection, so it stays marked as new (isSwitch false).
   const unlockedIds = unlockedFashionTemplateIds(account, itemTemplates);
   const seenIds = new Set(seenFashionTemplateIds(account, itemTemplates, unlockedIds));
   const appraisals = fashionAppraisalEntries(account, itemTemplates, skillTemplates);
   return {
     templateId: 0,
-    info: ownedIds.map((tempId) => ({
+    info: unlockedIds.map((tempId) => ({
       tempId,
       isSwitch: seenIds.has(tempId),
       appraisalSkill: appraisals.get(tempId) || 0,

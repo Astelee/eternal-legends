@@ -302,6 +302,7 @@ const {
   fashionInfoPayload,
   fashionBookPayload,
   ownedFashionTemplateIds,
+  unlockedFashionTemplateIds,
   fashionAppraisalSkillIds,
   tryIdentifyFashion,
   markFashionBookSeen,
@@ -58775,6 +58776,21 @@ function handleGamePacket(session, packet) {
       sendFashionAppearance(session, account, packet.clientId);
       sendGamePacket(session, 4542, gameProto.fashion.FashionMsg,
         fashionBookPayload(account, itemTemplates, skillTemplates), packet.clientId);
+      if (result.collectionUnlocked) {
+        // Engulfing a new style unlocks it in the collection and equips it
+        // (see tryEngulfFashionItem), but the client shows no feedback for
+        // the unlock itself. Name the style in a chat message so the
+        // player can see the activation happened.
+        const unlockedTemplate = itemTemplates.get(Number(result.templateId));
+        const styleName = unlockedTemplate
+          ? String(unlockedTemplate.TemplateName_pt || unlockedTemplate.TemplateName_en
+            || unlockedTemplate.TemplateName || '').trim() : '';
+        sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+          encodeMsg: styleName
+            ? `Nova moda desbloqueada: ${styleName}!`
+            : 'Nova moda desbloqueada na coleção!',
+        }, packet.clientId);
+      }
       sendPlayerInfo(session, account, packet.clientId);
       const hero = heroInfoPayload(account);
       if (hero) sendGamePacket(session, 113, gameProto.army.SimpleHeroInfoMsg, hero, packet.clientId);
@@ -60016,11 +60032,13 @@ function handleGamePacket(session, packet) {
               balensSpent: result.balensSpent,
               boundBalensSpent: result.boundBalensSpent,
               secretStonesSpent: result.secretStonesSpent,
+              scoreSpent: result.scoreSpent || 0,
             });
           } else {
             const reasonMessages = {
               'insufficient-balens': 'You do not have enough Balens for this purchase.',
               'insufficient-secret-stone': 'You do not have enough Secret Stones for this exchange.',
+              'insufficient-shop-score': 'You do not have enough Mystery Shop points for this exchange. Refresh the shop to earn more.',
               'outer-city-shop-offer-not-found': 'This shop offer is no longer available.',
               'outer-city-shop-already-bought': 'You already bought this offer.',
               'outer-city-shop-not-eligible': 'Your level does not meet this offer.',
@@ -60051,13 +60069,14 @@ function handleGamePacket(session, packet) {
               outerCityShopInfoPayload(account), packet.clientId);
             sendPlayerInfo(session, account, packet.clientId);
             sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-              encodeMsg: 'The Mystery Shop offers have been refreshed.',
+              encodeMsg: `The Mystery Shop offers have been refreshed. +${result.scoreGranted || 0} shop points.`,
             }, packet.clientId);
             addEvent('outer-city-shop-refreshed', {
               userId: Number(account.userId) || 0,
               refreshCount: result.refreshCount,
               balensSpent: result.balensSpent,
               boundBalensSpent: result.boundBalensSpent,
+              scoreGranted: result.scoreGranted || 0,
             });
           } else {
             sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
@@ -60108,6 +60127,7 @@ function handleGamePacket(session, packet) {
             refreshCount: result.refreshCount,
             balensSpent: result.balensSpent,
             boundBalensSpent: result.boundBalensSpent,
+            scoreGranted: result.scoreGranted || 0,
             via: 'shop-fresh-req',
           });
         } else {
@@ -62361,6 +62381,10 @@ async function handleApi(req, res, url) {
           balens: Math.max(0, Math.floor(Number(gameState.balens ?? gameState.point) || 0)),
           boundBalens: Math.max(0, Math.floor(Number(gameState.boundBalens ?? gameState.giftToken) || 0)),
           adminCoins: Math.max(0, Math.floor(Number(account.adminCoins) || 0)),
+        },
+        fashion: {
+          unlockedTemplateIds: unlockedFashionTemplateIds(account, itemTemplates),
+          grade: Math.max(1, Math.floor(Number(gameState.fashionGrade) || 1)),
         },
         inventory,
         mailbox,

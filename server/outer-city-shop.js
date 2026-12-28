@@ -23,6 +23,15 @@ const RANDOM_SHOP_TYPE = 2;
 const EXCHANGE_SHOP_TYPE = 1;
 const MAX_RANDOM_OFFERS = 6;
 
+// Score points granted per Mystery Shop refresh. The client defaults the
+// MapShopPoint config to 10 when it is absent, but the release Score
+// exchange offers cost 15-3000 points (median 300), so 10 per refresh
+// would take 30 refreshes for one median item. 100 per refresh lets three
+// refreshes (225 Balens) afford a median 300-point offer, while the
+// 3000-point offers still take 30 refreshes, a real grind. The balance is
+// the `score` field of the shop info payload (gameState.outerCityShopScore).
+const SHOP_SCORE_PER_REFRESH = 100;
+
 function todayString(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
@@ -229,6 +238,7 @@ function tryBuyOuterCityShopItem(account, request, rows, itemTemplates, options 
   let balensSpent = 0;
   let boundBalensSpent = 0;
   let secretStonesSpent = 0;
+  let scoreSpent = 0;
   if (type === RANDOM_SHOP_TYPE) {
     const cost = Math.max(0, Math.floor(Number(row.Point) || 0));
     const payment = deductShopBalens(nextGameState, cost, payType);
@@ -238,20 +248,35 @@ function tryBuyOuterCityShopItem(account, request, rows, itemTemplates, options 
     boundBalensSpent = payment.boundBalensSpent;
   } else {
     const stoneCost = Math.max(0, Math.floor(Number(row.SecretStone) || 0)) * quantity;
+    const scoreCost = Math.max(0, Math.floor(Number(row.Score) || 0)) * quantity;
+    // An exchange offer costs Secret Stones OR Score points, never both
+    // and never neither. A row with no price at all is rejected, never free:
+    // the 50 Score rows used to fall through with a zero stone cost.
+    if (stoneCost <= 0 && scoreCost <= 0) {
+      return { ok: false, reason: 'outer-city-shop-offer-not-found' };
+    }
     const weeklyLimit = Number(row.WeeklyLimit);
     const boughtThisWeek = Math.max(0, Math.floor(
       Number((state.weekly.bought || {})[Number(row.MapShopId)]) || 0));
     if (Number.isFinite(weeklyLimit) && weeklyLimit >= 0 && boughtThisWeek + quantity > weeklyLimit) {
       return { ok: false, reason: 'outer-city-shop-weekly-limit', required: weeklyLimit - boughtThisWeek };
     }
-    const inventory = Array.isArray(nextGameState.inventory) ? nextGameState.inventory : [];
-    const afterStones = stoneCost > 0
-      ? consumeInventoryItem(inventory, SECRET_STONE_ITEM_ID, stoneCost) : inventory.map((e) => ({ ...e }));
-    if (!afterStones) {
-      return { ok: false, reason: 'insufficient-secret-stone', required: stoneCost };
+    if (stoneCost > 0) {
+      const inventory = Array.isArray(nextGameState.inventory) ? nextGameState.inventory : [];
+      const afterStones = consumeInventoryItem(inventory, SECRET_STONE_ITEM_ID, stoneCost);
+      if (!afterStones) {
+        return { ok: false, reason: 'insufficient-secret-stone', required: stoneCost };
+      }
+      nextGameState = { ...nextGameState, inventory: afterStones };
+      secretStonesSpent = stoneCost;
+    } else {
+      const score = Math.max(0, Math.floor(Number(nextGameState.outerCityShopScore) || 0));
+      if (score < scoreCost) {
+        return { ok: false, reason: 'insufficient-shop-score', required: scoreCost };
+      }
+      nextGameState = { ...nextGameState, outerCityShopScore: score - scoreCost };
+      scoreSpent = scoreCost;
     }
-    nextGameState = { ...nextGameState, inventory: afterStones };
-    secretStonesSpent = stoneCost;
   }
 
   const inventory = Array.isArray(nextGameState.inventory) ? nextGameState.inventory : [];
@@ -285,6 +310,8 @@ function tryBuyOuterCityShopItem(account, request, rows, itemTemplates, options 
     balensSpent,
     boundBalensSpent,
     secretStonesSpent,
+    scoreSpent,
+    score: Math.max(0, Math.floor(Number(account.gameState.outerCityShopScore) || 0)),
     shopState: nextState,
   };
 }
@@ -302,21 +329,30 @@ function tryRefreshOuterCityShop(account, request, options = {}) {
     refreshCount: state.refreshCount + 1,
     bought: {},
   };
+  // A refresh also grants Score points, the currency of the Score
+  // exchange offers. Without this the score balance could never grow
+  // and those offers were unusable.
+  const nextScore = Math.max(0, Math.floor(Number(gameState.outerCityShopScore) || 0))
+    + SHOP_SCORE_PER_REFRESH;
   account.gameState = {
     ...payment.gameState,
     outerCityShop: nextState,
+    outerCityShopScore: nextScore,
   };
   return {
     ok: true,
     refreshCount: nextState.refreshCount,
     balensSpent: payment.balensSpent,
     boundBalensSpent: payment.boundBalensSpent,
+    scoreGranted: SHOP_SCORE_PER_REFRESH,
+    score: nextScore,
     shopState: nextState,
   };
 }
 
 module.exports = {
   SECRET_STONE_ITEM_ID,
+  SHOP_SCORE_PER_REFRESH,
   RANDOM_SHOP_TYPE,
   EXCHANGE_SHOP_TYPE,
   todayString,

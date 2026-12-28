@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   SECRET_STONE_ITEM_ID,
+  SHOP_SCORE_PER_REFRESH,
   normalizeShopState,
   shopOffers,
   outerCityShopInfoPayload,
@@ -198,4 +199,74 @@ test('exchange purchases without Secret Stones are rejected', () => {
     shopRows, itemTemplates, { playerBagCapacity: 500 });
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'insufficient-secret-stone');
+});
+
+test('refreshing grants shop Score points and reports the new balance', () => {
+  const account = shopAccount();
+  const refreshed = tryRefreshOuterCityShop(account, { payType: 1 }, { refreshCost: 75 });
+  assert.equal(refreshed.ok, true);
+  assert.equal(refreshed.scoreGranted, SHOP_SCORE_PER_REFRESH);
+  assert.equal(refreshed.score, SHOP_SCORE_PER_REFRESH);
+  assert.equal(account.gameState.outerCityShopScore, SHOP_SCORE_PER_REFRESH);
+  const payload = outerCityShopInfoPayload(account, shopRows, itemTemplates, '2026-12-28');
+  assert.equal(payload.score, SHOP_SCORE_PER_REFRESH);
+  // A second refresh stacks the points.
+  const again = tryRefreshOuterCityShop(account, { payType: 1 }, { refreshCost: 75 });
+  assert.equal(again.ok, true);
+  assert.equal(again.score, SHOP_SCORE_PER_REFRESH * 2);
+  assert.equal(account.gameState.outerCityShopScore, SHOP_SCORE_PER_REFRESH * 2);
+});
+
+test('a Score exchange purchase spends points, delivers the item, and enforces the weekly limit', () => {
+  const scoreRow = shopRows.find((row) => Number(row.Type) === 1
+    && Number(row.Score) > 0 && Number(row.SecretStone) === 0
+    && Number(row.WeeklyLimit) === 10 && itemTemplates.has(Number(row.ItemId)));
+  assert.ok(scoreRow, 'a Score exchange row with a weekly limit of 10 exists');
+  const scoreCost = Math.floor(Number(scoreRow.Score) || 0);
+  assert.ok(scoreCost > 0, 'the Score row has a price');
+  const account = shopAccount({ gameState: { outerCityShopScore: scoreCost * 2 } });
+  const result = tryBuyOuterCityShopItem(account,
+    { para1: 1, para2: Number(scoreRow.MapShopId), payType: 1, count: 1 },
+    shopRows, itemTemplates, { playerBagCapacity: 500 });
+  assert.equal(result.ok, true);
+  assert.equal(result.scoreSpent, scoreCost);
+  assert.equal(result.secretStonesSpent, 0);
+  assert.equal(result.balensSpent, 0);
+  assert.equal(result.score, scoreCost, 'one item leaves exactly one item worth of points');
+  assert.equal(account.gameState.outerCityShopScore, scoreCost);
+  const bagged = account.gameState.inventory
+    .find((entry) => Number(entry.templateId) === Number(scoreRow.ItemId));
+  assert.ok(bagged, 'the exchanged item lands in the bag');
+  // Buying past the weekly limit is rejected even with points left.
+  const over = tryBuyOuterCityShopItem(account,
+    { para1: 1, para2: Number(scoreRow.MapShopId), payType: 1, count: 10 },
+    shopRows, itemTemplates, { playerBagCapacity: 500 });
+  assert.equal(over.ok, false);
+  assert.equal(over.reason, 'outer-city-shop-weekly-limit');
+  assert.equal(account.gameState.outerCityShopScore, scoreCost, 'the rejected buy spends no points');
+});
+
+test('a Score exchange without enough points is rejected and a Score row is never free', () => {
+  const scoreRow = shopRows.find((row) => Number(row.Type) === 1
+    && Number(row.Score) > 0 && Number(row.SecretStone) === 0
+    && itemTemplates.has(Number(row.ItemId)));
+  assert.ok(scoreRow, 'a Score exchange row exists');
+  const scoreCost = Math.floor(Number(scoreRow.Score) || 0);
+  // With zero points the row must be rejected, not given away for free.
+  const broke = shopAccount({ gameState: { outerCityShopScore: 0 } });
+  const free = tryBuyOuterCityShopItem(broke,
+    { para1: 1, para2: Number(scoreRow.MapShopId), payType: 1, count: 1 },
+    shopRows, itemTemplates, { playerBagCapacity: 500 });
+  assert.equal(free.ok, false);
+  assert.equal(free.reason, 'insufficient-shop-score');
+  assert.equal(free.required, scoreCost);
+  assert.deepEqual(broke.gameState.inventory, []);
+  // One point short is still rejected.
+  const short = shopAccount({ gameState: { outerCityShopScore: scoreCost - 1 } });
+  const denied = tryBuyOuterCityShopItem(short,
+    { para1: 1, para2: Number(scoreRow.MapShopId), payType: 1, count: 1 },
+    shopRows, itemTemplates, { playerBagCapacity: 500 });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.reason, 'insufficient-shop-score');
+  assert.equal(short.gameState.outerCityShopScore, scoreCost - 1);
 });

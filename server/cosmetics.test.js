@@ -80,21 +80,21 @@ test('fashion collection is a full catalog: owned first, then the styles not own
   ] } };
 
   assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057, 1108057, 1118057, 1128057]);
-  // `info` lists ONLY the styles the player owns: the client treats a
-  // style as acquired when its id is a key in bookList, which is built
-  // from `info`. `fashionIds` is the full display list, owned first,
-  // then the one style in the mock data he does not own (1098058) —
-  // the client renders those in black and white. None are marked seen,
-  // so the owned ones show as not yet activated.
+  // `info` lists ONLY the styles actually unlocked by engulfing. The four
+  // pieces here sit in the bag, so none are in `info`: the client builds
+  // bookList from `info` and stamps a style in bookList "Ativado" in the
+  // bag, so a bag-only style must not appear there. `fashionIds` is the
+  // full display list, owned first, then the one style in the mock data
+  // he does not own (1098058) — the client renders those in black and
+  // white. None are marked seen, so the unlocked ones show as new.
   const book = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
-  assert.deepEqual(book.info.map((entry) => entry.isSwitch), [false, false, false, false]);
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), []);
   assert.deepEqual(book.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058]);
 
   account.gameState.unlockedFashionIds = [1098057, 1098057, 999999];
   const unlockedBook = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(unlockedBook.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
-  assert.deepEqual(unlockedBook.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058], 'the collection lists unique valid owned appearances in info, and the full catalog in fashionIds');
+  assert.deepEqual(unlockedBook.info.map((entry) => Number(entry.tempId)), [1098057]);
+  assert.deepEqual(unlockedBook.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058], 'the collection lists unique valid unlocked appearances in info, and the full catalog in fashionIds');
 });
 
 test('wearing clothing preserves the item but does not activate collection entry', () => {
@@ -129,7 +129,9 @@ test('wearing clothing preserves the item but does not activate collection entry
   assert.equal(secondWear.ok, true);
   assert.deepEqual(secondWear.newlyUnlockedTemplateIds, []);
   assert.deepEqual(secondWear.inventory.map((item) => item.count), [1, 2, 1, 1]);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
+  // Wearing alone does not unlock anything, so `info` stays empty even
+  // though the pieces are owned; the bag must not stamp them "Ativado".
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).info.map((entry) => Number(entry.tempId)), []);
   assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058]);
   assert.equal(fashionInfoPayload(account, itemTemplates).clothAvata, 1128057);
   assert.equal(fashionInfoPayload(account, itemTemplates).wingAvata, 1098057);
@@ -409,4 +411,94 @@ test('fashion identification still requires owning the style at all', () => {
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'fashion-not-unlocked');
   assert.equal(account.gameState.gold, 1_000_000);
+});
+
+test('engulfing a new fashion piece auto-equips it in its appearance slot', () => {
+  const account = { grade: 22, gameState: {
+    fashionAppearance: { wingAvata: 0, hatAvata: 1108057, armAvata: 0, clothAvata: 0 },
+    inventory: [
+      { id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 },
+      { id: 2, templateId: 1108057, count: 1, bagType: 1, pos: 3 },
+    ],
+  } };
+  const result = tryEngulfFashionItem(
+    account,
+    { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 },
+    itemTemplates,
+    [{ Types: 113, Grades: 2, Data: 300 }],
+    new Map([['Fashion_Wing', '1600']]),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.collectionUnlocked, true);
+  // The new wing is equipped; the hat the player already wore is kept.
+  assert.equal(result.fashionAppearance.wingAvata, 1098057);
+  assert.equal(result.fashionAppearance.hatAvata, 1108057);
+  assert.equal(account.gameState.fashionAppearance.wingAvata, 1098057);
+  assert.equal(account.gameState.fashionAppearance.hatAvata, 1108057);
+  assert.equal(fashionInfoPayload(account, itemTemplates).wingAvata, 1098057);
+  assert.equal(fashionInfoPayload(account, itemTemplates).hatAvata, 1108057);
+});
+
+test('engulfing a duplicate or a material does not change the outfit', () => {
+  const duplicate = { grade: 22, gameState: {
+    unlockedFashionIds: [1098057],
+    fashionAppearance: { wingAvata: 1098057, hatAvata: 0, armAvata: 0, clothAvata: 0 },
+    inventory: [{ id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 }],
+  } };
+  const dupResult = tryEngulfFashionItem(
+    duplicate,
+    { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 },
+    itemTemplates,
+    [{ Types: 113, Grades: 2, Data: 300 }],
+    new Map([['Fashion_Wing', '1600']]),
+  );
+  assert.equal(dupResult.ok, true);
+  assert.equal(dupResult.collectionUnlocked, false);
+  assert.equal(dupResult.fashionAppearance, null);
+  assert.deepEqual(duplicate.gameState.fashionAppearance,
+    { wingAvata: 1098057, hatAvata: 0, armAvata: 0, clothAvata: 0 });
+
+  const material = { grade: 22, gameState: {
+    fashionAppearance: { wingAvata: 1098057, hatAvata: 0, armAvata: 0, clothAvata: 0 },
+    inventory: [{ id: 1, templateId: 208020, count: 2, bagType: 1, pos: 3 }],
+  } };
+  const matResult = tryEngulfFashionItem(
+    material,
+    { bagType: 1, bagPos: 3, composeId: 208020, count: 2 },
+    itemTemplates,
+    [{ Types: 113, Grades: 2, Data: 300 }],
+    new Map([['Fashion_Soul', '200']]),
+  );
+  assert.equal(matResult.ok, true);
+  assert.equal(matResult.fashionAppearance, null);
+  assert.deepEqual(material.gameState.fashionAppearance,
+    { wingAvata: 1098057, hatAvata: 0, armAvata: 0, clothAvata: 0 });
+});
+
+test('a bag-only fashion is not listed as activated in the collection book', () => {
+  // The exact "Ativado" stamp scenario: the player holds two wing pieces
+  // in the bag and has engulfed neither. Neither may appear in `info`,
+  // or the client puts them in bookList and stamps them activated.
+  const account = { grade: 22, gameState: {
+    unlockedFashionIds: [],
+    inventory: [
+      { templateId: 1098057, count: 1, bagType: 1, pos: 0 },
+      { templateId: 1098058, count: 1, bagType: 1, pos: 1 },
+    ],
+  } };
+  const book = fashionBookPayload(account, itemTemplates);
+  assert.deepEqual(book.info, []);
+  assert.deepEqual(book.fashionIds, [1098057, 1098058, 1108057, 1118057, 1128057]);
+  // After engulfing one, only that one is activated in `info`.
+  const result = tryEngulfFashionItem(
+    account,
+    { bagType: 1, bagPos: 0, composeId: 1098057, count: 1 },
+    itemTemplates,
+    [{ Types: 113, Grades: 2, Data: 300 }],
+    new Map([['Fashion_Wing', '1600']]),
+  );
+  assert.equal(result.ok, true);
+  const after = fashionBookPayload(account, itemTemplates);
+  assert.deepEqual(after.info.map((entry) => Number(entry.tempId)), [1098057]);
+  assert.deepEqual(after.fashionIds, [1098057, 1098058, 1108057, 1118057, 1128057]);
 });
