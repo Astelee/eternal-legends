@@ -25,7 +25,7 @@ const skillTipPanel = `class SkillItemTips{${skillTipPointListeners}}`;
 const skillTile = `class SkillTile{${skillTilePointListeners}refreshView(){${unsafeSkillTilePanelLookup}t=e.checkSkillEquiped(this._data):t=this.checkEquipState();this.refreshCount=(this.refreshCount||0)+1}checkEquipState(){return!1}get thane(){return n0.Instance.thane}}`;
 const movementSelector = 'class CampaignMap{constructor(){this.mapId=10002;this._mapNodesData={};this.selfMemberData={teamId:1};this._checkTempPoint={distance:()=>0};this._checkNodePoint={}}getNotHandlerNodeByXY(t,e){for(const t in this._mapNodesData)if(Object.prototype.hasOwnProperty.call(this._mapNodesData,t)){let e=this._mapNodesData[t],i=2;switch(e.info.types){case Gl.COPY_NPC:break}if(this._checkTempPoint.distance(this._checkNodePoint.x,this._checkNodePoint.y)<=i)return e}return null}}';
 const selectPoint = 'class AN{static goSelectPoint(t){var e=b6.Instance.mapModel.selectNode;if(e){if(b6.Instance.mapModel.onCollectionId==e.nodeId)return null;return e}return null}}';
-const clientSource = `(function clientBundle(){class ur{actionOver(){this._finished=true}};${handler}${movementSelector}${selectPoint}${plotAction}${skillCondition}${skillTipPanel}${freeSkillResetHandler}${skillTile}${skillWindowCloseHandler}${skillSetupHandlers}${guardWindowHandlers}${guardSkillEditHandlers};class HeroInfoHandler{constructor(thane){this.thane=thane}${heroInfoHandler}};globalThis.CampaignMap=CampaignMap;globalThis.AN=AN;globalThis.LocalPlotAction=ad;globalThis.LocalSkillCondition=ML;globalThis.LocalHeroInfoHandler=HeroInfoHandler;globalThis.LocalSkillItemTips=SkillItemTips;globalThis.LocalSkillBalancePanel=SkillBalancePanel;globalThis.LocalSkillTile=SkillTile;globalThis.LocalHeroSkillSetup=HeroSkillSetup;globalThis.LocalGuardWindow=GuardWindow;})();`;
+const clientSource = `(function clientBundle(){class ur{actionOver(){this._finished=true}};${handler}${movementSelector}${selectPoint}${plotAction}${skillCondition}${skillTipPanel}${freeSkillResetHandler}${skillTile}${skillWindowCloseHandler}${skillSetupHandlers}${guardWindowHandlers}${guardSkillEditHandlers};class HeroInfoHandler{constructor(thane){this.thane=thane}${heroInfoHandler}};globalThis.CampaignMap=CampaignMap;globalThis.AN=AN;globalThis.LocalAttackNodeHandler=__attackNodeHandler;globalThis.LocalPlotAction=ad;globalThis.LocalSkillCondition=ML;globalThis.LocalHeroInfoHandler=HeroInfoHandler;globalThis.LocalSkillItemTips=SkillItemTips;globalThis.LocalSkillBalancePanel=SkillBalancePanel;globalThis.LocalSkillTile=SkillTile;globalThis.LocalHeroSkillSetup=HeroSkillSetup;globalThis.LocalGuardWindow=GuardWindow;})();`;
 
 test('resumes the native Bear route when the map dialogue closes after Huntera two', () => {
   const patched = patchTutorialClientBundle(clientSource);
@@ -76,7 +76,7 @@ test('resumes the native Bear route when the map dialogue closes after Huntera t
   // A duplicate native node-success notification must not issue a second
   // route while the Bear handoff is already active.
   context.y_t = { xjy: () => {} };
-  context.__attackNodeHandler({ readBody: () => ({ nodeId: 1000106 }) });
+  context.LocalAttackNodeHandler({ readBody: () => ({ nodeId: 1000106 }) });
   assert.deepEqual(calls, [
     ['camera', 12, 34, 0.6, true],
     ['attackFun'],
