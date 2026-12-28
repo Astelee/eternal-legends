@@ -17,6 +17,16 @@ function runeTemplatesById(options = {}) {
     .filter(([id]) => id > 0));
 }
 
+function maxRuneGpForType(byId, runeType) {
+  let maxGp = 0;
+  for (const template of byId.values()) {
+    if (integer(template && template.RuneType) === runeType) {
+      maxGp = Math.max(maxGp, integer(template.NeedGp));
+    }
+  }
+  return maxGp;
+}
+
 function normalizeLearnedRunes(gameState, options = {}) {
   const byId = runeTemplatesById(options);
   const source = Array.isArray(gameState && gameState.heroRunes) ? gameState.heroRunes : [];
@@ -27,10 +37,16 @@ function normalizeLearnedRunes(gameState, options = {}) {
     if (!template) continue;
     const runeType = integer(template.RuneType);
     if (!runeType || learned.has(runeType)) continue;
+    // A rune's GP can never exceed its type's max-grade threshold. An
+    // earlier bulk-training bug consumed the whole runestone stack at once
+    // and pushed a rune's GP far past the max (900,000 vs 100,000); the
+    // client renders that overflowed rune without color, so clamp it here
+    // and every read (snapshot and operations) sees a valid value.
+    const maxGp = maxRuneGpForType(byId, runeType);
     learned.set(runeType, {
       runeType,
       runeId,
-      runeGp: Math.max(0, integer(entry.runeGp)),
+      runeGp: Math.min(Math.max(0, integer(entry.runeGp)), maxGp),
       swallowCount: Math.max(0, integer(entry.swallowCount)),
       runeHole: String(entry.runeHole || ''),
       tempHole: String(entry.tempHole || ''),

@@ -111,6 +111,21 @@ test('normal rune training consumes generic runestones and advances via release 
   assert.equal(capped.gameState.heroRunes[0].swallowCount, 20);
   assert.equal(capped.gameState.inventory[0].count, 4980);
   assert.deepEqual(capped.consumedItems, [{ templateId: 3020010, count: 20 }]);
+
+  // A rune whose GP was pushed past its type's max threshold (the old
+  // bulk-training bug consumed the whole stack) is clamped back to the max
+  // when it is loaded, so the client never sees the overflowed value.
+  const overflowed = account(35, {
+    heroRunes: [{ runeId: 101, runeGp: 900000, swallowCount: 16014 }],
+    inventory: [],
+  });
+  const normalized = performHeroRuneOperation(overflowed, {
+    userId: 17, opType: 2, runeId: 101, count: 1,
+  }, options);
+  const snapshotRune = normalized.response.runeInfo.runeinfo
+    .find((entry) => entry.runeId === 101);
+  assert.ok(snapshotRune, 'rune snapshot should include the overflowed rune');
+  assert.equal(snapshotRune.runeGp, 100000);
 });
 
 test('rune loadout validates ownership, duplicate types, and level-unlocked slots', () => {
