@@ -887,6 +887,12 @@ const {
   campaignBlitzResponse,
 } = require('./campaign-blitz');
 const {
+  ROOM_CAMPAIGN_BLITZ_CODE,
+  canBlitzRoom,
+  planMultiplayerBlitzRun,
+  rollMultiplayerBlitzDrops,
+} = require('./multiplayer-campaign-blitz');
+const {
   applyAdminGrant,
   migrateLegacyFirstRechargeClaims,
   firstRechargeStates,
@@ -1069,6 +1075,8 @@ const RUNTIME_SOURCE_FILES = [
 const SERVER_STARTED_AT = Date.now();
 const campaignBlitzTimers = new Map();
 const campaignBlitzResultDeliveryTimers = new Map();
+// Prevent simultaneous or immediately replayed room Blitz requests from settling twice.
+const roomCampaignBlitzInFlight = new Set();
 const loadedRuntimeSourceHashes = new Map(RUNTIME_SOURCE_FILES.map((filename) => [
   filename,
   crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, filename))).digest('hex'),
@@ -10491,8 +10499,14 @@ function serveStatic(req, res, url) {
           const persistentFixesPath = require.resolve('./persistent-client-fixes');
           delete require.cache[persistentFixesPath];
           const { applyPersistentClientFixes } = require(persistentFixesPath);
-          const activeBundle = Buffer.from(applyPersistentClientFixes(
+          const persistentBundle = Buffer.from(applyPersistentClientFixes(
             consoleReadyBundle.toString('utf8'), '4.2',
+          ));
+          const multiplayerBlitzClientPatchPath = require.resolve('./multiplayer-campaign-blitz-client-patch');
+          delete require.cache[multiplayerBlitzClientPatchPath];
+          const { patchMultiplayerCampaignBlitzClientBundle } = require(multiplayerBlitzClientPatchPath);
+          const activeBundle = Buffer.from(patchMultiplayerCampaignBlitzClientBundle(
+            persistentBundle.toString('utf8'),
           ));
           headers['Content-Length'] = activeBundle.length;
           res.writeHead(200, headers);
@@ -10587,6 +10601,9 @@ function serveStatic(req, res, url) {
           const lostTowerClientPatchPath = require.resolve('./lost-tower-client-patch');
           delete require.cache[lostTowerClientPatchPath];
           const { patchLostTowerClientBundle } = require(lostTowerClientPatchPath);
+          const multiplayerBlitzClientPatchPath = require.resolve('./multiplayer-campaign-blitz-client-patch');
+          delete require.cache[multiplayerBlitzClientPatchPath];
+          const { patchMultiplayerCampaignBlitzClientBundle } = require(multiplayerBlitzClientPatchPath);
           const guardArenaClientPatchPath = require.resolve('./guard-arena-client-patch');
           delete require.cache[guardArenaClientPatchPath];
           const { patchGuardArenaClientBundle } = require(guardArenaClientPatchPath);
@@ -10596,10 +10613,7 @@ function serveStatic(req, res, url) {
           const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
           delete require.cache[switchAccountPatchPath];
           const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
-          const autoEnterPatchPath = require.resolve('./auto-enter-client-patch');
-          delete require.cache[autoEnterPatchPath];
-          const { patchAutoEnterClientBundle } = require(autoEnterPatchPath);
-          const localClient = patchTutorialClientBundle(source.toString('utf8'));
+          const localClient = patchAutoEnterClientBundle(patchTutorialClientBundle(source.toString('utf8')));
           const rechargeClient = patchFirstRechargeClientBundle(localClient);
           const campaignClient = patchCampaignBlitzClientBundle(rechargeClient);
           const staminaClient = patchStaminaBulkClientBundle(campaignClient);
@@ -10637,9 +10651,10 @@ function serveStatic(req, res, url) {
           const persistentFixClient = applyPersistentClientFixes(bagJobClient, 'legacy');
           const bagRenderClient = patchBagRenderClientBundle(persistentFixClient);
           const lostTowerClient = patchLostTowerClientBundle(bagRenderClient);
-          patched = Buffer.from(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
-            patchGuardArenaClientBundle(lostTowerClient),
-          ))));
+          const multiplayerBlitzClient = patchMultiplayerCampaignBlitzClientBundle(lostTowerClient);
+          patched = Buffer.from(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
+            patchGuardArenaClientBundle(multiplayerBlitzClient),
+          )));
         }
         catch (patchError) {
           console.error('Could not apply the local tutorial handoff patch:', patchError.message);
@@ -17309,12 +17324,96 @@ function localCampaignRoomName(campaignId) {
   return String(campaign && (campaign.CampaignName_en || campaign.CampaignName) || 'Campaign Room');
 }
 
+// The room roster is the persistent roomPlayer list (owner + joined
+// members). Each entry carries that member's ready state (playerState) and
+// reward opt-out (isNoGet), which the Blitz gate and settlement read.
+function roomRosterUserId(entry) {
+  return Math.max(0, Math.floor(Number(entry && (entry.playerId ?? entry.userId)) || 0));
+}
+
+function ensureRoomRoster(room) {
+  if (!room) return [];
+  if (!Array.isArray(room.roomPlayer)) room.roomPlayer = [];
+  const ownerId = Math.max(0, Math.floor(Number(room.ownerUserId) || 0));
+  if (ownerId && !room.roomPlayer.some((entry) => roomRosterUserId(entry) === ownerId)) {
+    const owner = getAccountById(ownerId);
+    const player = owner
+      ? localCampaignRoomPlayerPayload(owner, room.roomId, room.campaignId, 2) : null;
+    if (player) {
+      player.isNoGet = !Boolean(room.rewardAttemptSelected);
+      room.roomPlayer.unshift(player);
+    }
+  }
+  return room.roomPlayer;
+}
+
+function upsertRoomRosterMember(room, account, playerState, isNoGet) {
+  if (!room || !account) return null;
+  ensureRoomRoster(room);
+  const userId = Math.max(0, Math.floor(Number(account.userId) || 0));
+  const existing = room.roomPlayer.find((entry) => roomRosterUserId(entry) === userId);
+  if (existing) {
+    existing.playerState = Number(playerState) || 0;
+    existing.isNoGet = Boolean(isNoGet);
+    return existing;
+  }
+  const player = localCampaignRoomPlayerPayload(account, room.roomId, room.campaignId, playerState);
+  if (!player) return null;
+  player.isNoGet = Boolean(isNoGet);
+  room.roomPlayer.push(player);
+  return player;
+}
+
+function removeRoomRosterMember(room, userId) {
+  if (!room || !Array.isArray(room.roomPlayer)) return false;
+  const id = Math.max(0, Math.floor(Number(userId) || 0));
+  const before = room.roomPlayer.length;
+  room.roomPlayer = room.roomPlayer.filter((entry) => roomRosterUserId(entry) !== id);
+  syncRoomRosterPositions(room);
+  return room.roomPlayer.length !== before;
+}
+
+// The client places each room member on a platform by currentRoomIndex
+// (getPlayerByPos(0/1/2)). Every roster entry is built with index 0, which
+// was fine while rooms were solo-only, but with 2-3 members they all stack
+// on slot 0 and the client's platform assignment collapses (no member model
+// and no free-slot markers render). Give each member the index of their
+// place in the roster: owner 0, then members 1, 2.
+function syncRoomRosterPositions(room) {
+  if (!room || !Array.isArray(room.roomPlayer)) return;
+  room.roomPlayer.forEach((entry, index) => {
+    if (entry) entry.currentRoomIndex = index;
+  });
+}
+
+function broadcastRoomRoster(room, clientId = 0, requestSession = null) {
+  if (!room) return 0;
+  const payload = localCampaignRoomPayload(room);
+  if (!payload) return 0;
+  let sent = 0;
+  const sessions = new Set();
+  if (room.ownerSession) sessions.add(room.ownerSession);
+  if (room.memberSessions instanceof Map) {
+    for (const memberSession of room.memberSessions.values()) sessions.add(memberSession);
+  }
+  for (const memberSession of sessions) {
+    if (!memberSession || !memberSession.socket || memberSession.socket.destroyed) continue;
+    // The session that triggered the roster update gets its clientId back so
+    // the client can match the response; other members get a push (0).
+    sendGamePacket(memberSession, 120, gameProto.room.RoomPlayerListMsg, {
+      state: 1,
+      roomPlayer: payload.roomPlayer,
+    }, memberSession === requestSession ? clientId : 0);
+    sent += 1;
+  }
+  return sent;
+}
+
 function localCampaignRoomPayload(room) {
   if (!room) return null;
-  const account = getAccountById(room.ownerUserId);
-  const player = localCampaignRoomPlayerPayload(account, room.roomId, room.campaignId, 2);
-  if (player) room.roomPlayer = [player];
-  room.count = player ? 1 : 0;
+  ensureRoomRoster(room);
+  syncRoomRosterPositions(room);
+  room.count = room.roomPlayer.length;
   return {
     roomId: Number(room.roomId) || 0,
     campaignId: Number(room.campaignId) || 0,
@@ -17338,6 +17437,13 @@ function removeLocalCampaignRoom(roomId, reason = 'removed') {
   if (room.ownerSession && Number(room.ownerSession.localCampaignRoomId) === id) {
     room.ownerSession.localCampaignRoomId = 0;
   }
+  if (room.memberSessions instanceof Map) {
+    for (const memberSession of room.memberSessions.values()) {
+      if (memberSession && Number(memberSession.localCampaignRoomId) === id) {
+        memberSession.localCampaignRoomId = 0;
+      }
+    }
+  }
   addEvent('campaign-room-removed', {
     roomId: id,
     campaignId: Number(room.campaignId) || 0,
@@ -17351,7 +17457,10 @@ function getLocalCampaignRoomForSession(session) {
   const roomId = Number(session && session.localCampaignRoomId) || 0;
   if (!roomId) return null;
   const room = localCampaignRooms.get(roomId);
-  if (!room || room.ownerSession !== session || session.socket.destroyed) {
+  const isMember = room && (room.ownerSession === session
+    || (room.memberSessions instanceof Map
+      && room.memberSessions.get(Number(session.userId)) === session));
+  if (!room || !isMember || session.socket.destroyed) {
     if (room && room.ownerSession && room.ownerSession.socket.destroyed) {
       removeLocalCampaignRoom(roomId, 'owner-disconnected');
     }
@@ -31788,6 +31897,503 @@ function handleDomainBlitzPacket(session, packet, request, account) {
 
   respond(current || { secretId }, CAMPAIGN_BLITZ_STATUS.INVALID);
   return true;
+}
+
+// Settle one room member's share of a multiplayer Blitz. Mirrors the normal
+// release-campaign clear: per-node battle drops + completion drops, XP over
+// the cleared nodes, the linked mission via completedCampaignIds, and one
+// reward attempt when the member chose gains. A member who chose no gains
+// (the existing Recompensa Tentativa opt-out, isNoGet) receives nothing and
+// the mission does not complete for them.
+function roomCampaignBlitzHasReceipt(account, requestKey) {
+  const receipts = account && account.gameState
+    && account.gameState.multiplayerCampaignBlitzReceipts;
+  return Array.isArray(receipts) && receipts.some((entry) => entry
+    && String(entry.key || '') === String(requestKey));
+}
+
+// Settle one participant against a prevalidated native dungeon-run plan.
+// The Recompensa Tentativa choice controls only the daily attempt. It does
+// not suppress ordinary drops, experience, or multiplayer-mission progress.
+function settleRoomBlitzMember(memberAccount, options = {}) {
+  const userId = Number(memberAccount && memberAccount.userId) || 0;
+  const {
+    context, plan, member, roomId, requestId, requestKey, now = Date.now(),
+  } = options;
+  const campaignId = Number(context && context.campaignId) || 0;
+  const nodes = Array.isArray(context && context.nodes) ? context.nodes : [];
+  const result = {
+    userId,
+    ok: false,
+    campaignId,
+    campaignCompleted: false,
+    missionCompleted: false,
+    questProgressed: false,
+    experience: 0,
+    gold: 0,
+    rewards: [],
+    mailed: 0,
+    attemptUsed: false,
+    attemptSkipped: false,
+    attemptNotSelected: false,
+  };
+  if (!memberAccount || !campaignId || !plan || !plan.ok
+    || !plan.run || plan.run.status !== 'completed') {
+    return { ...result, reason: 'invalid-completion-plan' };
+  }
+  if (roomCampaignBlitzHasReceipt(memberAccount, requestKey)) {
+    return { ...result, ok: true, duplicate: true, reason: 'already-settled' };
+  }
+
+  memberAccount.gameState = { ...(plan.gameState || {}) };
+  if (plan.campaignType !== 'spire-dungeon'
+    && Number.isFinite(Number(plan.staminaAfter))) {
+    memberAccount.gameState.weary = Math.max(0, Math.floor(Number(plan.staminaAfter)));
+  }
+  const bagCapacity = playerBagCapacity(
+    memberAccount, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE,
+  );
+
+  if (campaignUsesRewardAttempts(campaignId)) {
+    if (member && member.isNoGet) {
+      result.attemptNotSelected = true;
+    } else {
+      const consumed = isHallOfHeroesCampaign(campaignId)
+        ? completeMultiplayerCampaignRewardAttempt(memberAccount.gameState || {})
+        : isSpireDungeon(campaignId)
+          ? consumeSpireRewardAttempt(memberAccount.gameState || {}, campaignId, now)
+          : consumeCampaignRewardAttempt(memberAccount.gameState || {}, campaignId, now);
+      if (consumed && consumed.ok) {
+        memberAccount.gameState = consumed.gameState;
+        result.attemptUsed = true;
+      } else {
+        // A missing daily attempt does not cancel a real dungeon clear.
+        // The native battle flow still awards normal battle drops and EXP.
+        result.attemptSkipped = true;
+      }
+    }
+  }
+
+  const drops = rollMultiplayerBlitzDrops({
+    campaignId,
+    context,
+    clearedNodeIds: plan.clearedNodeIds,
+    dropConditions: campaignDropConditions,
+    dropItems: campaignDropItems,
+    itemTemplates,
+    originSanctuaryCompleted: ORIGIN_SANCTUARY_CAMPAIGN_IDS.has(campaignId),
+  });
+  result.gold = Math.max(0, Number(drops.gold) || 0);
+  if (result.gold > 0) {
+    const goldGrant = grantCampaignDrop(memberAccount, {
+      itemId: CAMPAIGN_GOLD_ITEM_ID,
+      count: result.gold,
+    }, itemTemplates, bagCapacity);
+    if (!goldGrant || !goldGrant.ok) {
+      return { ...result, ok: false, reason: 'gold-delivery-failed' };
+    }
+  }
+
+  for (const drop of Array.isArray(drops.items) ? drops.items : []) {
+    const templateId = Number(drop && drop.templateId) || 0;
+    const count = Math.max(0, Number(drop && drop.count) || 0);
+    if (!templateId || !count) continue;
+    const reward = {
+      itemId: templateId,
+      count,
+      isBind: Boolean(drop.isBind),
+    };
+    const granted = grantCampaignDrop(memberAccount, reward, itemTemplates, bagCapacity);
+    if (granted && granted.ok) {
+      result.rewards.push({ templateId, count });
+      continue;
+    }
+    if (!granted || granted.reason !== 'bag-full') {
+      return {
+        ...result,
+        ok: false,
+        reason: 'item-delivery-failed',
+        failedTemplateId: templateId,
+      };
+    }
+    const mailed = createItemDeliveryMail(
+      memberAccount,
+      reward,
+      itemTemplates.get(templateId),
+      now,
+      {
+        title: 'Recompensa do Modo Blitz',
+        contents: 'Sua mochila estava cheia. A recompensa da masmorra foi enviada para esta mensagem.',
+      },
+    );
+    if (!mailed || !mailed.ok) {
+      return {
+        ...result,
+        ok: false,
+        reason: 'reward-mail-unavailable',
+        failedTemplateId: templateId,
+      };
+    }
+    result.mailed += 1;
+    result.rewards.push({ templateId, count, mailed: true });
+  }
+
+  const clearedNodeIds = Array.isArray(plan.clearedNodeIds) ? plan.clearedNodeIds : [];
+  const campaignType = String(plan.campaignType || 'release-campaign');
+  const experience = campaignRunExperienceWithVip(
+    memberAccount, clearedNodeIds, nodes, campaignType,
+  );
+  if (experience > 0) {
+    applyPlayerExperience(memberAccount, experience, playerGradeExp);
+    result.experience = experience;
+  }
+
+  // Spire completion is persisted in its dedicated run ledger and is
+  // intentionally excluded from completedCampaignIds by campaignRankEntries.
+  if (campaignType !== 'spire-dungeon') {
+    const completedCampaignIds = [...new Set((
+      Array.isArray(memberAccount.gameState.completedCampaignIds)
+        ? memberAccount.gameState.completedCampaignIds : []
+    ).map(Number).filter(Number.isInteger))];
+    if (!completedCampaignIds.includes(campaignId)) completedCampaignIds.push(campaignId);
+    memberAccount.gameState = {
+      ...(memberAccount.gameState || {}),
+      completedCampaignIds,
+    };
+  }
+  result.campaignCompleted = true;
+
+  // Condition type 31 / Para1=2 is the shipped "Clear any MP Dungeon"
+  // objective. Do not increment Para1=1, which belongs to ordinary campaigns.
+  result.questProgressed = recordQuestActionProgress(
+    memberAccount, questConditionTemplates, [31], {
+      predicate: (row) => Number(row.Para1) === 2,
+      amount: 1,
+    },
+  ) || result.questProgressed;
+
+  for (const nodeId of clearedNodeIds) {
+    const node = nodes.find((row) => Number(row.Id) === Number(nodeId));
+    if (!node) continue;
+    const stacks = campaignQuestEnemyStacks(node);
+    const heroes = worgEnemyHeroEntries(node);
+    const enemyTemplateIds = [
+      ...stacks.map((stack) => stack.templateId),
+      ...heroes.map((hero) => hero.templateId),
+    ];
+    if (!enemyTemplateIds.length) continue;
+    const progressed = recordQuestBattleProgress(memberAccount, {
+      nodeId: Number(node.Id),
+      campaignId,
+      campaignType,
+      enemyTemplateIds,
+      enemyArmyCounts: [
+        ...stacks.map((stack) => stack.count),
+        ...heroes.map(() => 1),
+      ],
+      enemyHp: enemyTemplateIds.map(() => 0),
+      enemyTemplateKinds: [
+        ...stacks.map(() => 'pawn'),
+        ...heroes.map(() => 'hero'),
+      ],
+    }, questConditionTemplates, nodes, {
+      pawnTemplates,
+      heroTemplates: playerTemplates,
+      itemTemplates,
+    });
+    result.questProgressed = Boolean(progressed) || result.questProgressed;
+  }
+  result.missionCompleted = result.questProgressed;
+
+  const receipts = Array.isArray(memberAccount.gameState.multiplayerCampaignBlitzReceipts)
+    ? memberAccount.gameState.multiplayerCampaignBlitzReceipts.filter((entry) => entry
+      && String(entry.key || '') !== String(requestKey))
+    : [];
+  receipts.push({
+    key: String(requestKey),
+    roomId: Number(roomId) || 0,
+    campaignId,
+    requestId: Number(requestId) || 0,
+    completedAt: Number(now) || Date.now(),
+    clearedNodeIds: [...clearedNodeIds],
+  });
+  memberAccount.gameState = {
+    ...(memberAccount.gameState || {}),
+    multiplayerCampaignBlitzReceipts: receipts.slice(-64),
+  };
+  result.ok = true;
+  return result;
+}
+
+function handleRoomCampaignBlitzPacket(session, packet) {
+  const notify = (message) => sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+    encodeMsg: message,
+  }, packet.clientId);
+  const account = session.account || getAccountById(session.userId);
+  if (!account) return true;
+
+  let request;
+  try {
+    request = gameProto.campaign.CampaignReqMsg.decode(packet.body);
+  } catch {
+    notify('Não foi possível validar o pedido do Modo Blitz. Atualize o jogo e tente novamente.');
+    return true;
+  }
+  const requestId = Math.floor(Number(request && request.paraInt1) || 0);
+  if (!Number.isSafeInteger(requestId) || requestId <= 0 || requestId > 2147483647) {
+    notify('Pedido do Modo Blitz inválido. Atualize o jogo para usar a versão mais recente.');
+    return true;
+  }
+
+  const room = getLocalCampaignRoomForSession(session);
+  if (!room || room.ownerSession !== session
+    || Number(room.ownerUserId) !== Number(account.userId)) {
+    notify(room
+      ? 'Somente o líder da sala pode iniciar o Modo Blitz.'
+      : 'Entre em uma sala de masmorra multiplayer para usar o Modo Blitz.');
+    return true;
+  }
+  if (Number(room.roomType) !== 0) {
+    notify('O Modo Blitz funciona em salas PVE de masmorra, não em salas de Domínio.');
+    return true;
+  }
+  if ([2, 3].includes(Number(room.roomState))) {
+    notify('Volte ao lobby da sala antes de iniciar o Modo Blitz.');
+    return true;
+  }
+
+  const roomId = Number(room.roomId) || 0;
+  const lastCompletedAt = Number(room.blitzLastCompletedAt) || 0;
+  if (!roomId || roomCampaignBlitzInFlight.has(roomId)
+    || Date.now() - lastCompletedAt < 2000) {
+    notify('O Modo Blitz já está sendo processado. Aguarde um instante antes de tentar novamente.');
+    return true;
+  }
+  roomCampaignBlitzInFlight.add(roomId);
+  try {
+    const gate = canBlitzRoom(room, account.userId);
+    if (!gate.ok) {
+      const message = gate.reason === 'no-room'
+        ? 'Entre em uma sala multiplayer primeiro para usar o Modo Blitz.'
+        : gate.reason === 'not-a-member'
+          ? 'Você não faz parte desta sala.'
+          : 'Para iniciar o Modo Blitz, todos os outros participantes precisam clicar em Pronto.';
+      notify(message);
+      return true;
+    }
+
+    const campaignId = Number(room.campaignId) || 0;
+    const context = releaseCampaignContext(campaignId);
+    const capacity = Number(context && context.campaign && context.campaign.Capacity)
+      || Number(room.capacity) || 1;
+    if (!context || capacity < 2 || capacity > 4) {
+      notify('Esta atividade não é uma masmorra multiplayer compatível com o Modo Blitz.');
+      return true;
+    }
+    const requestKey = [roomId, campaignId, requestId].join(':');
+    const now = Date.now();
+    const prepared = [];
+    for (const member of gate.members) {
+      const memberSession = Number(member.userId) === Number(room.ownerUserId)
+        ? room.ownerSession
+        : (room.memberSessions instanceof Map
+          ? room.memberSessions.get(Number(member.userId)) : null);
+      if (!memberSession || !memberSession.socket || memberSession.socket.destroyed) {
+        notify('Um participante saiu da sala. Atualize a lista de jogadores antes de usar o Modo Blitz.');
+        return true;
+      }
+      const memberAccount = getAccountById(member.userId) || memberSession.account;
+      if (!memberAccount) {
+        notify('Não foi possível carregar os dados de todos os participantes. Nenhum progresso foi alterado.');
+        return true;
+      }
+      if (roomCampaignBlitzHasReceipt(memberAccount, requestKey)) {
+        prepared.push({
+          member,
+          memberSession,
+          memberAccount,
+          duplicate: true,
+          settled: { ok: true, duplicate: true, userId: Number(member.userId) },
+        });
+        continue;
+      }
+
+      const minLevel = Number(context.campaign.MinLevel || context.map.MinLevel || 1);
+      if (Number(memberAccount.grade) < minLevel) {
+        notify('O personagem de ' + String(memberAccount.nickName || memberAccount.userName || 'um participante')
+          + ' precisa estar no nível ' + minLevel + ' para concluir esta masmorra.');
+        return true;
+      }
+      const previousCampaignId = Number(context.campaign.PreCampaignId) || 0;
+      const previousCampaignCleared = isSpireDungeon(campaignId)
+        || previousCampaignId <= 0
+        || campaignRankEntries(memberAccount).some((entry) =>
+          Number(entry.campaignId) === previousCampaignId);
+      if (!previousCampaignCleared) {
+        notify('O personagem de ' + String(memberAccount.nickName || memberAccount.userName || 'um participante')
+          + ' ainda não liberou a masmorra anterior. Nenhum participante recebeu recompensas.');
+        return true;
+      }
+
+      const existingRun = isSpireDungeon(campaignId)
+        ? readSpireDungeonRun(memberAccount.gameState || {}, campaignId)
+        : readGenericReleaseCampaignState(memberAccount.gameState || {}, campaignId);
+      if (existingRun && existingRun.activeRun && existingRun.activeRun.status === 'active') {
+        notify('Um participante ainda possui uma tentativa em andamento nesta masmorra. Encerre ou abandone essa tentativa antes do Blitz.');
+        return true;
+      }
+
+      const staminaBefore = isSpireDungeon(campaignId) ? 0 : ensurePlayerStamina(memberAccount);
+      const staminaCost = isSpireDungeon(campaignId) ? 0
+        : ORIGIN_SANCTUARY_CAMPAIGN_IDS.has(campaignId) ? 0
+          : RELEASE_CAMPAIGN_STAMINA_COST;
+      const isGuardWar = [GUARD_WAR_CAMPAIGN_ID, 5921, 5931].includes(campaignId);
+      const terminalMasterTypes = !isGuardWar && mazeIndexForCampaignId(campaignId) >= 0
+        ? [41, 42] : undefined;
+      const plan = planMultiplayerBlitzRun({
+        gameState: memberAccount.gameState || {},
+        context,
+        grade: memberAccount.grade,
+        stamina: staminaBefore,
+        staminaCost,
+        previousCampaignCleared,
+        runId: 'room-blitz-' + roomId + '-' + campaignId + '-' + requestId + '-' + member.userId,
+        now,
+        terminalMasterTypes,
+      });
+      if (!plan.ok) {
+        const reason = plan.reason === 'not-enough-stamina'
+          ? 'Um participante não possui stamina suficiente para entrar nesta masmorra.'
+          : 'Não foi possível concluir a rota completa desta masmorra (' + String(plan.reason || 'erro') + '). Nenhum participante recebeu recompensas.';
+        notify(reason);
+        return true;
+      }
+
+      const workingAccount = {
+        ...memberAccount,
+        gameState: structuredClone(memberAccount.gameState || {}),
+      };
+      const settled = settleRoomBlitzMember(workingAccount, {
+        context,
+        plan,
+        member,
+        roomId,
+        requestId,
+        requestKey,
+        now,
+      });
+      if (!settled.ok) {
+        notify('Não foi possível entregar todas as recompensas de ' + String(memberAccount.nickName || memberAccount.userName || 'um participante')
+          + '. Libere espaço na mochila ou no correio e tente novamente. Nenhum participante recebeu recompensas.');
+        return true;
+      }
+      prepared.push({
+        member,
+        memberSession,
+        memberAccount,
+        workingAccount,
+        settled,
+        plan,
+        staminaBefore,
+        duplicate: false,
+      });
+    }
+
+    const pending = prepared.filter((entry) => !entry.duplicate);
+    if (!pending.length) {
+      notify('Este pedido do Modo Blitz já foi processado. Nenhuma recompensa foi duplicada.');
+      return true;
+    }
+
+    let transactionOpen = false;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      transactionOpen = true;
+      for (const entry of pending) saveAccount(entry.workingAccount);
+      db.exec('COMMIT');
+      transactionOpen = false;
+    } catch (error) {
+      if (transactionOpen) {
+        try { db.exec('ROLLBACK'); } catch { /* Preserve the original save error. */ }
+      }
+      console.error('Room campaign Blitz settlement transaction failed:', error.message);
+      notify('Não foi possível salvar a conclusão da masmorra. Nenhum participante recebeu recompensas.');
+      return true;
+    }
+
+    const results = [];
+    for (const entry of prepared) {
+      if (entry.duplicate) {
+        results.push(entry.settled);
+        continue;
+      }
+      Object.assign(entry.memberAccount, entry.workingAccount);
+      entry.memberSession.account = entry.memberAccount;
+      const memberClientId = entry.memberSession === session ? packet.clientId : 0;
+      const staminaSpent = entry.plan.campaignType === 'spire-dungeon' ? 0
+        : Math.max(0, Math.floor(Number(entry.staminaBefore) - Number(entry.plan.staminaAfter)));
+      if (staminaSpent > 0) {
+        recordDailyDevotionActivity(
+          entry.memberSession, entry.memberAccount, 47, staminaSpent, memberClientId, now,
+        );
+      }
+      sendPlayerInfo(entry.memberSession, entry.memberAccount, memberClientId);
+      sendQuestUpdate(entry.memberSession, entry.memberAccount, memberClientId);
+      sendBagUpdate(entry.memberSession, entry.memberAccount, memberClientId);
+      sendCampaignRankList(entry.memberSession, entry.memberAccount, memberClientId);
+      if (entry.settled.gold > 0) {
+        sendCastleYieldUpdate(entry.memberSession, entry.memberAccount, memberClientId);
+      }
+      if (campaignUsesRewardAttempts(campaignId)) {
+        sendCampaignRewardAttemptCount(
+          entry.memberSession, entry.memberAccount, campaignId, memberClientId,
+        );
+      }
+      const attemptText = entry.settled.attemptUsed
+        ? 'Uma tentativa diária foi consumida.'
+        : entry.settled.attemptSkipped
+          ? 'Não havia tentativa diária disponível; as recompensas comuns foram mantidas.'
+          : entry.settled.attemptNotSelected
+            ? 'Sua tentativa diária foi preservada.'
+            : '';
+      const missionText = entry.settled.missionCompleted
+        ? 'O objetivo de masmorra multiplayer recebeu progresso.'
+        : 'Não havia missão ativa correspondente.';
+      const summary = 'Modo Blitz concluído! ' + entry.settled.experience.toLocaleString('pt-BR')
+        + ' EXP, ' + entry.settled.gold.toLocaleString('pt-BR') + ' de ouro e '
+        + entry.settled.rewards.length + ' tipo(s) de item. '
+        + attemptText + ' ' + missionText;
+      sendGamePacket(entry.memberSession, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: summary.trim(),
+      }, memberClientId);
+      results.push(entry.settled);
+    }
+
+    room.roomPlayer = (Array.isArray(room.roomPlayer) ? room.roomPlayer : []).map((player) => ({
+      ...player,
+      playerState: 2,
+      isNoGet: true,
+    }));
+    room.rewardAttemptSelected = false;
+    syncRoomRosterPositions(room);
+    broadcastRoomRoster(room, packet.clientId, session);
+    room.blitzLastCompletedAt = now;
+    addEvent('room-campaign-blitz-completed', {
+      userId: Number(account.userId),
+      roomId,
+      campaignId,
+      requestId,
+      clearedNodeIds: prepared.find((entry) => entry.plan)?.plan.clearedNodeIds || [],
+      results,
+    });
+    return true;
+  } catch (error) {
+    console.error('Room campaign Blitz failed:', error && error.stack || error);
+    notify('O Modo Blitz encontrou um erro ao processar a masmorra. Nenhuma recompensa adicional foi entregue.');
+    return true;
+  } finally {
+    roomCampaignBlitzInFlight.delete(roomId);
+  }
 }
 
 function handleCampaignBlitzPacket(session, packet) {
@@ -50738,6 +51344,10 @@ function handleGamePacket(session, packet) {
       handleCampaignBlitzPacket(session, packet);
       return;
     }
+    if (packet.code === ROOM_CAMPAIGN_BLITZ_CODE) { // C_ROOM_CAMPAIGN_BLITZ (Modo Blitz)
+      handleRoomCampaignBlitzPacket(session, packet);
+      return;
+    }
     if (packet.code === 8302) { // C_GUIDE_FINISHED: persist the client's QTE tutorial completion.
       handleQteGuideFinishedPacket(session, packet);
       return;
@@ -53036,6 +53646,10 @@ function handleGamePacket(session, packet) {
         const previousRoom = getLocalCampaignRoomForSession(session);
         if (previousRoom) removeLocalCampaignRoom(previousRoom.roomId, 'replaced-by-new-room');
         const roomId = nextLocalCampaignRoomId();
+        const createdCampaign = campaignTemplates.get(Number(selectedCampaignId));
+        // A multiplayer dungeon room holds the campaign's party size (Hall
+        // of Heroes: 3). Solo dungeons keep capacity 1.
+        const roomCapacity = Math.max(1, Number(createdCampaign && createdCampaign.Capacity) || 1);
         const room = {
           roomId,
           campaignId: selectedCampaignId,
@@ -53043,11 +53657,12 @@ function handleGamePacket(session, packet) {
           ownerSession: session,
           name: localCampaignRoomName(selectedCampaignId),
           roomType: 0,
-          capacity: 1,
+          capacity: roomCapacity,
           count: 1,
           roomState: 0,
           password: String(request.password || ''),
           roomPlayer: [],
+          memberSessions: new Map(),
           createdAt: Date.now(),
         };
         const roomPlayer = localCampaignRoomPlayerPayload(account, roomId, selectedCampaignId, 2);
@@ -53071,19 +53686,28 @@ function handleGamePacket(session, packet) {
           campaignId: selectedCampaignId,
           requestedCampaignId,
           listedCampaignId,
-          capacity: 1,
-          solo: true,
+          capacity: roomCapacity,
+          solo: roomCapacity === 1,
         });
         return;
       }
 
-      if (Number(packet.code) === 5024) { // Enter a room; solo rooms only admit their owner.
+      if (Number(packet.code) === 5024) { // Enter a room: the owner, or a
+        // second player when the dungeon's party size still has room.
         const roomId = Number(request.roomId) || 0;
         const room = localCampaignRooms.get(roomId);
-        const allowed = room && room.roomType === (Number(request.roomType) || 0)
-          && Number(room.ownerUserId) === Number(account.userId)
-          && room.ownerSession === session
+        const isOwner = room && Number(room.ownerUserId) === Number(account.userId)
+          && room.ownerSession === session;
+        const alreadyMember = room && room.memberSessions instanceof Map
+          && room.memberSessions.get(Number(account.userId)) === session;
+        const canJoin = room && !isOwner && !alreadyMember
+          && room.roomType === (Number(request.roomType) || 0)
+          && Number(room.roomState) !== 3
+          && ensureRoomRoster(room).length < Math.max(1, Number(room.capacity) || 1)
           && (!room.password || String(request.password || '') === room.password);
+        const allowed = (room && room.roomType === (Number(request.roomType) || 0)
+          && (isOwner || alreadyMember || canJoin)
+          && (!room.password || String(request.password || '') === room.password));
         if (!allowed) {
           sendGamePacket(session, 14, gameProto.room.RoomEnterMsg, {
             result: 0,
@@ -53091,30 +53715,57 @@ function handleGamePacket(session, packet) {
             userIds: [],
           }, packet.clientId);
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: room ? 'This local campaign room is solo and can only be entered by its owner.'
+            encodeMsg: room
+              ? (ensureRoomRoster(room).length >= Math.max(1, Number(room.capacity) || 1)
+                ? 'This campaign room is full.'
+                : Number(room.roomState) === 3
+                  ? 'This campaign room is already inside the dungeon.'
+                  : 'This local campaign room cannot be entered right now.')
               : 'That local campaign room is no longer available.',
           }, packet.clientId);
           return;
         }
+        if (canJoin) {
+          if (!(room.memberSessions instanceof Map)) room.memberSessions = new Map();
+          room.memberSessions.set(Number(account.userId), session);
+          upsertRoomRosterMember(room, account, 0, !Boolean(room.rewardAttemptSelected));
+          addEvent('campaign-room-joined', {
+            userId: Number(account.userId),
+            roomId: Number(room.roomId),
+            campaignId: Number(room.campaignId),
+            ownerUserId: Number(room.ownerUserId),
+          });
+        }
         const payload = localCampaignRoomPayload(room);
         session.localCampaignRoomId = roomId;
+        // A player who JOINS a room (instead of creating it) must also
+        // receive the full RoomMsg: it is the only packet that carries the
+        // room's campaignId/name, which the client turns into the dungeon
+        // name/photo (mapName/campaignId) and uses to initialise the room
+        // panel (_roomInfo). Without it the joiner's panel shows a blank
+        // "Masmorra:", no dungeon photo, and the roster update (120) is
+        // dropped by the client (onRoomMemberHandler bails when _roomInfo
+        // is null), so no member models or free-slot markers render.
+        // Send it before the roster so _roomInfo exists when the roster
+        // arrives, mirroring what the room creator receives on 5023.
+        sendGamePacket(session, 12, gameProto.room.RoomMsg, payload, packet.clientId);
         sendGamePacket(session, 14, gameProto.room.RoomEnterMsg, {
           result: 1,
           player: payload.roomPlayer,
-          userIds: [Number(account.userId)],
+          userIds: payload.roomPlayer.map((entry) => roomRosterUserId(entry)),
         }, packet.clientId);
-        sendGamePacket(session, 120, gameProto.room.RoomPlayerListMsg, {
-          state: 1,
-          roomPlayer: payload.roomPlayer,
-        }, packet.clientId);
+        broadcastRoomRoster(room, packet.clientId, session);
         return;
       }
 
       const room = getLocalCampaignRoomForSession(session);
-      if (!room || Number(room.ownerUserId) !== Number(account.userId)
+      const isRoomMember = room && (Number(room.ownerUserId) === Number(account.userId)
+        || (room.memberSessions instanceof Map
+          && room.memberSessions.get(Number(account.userId)) === session));
+      if (!room || !isRoomMember
         || (Number(request.roomId) && Number(request.roomId) !== Number(room.roomId))) {
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: 'Create or enter your solo campaign room first.',
+          encodeMsg: 'Create or enter a campaign room first.',
         }, packet.clientId);
         return;
       }
@@ -53125,6 +53776,13 @@ function handleGamePacket(session, packet) {
       }
 
       if (Number(packet.code) === 5034) { // Select/update the room's PVE dungeon.
+        // Only the room owner (host) may change the dungeon.
+        if (Number(room.ownerUserId) !== Number(account.userId)) {
+          sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+            encodeMsg: 'Only the room owner can change the dungeon.',
+          }, packet.clientId);
+          return;
+        }
         const campaignId = Number(request.campaignId) || Number(room.campaignId);
         if (room.roomType === 2) {
           const secret = domainSecretRows.find((row) => Number(row.SecretId) === campaignId);
@@ -53176,7 +53834,9 @@ function handleGamePacket(session, packet) {
         return;
       }
 
-      if (Number(packet.code) === 5036) { // Update the host's ready state.
+      if (Number(packet.code) === 5036) { // Update the caller's ready state.
+        // Any room member sets their own ready state; only the owner may
+        // change the dungeon (5034) or the room state (5037).
         const requestedState = Number(request.state);
         const readyState = requestedState === 0 ? 0 : requestedState === 1 ? 1 : 2;
         const rewardAttemptRoom = campaignUsesRewardAttempts(room.campaignId);
@@ -53184,7 +53844,11 @@ function handleGamePacket(session, packet) {
         // misleading field name. Invert it to get the actual reward choice.
         const wantsRewardAttempt = rewardAttemptRoom && !Boolean(request.isGet);
         const attemptState = campaignRewardAttemptsFor(account, room.campaignId);
-        room.rewardAttemptSelected = wantsRewardAttempt && Boolean(attemptState && attemptState.available);
+        const memberRewardSelected = wantsRewardAttempt
+          && Boolean(attemptState && attemptState.available);
+        if (Number(room.ownerUserId) === Number(account.userId)) {
+          room.rewardAttemptSelected = memberRewardSelected;
+        }
         if (wantsRewardAttempt && !(attemptState && attemptState.available)) {
           const unavailableMessage = isSpireDungeon(room.campaignId)
             ? `You have no ${Number(room.campaignId) === 8205 ? 'Spire Hard' : 'Spire Normal'} reward attempts available today.`
@@ -53197,17 +53861,15 @@ function handleGamePacket(session, packet) {
             encodeMsg: unavailableMessage,
           }, packet.clientId);
         }
-        const roomPlayer = localCampaignRoomPlayerPayload(account, room.roomId,
-          room.campaignId, readyState);
-        if (roomPlayer) roomPlayer.isNoGet = !room.rewardAttemptSelected;
-        room.roomPlayer = roomPlayer ? [roomPlayer] : [];
+        upsertRoomRosterMember(room, account, readyState, !memberRewardSelected);
+        const roster = ensureRoomRoster(room);
         sendGamePacket(session, 24, gameProto.room.PlayerReadyRspMsg, {
-          readyState: [{ playerId: Number(account.userId), readyState }],
+          readyState: roster.map((entry) => ({
+            playerId: roomRosterUserId(entry),
+            readyState: Number(entry.playerState) || 0,
+          })),
         }, packet.clientId);
-        sendGamePacket(session, 120, gameProto.room.RoomPlayerListMsg, {
-          state: 1,
-          roomPlayer: room.roomPlayer,
-        }, packet.clientId);
+        broadcastRoomRoster(room, packet.clientId, session);
         if (rewardAttemptRoom) {
           sendCampaignRewardAttemptCount(session, account, room.campaignId, packet.clientId);
         }
@@ -53215,6 +53877,12 @@ function handleGamePacket(session, packet) {
       }
 
       if (Number(packet.code) === 5037) { // Return the current room state to the lobby.
+        if (Number(room.ownerUserId) !== Number(account.userId)) {
+          sendGamePacket(session, 25, gameProto.room.RoomStateRspMsg, {
+            roomState: Number(room.roomState) || 0,
+          }, packet.clientId);
+          return;
+        }
         const requestedState = Number(request.state);
         if (Number.isInteger(requestedState) && requestedState >= 0 && requestedState <= 3) {
           room.roomState = requestedState;
@@ -53781,12 +54449,26 @@ function handleGamePacket(session, packet) {
             userIds: [Number(account.userId)],
           }, packet.clientId);
         }
-        removeLocalCampaignRoom(lobbyRoom.roomId, 'owner-exited-room');
-        addEvent('campaign-room-exited', {
-          userId: account.userId,
-          roomId: lobbyRoom.roomId,
-          campaignId: lobbyRoom.campaignId,
-        });
+        if (Number(lobbyRoom.ownerUserId) === Number(account.userId)) {
+          removeLocalCampaignRoom(lobbyRoom.roomId, 'owner-exited-room');
+          addEvent('campaign-room-exited', {
+            userId: account.userId,
+            roomId: lobbyRoom.roomId,
+            campaignId: lobbyRoom.campaignId,
+          });
+        } else {
+          removeRoomRosterMember(lobbyRoom, account.userId);
+          if (lobbyRoom.memberSessions instanceof Map) {
+            lobbyRoom.memberSessions.delete(Number(account.userId));
+          }
+          session.localCampaignRoomId = 0;
+          broadcastRoomRoster(lobbyRoom, packet.clientId, session);
+          addEvent('campaign-room-member-exited', {
+            userId: account.userId,
+            roomId: lobbyRoom.roomId,
+            campaignId: lobbyRoom.campaignId,
+          });
+        }
         return;
       }
       if (account && !lobbyRoom && !activeCampaignScene) {
@@ -61082,7 +61764,16 @@ function upgradeWebSocket(req, socket, head, pathname) {
       }
     }
     if (Number(session.localCampaignRoomId)) {
-      removeLocalCampaignRoom(session.localCampaignRoomId, 'owner-disconnected');
+      const disconnectRoom = localCampaignRooms.get(Number(session.localCampaignRoomId));
+      if (disconnectRoom && Number(disconnectRoom.ownerUserId) !== Number(session.userId)) {
+        removeRoomRosterMember(disconnectRoom, session.userId);
+        if (disconnectRoom.memberSessions instanceof Map) {
+          disconnectRoom.memberSessions.delete(Number(session.userId));
+        }
+        broadcastRoomRoster(disconnectRoom, 0);
+      } else {
+        removeLocalCampaignRoom(session.localCampaignRoomId, 'owner-disconnected');
+      }
     }
     if (session.onlineRewardCheckpointTimer) {
       clearInterval(session.onlineRewardCheckpointTimer);
