@@ -135,24 +135,37 @@ test('room Blitz patch also applies to the 4.2 bundle shapes', () => {
   const panel42 = roomPanel
     .replace('class Wtt extends Nc', 'class nnt extends Nc')
     .replace('on.CAMPAIGN_READY_SOUND', '_n.CAMPAIGN_READY_SOUND');
-  const source = `${sender42}\n${panel42}\nglobalThis.__Sender=hC;`;
+  const source = `${sender42}\n${panel42}\nglobalThis.__Sender=hC;globalThis.__Panel=nnt;`;
   const patched = patchMultiplayerCampaignBlitzClientBundle(source);
   assert.equal(patched.includes('sendRoomCampaignBlitz'), true);
   assert.equal(patched.includes('__blitzConfirm(t){t&&hC.sendRoomCampaignBlitz()}'), true,
     'the 4.2 room panel calls the 4.2 sender');
   assert.equal(patchMultiplayerCampaignBlitzClientBundle(patched), patched, 'Blitz patch is idempotent');
   const sent = [];
+  const dialogs = [];
+  const children = [];
   const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
     iC: class {},
     Wn: { U_C_CAMPAIGN_ENTER: 5039 },
     U1: { Instance: { send: (code, request) => sent.push({ code, request }) } },
     fgui: { UIPackage: { createObject: () => makeFakeButton() } },
+    Zr: { Instance: { Show: (...args) => dialogs.push(args) } },
+    _n: { CAMPAIGN_READY_SOUND: 'ready' },
+    nq: { Instance: { roomInfo: null } },
   };
   context.globalThis = context;
   vm.runInNewContext(patched, context);
   context.__Sender.sendRoomCampaignBlitz();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8600);
+  const panel = new context.__Panel();
+  panel.ctrl = { data: { isOwner: true, isNoGet: false } };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, allPlayerReader: true, roomState: 0 };
+  children[0].click();
+  assert.equal(dialogs.length, 1, 'the 4.2 bundle uses Zr for its confirmation dialog');
+  assert.match(dialogs[0][3], /Modo Blitz/);
 });
 
 test('room Blitz confirmation reflects the no-gains (Recompensa Tentativa) choice', () => {
