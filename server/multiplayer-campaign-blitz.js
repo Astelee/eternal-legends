@@ -19,6 +19,7 @@ const {
   isSpireDungeon,
   startSpireDungeonRun,
   completeSpireDungeonBattle,
+  spireDungeonRoute,
 } = require('./spire-dungeon');
 const {
   selectCampaignBattleDrops,
@@ -223,21 +224,25 @@ function planMultiplayerBlitzRun({
   return { ok: false, reason: 'route-step-limit' };
 }
 
-function multiplayerBlitzClearedNodeIds({ campaignId, nodes, mapId } = {}) {
-  const rows = (Array.isArray(nodes) ? nodes : [])
-    .filter((node) => Number(node && node.CampaignId) === Number(mapId));
-  if (isHallOfHeroesCampaign(campaignId)) {
-    return rows
-      .filter((node) => (isHallOfHeroesSmallMob(node) || isHallOfHeroesBossNode(node))
+function multiplayerBlitzClearedNodeIds({ campaignId, nodes, mapId, mapIds } = {}) {
+  const allNodes = Array.isArray(nodes) ? nodes : [];
+  if (isSpireDungeon(campaignId)) {
+    return spireDungeonRoute(allNodes, campaignId).map((node) => int(node.Id)).filter((id) => id > 0);
+  }
+  const ids = Array.isArray(mapIds) && mapIds.length
+    ? mapIds.map((id) => int(id)).filter((id) => id > 0)
+    : [int(mapId)].filter((id) => id > 0);
+  const cleared = [];
+  for (const id of ids) {
+    const rows = allNodes.filter((node) => Number(node && node.CampaignId) === id);
+    const route = isHallOfHeroesCampaign(campaignId)
+      ? rows.filter((node) => (isHallOfHeroesSmallMob(node) || isHallOfHeroesBossNode(node))
         && !isHallOfHeroesOptionalEncounterNode(node)
         && Number(node.NodeState) !== 8)
-      .map((node) => int(node.Id))
-      .filter((id) => id > 0);
+      : releaseCampaignRoute(rows, id).filter((node) => isReleaseCampaignCombatNode(node));
+    cleared.push(...route.map((node) => int(node.Id)).filter((nodeId) => nodeId > 0));
   }
-  return releaseCampaignRoute(rows, mapId)
-    .filter((node) => isReleaseCampaignCombatNode(node))
-    .map((node) => int(node.Id))
-    .filter((id) => id > 0);
+  return [...new Set(cleared)];
 }
 
 /**
