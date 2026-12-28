@@ -108,7 +108,7 @@ test('SNS profile update persists editable fields and rejects foreign identity c
     const db = new DatabaseSync(databasePath);
     db.prepare(`UPDATE accounts SET has_character = 1, nick_name = ?, head_id = 17,
       grade = 20, job = 2, sex = 2, game_state = ? WHERE user_id = ?`).run(
-      'SNSProfileProbe', JSON.stringify({ tutorialCompletedAt: Date.now() }), accountId,
+      'SNSProfileProbe', JSON.stringify({ tutorialCompletedAt: Date.now(), ownedAvatars: [1000] }), accountId,
     );
     db.close();
 
@@ -230,6 +230,41 @@ test('SNS profile update persists editable fields and rejects foreign identity c
     assert.equal(Number(savedAccount.head_id), 17);
     assert.equal(Number(savedAccount.job), 2);
     assert.equal(Number(savedAccount.sex), 2);
+
+    // The avatar panel confirms a portrait by sending CH_SNS_UPDATE with
+    // only headId set. An owned item avatar (1000, unlocked above) is
+    // accepted and persists as both the profile portrait and usingAvatar.
+    const avatarId = send(15033, gameProto.simple.SNSInfoMsg, {
+      userId: accountId,
+      headId: 1000,
+    });
+    await waitFor(() => packets.some((packet) => packet.clientId === avatarId && packet.code === 4239),
+      child, output, 'owned avatar portrait change');
+    const avatarUpdate = gameProto.simple.SNSUpdatedMsg.decode(
+      packets.find((packet) => packet.clientId === avatarId && packet.code === 4239).body,
+    );
+    assert.equal(avatarUpdate.result, 1);
+    assert.equal(Number(avatarUpdate.snsInfo.headId), 1000);
+    const avatarDb = new DatabaseSync(databasePath, { readOnly: true });
+    const avatarAccount = avatarDb.prepare('SELECT head_id, game_state FROM accounts WHERE user_id = ?')
+      .get(accountId);
+    avatarDb.close();
+    assert.equal(Number(avatarAccount.head_id), 1000);
+    assert.equal(Number(JSON.parse(avatarAccount.game_state).usingAvatar), 1000);
+
+    // An unowned item avatar is ignored, not applied: the portrait stays.
+    const unownedId = send(15033, gameProto.simple.SNSInfoMsg, {
+      userId: accountId,
+      headId: 1001,
+    });
+    await waitFor(() => packets.some((packet) => packet.clientId === unownedId && packet.code === 4239),
+      child, output, 'unowned avatar portrait ignored');
+    const unownedUpdate = gameProto.simple.SNSUpdatedMsg.decode(
+      packets.find((packet) => packet.clientId === unownedId && packet.code === 4239).body,
+    );
+    assert.equal(unownedUpdate.result, 1);
+    assert.equal(Number(unownedUpdate.snsInfo.headId), 1000, 'unowned portrait is ignored, update still succeeds');
+
     assert.equal(socket.readyState, WebSocket.OPEN);
   } finally {
     if (socket && socket.readyState === WebSocket.OPEN) socket.close();

@@ -60583,6 +60583,27 @@ function handleGamePacket(session, packet) {
             .replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
           profile.signDesc = signDesc;
         }
+        // The avatar panel confirms a new portrait by sending CH_SNS_UPDATE
+        // with only headId set (onRequestEquipHead). It was silently
+        // ignored here, so the portrait reverted after confirming. Accept
+        // it when the portrait is one the player owns: a default avatar
+        // (Type 1) is always available; an item avatar (Type 2) needs to
+        // be unlocked. An invalid or unowned portrait is ignored (like the
+        // other server-owned identity fields) instead of failing the
+        // update. Keep account.headId and gameState.usingAvatar in sync so
+        // the profile picture and the avatar panel agree.
+        if (Object.prototype.hasOwnProperty.call(request, 'headId')
+          && request.headId !== undefined && request.headId !== null) {
+          const newHeadId = Math.max(0, Math.floor(Number(request.headId) || 0));
+          const avatarRow = avatarRows.find((row) => Math.floor(Number(row && row.Id)) === newHeadId);
+          const avatarType = avatarRow ? Math.floor(Number(avatarRow.Type)) : 0;
+          const canUseHeadId = avatarRow && (avatarType === 1
+            || (avatarType === 2 && ownedAvatarIds(account, avatarRows).includes(newHeadId)));
+          if (canUseHeadId) {
+            account.headId = newHeadId;
+            account.gameState = { ...(account.gameState || {}), usingAvatar: newHeadId };
+          }
+        }
         if (result) {
           account.gameState = { ...(account.gameState || {}), snsProfile: profile };
           saveAccount(account);
