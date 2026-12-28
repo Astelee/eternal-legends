@@ -76,7 +76,7 @@ test('resumes the native Bear route when the map dialogue closes after Huntera t
   // A duplicate native node-success notification must not issue a second
   // route while the Bear handoff is already active.
   context.y_t = { xjy: () => {} };
-  context.LocalAttackNodeHandler({ readBody: () => ({ nodeId: 1000106 }) });
+  context.LocalAttackNodeHandler.call({ mapModel }, { readBody: () => ({ nodeId: 1000106 }) });
   assert.deepEqual(calls, [
     ['camera', 12, 34, 0.6, true],
     ['attackFun'],
