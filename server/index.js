@@ -32120,9 +32120,12 @@ function handleRoomCampaignBlitzPacket(session, packet) {
       saveAccount(memberAccount);
       if (memberSession) {
         memberSession.account = memberAccount;
-        sendPlayerInfo(memberSession, memberAccount, packet.clientId);
-        sendQuestUpdate(memberSession, memberAccount, packet.clientId);
-        sendBagUpdate(memberSession, memberAccount, packet.clientId);
+        // Client packet IDs are scoped to each socket. Only the requester
+        // receives the original ID; other room members receive an unsolicited push.
+        const memberClientId = memberSession === session ? packet.clientId : 0;
+        sendPlayerInfo(memberSession, memberAccount, memberClientId);
+        sendQuestUpdate(memberSession, memberAccount, memberClientId);
+        sendBagUpdate(memberSession, memberAccount, memberClientId);
         const summary = settled.withRewards
           ? (settled.attemptSkipped
             ? `Modo Blitz concluído! Você ganhou ${settled.experience.toLocaleString('pt-BR')} de EXP e a missão foi concluída, mas não havia tentativa de recompensa disponível, então nenhum item foi entregue.`
@@ -32130,9 +32133,9 @@ function handleRoomCampaignBlitzPacket(session, packet) {
           : 'Modo Blitz concluído sem ganhos: nenhum item, EXP ou missão foi entregue.';
         sendGamePacket(memberSession, 111, gameProto.chat.ChatChannelMsg, {
           encodeMsg: summary,
-        }, packet.clientId);
+        }, memberClientId);
         if (campaignUsesRewardAttempts(campaignId)) {
-          sendCampaignRewardAttemptCount(memberSession, memberAccount, campaignId, packet.clientId);
+          sendCampaignRewardAttemptCount(memberSession, memberAccount, campaignId, memberClientId);
         }
       }
       results.push(settled);
