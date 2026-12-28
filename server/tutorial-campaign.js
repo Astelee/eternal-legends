@@ -32,6 +32,57 @@ function shouldEnterSecondTutorialMapAtPortal({
     && completed.has(1000106);
 }
 
+// A non-combat tutorial route node (Dinah, the map-two portal) is "reached"
+// by standing at it: the client does not reliably send U_C_CAMPAIGN_ARRIVE
+// for NPC/portal nodes, so a player who walks to Dinah and stands there
+// never advances the route — the auto-path target stays Dinah, clicking the
+// mission walks her to a node she is already standing on, and she appears
+// completely stuck. Advance past every non-combat route node the player is
+// already standing within the arrival radius of, and report the first node
+// she still has to reach. Combat nodes are never skipped this way: standing
+// on a Bear must not mark the fight as done.
+function advanceTutorialRoutePastReachedNodes({
+  route,
+  completedNodeIds,
+  visitedNodeIds,
+  position,
+  mapId,
+  nodePositions,
+  arrivalRadius,
+}) {
+  const completed = completedNodeIds instanceof Set
+    ? completedNodeIds
+    : new Set(Array.isArray(completedNodeIds) ? completedNodeIds.map(Number) : []);
+  const visited = visitedNodeIds instanceof Set
+    ? visitedNodeIds
+    : new Set(Array.isArray(visitedNodeIds) ? visitedNodeIds.map(Number) : []);
+  const reachedNodeIds = [];
+  let nextNodeId = null;
+  const px = Number(position && position.x);
+  const py = Number(position && position.y);
+  const hasPosition = position
+    && Number(position.mapId) === Number(mapId)
+    && Number.isFinite(px) && Number.isFinite(py);
+  const radius = Math.max(0, Number(arrivalRadius) || 0);
+  for (const rawId of Array.isArray(route) ? route : []) {
+    const id = Number(rawId);
+    if (!Number.isInteger(id) || completed.has(id) || visited.has(id)) continue;
+    const nodePos = nodePositions instanceof Map ? nodePositions.get(id) : null;
+    if (nodePos && !nodePos.isCombat && hasPosition) {
+      const dx = px - Number(nodePos.x);
+      const dy = py - Number(nodePos.y);
+      if (Number.isFinite(dx) && Number.isFinite(dy) && Math.hypot(dx, dy) <= radius) {
+        reachedNodeIds.push(id);
+        visited.add(id);
+        continue;
+      }
+    }
+    nextNodeId = id;
+    break;
+  }
+  return { reachedNodeIds, nextNodeId };
+}
+
 function shouldClaimReclaimCityQuest({ activeMapId, questId, completedNodeIds }) {
   const completed = completedNodeIds instanceof Set
     ? completedNodeIds
@@ -90,6 +141,7 @@ function isTutorialCampaignFinished(account) {
 module.exports = {
   shouldEnterSecondTutorialMap,
   shouldEnterSecondTutorialMapAtPortal,
+  advanceTutorialRoutePastReachedNodes,
   shouldClaimReclaimCityQuest,
   shouldClaimReclaimCityFromTaskArrival,
   isTutorialCampaignReadyToFinish,

@@ -1031,6 +1031,7 @@ const { shouldExposeTutorialCampaignNode } = require('./tutorial-path');
 const {
   shouldEnterSecondTutorialMap,
   shouldEnterSecondTutorialMapAtPortal,
+  advanceTutorialRoutePastReachedNodes,
   shouldClaimReclaimCityQuest,
   shouldClaimReclaimCityFromTaskArrival,
   isTutorialCampaignReadyToFinish,
@@ -18039,7 +18040,46 @@ function nextTutorialAutoPathNodeId(account, mapId = 10001) {
 
 function sendTutorialAutoPathTarget(session, account, mapId, clientId) {
   if (!session || !account || session.socket.destroyed) return false;
-  const nodeId = nextTutorialAutoPathNodeId(account, mapId);
+  // A non-combat route node (Dinah, the map-two portal) is reached by
+  // standing at it, but the client does not reliably send U_C_CAMPAIGN_ARRIVE
+  // for NPC/portal nodes. If the player is already standing at the next route
+  // node, advance past it here instead of re-targeting a node she is already
+  // standing on — otherwise the mission click walks her to a node she is
+  // already at, the route never advances, and she looks completely stuck.
+  // Combat nodes are never skipped: standing on a Bear must not skip the fight.
+  const route = TUTORIAL_ROUTE_BY_MAP.get(Number(mapId)) || [];
+  const nodePositions = new Map(tutorialAllCampaignNodes
+    .filter((row) => Number(row.CampaignId) === Number(mapId))
+    .map((row) => [Number(row.Id), {
+      x: Number(row.FixX),
+      y: Number(row.FixY),
+      isCombat: isTutorialCombatNode(row),
+    }]));
+  const advanced = advanceTutorialRoutePastReachedNodes({
+    route,
+    completedNodeIds: completedCampaignNodeIds(account),
+    visitedNodeIds: visitedCampaignNodeIds(account),
+    position: session.localTutorialPosition,
+    mapId: Number(mapId),
+    nodePositions,
+    arrivalRadius: TUTORIAL_NODE_ARRIVAL_RADIUS,
+  });
+  for (const reachedId of advanced.reachedNodeIds) markTutorialNodeVisited(account, reachedId);
+  if (advanced.reachedNodeIds.includes(1000108)
+    && shouldEnterSecondTutorialMapAtPortal({
+      mapId: Number(mapId),
+      nodeId: 1000108,
+      activeMapId: session.localTutorialMapId,
+      completedNodeIds: completedCampaignNodeIds(account),
+    })) {
+    addEvent('tutorial-portal-reached-by-position', {
+      userId: account.userId,
+      mapId: Number(mapId),
+      nodeId: 1000108,
+    });
+    return enterTutorialCampaignMap(session, account, 10002, clientId);
+  }
+  const nodeId = advanced.nextNodeId;
   if (!nodeId) return false;
   session.localTutorialTargetNodeId = nodeId;
   // U_C_NODE_SUCCESS updates the native CampaignMapModel current-die node;
@@ -54850,6 +54890,25 @@ function handleGamePacket(session, packet) {
             source: 'auto-path-position',
           });
           startTutorialBattle(session, account, targetNode, packet.clientId);
+        } else if (session.localTutorialStarted && targetNode && !isTutorialCombatNode(targetNode)
+          && Number(session.localTutorialPosition.mapId) === localMapId
+          && (TUTORIAL_ROUTE_BY_MAP.get(localMapId) || []).includes(targetId)
+          && targetDistance <= TUTORIAL_NODE_ARRIVAL_RADIUS) {
+          // Non-combat route node reached by walking (Dinah, the map-two
+          // portal). The client does not reliably send U_C_CAMPAIGN_ARRIVE
+          // for NPC/portal nodes, so without this the route never advances
+          // past them: the player stands at Dinah, the mission keeps
+          // targeting Dinah, and she looks completely stuck. Advancing here
+          // (sendTutorialAutoPathTarget skips nodes she is already standing
+          // at, and enters map two when the portal is reached) unblocks it.
+          addEvent('tutorial-node-arrival', {
+            userId: account.userId,
+            nodeId: targetId,
+            mapId: localMapId,
+            distance: Math.round(targetDistance),
+            source: 'auto-path-position',
+          });
+          sendTutorialAutoPathTarget(session, account, localMapId, packet.clientId);
         }
       }
       return;

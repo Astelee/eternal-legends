@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   shouldEnterSecondTutorialMap,
   shouldEnterSecondTutorialMapAtPortal,
+  advanceTutorialRoutePastReachedNodes,
   shouldClaimReclaimCityQuest,
   shouldClaimReclaimCityFromTaskArrival,
   isTutorialCampaignReadyToFinish,
@@ -120,4 +121,101 @@ test('the gate portal opens the next scene after the Bear is defeated', () => {
     completedNodeIds: new Set(),
   }), false);
   assert.equal(shouldEnterSecondTutorialMapAtPortal({ ...request, nodeId: 1000107 }), false);
+});
+
+test('a player standing at Dinah advances the route to the portal instead of stalling', () => {
+  // Ana's exact deadlock: quests 10/20/30 done, standing at Dinah (1330, 310)
+  // on map 10001. Dinah is non-combat, so standing at her counts as reached;
+  // the next target must be the portal (1000108), not Dinah again.
+  const nodePositions = new Map([
+    [1000103, { x: 911, y: 1170, isCombat: true }],
+    [1000104, { x: 1190, y: 970, isCombat: true }],
+    [1000106, { x: 1410, y: 370, isCombat: true }],
+    [1000107, { x: 1330, y: 310, isCombat: false }],
+    [1000108, { x: 1251, y: 210, isCombat: false }],
+  ]);
+  const result = advanceTutorialRoutePastReachedNodes({
+    route: [1000103, 1000104, 1000106, 1000107, 1000108],
+    completedNodeIds: new Set([1000103, 1000104, 1000106]),
+    visitedNodeIds: new Set(),
+    position: { mapId: 10001, x: 1330, y: 310 },
+    mapId: 10001,
+    nodePositions,
+    arrivalRadius: 80,
+  });
+  assert.deepEqual(result.reachedNodeIds, [1000107]);
+  assert.equal(result.nextNodeId, 1000108);
+});
+
+test('a player standing at the portal advances past it with no next node on map one', () => {
+  const nodePositions = new Map([
+    [1000107, { x: 1330, y: 310, isCombat: false }],
+    [1000108, { x: 1251, y: 210, isCombat: false }],
+  ]);
+  const result = advanceTutorialRoutePastReachedNodes({
+    route: [1000107, 1000108],
+    completedNodeIds: new Set([1000103, 1000104, 1000106]),
+    visitedNodeIds: new Set([1000107]),
+    position: { mapId: 10001, x: 1251, y: 210 },
+    mapId: 10001,
+    nodePositions,
+    arrivalRadius: 80,
+  });
+  assert.deepEqual(result.reachedNodeIds, [1000108]);
+  assert.equal(result.nextNodeId, null);
+});
+
+test('standing on a combat node never skips the fight', () => {
+  // The Bear (1000106) is a combat node: even standing exactly on it, the
+  // route must still target it so the fight happens.
+  const nodePositions = new Map([
+    [1000106, { x: 1410, y: 370, isCombat: true }],
+    [1000107, { x: 1330, y: 310, isCombat: false }],
+  ]);
+  const result = advanceTutorialRoutePastReachedNodes({
+    route: [1000106, 1000107],
+    completedNodeIds: new Set([1000103, 1000104]),
+    visitedNodeIds: new Set(),
+    position: { mapId: 10001, x: 1410, y: 370 },
+    mapId: 10001,
+    nodePositions,
+    arrivalRadius: 80,
+  });
+  assert.deepEqual(result.reachedNodeIds, []);
+  assert.equal(result.nextNodeId, 1000106);
+});
+
+test('a player far from every route node keeps the first pending node as target', () => {
+  const nodePositions = new Map([
+    [1000107, { x: 1330, y: 310, isCombat: false }],
+    [1000108, { x: 1251, y: 210, isCombat: false }],
+  ]);
+  const result = advanceTutorialRoutePastReachedNodes({
+    route: [1000107, 1000108],
+    completedNodeIds: new Set([1000103, 1000104, 1000106]),
+    visitedNodeIds: new Set(),
+    position: { mapId: 10001, x: 900, y: 1100 },
+    mapId: 10001,
+    nodePositions,
+    arrivalRadius: 80,
+  });
+  assert.deepEqual(result.reachedNodeIds, []);
+  assert.equal(result.nextNodeId, 1000107);
+});
+
+test('a position on another map never counts as reaching a node', () => {
+  const nodePositions = new Map([
+    [1000107, { x: 1330, y: 310, isCombat: false }],
+  ]);
+  const result = advanceTutorialRoutePastReachedNodes({
+    route: [1000107, 1000108],
+    completedNodeIds: new Set([1000103, 1000104, 1000106]),
+    visitedNodeIds: new Set(),
+    position: { mapId: 10002, x: 1330, y: 310 },
+    mapId: 10001,
+    nodePositions,
+    arrivalRadius: 80,
+  });
+  assert.deepEqual(result.reachedNodeIds, []);
+  assert.equal(result.nextNodeId, 1000107);
 });
