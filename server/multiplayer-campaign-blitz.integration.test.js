@@ -69,7 +69,7 @@ async function waitFor(predicate, child, diagnostics, label) {
   }
 }
 
-test('multiplayer Blitz: solo, duo gate, no-gains, and the existing no-gains entry', {
+test('multiplayer Blitz: solo, duo readiness, per-member attempts, missions, and replay protection', {
   timeout: 60000,
 }, async (t) => {
   const tempRoot = createTestWorkspace(t, 'multiplayer-blitz');
@@ -296,7 +296,7 @@ test('multiplayer Blitz: solo, duo gate, no-gains, and the existing no-gains ent
     assert.ok(String(joinerRoom.name || '').length > 0,
       'the joiner RoomMsg carries a non-blank dungeon name');
     const ownerBeforeBlocked = readAccount(owner.userId);
-    const blockedClientId = ownerConn.send(8600, null, null);
+    const blockedClientId = sendBlitz(ownerConn, 11005);
     const blockedNotice = gameProto.chat.ChatChannelMsg.decode(
       (await ownerConn.waitResponse(blockedClientId, 111, 'blocked Blitz notice')).body);
     assert.match(blockedNotice.encodeMsg, /Pronto/, 'Blitz is locked until the other player clicks Pronto');
