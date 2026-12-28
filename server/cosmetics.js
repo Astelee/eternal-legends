@@ -95,6 +95,57 @@ function validateFashionAppearanceOwnership(account, appearance, itemTemplates) 
   };
 }
 
+// Fashion EXP for engulfing one clothing piece. Wings grant the release
+// "Fashion_Wing" base (1600) and the other three slots the "Fashion_Other"
+// base (300); a piece with a random skill scales by 2^(skillGrade-1).
+// Mail pieces have no random skills, so they use skill grade 1.
+function fashionPieceEngulfExperience(template, item, configValues, skillTemplates) {
+  const sonType = Number(template && template.SonType);
+  const configValue = (name, fallback = 0) => {
+    const raw = configValues instanceof Map ? configValues.get(name) : configValues && configValues[name];
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
+  };
+  const baseKey = sonType === 109 ? 'Fashion_Wing' : 'Fashion_Other';
+  const baseExperience = configValue(baseKey, sonType === 109 ? 1600 : 300);
+  let skillGrade = 1;
+  for (let slot = 1; slot <= 5; slot += 1) {
+    const skillId = Math.floor(Number(item && item[`randomSkill${slot}`]) || 0);
+    const skill = skillTemplates instanceof Map ? skillTemplates.get(skillId) : null;
+    if (skill) {
+      skillGrade = Math.max(1, Math.min(12, Math.floor(Number(skill.Grades) || 1)));
+      break;
+    }
+  }
+  const experience = baseExperience * (2 ** (skillGrade - 1));
+  return Number.isSafeInteger(experience) && experience >= 1 ? experience : 0;
+}
+
+// Fashion grade rows (Types 113) keyed by grade; the row's Data is the EXP
+// needed to reach that grade.
+function fashionLevelMap(upgradeRows) {
+  const levels = (Array.isArray(upgradeRows) ? upgradeRows : [])
+    .filter((row) => Number(row.Types) === 113)
+    .sort((left, right) => Number(left.Grades) - Number(right.Grades));
+  return new Map(levels.map((row) => [Number(row.Grades), row]));
+}
+
+// Walk the fashion grade/EXP forward by the given amount: spend the level
+// cost when the bar fills, stop at the max grade (no next row) with an
+// empty bar.
+function applyFashionExperience(fashionGrade, fashionGp, experience, levelMap) {
+  let grade = Math.max(1, Math.floor(Number(fashionGrade) || 1));
+  let gp = Math.max(0, Math.floor(Number(fashionGp) || 0)) + Math.max(0, Math.floor(Number(experience) || 0));
+  while (levelMap.has(grade + 1)) {
+    const required = Math.max(0, Math.floor(Number(levelMap.get(grade + 1).Data) || 0));
+    if (required <= 0 || gp < required) break;
+    gp -= required;
+    grade += 1;
+  }
+  if (!levelMap.has(grade + 1)) gp = 0;
+  return { fashionGrade: grade, fashionGp: gp };
+}
+
 function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, configValues, skillTemplates) {
   const gameState = account && account.gameState || {};
   const inventory = Array.isArray(gameState.inventory)
@@ -140,18 +191,7 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
     const key = templateId === 208020 ? 'Fashion_Soul' : 'Fashion_Lucky';
     experience = configValue(key, 200) * count;
   } else {
-    const baseKey = sonType === 109 ? 'Fashion_Wing' : 'Fashion_Other';
-    const baseExperience = configValue(baseKey, sonType === 109 ? 1600 : 300);
-    let skillGrade = 1;
-    for (let slot = 1; slot <= 5; slot += 1) {
-      const skillId = Math.floor(Number(item[`randomSkill${slot}`]) || 0);
-      const skill = skillTemplates instanceof Map ? skillTemplates.get(skillId) : null;
-      if (skill) {
-        skillGrade = Math.max(1, Math.min(12, Math.floor(Number(skill.Grades) || 1)));
-        break;
-      }
-    }
-    experience = baseExperience * (2 ** (skillGrade - 1));
+    experience = fashionPieceEngulfExperience(template, item, configValues, skillTemplates);
   }
   if (!Number.isSafeInteger(experience) || experience < 1) {
     return { ok: false, reason: 'invalid-fashion-engulf-experience' };
@@ -166,10 +206,7 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
   const collectionUnlocked = isFashionPiece && !unlocked.has(templateId);
   if (collectionUnlocked) unlocked.add(templateId);
 
-  const levels = (Array.isArray(upgradeRows) ? upgradeRows : [])
-    .filter((row) => Number(row.Types) === 113)
-    .sort((left, right) => Number(left.Grades) - Number(right.Grades));
-  const levelMap = new Map(levels.map((row) => [Number(row.Grades), row]));
+  const levelMap = fashionLevelMap(upgradeRows);
   let fashionGrade = Math.max(1, Math.floor(Number(gameState.fashionGrade) || 1));
   let fashionGp = Math.max(0, Math.floor(Number(gameState.fashionGp) || 0));
   // A maxed fashion grade used to reject the whole engulf, so a NEW style
@@ -187,14 +224,9 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
 
   item.count = Math.floor(Number(item.count) || 0) - count;
   if (item.count <= 0) inventory.splice(itemIndex, 1);
-  fashionGp += experience;
-  while (levelMap.has(fashionGrade + 1)) {
-    const required = Math.max(0, Math.floor(Number(levelMap.get(fashionGrade + 1).Data) || 0));
-    if (required <= 0 || fashionGp < required) break;
-    fashionGp -= required;
-    fashionGrade += 1;
-  }
-  if (!levelMap.has(fashionGrade + 1)) fashionGp = 0;
+  const applied = applyFashionExperience(fashionGrade, fashionGp, experience, levelMap);
+  fashionGrade = applied.fashionGrade;
+  fashionGp = applied.fashionGp;
 
   // Auto-equip a newly unlocked style in its appearance slot, like the
   // official game: activating a fashion puts it on the character, so the
@@ -235,6 +267,116 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
     experienceAdded: experience,
     fashionGrade,
     fashionGp,
+  };
+}
+
+// Engulf EVERY fashion piece the player owns but has not unlocked, in one
+// action: every piece in the bag plus every unclaimed fashion attachment in
+// the mailbox. The bag cannot hold all mailed fashions at once (470 slots
+// max), so the mailbox is consumed directly and bag capacity never blocks
+// it. Only fashion pieces (MasterType 1, SonType 109-112) are touched:
+// Fashion Cores, other materials, currencies and non-fashion mail
+// attachments are left alone, and mails are never deleted — a consumed
+// attachment is simply marked claimed. Idempotent: a second run finds
+// nothing left to engulf and returns engulfedCount 0.
+function tryEngulfAllFashions(account, itemTemplates, upgradeRows, configValues, skillTemplates) {
+  const gameState = account && account.gameState || {};
+  const inventory = Array.isArray(gameState.inventory)
+    ? gameState.inventory.map((entry) => ({ ...entry })) : [];
+  const mailbox = Array.isArray(gameState.mailbox)
+    ? gameState.mailbox.map((mail) => ({
+      ...mail,
+      attachments: Array.isArray(mail.attachments)
+        ? mail.attachments.map((attachment) => ({ ...attachment })) : [],
+    })) : [];
+  const levelMap = fashionLevelMap(upgradeRows);
+  let fashionGrade = Math.max(1, Math.floor(Number(gameState.fashionGrade) || 1));
+  let fashionGp = Math.max(0, Math.floor(Number(gameState.fashionGp) || 0));
+  const fashionMaxed = !levelMap.has(fashionGrade + 1);
+  const unlocked = new Set(unlockedFashionTemplateIds(account, itemTemplates));
+  const newlyUnlockedTemplateIds = [];
+  let engulfedCount = 0;
+  let experienceAdded = 0;
+  const unlockPiece = (template, item) => {
+    const templateId = Number(template.TemplateId);
+    if (!unlocked.has(templateId)) {
+      unlocked.add(templateId);
+      newlyUnlockedTemplateIds.push(templateId);
+    }
+    if (!fashionMaxed) {
+      experienceAdded += fashionPieceEngulfExperience(template, item, configValues, skillTemplates);
+    }
+    engulfedCount += 1;
+  };
+  // 1) Bag pieces. One physical item per inventory entry: a stack of the
+  // same style engulfs once per piece, like the single engulf, and all
+  // copies are consumed.
+  for (const item of inventory) {
+    if (!item || Math.floor(Number(item.count) || 0) <= 0) continue;
+    const template = itemTemplates.get(Number(item.templateId));
+    if (!template || Number(template.MasterType) !== 1) continue;
+    if (!FASHION_SON_TYPES.has(Number(template.SonType))) continue;
+    const copies = Math.floor(Number(item.count) || 0);
+    for (let copy = 0; copy < copies; copy += 1) unlockPiece(template, item);
+    item.count = 0;
+  }
+  const newInventory = inventory.filter((item) => Math.floor(Number(item.count) || 0) > 0);
+  // 2) Unclaimed fashion attachments in local-delivery mails (mailType 2,
+  // sendId 0). Each consumed attachment is marked claimed; the mail stays
+  // in place, and non-fashion attachments are left unclaimed.
+  for (const mail of mailbox) {
+    if (!mail || Number(mail.mailType) !== 2 || Number(mail.sendId) !== 0) continue;
+    if (!Array.isArray(mail.attachments)) continue;
+    for (const attachment of mail.attachments) {
+      if (!attachment || attachment.claimed) continue;
+      const template = itemTemplates.get(Number(attachment.templateId));
+      if (!template || Number(template.MasterType) !== 1) continue;
+      if (!FASHION_SON_TYPES.has(Number(template.SonType))) continue;
+      const copies = Math.max(1, Math.floor(Number(attachment.count) || 1));
+      for (let copy = 0; copy < copies; copy += 1) unlockPiece(template, null);
+      attachment.claimed = true;
+    }
+  }
+  // Grade/EXP walk once, with the total EXP.
+  const applied = applyFashionExperience(fashionGrade, fashionGp, experienceAdded, levelMap);
+  fashionGrade = applied.fashionGrade;
+  fashionGp = applied.fashionGp;
+  // Auto-equip one newly unlocked style per slot that is currently
+  // empty/unset, so the character visibly changes; never override a slot
+  // the player already has equipped or selected.
+  const previousAppearance = gameState.fashionAppearance
+    && typeof gameState.fashionAppearance === 'object' ? gameState.fashionAppearance : {};
+  const fashionAppearance = { ...previousAppearance };
+  const newlySorted = [...newlyUnlockedTemplateIds].sort((a, b) => a - b);
+  for (const [field, sonType] of Object.entries(FASHION_SLOT_FIELDS)) {
+    if (activeFashionTemplateId(account, itemTemplates, sonType) !== 0) continue;
+    const firstForSlot = newlySorted.find((templateId) => {
+      const template = itemTemplates.get(templateId);
+      return template && Number(template.SonType) === sonType;
+    });
+    if (firstForSlot) fashionAppearance[field] = firstForSlot;
+  }
+  const appearanceChanged = Object.keys(fashionAppearance)
+    .some((field) => fashionAppearance[field] !== previousAppearance[field]);
+  account.gameState = {
+    ...gameState,
+    inventory: newInventory,
+    mailbox,
+    unlockedFashionIds: [...unlocked].sort((a, b) => a - b),
+    ...(appearanceChanged ? { fashionAppearance } : {}),
+    fashionGrade,
+    fashionGp,
+  };
+  return {
+    ok: true,
+    engulfedCount,
+    newlyUnlockedTemplateIds: newlySorted,
+    experienceAdded,
+    fashionGrade,
+    fashionGp,
+    inventory: newInventory,
+    unlockedFashionIds: [...unlocked].sort((a, b) => a - b),
+    fashionAppearance: appearanceChanged ? fashionAppearance : null,
   };
 }
 
@@ -682,6 +824,7 @@ module.exports = {
   ownedFashionTemplateIds,
   validateFashionAppearanceOwnership,
   tryEngulfFashionItem,
+  tryEngulfAllFashions,
   FASHION_COMBAT_STAT_FIELDS,
   fashionEngulfEffects,
   equippedFashionTemplateId,

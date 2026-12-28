@@ -48,3 +48,95 @@ test('fashion engulf request preserves staging-bag type zero', () => {
   assert.equal(sent[0].bagType, 0);
   assert.equal(sent[0].bagPos, 3);
 });
+
+const bulkPanel = 'class V${'
+  + 'initEvent(){this.btn_compose.onClick(this,this.__composeHandler),this.btn_detail.onClick(this,this.onBonusDetailBtn),this._inited=1}'
+  + 'removeEvent(){this.isInited=!1,this.btn_compose.offClick(this,this.__composeHandler),this.btn_detail.offClick(this,this.onBonusDetailBtn),this._inited=0}'
+  + '__composeHandler(t){this.doCompose()}'
+  + 'doCompose(){}}';
+
+function makeFakeButton() {
+  const handlers = new Map();
+  return {
+    width: 0, height: 0, x: 0, y: 0, title: '', isDisposed: false,
+    onClick(owner, handler) { handlers.set('click', { owner, handler }); },
+    offClick() { handlers.delete('click'); },
+    click() { const entry = handlers.get('click'); if (entry) entry.handler.call(entry.owner); },
+  };
+}
+
+test('bulk engulf adds an Engolir Todas button that sends the new bulk packet', () => {
+  const sender = 'class iz{'
+    + 'static sendFashionCompose(t=!1,e=0){let i=new $q;i.count=e,vZ.Instance.send(Bn.C_FASHION_COMPOSE,i)}'
+    + 'static sendFashionSwitch(){let t=new $q;vZ.Instance.send(Bn.C_FASHION_SWITCH,t)}}';
+  const source = `${sender}\n${bulkPanel}\nglobalThis.__Panel=V$;`;
+  const patched = patchFashionClientBundle(source);
+  assert.equal(patched.includes('sendFashionComposeAll'), true);
+  assert.equal(patched.includes('__initBulkComposeBtn'), true);
+  assert.equal(patched.includes('__bulkComposeHandler'), true);
+  assert.equal(patched.includes('Engolir Todas'), true);
+  assert.equal(patchFashionClientBundle(patched), patched, 'bulk patch is idempotent');
+
+  const sent = [];
+  const context = {
+    $q: class {},
+    Bn: { C_FASHION_COMPOSE: 8594, C_FASHION_SWITCH: 8595 },
+    vZ: { Instance: { send: (code, request) => sent.push({ code, request }) } },
+    fgui: { UIPackage: { createObject: () => makeFakeButton() } },
+  };
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.btn_compose = makeFakeButton();
+  panel.btn_compose.width = 120;
+  panel.btn_compose.height = 40;
+  panel.btn_compose.x = 50;
+  panel.btn_compose.y = 100;
+  panel.btn_detail = makeFakeButton();
+  panel.height = 500;
+  const children = [];
+  panel.addChild = (child) => children.push(child);
+  panel.initEvent();
+  assert.equal(children.length, 1, 'the bulk button is added to the panel');
+  const bulkButton = children[0];
+  assert.equal(bulkButton.title, 'Engolir Todas');
+  assert.equal(bulkButton.width, 120);
+  assert.equal(bulkButton.height, 40);
+  assert.equal(bulkButton.x, 50);
+  assert.equal(bulkButton.y, 146, 'directly below the engulf button');
+  bulkButton.click();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].code, 8596, 'the bulk button sends the new C_FASHION_COMPOSE_ALL packet');
+  // Re-initialising the panel re-attaches the listener instead of adding a
+  // second button.
+  panel.removeEvent();
+  panel.initEvent();
+  assert.equal(children.length, 1);
+  children[0].click();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].code, 8596);
+});
+
+test('bulk engulf patch also applies to the 4.2 bundle shapes', () => {
+  const sender = 'class BQ{'
+    + 'static sendFashionCompose(t=!1,e=0){let i=new DQ;i.count=e,U1.Instance.send(Wn.C_FASHION_COMPOSE,i)}'
+    + 'static sendFashionSwitch(){let t=new DQ;U1.Instance.send(Wn.C_FASHION_SWITCH,t)}}';
+  const panel = bulkPanel.replace('class V$', 'class i3');
+  const source = `${sender}\n${panel}\nglobalThis.__Sender=BQ;`;
+  const patched = patchFashionClientBundle(source);
+  assert.equal(patched.includes('sendFashionComposeAll'), true);
+  assert.equal(patched.includes('__bulkComposeHandler(){BQ.sendFashionComposeAll()}'), true);
+  const sent = [];
+  const context = {
+    DQ: class {},
+    Wn: { C_FASHION_COMPOSE: 8594, C_FASHION_SWITCH: 8595 },
+    U1: { Instance: { send: (code, request) => sent.push({ code, request }) } },
+    fgui: { UIPackage: { createObject: () => makeFakeButton() } },
+  };
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  context.__Sender.sendFashionComposeAll();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].code, 8596);
+  assert.equal(patchFashionClientBundle(patched), patched);
+});

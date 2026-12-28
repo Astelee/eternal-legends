@@ -309,6 +309,7 @@ const {
   activeFashionTemplateId,
   validateFashionAppearanceOwnership,
   tryEngulfFashionItem,
+  tryEngulfAllFashions,
   fashionEngulfEffects,
   validateFashionAppearance,
   avatarFrameListPayload,
@@ -11020,6 +11021,7 @@ const INBOUND_PROTOCOL_NAMES = new Map([
   [5022, 'U_C_MAILITEM_MOVE'],
   [8218, 'C_SHOP_HASBUY'],
   [8594, 'C_FASHION_COMPOSE'],
+  [8596, 'C_FASHION_COMPOSE_ALL'],
   [8625, 'C_FASHION_INFO'],
   [9582, 'C_FASHION_EXCHANGE'],
   [9586, 'C_CASERN_AUTO_SETTING'],
@@ -58807,6 +58809,62 @@ function handleGamePacket(session, packet) {
       });
       return;
     }
+    if (packet.code === 8596) { // C_FASHION_COMPOSE_ALL: engulf every owned fashion piece at once ("Engolir Todas")
+      const request = gameProto.store.StoreReqMsg.decode(packet.body);
+      traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
+      const account = session.account || getAccountById(session.userId);
+      if (!account) return;
+      const result = tryEngulfAllFashions(
+        account,
+        itemTemplates,
+        fashionUpgradeRows,
+        releaseConfig,
+        skillTemplates,
+      );
+      if (!result.ok) {
+        sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+          encodeMsg: 'Não foi possível engolir as modas agora.',
+        }, packet.clientId);
+        addEvent('fashion-engulf-all-rejected', {
+          userId: account.userId,
+          reason: result.reason,
+        });
+        return;
+      }
+      const hotEventProgressChanged = recordOfficialHotEventProgress(account, 'clothing-devour-exp', result.experienceAdded);
+      saveAccount(account);
+      sendOfficialHotEventProgress(session, account, hotEventProgressChanged, packet.clientId);
+      session.account = account;
+      sendBagUpdate(session, account, packet.clientId);
+      sendFashionAppearance(session, account, packet.clientId);
+      sendGamePacket(session, 4542, gameProto.fashion.FashionMsg,
+        fashionBookPayload(account, itemTemplates, skillTemplates), packet.clientId);
+      // One summary message, not one per item: the collection and the
+      // character are already updated by the packets above.
+      let summary = 'Nenhuma moda para engolir.';
+      if (result.engulfedCount > 0 && result.newlyUnlockedTemplateIds.length > 0) {
+        summary = result.experienceAdded > 0
+          ? `Modas desbloqueadas: ${result.newlyUnlockedTemplateIds.length} novos estilos! (+${result.experienceAdded} EXP de moda)`
+          : `Modas desbloqueadas: ${result.newlyUnlockedTemplateIds.length} novos estilos!`;
+      } else if (result.engulfedCount > 0) {
+        summary = `Modas engolidas: ${result.engulfedCount} peças (todas já estavam desbloqueadas).`;
+      }
+      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: summary,
+      }, packet.clientId);
+      sendPlayerInfo(session, account, packet.clientId);
+      const hero = heroInfoPayload(account);
+      if (hero) sendGamePacket(session, 113, gameProto.army.SimpleHeroInfoMsg, hero, packet.clientId);
+      addEvent('fashion-engulf-all', {
+        userId: account.userId,
+        engulfedCount: result.engulfedCount,
+        newlyUnlockedTemplateIds: result.newlyUnlockedTemplateIds,
+        experienceAdded: result.experienceAdded,
+        fashionGrade: result.fashionGrade,
+        fashionGp: result.fashionGp,
+      });
+      return;
+    }
     if (packet.code === 8781) { // C_FASHION_APPLRAISAL: identify or advance a collected fashion style
       const request = gameProto.fashion.FashionMsg.decode(packet.body);
       traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
@@ -62963,6 +63021,60 @@ async function handleApi(req, res, url) {
         deletedIds: result.deletedIds,
         skippedCount: result.skippedIds.length,
         skippedIds: result.skippedIds,
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/fashion/engulf-all') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select both an account and a character.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...engulfBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/fashion/engulf-all', engulfBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const result = tryEngulfAllFashions(
+        account,
+        itemTemplates,
+        fashionUpgradeRows,
+        releaseConfig,
+        skillTemplates,
+      );
+      if (!result.ok) return sendJson(res, 400, { error: result.reason || 'fashion-engulf-all-failed' });
+      saveAccount(account);
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendBagUpdate(liveSession, account, 0);
+        sendFashionAppearance(liveSession, account, 0);
+        sendGamePacket(liveSession, 4542, gameProto.fashion.FashionMsg,
+          fashionBookPayload(account, itemTemplates, skillTemplates), 0);
+      }
+      addEvent('admin-fashion-engulf-all', {
+        userId: account.userId,
+        engulfedCount: result.engulfedCount,
+        newlyUnlockedTemplateIds: result.newlyUnlockedTemplateIds,
+        experienceAdded: result.experienceAdded,
+        fashionGrade: result.fashionGrade,
+        fashionGp: result.fashionGp,
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        engulfedCount: result.engulfedCount,
+        newlyUnlockedTemplateIds: result.newlyUnlockedTemplateIds,
+        experienceAdded: result.experienceAdded,
+        fashionGrade: result.fashionGrade,
+        fashionGp: result.fashionGp,
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/grants') {

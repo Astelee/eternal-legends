@@ -14,6 +14,7 @@ const {
   validateFashionAppearance,
   validateFashionAppearanceOwnership,
   tryEngulfFashionItem,
+  tryEngulfAllFashions,
   fashionEngulfEffects,
 } = require('./cosmetics');
 const { passiveSkillStatBonuses } = require('./skill-combat');
@@ -501,4 +502,167 @@ test('a bag-only fashion is not listed as activated in the collection book', () 
   const after = fashionBookPayload(account, itemTemplates);
   assert.deepEqual(after.info.map((entry) => Number(entry.tempId)), [1098057]);
   assert.deepEqual(after.fashionIds, [1098057, 1098058, 1108057, 1118057, 1128057]);
+});
+
+test('bulk engulf consumes every bag and mailed fashion piece, unlocks new styles, and grants EXP', () => {
+  // The "Engolir Todas" flow: three pieces in the bag, two more as
+  // unclaimed mail attachments, plus a Fashion Core stack, a non-fashion
+  // item, and a non-fashion mail attachment that must all be left alone.
+  const templates = new Map([...itemTemplates,
+    [2030706, { TemplateId: 2030706, MasterType: 2, SonType: 1 }]]);
+  const account = { grade: 22, gameState: {
+    fashionGrade: 1,
+    fashionGp: 0,
+    unlockedFashionIds: [],
+    inventory: [
+      { id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 },
+      { id: 2, templateId: 1108057, count: 1, bagType: 1, pos: 3 },
+      { id: 3, templateId: 1128057, count: 1, bagType: 1, pos: 4 },
+      { id: 4, templateId: 208020, count: 5, bagType: 1, pos: 5 },
+      { id: 5, templateId: 2030706, count: 2, bagType: 1, pos: 6 },
+    ],
+    mailbox: [
+      { id: 1, mailType: 2, sendId: 0, title: 'Modas', attachments: [
+        { templateId: 1118057, count: 1, claimed: false },
+        { templateId: 1098058, count: 1, claimed: false },
+        { templateId: 2030706, count: 1, claimed: false },
+      ] },
+      { id: 2, mailType: 2, sendId: 0, title: 'Ja coletada', attachments: [
+        { templateId: 1098057, count: 1, claimed: true },
+      ] },
+    ],
+  } };
+  const rows = [
+    { Types: 113, Grades: 2, Data: 1000 },
+    { Types: 113, Grades: 3, Data: 2000 },
+    { Types: 113, Grades: 4, Data: 3000 },
+  ];
+  const result = tryEngulfAllFashions(account, templates, rows,
+    new Map([['Fashion_Wing', '1600'], ['Fashion_Other', '300']]), new Map());
+  assert.equal(result.ok, true);
+  assert.equal(result.engulfedCount, 5, 'three bag pieces plus two mailed pieces');
+  assert.deepEqual(result.newlyUnlockedTemplateIds, [1098057, 1098058, 1108057, 1118057, 1128057]);
+  // Wings 1600 x 2 (1098057 bag + 1098058 mail) + others 300 x 3 = 4100 EXP.
+  assert.equal(result.experienceAdded, 4100);
+  // Grade 1 -> 2 (1000) -> 3 (2000), leaving 1100/3000 toward grade 4.
+  assert.equal(result.fashionGrade, 3);
+  assert.equal(result.fashionGp, 1100);
+  assert.deepEqual(result.unlockedFashionIds, [1098057, 1098058, 1108057, 1118057, 1128057]);
+  // Only the Fashion Core and the non-fashion item survive in the bag.
+  assert.deepEqual(account.gameState.inventory.map((item) => [item.templateId, item.count]), [
+    [208020, 5], [2030706, 2],
+  ]);
+  // The mailed fashion attachments are marked claimed; the mail stays, and
+  // the non-fashion attachment is still unclaimed.
+  const mail = account.gameState.mailbox[0];
+  assert.deepEqual(mail.attachments.map((attachment) => [attachment.templateId, attachment.claimed]), [
+    [1118057, true], [1098058, true], [2030706, false],
+  ]);
+  assert.equal(account.gameState.mailbox[1].attachments[0].claimed, true, 'an already-claimed attachment is untouched');
+  assert.equal(account.gameState.mailbox.length, 2, 'no mail is deleted');
+  // Every slot was empty, so one newly unlocked style per slot is equipped.
+  assert.deepEqual(account.gameState.fashionAppearance, {
+    wingAvata: 1098057, hatAvata: 1108057, armAvata: 1118057, clothAvata: 1128057,
+  });
+  assert.deepEqual(result.fashionAppearance, {
+    wingAvata: 1098057, hatAvata: 1108057, armAvata: 1118057, clothAvata: 1128057,
+  });
+  // Idempotent: a second run finds nothing left to engulf.
+  const second = tryEngulfAllFashions(account, templates, rows,
+    new Map([['Fashion_Wing', '1600'], ['Fashion_Other', '300']]), new Map());
+  assert.equal(second.ok, true);
+  assert.equal(second.engulfedCount, 0);
+  assert.deepEqual(second.newlyUnlockedTemplateIds, []);
+  assert.equal(second.experienceAdded, 0);
+  assert.equal(second.fashionGrade, 3);
+  assert.equal(second.fashionGp, 1100);
+  assert.deepEqual(account.gameState.inventory.map((item) => [item.templateId, item.count]), [
+    [208020, 5], [2030706, 2],
+  ]);
+});
+
+test('bulk engulf at max grade consumes duplicates for no EXP and still unlocks new styles', () => {
+  const account = { grade: 22, gameState: {
+    fashionGrade: 3,
+    fashionGp: 0,
+    unlockedFashionIds: [1098057],
+    inventory: [
+      { id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 },
+      { id: 2, templateId: 1108057, count: 1, bagType: 1, pos: 3 },
+    ],
+    mailbox: [
+      { id: 1, mailType: 2, sendId: 0, title: 'Modas', attachments: [
+        { templateId: 1098057, count: 1, claimed: false },
+      ] },
+    ],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const result = tryEngulfAllFashions(account, itemTemplates, rows,
+    new Map([['Fashion_Wing', '1600'], ['Fashion_Other', '300']]), new Map());
+  assert.equal(result.ok, true);
+  assert.equal(result.engulfedCount, 3, 'bag duplicate + bag new style + mailed duplicate');
+  assert.deepEqual(result.newlyUnlockedTemplateIds, [1108057]);
+  assert.equal(result.experienceAdded, 0, 'maxed grade grants no EXP, like the single engulf');
+  assert.equal(result.fashionGrade, 3);
+  assert.equal(result.fashionGp, 0);
+  assert.deepEqual(result.unlockedFashionIds, [1098057, 1108057]);
+  assert.deepEqual(account.gameState.inventory, []);
+  assert.equal(account.gameState.mailbox[0].attachments[0].claimed, true);
+});
+
+test('bulk engulf leaves Fashion Cores and non-fashion items and mail alone when nothing is engulfable', () => {
+  const templates = new Map([...itemTemplates,
+    [2030706, { TemplateId: 2030706, MasterType: 2, SonType: 1 }]]);
+  const account = { grade: 22, gameState: {
+    fashionGrade: 2,
+    fashionGp: 50,
+    unlockedFashionIds: [],
+    inventory: [
+      { id: 1, templateId: 208020, count: 5, bagType: 1, pos: 2 },
+      { id: 2, templateId: 2030706, count: 2, bagType: 1, pos: 3 },
+    ],
+    mailbox: [
+      { id: 1, mailType: 2, sendId: 0, title: 'Materiais', attachments: [
+        { templateId: 2030706, count: 1, claimed: false },
+      ] },
+    ],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const result = tryEngulfAllFashions(account, templates, rows,
+    new Map([['Fashion_Wing', '1600'], ['Fashion_Other', '300']]), new Map());
+  assert.equal(result.ok, true);
+  assert.equal(result.engulfedCount, 0);
+  assert.deepEqual(result.newlyUnlockedTemplateIds, []);
+  assert.equal(result.experienceAdded, 0);
+  assert.equal(result.fashionGrade, 2);
+  assert.equal(result.fashionGp, 50);
+  assert.deepEqual(account.gameState.inventory.map((item) => [item.templateId, item.count]), [
+    [208020, 5], [2030706, 2],
+  ]);
+  assert.equal(account.gameState.mailbox[0].attachments[0].claimed, false);
+  assert.equal(result.fashionAppearance, null, 'no new style, so the outfit is unchanged');
+});
+
+test('bulk engulf equips a new style only in slots that are still empty', () => {
+  const account = { grade: 22, gameState: {
+    fashionGrade: 1,
+    fashionGp: 0,
+    unlockedFashionIds: [1098057],
+    fashionAppearance: { wingAvata: 1098057 },
+    inventory: [
+      { id: 1, templateId: 1098058, count: 1, bagType: 1, pos: 2 },
+      { id: 2, templateId: 1108057, count: 1, bagType: 1, pos: 3 },
+    ],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const result = tryEngulfAllFashions(account, itemTemplates, rows,
+    new Map([['Fashion_Wing', '1600'], ['Fashion_Other', '300']]), new Map());
+  assert.equal(result.ok, true);
+  assert.equal(result.engulfedCount, 2);
+  assert.deepEqual(result.newlyUnlockedTemplateIds, [1098058, 1108057]);
+  // The wing slot already shows 1098057, so it is not overridden by the
+  // newly unlocked 1098058; the empty hat slot gets 1108057.
+  assert.deepEqual(account.gameState.fashionAppearance, {
+    wingAvata: 1098057, hatAvata: 1108057,
+  });
 });
