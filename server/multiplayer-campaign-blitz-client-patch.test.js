@@ -47,13 +47,11 @@ test('room Blitz sender sends the new C_ROOM_CAMPAIGN_BLITZ packet (8600)', () =
     vZ: { Instance: { send: (code, request) => sent.push({ code, request }) } },
   };
   context.window = context;
-  context.window = context;
   context.globalThis = context;
   vm.runInNewContext(patched, context);
   context.__Sender.sendRoomCampaignBlitz();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8600);
-  assert.ok(Number(sent[0].request.paraInt1) > 0, 'the 4.2 request carries a nonce');
   assert.ok(Number(sent[0].request.paraInt1) > 0, 'the request carries a replay-safe nonce');
 });
 
@@ -83,6 +81,7 @@ test('room panel gains a Modo Blitz button beside Começar that asks before send
     DI: { STATE_COMPETEING: 3 },
     nq: { Instance: { roomInfo: null } },
   };
+  context.window = context;
   context.globalThis = context;
   vm.runInNewContext(patched, context);
   const panel = new context.__Panel();
@@ -160,11 +159,13 @@ test('room Blitz patch also applies to the 4.2 bundle shapes', () => {
     _n: { CAMPAIGN_READY_SOUND: 'ready' },
     nq: { Instance: { roomInfo: null } },
   };
+  context.window = context;
   context.globalThis = context;
   vm.runInNewContext(patched, context);
   context.__Sender.sendRoomCampaignBlitz();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8600);
+  assert.ok(Number(sent[0].request.paraInt1) > 0, 'the 4.2 request carries a nonce');
   const panel = new context.__Panel();
   panel.ctrl = { data: { isOwner: true, isNoGet: false } };
   context.nq.Instance.roomInfo = { mapTemplate: {}, allPlayerReader: true, roomState: 0 };
