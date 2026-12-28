@@ -31,7 +31,7 @@ const ROOM_BLITZ_SENDERS = Object.freeze([
   Object.freeze({
     id: '4.2',
     request: 'static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
-    patched: 'static sendRoomCampaignBlitz(t=!1){var a=new iC,n=Math.floor(Date.now()%2000000000),p=Number(window.__roomBlitzNonce)||0,q=Math.max(n,p+1);q>2147483647&&(q=1),window.__roomBlitzNonce=q,a.paraInt1=q,a.paraBool1=!!t,U1.Instance.send(8600,a)static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
+    patched: 'static sendRoomCampaignBlitz(t=!1){var a=new iC,n=Math.floor(Date.now()%2000000000),p=Number(window.__roomBlitzNonce)||0,q=Math.max(n,p+1);q>2147483647&&(q=1),window.__roomBlitzNonce=q,a.paraInt1=q,a.paraBool1=!!t,U1.Instance.send(8600,a)}static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
     senderClass: 'hC',
     dialogClass: 'Zr',
   }),
