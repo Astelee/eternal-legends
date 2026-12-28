@@ -37,12 +37,11 @@ const BULK_COMPOSE_INIT_EVENT_PATCHED = 'initEvent(){this.btn_compose.onClick(th
 const BULK_COMPOSE_REMOVE_EVENT_REQUEST = 'removeEvent(){this.isInited=!1,this.btn_compose.offClick(this,this.__composeHandler),this.btn_detail.offClick(this,this.onBonusDetailBtn),';
 const BULK_COMPOSE_REMOVE_EVENT_PATCHED = 'removeEvent(){this.isInited=!1,this.btn_compose.offClick(this,this.__composeHandler),this.btn_detail.offClick(this,this.onBonusDetailBtn),this.btn_bulk&&this.btn_bulk.offClick(this,this.__bulkComposeHandler),';
 const BULK_COMPOSE_METHODS_REQUEST = '__composeHandler(t){this.doCompose()}';
-// The bulk button reuses a shipped button template (Btn_Common, falling
-// back to the red dialog buttons), matches the engulf button's size, sits
-// directly below it (above it if it would overflow the panel), and is
-// created once per panel lifetime; the click listener is re-attached on
-// every initEvent because removeEvent detaches it.
-const BULK_COMPOSE_INIT_METHOD = '__initBulkComposeBtn(){if(!this.btn_bulk||this.btn_bulk.isDisposed){this.btn_bulk=null;let b=null;try{b=fgui.UIPackage.createObject("Base","Btn_Common")}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_3red")}catch(e){}}if(!b)return;this.btn_bulk=b;b.title="Engolir Todas";b.width=this.btn_compose.width;b.height=this.btn_compose.height;b.x=this.btn_compose.x;let y=this.btn_compose.y+this.btn_compose.height+6;if(y+b.height>this.height)y=this.btn_compose.y-b.height-6;if(y<0)y=this.btn_compose.y+this.btn_compose.height+6;b.y=y;this.addChild(b)}this.btn_bulk.offClick(this,this.__bulkComposeHandler);this.btn_bulk.onClick(this,this.__bulkComposeHandler)}';
+// Recreate the exact FairyGUI component used by the existing Engolir button
+// so the bulk action inherits its original background, border, font and states.
+// Place both controls in one centered horizontal row. The button is created
+// once per panel lifetime; its click listener is re-attached on every initEvent.
+const BULK_COMPOSE_INIT_METHOD = '__initBulkComposeBtn(){if(!this.btn_bulk||this.btn_bulk.isDisposed){this.btn_bulk=null;let b=null;try{let u=this.btn_compose&&this.btn_compose.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_3red")}catch(e){}}if(!b)return;this.btn_bulk=b;b.title="Engolir Todas";b.width=this.btn_compose.width;b.height=this.btn_compose.height;this.addChild(b)}let g=8,w=this.btn_compose.width,total=w+g+this.btn_bulk.width,start=Math.max(0,(this.width-total)/2);this.btn_compose.x=start;this.btn_bulk.x=start+w+g;this.btn_bulk.y=this.btn_compose.y;this.btn_bulk.offClick(this,this.__bulkComposeHandler);this.btn_bulk.onClick(this,this.__bulkComposeHandler)}';
 
 function patchFashionClientBundle(source) {
   let contents = String(source);
