@@ -222,6 +222,7 @@ function performHeroRuneOperation(account, request, options = {}) {
   const runestoneId = Math.max(1, integer(options.runestoneId, DEFAULT_RUNESTONE_ID));
   let rune;
   let inventoryChanged = false;
+  let consumedRunestones = 0;
 
   if (opType === 1) {
     const runeId = integer(request.runeId);
@@ -276,11 +277,27 @@ function performHeroRuneOperation(account, request, options = {}) {
     // and stopped runes from leveling once the cap was used up, even with
     // thousands of runestones in the bag. Training is limited only by how
     // many runestones the player actually owns.
-    const consumed = consumeBagItem(inventory, runestoneId, count);
-    if (!consumed.ok) return fail(account, opType, options, 'insufficient-runestones');
     const expPerStone = Math.max(1, integer(lowRunestone.Property2, RUNESTONE_EXP_FALLBACK));
-    rune.runeGp += count * expPerStone;
-    rune.swallowCount += count;
+    // Never consume more stones than the rune needs to reach its max grade:
+    // the client sends the whole stack for a bulk training, and consuming
+    // all of it for a rune that only needed a few stones burned the entire
+    // stock on a single rune. Cap the count at the stones needed to reach
+    // the max grade's GP threshold.
+    let maxTemplate = currentTemplate;
+    while (integer(maxTemplate.NextRuneId) > 0) {
+      const following = byId.get(integer(maxTemplate.NextRuneId));
+      if (!following) break;
+      maxTemplate = following;
+    }
+    const maxGp = Math.max(0, integer(maxTemplate.NeedGp));
+    const stonesNeeded = Math.max(0, Math.ceil((maxGp - rune.runeGp) / expPerStone));
+    const effectiveCount = Math.min(count, stonesNeeded);
+    if (effectiveCount <= 0) return fail(account, opType, options, 'rune-max-level');
+    const consumed = consumeBagItem(inventory, runestoneId, effectiveCount);
+    if (!consumed.ok) return fail(account, opType, options, 'insufficient-runestones');
+    consumedRunestones = effectiveCount;
+    rune.runeGp += effectiveCount * expPerStone;
+    rune.swallowCount += effectiveCount;
     let current = currentTemplate;
     while (integer(current.NextRuneId) > 0) {
       const following = byId.get(integer(current.NextRuneId));
@@ -330,7 +347,7 @@ function performHeroRuneOperation(account, request, options = {}) {
     response: operationResponse(resultAccount, opType, options, true),
     consumedItems: opType === 1
       ? [{ templateId: integer(bagItemAtPosition(inventory, request.learnRunePos)?.templateId), count: 1 }]
-      : opType === 2 ? [{ templateId: runestoneId, count: integer(request.count) }] : [],
+      : opType === 2 ? [{ templateId: runestoneId, count: consumedRunestones }] : [],
   };
 }
 

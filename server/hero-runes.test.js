@@ -94,6 +94,23 @@ test('normal rune training consumes generic runestones and advances via release 
   assert.equal(bulkResult.ok, true);
   assert.equal(bulkResult.gameState.inventory[0].count, 3000);
   assert.equal(bulkResult.gameState.heroRunes[0].swallowCount, 2000);
+
+  // The client sends the whole stack for a bulk training, but only the
+  // stones the rune needs to reach its max grade are consumed: a rune at
+  // 99,000/100,000 GP needs 20 stones (1,000 GP), so sending 5,000 leaves
+  // 4,980 in the bag instead of burning the whole stack on one rune.
+  const nearMax = account(35, {
+    heroRunes: [{ runeId: 101, runeGp: 99000, swallowCount: 0 }],
+    inventory: [{ id: 1, templateId: 3020010, count: 5000, bagType: 1, objectId: 0, pos: 8 }],
+  });
+  const capped = performHeroRuneOperation(nearMax, {
+    userId: 17, opType: 2, runeId: 101, count: 5000,
+  }, options);
+  assert.equal(capped.ok, true);
+  assert.equal(capped.gameState.heroRunes[0].runeGp, 100000);
+  assert.equal(capped.gameState.heroRunes[0].swallowCount, 20);
+  assert.equal(capped.gameState.inventory[0].count, 4980);
+  assert.deepEqual(capped.consumedItems, [{ templateId: 3020010, count: 20 }]);
 });
 
 test('rune loadout validates ownership, duplicate types, and level-unlocked slots', () => {
