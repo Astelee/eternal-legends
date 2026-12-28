@@ -32163,6 +32163,15 @@ function handleRoomCampaignBlitzPacket(session, packet) {
   }
 
   const roomId = Number(room.roomId) || 0;
+  const campaignId = Number(room.campaignId) || 0;
+  const requestKey = [roomId, campaignId, requestId].join(':');
+  // Check the durable owner receipt before readiness. A replay after a
+  // successful clear must be rejected even though the roster was reset to
+  // "not ready" for the next run.
+  if (roomCampaignBlitzHasReceipt(account, requestKey)) {
+    notify('Este pedido do Modo Blitz já foi processado. Nenhuma recompensa foi duplicada.');
+    return true;
+  }
   const lastCompletedAt = Number(room.blitzLastCompletedAt) || 0;
   if (!roomId || roomCampaignBlitzInFlight.has(roomId)
     || Date.now() - lastCompletedAt < 2000) {
@@ -32182,7 +32191,6 @@ function handleRoomCampaignBlitzPacket(session, packet) {
       return true;
     }
 
-    const campaignId = Number(room.campaignId) || 0;
     const context = releaseCampaignContext(campaignId);
     const capacity = Number(context && context.campaign && context.campaign.Capacity)
       || Number(room.capacity) || 1;
@@ -32190,7 +32198,6 @@ function handleRoomCampaignBlitzPacket(session, packet) {
       notify('Esta atividade não é uma masmorra multiplayer compatível com o Modo Blitz.');
       return true;
     }
-    const requestKey = [roomId, campaignId, requestId].join(':');
     const now = Date.now();
     const prepared = [];
     for (const member of gate.members) {
