@@ -63082,6 +63082,16 @@ async function handleApi(req, res, url) {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     return res.end();
   }
+  // Temporary diagnostic for the dead Talent nodes. The client patch posts
+  // node info and stage hit-test results here; the server appends them to
+  // a local file for inspection. Diagnostic only, no gameplay effect.
+  if (req.method === 'POST' && url.pathname === '/api/diag/talent-hit') {
+    const body = await readRequestBody(req);
+    const line = `${new Date().toISOString()} ${body.toString('utf8').slice(0, 8000)}\n`;
+    fs.appendFile(path.join(LOG_DIR, 'talent-diag.log'), line, () => {});
+    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    return res.end();
+  }
   if (req.method === 'POST' && (url.pathname === '/upload/' || url.pathname === '/upload')) {
     const body = await readRequestBody(req);
     return sendJson(res, 200, { ok: true, receivedBytes: body.length, local: true });
