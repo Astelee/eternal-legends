@@ -13,10 +13,14 @@ function createTutorialDialoguePayload(nameId, dialogueTemplates) {
       roleId,
       // The native plot parser substitutes the Lord's local nickname and
       // portrait for this token when roleId is zero.
-      roleName: roleId === 0 ? '%s' : String(line.roleName_en || ''),
+      // The client never sends its language to the server, so there is no
+      // per-player locale to pick here. The audience is Brazilian and the
+      // Portuguese column of t_s_novicedialogue is complete, so prefer it
+      // and fall back to English when a line has no Portuguese text.
+      roleName: roleId === 0 ? '%s' : String(line.roleName_pt || line.roleName_en || ''),
       event: '',
       param: '',
-      text: String(line.txt_en || ''),
+      text: String(line.txt_pt || line.txt_en || ''),
       delayTime: Number(line.delayTime) || 0,
     };
   });

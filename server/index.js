@@ -9141,7 +9141,20 @@ function currentQuestProgress(account) {
 
 function currentTutorialQuestId(account) {
   const progress = currentQuestProgress(account);
-  return nextTutorialQuestId(progress.completed);
+  return nextTutorialQuestId(progress.completed, isTutorialQuestDisplayable);
+}
+
+// A tutorial quest is displayable when its template has a title in at
+// least one language: the server only sends the templateId, and the client
+// looks the title up in its own copy of t_s_questtemplate. Quest 20 has an
+// empty title in every language, so without this the tracker goes blank
+// between the first and second Huntera. A quest with no template row at all
+// cannot be shown either.
+function isTutorialQuestDisplayable(templateId) {
+  const template = questTemplates.get(Number(templateId));
+  if (!template) return false;
+  return Object.keys(template).some((key) => key.startsWith('Title_')
+    && String(template[key] || '').trim() !== '');
 }
 
 // The current main quest after the tutorial: the mainline quest the player
@@ -9261,7 +9274,9 @@ function isWorgQuestConditionComplete(account, questId) {
 
 function completeTutorialQuest(account, templateId, source) {
   if (!account || isTutorialCampaignFinished(account)) return null;
-  const result = advanceTutorialQuestProgress(currentQuestProgress(account), templateId);
+  const result = advanceTutorialQuestProgress(
+    currentQuestProgress(account), templateId, undefined, isTutorialQuestDisplayable,
+  );
   if (!result.changed) return null;
   const rewards = applyTutorialQuestRewards(
     account,
@@ -9519,7 +9534,7 @@ function acceptRequestedQuests(account, requestedIds, options = {}) {
   const tutorialActive = !isTutorialCampaignFinished(account);
   const completedQuestIds = progress.completed;
   const normalizedIds = [...new Set(requestedIds.map((id) => (
-    tutorialActive ? normalizeTutorialQuestRequestId(id, completedQuestIds) : Number(id)
+    tutorialActive ? normalizeTutorialQuestRequestId(id, completedQuestIds, isTutorialQuestDisplayable) : Number(id)
   )))];
   // After the tutorial a bulk request (the client asking for every available
   // IsAuto quest at once on load) must only yield the current main quest.

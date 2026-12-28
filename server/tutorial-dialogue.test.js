@@ -21,12 +21,12 @@ test('Bear approach uses the bundled Bear, Dinah, and Lord lines in order', () =
 
   assert.equal(payload.sceneType, 3);
   assert.deepEqual(payload.info.map((line) => line.roleName), [
-    'Demonic Bear', 'Dinah', '%s',
+    'Urso Demoníaco', 'Dinah', '%s',
   ]);
   assert.deepEqual(payload.info.map((line) => line.text), [
-    '*Growls* Nowhere to run!',
-    "Even if you kill me, evil will never prevail over the gods' glory!",
-    "Hey, you! Why don't you pick on someone of your own size?",
+    '*Ruge* Não há para onde correr!',
+    'Mesmo se me matar, o mal nunca prevalecerá sobre a glória dos deuses!',
+    'Ei, você! Por que não escolhe alguém do seu tamanho?',
   ]);
   assert.deepEqual(payload.info.map((line) => line.index), [0, 1, 2]);
   assert.equal(tutorialDialogueSceneState(payload), 4);
@@ -36,7 +36,7 @@ test('Dinah blessing and native skill reveal wait for the next-scene enemy attac
   const payload = createTutorialDialoguePayload(16, dialogueTemplates);
 
   assert.equal(payload.sceneType, 4);
-  assert.match(payload.info[0].text, /blessings/);
+  assert.match(payload.info[0].text, /bênçãos/);
   assert.equal(payload.info[0].roleName, 'Dinah');
   assert.equal(tutorialDialogueSceneState(payload), 5);
   assert.match(newbieScript, /nodeId="13010" actionType="a7" actionParams="16" conditions="c2" conditionParams="4".*?nextId="13020"/);
@@ -59,4 +59,30 @@ test('the native tutorial keeps Dinah rescue and gate dialogue after the first B
 test('unknown dialogue IDs and scenes do not invent a payload or scene gate', () => {
   assert.equal(createTutorialDialoguePayload(999999, dialogueTemplates), null);
   assert.equal(tutorialDialogueSceneState({ sceneType: 1 }), 0);
+});
+
+test('dialogue lines without Portuguese text fall back to English', () => {
+  const templates = new Map([[99, {
+    sceneType: 3,
+    txts: {
+      item: [
+        {
+          roleId: '1', direction: '0', delayTime: '0',
+          roleName_pt: '', roleName_en: 'Guard',
+          txt_pt: '', txt_en: 'Halt!',
+        },
+        {
+          roleId: '2', direction: '0', delayTime: '0',
+          roleName_pt: 'Dinah', roleName_en: 'Dinah',
+          txt_pt: 'Olá!', txt_en: 'Hello!',
+        },
+      ],
+    },
+  }]]);
+  const payload = createTutorialDialoguePayload(99, templates);
+
+  assert.equal(payload.info[0].roleName, 'Guard');
+  assert.equal(payload.info[0].text, 'Halt!');
+  assert.equal(payload.info[1].roleName, 'Dinah');
+  assert.equal(payload.info[1].text, 'Olá!');
 });
