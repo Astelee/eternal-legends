@@ -921,6 +921,7 @@ const {
   claimMailAttachments,
   deleteMailMessages,
   deleteUnclaimedLocalDeliveryMails,
+  deleteClaimedLocalDeliveryMails,
   mailInfoPayload,
   mailListPayload,
   mailListPages,
@@ -62915,6 +62916,53 @@ async function handleApi(req, res, url) {
         ok: true,
         deletedCount: result.deletedIds.length,
         deletedIds: result.deletedIds,
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/mail-delete-claimed') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select both an account and a character.' });
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const result = deleteClaimedLocalDeliveryMails(account, body);
+      if (!result.ok) return sendJson(res, 400, { error: 'Provide mail IDs and the exact delivery title and contents.' });
+      if (result.changedMail) {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          saveAccount(account);
+          db.exec('COMMIT');
+        } catch (error) {
+          try { db.exec('ROLLBACK'); } catch {}
+          throw error;
+        }
+        addEvent('admin-mail-delete-claimed', {
+          userId: account.userId,
+          deletedIds: result.deletedIds,
+        });
+        for (const session of activeGameSessions) {
+          if (Number(session.userId) !== account.userId || session.socket.destroyed) continue;
+          const liveAccount = getAccountById(account.userId);
+          if (!liveAccount) continue;
+          session.account = liveAccount;
+          sendGamePacket(session, 4132, gameProto.mail.MailDelReqMsg, {
+            delList: result.deletedIds,
+            reqType: 0,
+          });
+        }
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        deletedCount: result.deletedIds.length,
+        deletedIds: result.deletedIds,
+        skippedCount: result.skippedIds.length,
+        skippedIds: result.skippedIds,
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/grants') {

@@ -601,6 +601,42 @@ function deleteUnclaimedLocalDeliveryMails(account, request) {
   return { ok: true, changedMail: deletedIds.length > 0, deletedIds };
 }
 
+function deleteClaimedLocalDeliveryMails(account, request) {
+  if (!account || !request || !account.gameState) return { ok: false, reason: 'account-not-found' };
+  const mailbox = Array.isArray(account.gameState.mailbox) ? account.gameState.mailbox : [];
+  const requested = Array.isArray(request.mailIds)
+    ? [...new Set(request.mailIds.map(Number).filter((value) => Number.isInteger(value) && value > 0))]
+    : [];
+  if (!requested.length) return { ok: false, reason: 'invalid-mail-ids', deletedIds: [], skippedIds: [] };
+  const expectedTitle = String(request.title || '');
+  const expectedContents = String(request.contents || '');
+  if (!expectedTitle || !expectedContents) return { ok: false, reason: 'missing-mail-identity', deletedIds: [], skippedIds: [] };
+
+  // Only a fully-collected local delivery mail may be removed this way:
+  // system mail (mailType 2) from the local realm (sendId 0), with the exact
+  // title and contents, at least one attachment, and every attachment
+  // already claimed. Anything else is skipped, never deleted, so an
+  // unclaimed delivery can never be lost through this path.
+  const eligible = mailbox.filter((mail) => requested.includes(Number(mail.id))
+    && Number(mail.mailType) === 2
+    && Number(mail.sendId) === 0
+    && String(mail.title || '') === expectedTitle
+    && String(mail.contents || '') === expectedContents
+    && (Array.isArray(mail.attachments) ? mail.attachments : []).length > 0
+    && (Array.isArray(mail.attachments) ? mail.attachments : [])
+      .every((attachment) => Number(attachment.templateId) > 0 && attachment.claimed === true));
+  const deletedIds = eligible.map((mail) => Number(mail.id));
+  const deleted = new Set(deletedIds);
+  const skippedIds = requested.filter((id) => !deleted.has(id));
+  if (deletedIds.length) {
+    account.gameState = {
+      ...(account.gameState || {}),
+      mailbox: mailbox.filter((mail) => !deleted.has(Number(mail.id))),
+    };
+  }
+  return { ok: true, changedMail: deletedIds.length > 0, deletedIds, skippedIds };
+}
+
 module.exports = {
   LOCAL_MAIL_VALIDITY_DAYS,
   PLAYER_MAIL_COST_GOLD,
@@ -616,5 +652,6 @@ module.exports = {
   claimMailAttachments,
   deleteMailMessages,
   deleteUnclaimedLocalDeliveryMails,
+  deleteClaimedLocalDeliveryMails,
 };
 

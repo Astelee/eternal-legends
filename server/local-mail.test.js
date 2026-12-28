@@ -11,6 +11,7 @@ const {
   mailListPages,
   claimMailAttachments,
   deleteMailMessages,
+  deleteClaimedLocalDeliveryMails,
 } = require('./local-mail');
 const { MAX_GAME_PACKET_BODY_BYTES } = require('./protocol-frame');
 
@@ -266,4 +267,50 @@ test('mail list pages cover an empty mailbox with a single empty page', () => {
   assert.deepEqual(pages[0].mailInfos, []);
   assert.equal(pages[0].curPage, 1);
   assert.equal(pages[0].maxPage, 1);
+});
+
+test('delete claimed local delivery mails removes only fully-collected matching mails', () => {
+  const account = createAccount();
+  const title = 'Todas as modas';
+  const contents = 'Todas as 1.153 modas do catálogo para ativar na coleção. Use cada uma para desbloquear.';
+  const base = {
+    mailType: 2,
+    sendId: 0,
+    sendNickName: 'Local Realm',
+    receiveId: 12,
+    receiveNickName: 'Hero',
+    sendDate: '2026-12-28 06:49:08',
+    readDate: '2026-12-28 07:00:00',
+  };
+  const claimed = (templateId) => ({ templateId, count: 1, grade: 0, claimed: true, bind: false });
+  const unclaimed = (templateId) => ({ templateId, count: 1, grade: 0, claimed: false, bind: false });
+  account.gameState.mailbox = [
+    { ...base, id: 1, title, contents, attachments: [claimed(701)] },
+    { ...base, id: 2, title, contents, attachments: [unclaimed(701)] },
+    { ...base, id: 3, title: 'Outro assunto', contents, attachments: [claimed(701)] },
+    { ...base, id: 4, title, contents: 'Outro texto', attachments: [claimed(701)] },
+    { ...base, id: 5, title, contents, mailType: 1, attachments: [claimed(701)] },
+    { ...base, id: 6, title, contents, sendId: 9, attachments: [claimed(701)] },
+    { ...base, id: 7, title, contents, attachments: [] },
+    { ...base, id: 8, title, contents, attachments: [claimed(701), unclaimed(701)] },
+  ];
+
+  const result = deleteClaimedLocalDeliveryMails(account, {
+    mailIds: [1, 2, 3, 4, 5, 6, 7, 8, 99], title, contents,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.deletedIds, [1]);
+  assert.deepEqual(result.skippedIds, [2, 3, 4, 5, 6, 7, 8, 99]);
+  assert.deepEqual(account.gameState.mailbox.map((mail) => mail.id), [2, 3, 4, 5, 6, 7, 8]);
+});
+
+test('delete claimed local delivery mails rejects an empty request', () => {
+  const account = createAccount();
+  account.gameState.mailbox = [];
+  const result = deleteClaimedLocalDeliveryMails(account, { mailIds: [], title: 'T', contents: 'C' });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'invalid-mail-ids');
+  const missing = deleteClaimedLocalDeliveryMails(account, { mailIds: [1], title: '', contents: '' });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.reason, 'missing-mail-identity');
 });
