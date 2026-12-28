@@ -253,6 +253,23 @@ test('multiplayer Blitz: solo, duo gate, no-gains, and the existing no-gains ent
       'each room member occupies a distinct platform slot (currentRoomIndex)');
     assert.equal(joinRoster.find((entry) => Number(entry.playerId) === Number(owner.userId)).currentRoomIndex, 0,
       'the owner stays on platform 0');
+    // Regression (room showed a blank dungeon name/photo and no member
+    // models for the JOINER): joining (5024) only sent RoomEnterMsg (14)
+    // + the roster (120), never the RoomMsg (12) that carries the room's
+    // campaignId/name. The client turns RoomMsg into the dungeon name/photo
+    // (mapName/campaignId) and uses it to initialise the room panel
+    // (_roomInfo); without it the panel stays blank and the roster update
+    // is dropped, so the joiner sees an empty room. The joiner must get
+    // the same RoomMsg the creator gets.
+    const joinerRoomMsgs = received.filter((packet) => packet.code === 12
+      && packet.userId === member.userId);
+    assert.ok(joinerRoomMsgs.length >= 1,
+      'the joiner receives a RoomMsg(12) with the room campaignId/name');
+    const joinerRoom = gameProto.room.RoomMsg.decode(joinerRoomMsgs[0].body);
+    assert.equal(joinerRoom.campaignId, 9000,
+      'the joiner RoomMsg carries the dungeon campaignId');
+    assert.ok(String(joinerRoom.name || '').length > 0,
+      'the joiner RoomMsg carries a non-blank dungeon name');
     const ownerBeforeBlocked = readAccount(owner.userId);
     const blockedClientId = ownerConn.send(8600, null, null);
     const blockedNotice = gameProto.chat.ChatChannelMsg.decode(

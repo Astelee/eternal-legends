@@ -53475,6 +53475,17 @@ function handleGamePacket(session, packet) {
         }
         const payload = localCampaignRoomPayload(room);
         session.localCampaignRoomId = roomId;
+        // A player who JOINS a room (instead of creating it) must also
+        // receive the full RoomMsg: it is the only packet that carries the
+        // room's campaignId/name, which the client turns into the dungeon
+        // name/photo (mapName/campaignId) and uses to initialise the room
+        // panel (_roomInfo). Without it the joiner's panel shows a blank
+        // "Masmorra:", no dungeon photo, and the roster update (120) is
+        // dropped by the client (onRoomMemberHandler bails when _roomInfo
+        // is null), so no member models or free-slot markers render.
+        // Send it before the roster so _roomInfo exists when the roster
+        // arrives, mirroring what the room creator receives on 5023.
+        sendGamePacket(session, 12, gameProto.room.RoomMsg, payload, packet.clientId);
         sendGamePacket(session, 14, gameProto.room.RoomEnterMsg, {
           result: 1,
           player: payload.roomPlayer,
