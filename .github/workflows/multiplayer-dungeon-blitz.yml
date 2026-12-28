@@ -1,0 +1,26 @@
+name: Multiplayer dungeon Blitz
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/multiplayer-campaign-blitz.js'
+      - 'server/multiplayer-campaign-blitz.test.js'
+      - 'server/release-campaign.js'
+      - 'server/spire-dungeon.js'
+      - 'res/release/config/**'
+      - '.github/workflows/multiplayer-dungeon-blitz.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test multiplayer dungeon Blitz progression
+        run: node --test server/multiplayer-campaign-blitz.test.js
