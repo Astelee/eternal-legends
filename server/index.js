@@ -595,6 +595,7 @@ const {
   switchTalent,
   sortTalentSkills,
   selectTalentBranch,
+  talentNodesForAdmin,
 } = require('./talents');
 const {
   ADVANCED_TALENT_INFO_RESPONSE_CODE,
@@ -62299,6 +62300,74 @@ async function handleApi(req, res, url) {
         inventory,
         mailbox,
         mailboxTotal: Array.isArray(gameState.mailbox) ? gameState.mailbox.length : 0,
+      });
+    }
+    // Regular Talent tree for the admin panel. The in-game Talent nodes do
+    // not respond to taps on some clients, so the panel lists the same
+    // nodes and upgrades them through the server-side upgrade path.
+    if (req.method === 'GET' && url.pathname === '/api/admin/talents') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/talents?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, talentNodesForAdmin(account, skillTemplates));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/talents/upgrade') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...upgradeBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/talents/upgrade', upgradeBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const skillTempId = Math.floor(Number(body.skillTempId) || 0);
+      if (!skillTempId) return sendJson(res, 400, { error: 'Choose a talent node to upgrade.' });
+      const result = talentSkillUpgradeResult(account, { skillTempId }, skillTemplates);
+      if (!result.ok) {
+        return sendJson(res, 400, { error: result.reason || 'talent-upgrade-failed', reason: result.reason || '' });
+      }
+      saveAccount(account);
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendTalentInfo(liveSession, account, 0);
+      }
+      addEvent('talent-skill-upgraded-admin', {
+        userId: account.userId,
+        templateId: skillTempId,
+        talentPoint: Number(account.gameState && account.gameState.talentPoint) || 0,
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        talentPoint: Number(account.gameState && account.gameState.talentPoint) || 0,
+        talentGrade: Number(account.gameState && account.gameState.talentGrade) || 0,
+        talents: talentNodesForAdmin(account, skillTemplates),
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/topup-simulation') {

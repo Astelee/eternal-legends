@@ -12,6 +12,11 @@ const statusNode = document.querySelector('#status');
 const sendButton = document.querySelector('#send-button');
 const form = document.querySelector('#grant-form');
 const coinLedger = document.querySelector('#coin-ledger');
+const talentSummary = document.querySelector('#talent-summary');
+const talentList = document.querySelector('#talent-list');
+const talentStatus = document.querySelector('#talent-status');
+const talentBranchNames = new Map([[1001, 'Vigor'], [1002, 'Perseverança'], [1003, 'Foco']]);
+let talentState = null;
 const selectedItems = new Map();
 let searchTimer = 0;
 let selectedCharacter = null;
@@ -98,6 +103,85 @@ async function loadCoinLedger(accountId, realmId = '') {
   }
 }
 
+function renderTalents(data) {
+  talentState = data || null;
+  talentList.replaceChildren();
+  if (!data) {
+    talentSummary.textContent = 'Choose a character to view talents.';
+    const empty = document.createElement('span');
+    empty.className = 'ledger-empty';
+    empty.textContent = 'Choose a character to view talents.';
+    talentList.append(empty);
+    return;
+  }
+  talentSummary.textContent = `Talent grade ${data.talentGrade} · ${data.talentPoint} Talent Points left`;
+  const byBranch = new Map();
+  for (const node of data.nodes || []) {
+    if (!byBranch.has(node.branch)) byBranch.set(node.branch, []);
+    byBranch.get(node.branch).push(node);
+  }
+  for (const [branch, nodes] of [...byBranch.entries()].sort((a, b) => a[0] - b[0])) {
+    const group = document.createElement('div');
+    group.className = 'talent-branch';
+    const title = document.createElement('div');
+    title.className = 'talent-branch-title';
+    title.textContent = talentBranchNames.get(branch) || `Branch ${branch}`;
+    group.append(title);
+    for (const node of nodes) {
+      const row = document.createElement('div');
+      row.className = 'talent-row';
+      const name = document.createElement('span');
+      name.textContent = node.label;
+      const grade = document.createElement('span');
+      grade.className = 'talent-grade';
+      grade.textContent = `${node.currentGrade}/${node.maxGrade}`;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'talent-upgrade';
+      button.textContent = node.currentGrade >= node.maxGrade ? 'Max' : 'Upar';
+      button.disabled = !node.nextTemplateId || node.currentGrade >= node.maxGrade || data.talentPoint <= 0;
+      button.addEventListener('click', () => upgradeTalent(node));
+      row.append(name, grade, button);
+      group.append(row);
+    }
+    talentList.append(group);
+  }
+}
+
+async function loadTalents(accountId, realmId = '') {
+  if (!accountId || !selectedCharacter) {
+    renderTalents(null);
+    return;
+  }
+  try {
+    const data = await api(`/api/admin/talents?accountId=${encodeURIComponent(accountId)}&characterId=${encodeURIComponent(selectedCharacter.characterId)}&realmId=${encodeURIComponent(realmId)}`);
+    renderTalents(data);
+  } catch (error) {
+    renderTalents(null);
+    talentStatus.textContent = error.message;
+  }
+}
+
+async function upgradeTalent(node) {
+  if (!selectedCharacter || !node.nextTemplateId) return;
+  talentStatus.textContent = `Upgrading ${node.label}…`;
+  try {
+    const result = await api('/api/admin/talents/upgrade', {
+      method: 'POST',
+      body: JSON.stringify({
+        accountId: selectedCharacter.accountId,
+        characterId: selectedCharacter.characterId,
+        realmId: selectedCharacter.realmId,
+        skillTempId: node.nextTemplateId,
+      }),
+    });
+    talentStatus.textContent = `${node.label} upgraded. ${result.talentPoint} Talent Points left.`;
+    renderTalents(result.talents);
+  } catch (error) {
+    talentStatus.textContent = `Could not upgrade ${node.label}: ${error.message}`;
+  }
+}
+
 function fillSelect(select, options, placeholder) {
   select.replaceChildren(new Option(placeholder, ''));
   for (const option of options) select.add(new Option(option.label, String(option.value)));
@@ -127,6 +211,7 @@ async function loadCharacters(accountId, preserveCharacterKey = '') {
   if (!accountId) {
     characterNote.textContent = 'Characters are grouped by account and shown across all configured realms.';
     renderCoinLedger([]);
+    renderTalents(null);
     updateSendButton();
     return;
   }
@@ -151,8 +236,13 @@ async function loadCharacters(accountId, preserveCharacterKey = '') {
       selectedCharacter = characters[0];
     }
     setStatus(characters.length ? 'Select a character to view its realm and prepare a delivery to that character.' : 'This account has no character.');
-    if (selectedCharacter) await loadCoinLedger(selectedCharacter.accountId, selectedCharacter.realmId);
-    else renderCoinLedger([]);
+    if (selectedCharacter) {
+      await loadCoinLedger(selectedCharacter.accountId, selectedCharacter.realmId);
+      await loadTalents(selectedCharacter.accountId, selectedCharacter.realmId);
+    } else {
+      renderCoinLedger([]);
+      renderTalents(null);
+    }
   } catch (error) {
     fillSelect(characterSelect, [], 'Could not load character');
     characterNote.textContent = error.message;
@@ -228,8 +318,13 @@ characterSelect.addEventListener('change', async () => {
     characterNote.textContent = selectedCharacter
       ? `Account UID ${selectedCharacter.accountUid || 'unavailable'} · Character UID ${selectedCharacter.characterUid || `C${selectedCharacter.characterId}`} · ${selectedCharacter.realmName} · Lv ${selectedCharacter.grade} · SQL wallet ${Number(selectedCharacter.adminCoins || 0).toLocaleString()} Admin Coins.`
       : 'Select a character.';
-    if (selectedCharacter) await loadCoinLedger(selectedCharacter.accountId, selectedCharacter.realmId);
-    else renderCoinLedger([]);
+    if (selectedCharacter) {
+      await loadCoinLedger(selectedCharacter.accountId, selectedCharacter.realmId);
+      await loadTalents(selectedCharacter.accountId, selectedCharacter.realmId);
+    } else {
+      renderCoinLedger([]);
+      renderTalents(null);
+    }
   } catch (error) {
     selectedCharacter = null;
   }

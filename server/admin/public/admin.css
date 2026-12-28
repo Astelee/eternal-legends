@@ -189,3 +189,15 @@ footer span { padding: 0 5px; color: var(--gold); }
   .masthead-actions { align-items: flex-end; flex-direction: column; gap: 7px; }
   .admin-launch-link { padding: 6px 8px; font-size: 12px; }
 }
+
+.talent-list { display: grid; gap: 12px; margin-top: 9px; }
+.talent-branch { display: grid; gap: 5px; }
+.talent-branch-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #f2cb74; text-transform: uppercase; }
+.talent-row { display: grid; grid-template-columns: minmax(140px, 1fr) auto auto; gap: 10px; align-items: center; min-height: 34px; padding: 6px 9px; border: 1px solid rgba(205,197,170,.08); background: rgba(8,12,10,.18); font-size: 11px; }
+.talent-grade { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.talent-upgrade { background: rgba(217, 172, 78, .14); border: 1px solid #6c5322; color: #f2cb74; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.talent-upgrade:hover:not(:disabled) { background: rgba(217, 172, 78, .25); }
+.talent-upgrade:disabled { opacity: .35; cursor: default; }
+@media (max-width: 680px) {
+  .talent-row { grid-template-columns: 1fr auto; }
+}

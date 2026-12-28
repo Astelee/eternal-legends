@@ -329,6 +329,98 @@ function selectTalentBranch(account, requestedBranch, skillTemplates) {
   return { ok: true, currentBranch: branch };
 }
 
+// Admin-panel view of the regular Talent tree.
+//
+// The in-game Talent nodes do not respond to taps on some clients, so the
+// admin panel offers the same upgrades through this endpoint. It lists
+// every talent node for the character's job with its current grade, max
+// grade and the template id of the next rank, so the panel can upgrade a
+// node by calling talentSkillUpgradeResult with that id. Template names
+// are empty in the data (they come from the client language file), so the
+// panel labels use the known Portuguese names for the classic nodes.
+const TALENT_NODE_LABELS = Object.freeze({
+  '100:10': 'Vigor',
+  '100:20': 'Perseverança',
+  '100:30': 'Foco',
+  '9:11': 'ATQ',
+  '9:12': 'PV',
+  '9:13': 'ATQ %',
+  '9:14': 'PV %',
+  '9:21': 'DEF',
+  '9:22': 'DEFM',
+  '9:23': 'DEF %',
+  '9:24': 'DEFM %',
+  '9:31': 'Crít.',
+  '9:32': 'Bloqueio',
+  '9:33': 'Crít. %',
+  '9:34': 'Bloqueio %',
+});
+
+function talentBranchForIndex(index) {
+  if (index >= 10 && index < 20) return 1001;
+  if (index >= 20 && index < 30) return 1002;
+  if (index >= 30 && index < 40) return 1003;
+  return 0;
+}
+
+function talentNodesForAdmin(account, skillTemplates) {
+  const state = talentState(account);
+  const job = Number(account && account.job) || 0;
+  const masterTypes = talentMasterTypesForJob(job);
+  const tree = state.trees[String(state.index)];
+  const learnedIds = String(tree.talentSkill || '').split(',')
+    .map((value) => Number(value)).filter((value) => Number.isInteger(value) && value > 0);
+  const learnedByKey = new Map();
+  for (const id of learnedIds) {
+    const row = skillTemplates && skillTemplates.get(id);
+    if (!row) continue;
+    const key = `${Number(row.MasterType)}:${Number(row.Index)}`;
+    const grade = Number(row.Grades) || 0;
+    if (!learnedByKey.has(key) || grade > learnedByKey.get(key).grade) {
+      learnedByKey.set(key, { templateId: id, grade });
+    }
+  }
+  const byKey = new Map();
+  if (skillTemplates) {
+    for (const row of skillTemplates.values()) {
+      if (!masterTypes.has(Number(row.MasterType))) continue;
+      const index = Number(row.Index);
+      if (!Number.isInteger(index) || index <= 9 || index >= 100) continue;
+      const key = `${Number(row.MasterType)}:${index}`;
+      const grade = Number(row.Grades) || 0;
+      const entry = byKey.get(key) || { masterType: Number(row.MasterType), index, maxGrade: 0, rows: [] };
+      entry.maxGrade = Math.max(entry.maxGrade, grade);
+      entry.rows.push(row);
+      byKey.set(key, entry);
+    }
+  }
+  const nodes = [...byKey.values()].map((entry) => {
+    const key = `${entry.masterType}:${entry.index}`;
+    const learned = learnedByKey.get(key);
+    const currentGrade = learned ? learned.grade : 0;
+    const sorted = [...entry.rows].sort((a, b) => Number(a.Grades) - Number(b.Grades));
+    const nextRow = sorted.find((row) => Number(row.Grades) === currentGrade + 1) || null;
+    return {
+      key,
+      masterType: entry.masterType,
+      index: entry.index,
+      branch: talentBranchForIndex(entry.index),
+      label: TALENT_NODE_LABELS[key] || `Nó ${entry.index}`,
+      currentGrade,
+      maxGrade: entry.maxGrade,
+      nextTemplateId: nextRow ? Number(nextRow.TemplateId) : 0,
+    };
+  }).sort((a, b) => a.branch - b.branch || a.index - b.index);
+  return {
+    talentPoint: state.talentPoint,
+    talentGrade: state.talentGrade,
+    currentBranch: Number(tree.currentBranch) || 0,
+    talentIndex: state.index,
+    isActiveSecond: state.secondUnlocked,
+    nodes,
+  };
+}
+
 module.exports = {
   TALENT_SKILL_MASTER_TYPE_FACTOR,
   TALENT_GRADE_MIN_PLAYER_LEVEL,
@@ -351,4 +443,5 @@ module.exports = {
   switchTalent,
   sortTalentSkills,
   selectTalentBranch,
+  talentNodesForAdmin,
 };
