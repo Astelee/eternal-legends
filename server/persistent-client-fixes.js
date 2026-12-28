@@ -12,6 +12,7 @@ const { patchEnchantLuckStoneClientBundle42 } = require('./enchant-luck-stone-cl
 const { patchCampaignBlitzButtonClientBundle42 } = require('./campaign-blitz-client-patch');
 const { patchBagGemSocketClientBundle42 } = require('./bag-gem-socket-client-patch');
 const { patchTalentDiagClientBundle42 } = require('./talent-diag-client-patch');
+const { patchTalentRootInitClientBundle42 } = require('./talent-root-init-client-patch');
 
 // Reapply user-facing fixes to the upstream bundle on every request. Keep the
 // chain centralized so a newly supported release cannot omit these behaviors.
@@ -24,7 +25,8 @@ function applyPersistentClientFixes(source, protocol) {
     const withBlitzButton = patchCampaignBlitzButtonClientBundle42(withEnchantLuckStone);
     const withBagGemSocket = patchBagGemSocketClientBundle42(withBlitzButton);
     const withTalentDiag = patchTalentDiagClientBundle42(withBagGemSocket);
-    return patchArcaneFeastRecipePreview(patchBattleProtectionClientBundle42(withTalentDiag));
+    const withTalentRootInit = patchTalentRootInitClientBundle42(withTalentDiag);
+    return patchArcaneFeastRecipePreview(patchBattleProtectionClientBundle42(withTalentRootInit));
   }
   if (protocol === 'legacy') return patchBattleProtectionClientBundle(withQuestExpiry);
   throw new Error(`Unsupported client protocol for persistent fixes: ${protocol}`);

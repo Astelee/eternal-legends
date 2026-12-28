@@ -63083,11 +63083,15 @@ async function handleApi(req, res, url) {
     return res.end();
   }
   // Temporary diagnostic for the dead Talent nodes. The client patch posts
-  // node info and stage hit-test results here; the server appends them to
-  // a local file for inspection. Diagnostic only, no gameplay effect.
+  // node info and stage hit-test results here; the server keeps them in
+  // memory (the log file does not survive a restart on this host) and
+  // also appends them to a local file. Diagnostic only, no gameplay effect.
   if (req.method === 'POST' && url.pathname === '/api/diag/talent-hit') {
     const body = await readRequestBody(req);
     const line = `${new Date().toISOString()} ${body.toString('utf8').slice(0, 8000)}\n`;
+    globalThis.__talentDiagEntries = globalThis.__talentDiagEntries || [];
+    globalThis.__talentDiagEntries.push(line);
+    if (globalThis.__talentDiagEntries.length > 500) globalThis.__talentDiagEntries.splice(0, globalThis.__talentDiagEntries.length - 500);
     fs.appendFile(path.join(LOG_DIR, 'talent-diag.log'), line, () => {});
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     return res.end();
@@ -63096,9 +63100,11 @@ async function handleApi(req, res, url) {
     if (!isAdminAuthorizedRequest(req, url)) {
       return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
     }
-    let content = '';
-    try { content = fs.readFileSync(path.join(LOG_DIR, 'talent-diag.log'), 'utf8'); } catch { content = ''; }
-    return sendJson(res, 200, { log: content.slice(-20000) });
+    const memoryLog = (globalThis.__talentDiagEntries || []).join('');
+    let fileLog = '';
+    try { fileLog = fs.readFileSync(path.join(LOG_DIR, 'talent-diag.log'), 'utf8'); } catch { fileLog = ''; }
+    const combined = (fileLog + memoryLog).slice(-20000);
+    return sendJson(res, 200, { log: combined });
   }
   if (req.method === 'POST' && (url.pathname === '/upload/' || url.pathname === '/upload')) {
     const body = await readRequestBody(req);
