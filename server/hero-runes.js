@@ -2,7 +2,6 @@
 
 const LEARN_RUNESTONE_SON_TYPE = 302;
 const DEFAULT_RUNESTONE_ID = 3020010;
-const RUNESTONE_DAILY_LIMIT = 1000;
 const RUNESTONE_EXP_FALLBACK = 50;
 const EMPTY_RUNE_KEY = '-1,-1,-1';
 
@@ -191,18 +190,6 @@ function consumeBagItem(inventory, templateId, count) {
   };
 }
 
-function dailyConsumption(gameState, dateKey) {
-  const raw = gameState && gameState.heroRuneDaily;
-  if (!raw || raw.date !== dateKey || !raw.countByType || typeof raw.countByType !== 'object') {
-    return { date: dateKey, countByType: {} };
-  }
-  return {
-    date: dateKey,
-    countByType: Object.fromEntries(Object.entries(raw.countByType)
-      .map(([key, value]) => [key, Math.max(0, integer(value))])),
-  };
-}
-
 function operationResponse(account, opType, options, opResult = false) {
   return {
     userId: Math.max(0, integer(account && account.userId)),
@@ -284,11 +271,11 @@ function performHeroRuneOperation(account, request, options = {}) {
       || integer(lowRunestone.Property1) !== 0) {
       return fail(account, opType, options, 'runestone-data-missing');
     }
-    const daily = dailyConsumption(state, options.dateKey || new Date(options.nowMs || Date.now()).toISOString().slice(0, 10));
-    const usedToday = Math.max(0, integer(daily.countByType[String(rune.runeType)]));
-    if (count > RUNESTONE_DAILY_LIMIT - usedToday) {
-      return fail(account, opType, options, 'daily-runestone-limit');
-    }
+    // No daily runestone limit on this realm: the original 1,000-per-day
+    // cap blocked bulk training (the client sends the whole stack at once)
+    // and stopped runes from leveling once the cap was used up, even with
+    // thousands of runestones in the bag. Training is limited only by how
+    // many runestones the player actually owns.
     const consumed = consumeBagItem(inventory, runestoneId, count);
     if (!consumed.ok) return fail(account, opType, options, 'insufficient-runestones');
     const expPerStone = Math.max(1, integer(lowRunestone.Property2, RUNESTONE_EXP_FALLBACK));
@@ -302,8 +289,6 @@ function performHeroRuneOperation(account, request, options = {}) {
       rune.runeId = integer(following.TemplateId);
       current = following;
     }
-    daily.countByType[String(rune.runeType)] = usedToday + count;
-    state.heroRuneDaily = daily;
     state.inventory = consumed.inventory;
     state.heroRunes = [...learned.values()];
     state.heroRuneKey = resolvedRuneKey(state, options).join(',');
@@ -352,7 +337,6 @@ function performHeroRuneOperation(account, request, options = {}) {
 module.exports = {
   DEFAULT_RUNESTONE_ID,
   EMPTY_RUNE_KEY,
-  RUNESTONE_DAILY_LIMIT,
   equippedHeroRuneSkills,
   heroRuneSnapshot,
   performHeroRuneOperation,

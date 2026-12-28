@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  RUNESTONE_DAILY_LIMIT,
   heroRuneSnapshot,
   performHeroRuneOperation,
 } = require('./hero-runes');
@@ -81,18 +80,20 @@ test('normal rune training consumes generic runestones and advances via release 
   assert.equal(result.gameState.heroRunes[0].runeGp, 1000);
   assert.equal(result.gameState.heroRunes[0].swallowCount, 20);
   assert.equal(result.gameState.inventory[0].count, 10);
-  assert.equal(result.gameState.heroRuneDaily.countByType['1'], 20);
 
-  const atLimit = account(35, {
+  // There is no daily runestone limit on this realm: a bulk training above
+  // the original 1,000-per-day cap goes through, limited only by the stones
+  // actually owned.
+  const bulk = account(35, {
     heroRunes: [{ runeId: 101, runeGp: 0 }],
-    heroRuneDaily: { date: options.dateKey, countByType: { 1: RUNESTONE_DAILY_LIMIT - 1 } },
-    inventory: [{ id: 1, templateId: 3020010, count: 10, bagType: 1, objectId: 0, pos: 8 }],
+    inventory: [{ id: 1, templateId: 3020010, count: 5000, bagType: 1, objectId: 0, pos: 8 }],
   });
-  const capped = performHeroRuneOperation(atLimit, {
-    userId: 17, opType: 2, runeId: 101, count: 2,
+  const bulkResult = performHeroRuneOperation(bulk, {
+    userId: 17, opType: 2, runeId: 101, count: 2000,
   }, options);
-  assert.equal(capped.reason, 'daily-runestone-limit');
-  assert.equal(atLimit.gameState.inventory[0].count, 10);
+  assert.equal(bulkResult.ok, true);
+  assert.equal(bulkResult.gameState.inventory[0].count, 3000);
+  assert.equal(bulkResult.gameState.heroRunes[0].swallowCount, 2000);
 });
 
 test('rune loadout validates ownership, duplicate types, and level-unlocked slots', () => {
