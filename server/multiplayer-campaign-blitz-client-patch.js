@@ -42,16 +42,21 @@ const ROOM_BLITZ_CTOR_REQUESTS = Object.freeze([
 const ROOM_BLITZ_CTOR_PATCHED_SUFFIX = 'this.__initBlitzBtn(),';
 
 const ROOM_BLITZ_REFRESH_REQUEST = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,';
-const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomState!=DI.STATE_COMPETEING,this.btn_blitz.enabled=this.roomInfo.allPlayerReader),';
+// STATE_COMPETEING is 2 in both bundle families (legacy DI and 4.2 yI), so
+// compare against the number instead of a bundle-specific enum. The button
+// is re-glued below Começar on every refresh so it follows the layout.
+const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomState!=2,this.btn_blitz.enabled=this.roomInfo.allPlayerReader,this.btn_blitz.x=this.btnStart.x,this.btn_blitz.y=this.btnStart.y+this.btnStart.height+8),';
 
 // Recreate the exact FairyGUI component used by the existing Começar button
 // so the Blitz action inherits its original background, border, font and
 // states. The button is created once per panel lifetime; its click listener
 // is re-attached on every init, and its visibility/enabled state is synced
-// in refreshOptBtn next to btnStart.
+// in refreshOptBtn next to btnStart. It sits directly BELOW Começar (same x
+// and width): Começar spans the panel width, so placing Blitz to its left
+// pushed it off-panel and on top of the other controls.
 const ROOM_BLITZ_METHODS_REQUEST = '__pveStartClick(t,e){if(this.roomInfo&&t){';
 function roomBlitzMethods(senderClass) {
-  return '__initBlitzBtn(){if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width,bw=Math.max(w,140);this.btn_blitz.setSize?this.btn_blitz.setSize(bw,this.btnStart.height):(this.btn_blitz.width=bw,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x-bw-g;this.btn_blitz.y=this.btnStart.y;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz sem ganhos: completa a masmorra na hora, sem entregar recompensas, EXP ou missão, e sem gastar tentativa. Continuar?":"Modo Blitz: completa a masmorra na hora e entrega tudo (recompensas, EXP e missão). Consome 1 tentativa. Continuar?";Kr.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz()}__pveStartClick(t,e){if(this.roomInfo&&t){';
+  return '__initBlitzBtn(){if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz sem ganhos: completa a masmorra na hora, sem entregar recompensas, EXP ou missão, e sem gastar tentativa. Continuar?":"Modo Blitz: completa a masmorra na hora e entrega tudo (recompensas, EXP e missão). Consome 1 tentativa. Continuar?";Kr.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz()}__pveStartClick(t,e){if(this.roomInfo&&t){';
 }
 
 function replaceOnce(contents, nativeText, patchedText, label) {

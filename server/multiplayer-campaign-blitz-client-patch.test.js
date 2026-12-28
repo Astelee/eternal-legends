@@ -93,8 +93,8 @@ test('room panel gains a Modo Blitz button beside Começar that asks before send
   assert.equal(blitzButton.title, 'Modo Blitz');
   assert.equal(blitzButton.height, 40);
   assert.equal(blitzButton.styledFromOriginal, true, 'Blitz button reuses the Começar button component and its background');
-  assert.equal(blitzButton.x, 300 - Math.max(120, 140) - 8, 'Blitz button sits to the left of Começar');
-  assert.equal(blitzButton.y, 500, 'both buttons share the same row');
+  assert.equal(blitzButton.x, 300, 'Blitz button sits directly below Começar (same left edge)');
+  assert.equal(blitzButton.y, 500 + 40 + 8, 'Blitz button sits below Começar, never on top of it');
   // Clicking asks for confirmation first; nothing is sent yet.
   blitzButton.click();
   assert.equal(dialogs.length, 1, 'clicking Modo Blitz opens a confirmation dialog');
@@ -118,9 +118,15 @@ test('room panel gains a Modo Blitz button beside Começar that asks before send
   panel.refreshOptBtn();
   assert.equal(blitzButton.enabled, false, 'Blitz is disabled while another member has not clicked Pronto');
   context.nq.Instance.roomInfo.allPlayerReader = true;
-  context.nq.Instance.roomInfo.roomState = 3;
+  context.nq.Instance.roomInfo.roomState = 2;
   panel.refreshOptBtn();
-  assert.equal(blitzButton.visible, false, 'Blitz is hidden while the room is competing');
+  assert.equal(blitzButton.visible, false, 'Blitz is hidden while the room is competing (roomState 2)');
+  // The refresh re-glues the button below Começar even if the layout moved.
+  panel.btnStart.x = 210;
+  panel.btnStart.y = 480;
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.x, 210, 'refresh keeps the Blitz button under Começar');
+  assert.equal(blitzButton.y, 480 + 40 + 8, 'refresh keeps the Blitz button under Começar');
 });
 
 test('room Blitz patch also applies to the 4.2 bundle shapes', () => {

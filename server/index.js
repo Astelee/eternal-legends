@@ -17364,7 +17364,21 @@ function removeRoomRosterMember(room, userId) {
   const id = Math.max(0, Math.floor(Number(userId) || 0));
   const before = room.roomPlayer.length;
   room.roomPlayer = room.roomPlayer.filter((entry) => roomRosterUserId(entry) !== id);
+  syncRoomRosterPositions(room);
   return room.roomPlayer.length !== before;
+}
+
+// The client places each room member on a platform by currentRoomIndex
+// (getPlayerByPos(0/1/2)). Every roster entry is built with index 0, which
+// was fine while rooms were solo-only, but with 2-3 members they all stack
+// on slot 0 and the client's platform assignment collapses (no member model
+// and no free-slot markers render). Give each member the index of their
+// place in the roster: owner 0, then members 1, 2.
+function syncRoomRosterPositions(room) {
+  if (!room || !Array.isArray(room.roomPlayer)) return;
+  room.roomPlayer.forEach((entry, index) => {
+    if (entry) entry.currentRoomIndex = index;
+  });
 }
 
 function broadcastRoomRoster(room, clientId = 0, requestSession = null) {
@@ -17393,6 +17407,7 @@ function broadcastRoomRoster(room, clientId = 0, requestSession = null) {
 function localCampaignRoomPayload(room) {
   if (!room) return null;
   ensureRoomRoster(room);
+  syncRoomRosterPositions(room);
   room.count = room.roomPlayer.length;
   return {
     roomId: Number(room.roomId) || 0,

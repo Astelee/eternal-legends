@@ -240,7 +240,19 @@ test('multiplayer Blitz: solo, duo gate, no-gains, and the existing no-gains ent
     const joinPacket = await memberConn.waitResponse(joinClientId, 14, 'member joins the Blitz room');
     assert.equal(gameProto.room.RoomEnterMsg.decode(joinPacket.body).result, 1,
       'the member can join the Hall room');
-    await memberConn.waitResponse(joinClientId, 120, 'duo room roster');
+    const joinRosterPacket = await memberConn.waitResponse(joinClientId, 120, 'duo room roster');
+    const joinRoster = gameProto.room.RoomPlayerListMsg.decode(joinRosterPacket.body).roomPlayer;
+    assert.equal(joinRoster.length, 2, 'the duo room roster has both members');
+    // Regression (room rendered empty after the Blitz commit): every roster
+    // entry was built with currentRoomIndex 0, so the client stacked both
+    // members on platform 0 and the room showed no models or free slots.
+    // Each member must occupy a distinct platform slot.
+    assert.deepEqual(
+      joinRoster.map((entry) => Number(entry.currentRoomIndex)).sort((a, b) => a - b),
+      [0, 1],
+      'each room member occupies a distinct platform slot (currentRoomIndex)');
+    assert.equal(joinRoster.find((entry) => Number(entry.playerId) === Number(owner.userId)).currentRoomIndex, 0,
+      'the owner stays on platform 0');
     const ownerBeforeBlocked = readAccount(owner.userId);
     const blockedClientId = ownerConn.send(8600, null, null);
     const blockedNotice = gameProto.chat.ChatChannelMsg.decode(
