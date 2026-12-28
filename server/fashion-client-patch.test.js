@@ -59,6 +59,7 @@ function makeFakeButton() {
   const handlers = new Map();
   return {
     width: 0, height: 0, x: 0, y: 0, title: '', isDisposed: false,
+    resourceURL: 'ui://Fashion/Btn_Compose', styledFromOriginal: false,
     onClick(owner, handler) { handlers.set('click', { owner, handler }); },
     offClick() { handlers.delete('click'); },
     click() { const entry = handlers.get('click'); if (entry) entry.handler.call(entry.owner); },
@@ -82,7 +83,10 @@ test('bulk engulf adds an Engolir Todas button that sends the new bulk packet', 
     $q: class {},
     Bn: { C_FASHION_COMPOSE: 8594, C_FASHION_SWITCH: 8595 },
     vZ: { Instance: { send: (code, request) => sent.push({ code, request }) } },
-    fgui: { UIPackage: { createObject: () => makeFakeButton() } },
+    fgui: { UIPackage: {
+      createObjectFromURL: (url) => { const b = makeFakeButton(); b.styledFromOriginal = url === 'ui://Fashion/Btn_Compose'; return b; },
+      createObject: () => makeFakeButton(),
+    } },
   };
   context.globalThis = context;
   vm.runInNewContext(patched, context);
@@ -90,7 +94,7 @@ test('bulk engulf adds an Engolir Todas button that sends the new bulk packet', 
   panel.btn_compose = makeFakeButton();
   panel.btn_compose.width = 120;
   panel.btn_compose.height = 40;
-  panel.btn_compose.x = 50;
+  panel.btn_compose.x = 190;
   panel.btn_compose.y = 100;
   panel.btn_detail = makeFakeButton();
   panel.height = 500;
@@ -102,8 +106,10 @@ test('bulk engulf adds an Engolir Todas button that sends the new bulk packet', 
   assert.equal(bulkButton.title, 'Engolir Todas');
   assert.equal(bulkButton.width, 120);
   assert.equal(bulkButton.height, 40);
-  assert.equal(bulkButton.x, 50);
-  assert.equal(bulkButton.y, 146, 'directly below the engulf button');
+  assert.equal(panel.btn_compose.x, 126, 'the original button moves to center the two-button row');
+  assert.equal(bulkButton.x, 254, 'bulk button sits beside the original button');
+  assert.equal(bulkButton.y, 100, 'both buttons share the same row');
+  assert.equal(bulkButton.styledFromOriginal, true, 'bulk button reuses the original button component and its background');
   bulkButton.click();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8596, 'the bulk button sends the new C_FASHION_COMPOSE_ALL packet');
