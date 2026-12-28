@@ -401,8 +401,8 @@ test('multiplayer Blitz: solo, duo readiness, per-member attempts, missions, and
     assert.ok(Number(ownerAfterNoGain.gameState.gp || 0) > Number(ownerBeforeNoGain.gameState.gp || 0),
       'the owner still receives EXP when preserving the attempt');
     assert.equal(questCounter(ownerAfterNoGain.gameState, 371),
-      questCounter(ownerBeforeNoGain.gameState, 371) + 1,
-      'the owner still advances the MP dungeon mission when preserving the attempt');
+      questCounter(ownerBeforeNoGain.gameState, 371),
+      'the already-completed MP dungeon mission remains complete when preserving the attempt');
     assert.equal(questCounter(ownerAfterNoGain.gameState, 313),
       questCounter(ownerBeforeNoGain.gameState, 313),
       'the attempt opt-out does not increment ordinary campaign missions');
