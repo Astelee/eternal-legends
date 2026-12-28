@@ -62348,6 +62348,14 @@ async function handleApi(req, res, url) {
       }
       const skillTempId = Math.floor(Number(body.skillTempId) || 0);
       if (!skillTempId) return sendJson(res, 400, { error: 'Choose a talent node to upgrade.' });
+      const targetTemplate = skillTemplates.get(skillTempId);
+      // Upgrading a branch root from the panel means the player is choosing
+      // that branch, so switch to it first instead of rejecting the upgrade
+      // because another branch is selected.
+      if (targetTemplate && Number(targetTemplate.MasterType) === 100) {
+        const branch = Number(targetTemplate.SonType) || 0;
+        if (branch) selectTalentBranch(account, branch, skillTemplates);
+      }
       const result = talentSkillUpgradeResult(account, { skillTempId }, skillTemplates);
       if (!result.ok) {
         return sendJson(res, 400, { error: result.reason || 'talent-upgrade-failed', reason: result.reason || '' });
