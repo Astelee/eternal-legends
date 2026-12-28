@@ -24,14 +24,14 @@ const ROOM_BLITZ_SENDERS = Object.freeze([
   Object.freeze({
     id: 'legacy',
     request: 'static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new oC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,vZ.Instance.send(Bn.U_C_CAMPAIGN_ENTER,a)',
-    patched: 'static sendRoomCampaignBlitz(){var a=new oC,n=Math.floor(Date.now()%2000000000),p=Number(window.__roomBlitzNonce)||0,q=Math.max(n,p+1);q>2147483647&&(q=1),window.__roomBlitzNonce=q,a.paraInt1=q,vZ.Instance.send(8600,a)}static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new oC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,vZ.Instance.send(Bn.U_C_CAMPAIGN_ENTER,a)',
+    patched: 'static sendRoomCampaignBlitz(t=!1){var a=new oC,n=Math.floor(Date.now()%2000000000),p=Number(window.__roomBlitzNonce)||0,q=Math.max(n,p+1);q>2147483647&&(q=1),window.__roomBlitzNonce=q,a.paraInt1=q,a.paraBool1=!!t,vZ.Instance.send(8600,a)}static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new oC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,vZ.Instance.send(Bn.U_C_CAMPAIGN_ENTER,a)',
     senderClass: 'uC',
     dialogClass: 'Kr',
   }),
   Object.freeze({
     id: '4.2',
     request: 'static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
-    patched: 'static sendRoomCampaignBlitz(){var a=new iC,n=Math.floor(Date.now()%2000000000),p=Number(window.__roomBlitzNonce)||0,q=Math.max(n,p+1);q>2147483647&&(q=1),window.__roomBlitzNonce=q,a.paraInt1=q,U1.Instance.send(8600,a)}static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
+    patched: 'static sendRoomCampaignBlitz(t=!1){var a=new iC,n=Math.floor(Date.now()%2000000000),p=Number(window.__roomBlitzNonce)||0,q=Math.max(n,p+1);q>2147483647&&(q=1),window.__roomBlitzNonce=q,a.paraInt1=q,a.paraBool1=!!t,U1.Instance.send(8600,a)static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
     senderClass: 'hC',
     dialogClass: 'Zr',
   }),
@@ -47,7 +47,7 @@ const ROOM_BLITZ_REFRESH_REQUEST = 'this.btnStart.visible=e,this.btnStart.enable
 // STATE_COMPETEING is 2 in both bundle families (legacy DI and 4.2 yI), so
 // compare against the number instead of a bundle-specific enum. The button
 // is re-glued below Começar on every refresh so it follows the layout.
-const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomState!=2,this.btn_blitz.enabled=this.roomInfo.allPlayerReader,this.btn_blitz.x=this.btnStart.x,this.btn_blitz.y=this.btnStart.y+this.btnStart.height+8),';
+const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomType===0&&this.roomInfo.capacity>=2&&this.roomInfo.capacity<=4,this.btn_blitz.enabled=this.roomInfo.allPlayerReader,this.btn_blitz.x=this.btnStart.x,this.btn_blitz.y=this.btnStart.y+this.btnStart.height+8),';
 
 // Recreate the exact FairyGUI component used by the existing Começar button
 // so the Blitz action inherits its original background, border, font and
@@ -58,7 +58,7 @@ const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enable
 // pushed it off-panel and on top of the other controls.
 const ROOM_BLITZ_METHODS_REQUEST = '__pveStartClick(t,e){if(this.roomInfo&&t){';
 function roomBlitzMethods(senderClass, dialogClass) {
-  return '__initBlitzBtn(){if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção não consumirá uma tentativa diária; recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?":"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção usará uma tentativa diária, se disponível. Recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?";'+dialogClass+'.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz()}__pveStartClick(t,e){if(this.roomInfo&&t){';
+  return '__initBlitzBtn(){if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção não consumirá uma tentativa diária; recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?":"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção usará uma tentativa diária, se disponível. Recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?";'+dialogClass+'.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz(this.model.isNoGet)}__pveStartClick(t,e){if(this.roomInfo&&t){';
 }
 
 function replaceOnce(contents, nativeText, patchedText, label) {

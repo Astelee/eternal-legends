@@ -32280,10 +32280,16 @@ function handleRoomCampaignBlitzPacket(session, packet) {
         ...memberAccount,
         gameState: structuredClone(memberAccount.gameState || {}),
       };
+      // The room leader can start directly without pressing Pronto. Carry
+      // the live Recompensa Tentativa checkbox in CampaignReqMsg.paraBool1;
+      // other members keep the choice sent with their ready-state packet.
+      const settlementMember = Number(member.userId) === Number(room.ownerUserId)
+        ? { ...member, isNoGet: Boolean(request.paraBool1) }
+        : member;
       const settled = settleRoomBlitzMember(workingAccount, {
         context,
         plan,
-        member,
+        member: settlementMember,
         roomId,
         requestId,
         requestKey,

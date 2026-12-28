@@ -195,8 +195,9 @@ test('multiplayer Blitz: solo, duo readiness, per-member attempts, missions, and
       await waitResponse(loginClientId, 3, `gateway game login for ${account.userId}`);
       return { socket, send, waitResponse };
     };
-    const sendBlitz = (connection, requestId) => connection.send(
-      8600, gameProto.campaign.CampaignReqMsg, { paraInt1: requestId },
+    const sendBlitz = (connection, requestId, isNoGet = false) => connection.send(
+      8600, gameProto.campaign.CampaignReqMsg,
+      { paraInt1: requestId, paraBool1: Boolean(isNoGet) },
     );
     const questCounter = (gameState, questId) => Number(
       gameState && gameState.questCounters
@@ -372,15 +373,15 @@ test('multiplayer Blitz: solo, duo readiness, per-member attempts, missions, and
     // Normal loot, EXP and mission progress still apply to every member. ---
     await delay(2100);
     const noAttemptOwnerReadyClientId = ownerConn.send(5036, gameProto.room.RoomReqMsg,
-      { roomId: room.roomId, state: 1, isGet: true });
-    await ownerConn.waitResponse(noAttemptOwnerReadyClientId, 24, 'owner opts out of daily attempt');
+      { roomId: room.roomId, state: 1, isGet: false });
+    await ownerConn.waitResponse(noAttemptOwnerReadyClientId, 24, 'owner remains opted in on the room roster');
     const memberReadyAgainClientId = memberConn.send(5036, gameProto.room.RoomReqMsg,
       { roomId: room.roomId, state: 1, isGet: false });
     await memberConn.waitResponse(memberReadyAgainClientId, 24, 'member selects daily attempt again');
     const ownerBeforeNoGain = readAccount(owner.userId);
     const memberBeforeNoGain = readAccount(member.userId);
     const blitzNoGainRequestId = 11004;
-    const blitzNoGainClientId = sendBlitz(ownerConn, blitzNoGainRequestId);
+    const blitzNoGainClientId = sendBlitz(ownerConn, blitzNoGainRequestId, true);
     const noGainNoticePacket = await ownerConn.waitResponse(blitzNoGainClientId, 111, 'attempt opt-out Blitz notice');
     const noGainNotice = gameProto.chat.ChatChannelMsg.decode(noGainNoticePacket.body);
     assert.match(noGainNotice.encodeMsg, /tentativa diária não foi consumida/,

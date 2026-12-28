@@ -49,10 +49,11 @@ test('room Blitz sender sends the new C_ROOM_CAMPAIGN_BLITZ packet (8600)', () =
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(patched, context);
-  context.__Sender.sendRoomCampaignBlitz();
+  context.__Sender.sendRoomCampaignBlitz(true);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8600);
   assert.ok(Number(sent[0].request.paraInt1) > 0, 'the request carries a replay-safe nonce');
+  assert.equal(sent[0].request.paraBool1, true, 'the request carries the no-attempt choice');
 });
 
 test('room panel gains a Modo Blitz button beside Começar that asks before sending', () => {
@@ -90,7 +91,7 @@ test('room panel gains a Modo Blitz button beside Começar that asks before send
   panel.btnReady = makeFakeButton();
   panel.btnCrossStart = makeFakeButton();
   panel.ctrl = { data: { isOwner: true, isNoGet: false } };
-  context.nq.Instance.roomInfo = { mapTemplate: {}, allPlayerReader: true, roomState: 0 };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
   assert.equal(children.length, 1, 'the Blitz button is added to the room panel');
   const blitzButton = children[0];
   assert.equal(blitzButton.title, 'Modo Blitz');
@@ -108,23 +109,33 @@ test('room panel gains a Modo Blitz button beside Começar that asks before send
   // Declining sends nothing.
   dialogs[0][6](false);
   assert.equal(sent.length, 0);
-  // Confirming sends the Blitz packet.
+  // Confirming sends the Blitz packet with the current checkbox choice.
+  panel.model.isNoGet = true;
   blitzButton.click();
   dialogs[1][6](true);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8600);
-  // The refresh syncs the Blitz button with the Começar button: owner-only,
-  // enabled when every other member is ready, hidden while competing.
+  assert.equal(sent[0].request.paraBool1, true, 'the panel forwards its live no-attempt choice');
+  // Blitz is visible only in PVE group rooms (capacity 2-4) and follows
+  // the native owner/readiness rules.
   panel.refreshOptBtn();
   assert.equal(blitzButton.visible, true);
   assert.equal(blitzButton.enabled, true);
+  context.nq.Instance.roomInfo.capacity = 1;
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.visible, false, 'Blitz is hidden in ordinary solo campaign rooms');
+  context.nq.Instance.roomInfo.capacity = 3;
+  context.nq.Instance.roomInfo.roomType = 2;
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.visible, false, 'Blitz is hidden in Domain rooms');
+  context.nq.Instance.roomInfo.roomType = 0;
   context.nq.Instance.roomInfo.allPlayerReader = false;
   panel.refreshOptBtn();
+  assert.equal(blitzButton.visible, true);
   assert.equal(blitzButton.enabled, false, 'Blitz is disabled while another member has not clicked Pronto');
   context.nq.Instance.roomInfo.allPlayerReader = true;
-  context.nq.Instance.roomInfo.roomState = 2;
   panel.refreshOptBtn();
-  assert.equal(blitzButton.visible, false, 'Blitz is hidden while the room is competing (roomState 2)');
+  assert.equal(blitzButton.visible, true);
   // The refresh re-glues the button below Começar even if the layout moved.
   panel.btnStart.x = 210;
   panel.btnStart.y = 480;
@@ -142,7 +153,7 @@ test('room Blitz patch also applies to the 4.2 bundle shapes', () => {
   const source = `${sender42}\n${panel42}\nglobalThis.__Sender=hC;globalThis.__Panel=nnt;`;
   const patched = patchMultiplayerCampaignBlitzClientBundle(source);
   assert.equal(patched.includes('sendRoomCampaignBlitz'), true);
-  assert.equal(patched.includes('__blitzConfirm(t){t&&hC.sendRoomCampaignBlitz()}'), true,
+  assert.equal(patched.includes('__blitzConfirm(t){t&&hC.sendRoomCampaignBlitz(this.model.isNoGet)}'), true,
     'the 4.2 room panel calls the 4.2 sender');
   assert.equal(patchMultiplayerCampaignBlitzClientBundle(patched), patched, 'Blitz patch is idempotent');
   const sent = [];
@@ -162,13 +173,14 @@ test('room Blitz patch also applies to the 4.2 bundle shapes', () => {
   context.window = context;
   context.globalThis = context;
   vm.runInNewContext(patched, context);
-  context.__Sender.sendRoomCampaignBlitz();
+  context.__Sender.sendRoomCampaignBlitz(true);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8600);
   assert.ok(Number(sent[0].request.paraInt1) > 0, 'the 4.2 request carries a nonce');
+  assert.equal(sent[0].request.paraBool1, true, 'the 4.2 request carries the no-attempt choice');
   const panel = new context.__Panel();
   panel.ctrl = { data: { isOwner: true, isNoGet: false } };
-  context.nq.Instance.roomInfo = { mapTemplate: {}, allPlayerReader: true, roomState: 0 };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
   children[0].click();
   assert.equal(dialogs.length, 1, 'the 4.2 bundle uses Zr for its confirmation dialog');
   assert.match(dialogs[0][3], /Modo Blitz/);
@@ -196,7 +208,7 @@ test('room Blitz confirmation explains that opting out does not consume the dail
   vm.runInNewContext(patched, context);
   const panel = new context.__Panel();
   panel.ctrl = { data: { isOwner: true, isNoGet: true } };
-  context.nq.Instance.roomInfo = { mapTemplate: {}, allPlayerReader: true, roomState: 0 };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
   assert.equal(children.length, 1, 'the Blitz button is added to the room panel');
   panel.btn_blitz.click();
   assert.equal(dialogs.length, 1);
