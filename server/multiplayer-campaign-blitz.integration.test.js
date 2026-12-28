@@ -288,6 +288,18 @@ test('multiplayer Blitz: solo, duo gate, no-gains, and the existing no-gains ent
     const readyStates = gameProto.room.PlayerReadyRspMsg.decode(readyPacket.body).readyState;
     assert.ok(readyStates.some((entry) => Number(entry.playerId) === Number(member.userId)
       && Number(entry.readyState) === 1), 'the member is marked ready');
+    const ownerBeforeNonOwnerBlitz = readAccount(owner.userId);
+    const memberBeforeNonOwnerBlitz = readAccount(member.userId);
+    const nonOwnerBlitzClientId = memberConn.send(8600, null, null);
+    const nonOwnerBlitzNotice = gameProto.chat.ChatChannelMsg.decode(
+      (await memberConn.waitResponse(nonOwnerBlitzClientId, 111, 'non-owner Blitz rejection')).body);
+    assert.match(nonOwnerBlitzNotice.encodeMsg, /Only the room owner/,
+      'a ready room member cannot start Blitz when they are not the owner');
+    assert.equal(attemptCount(readAccount(owner.userId).gameState),
+      attemptCount(ownerBeforeNonOwnerBlitz.gameState), 'a non-owner request consumes no owner attempt');
+    assert.equal(attemptCount(readAccount(member.userId).gameState),
+      attemptCount(memberBeforeNonOwnerBlitz.gameState), 'a non-owner request consumes no member attempt');
+
     const ownerBeforeDuo = readAccount(owner.userId);
     const memberBeforeDuo = readAccount(member.userId);
     const duoClientId = ownerConn.send(8600, null, null);
@@ -298,6 +310,21 @@ test('multiplayer Blitz: solo, duo gate, no-gains, and the existing no-gains ent
     }, child, diagnostics, 'duo Blitz mission completion for the member');
     const ownerAfterDuo = readAccount(owner.userId);
     const memberAfterDuo = readAccount(member.userId);
+    const duplicateBlitzClientId = ownerConn.send(8600, null, null);
+    const duplicateBlitzNotice = gameProto.chat.ChatChannelMsg.decode(
+      (await ownerConn.waitResponse(duplicateBlitzClientId, 111, 'duplicate Blitz rejection')).body);
+    assert.match(duplicateBlitzNotice.encodeMsg, /already being processed/,
+      'an immediate replay of the same room Blitz is rejected');
+    const ownerAfterDuplicate = readAccount(owner.userId);
+    const memberAfterDuplicate = readAccount(member.userId);
+    assert.equal(attemptCount(ownerAfterDuplicate.gameState), attemptCount(ownerAfterDuo.gameState),
+      'duplicate Blitz does not consume a second owner attempt');
+    assert.equal(attemptCount(memberAfterDuplicate.gameState), attemptCount(memberAfterDuo.gameState),
+      'duplicate Blitz does not consume a second member attempt');
+    assert.equal(inventoryCount(ownerAfterDuplicate.gameState), inventoryCount(ownerAfterDuo.gameState),
+      'duplicate Blitz does not duplicate owner rewards');
+    assert.equal(inventoryCount(memberAfterDuplicate.gameState), inventoryCount(memberAfterDuo.gameState),
+      'duplicate Blitz does not duplicate member rewards');
     assert.ok((memberAfterDuo.gameState.completedCampaignIds || []).includes(9000),
       'the ready member also completes the mission');
     assert.equal(attemptCount(ownerAfterDuo.gameState),
