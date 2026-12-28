@@ -80,19 +80,21 @@ test('fashion collection is a full catalog: owned first, then the styles not own
   ] } };
 
   assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057, 1108057, 1118057, 1128057]);
-  // The collection lists every fashion in the game so the player can see
-  // the styles he does not own yet. Owned styles come first; the one
-  // style in the mock data he does not own (1098058) follows. None are
-  // marked seen, so they all show as not yet activated.
+  // `info` lists ONLY the styles the player owns: the client treats a
+  // style as acquired when its id is a key in bookList, which is built
+  // from `info`. `fashionIds` is the full display list, owned first,
+  // then the one style in the mock data he does not own (1098058) —
+  // the client renders those in black and white. None are marked seen,
+  // so the owned ones show as not yet activated.
   const book = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057, 1098058]);
-  assert.deepEqual(book.info.map((entry) => entry.isSwitch), [false, false, false, false, false]);
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(book.info.map((entry) => entry.isSwitch), [false, false, false, false]);
   assert.deepEqual(book.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058]);
 
   account.gameState.unlockedFashionIds = [1098057, 1098057, 999999];
   const unlockedBook = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(unlockedBook.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057, 1098058]);
-  assert.deepEqual(unlockedBook.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058], 'the collection contains unique valid owned appearances first, then the rest of the catalog');
+  assert.deepEqual(unlockedBook.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(unlockedBook.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058], 'the collection lists unique valid owned appearances in info, and the full catalog in fashionIds');
 });
 
 test('wearing clothing preserves the item but does not activate collection entry', () => {
@@ -127,7 +129,7 @@ test('wearing clothing preserves the item but does not activate collection entry
   assert.equal(secondWear.ok, true);
   assert.deepEqual(secondWear.newlyUnlockedTemplateIds, []);
   assert.deepEqual(secondWear.inventory.map((item) => item.count), [1, 2, 1, 1]);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057, 1098058]);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
   assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058]);
   assert.equal(fashionInfoPayload(account, itemTemplates).clothAvata, 1128057);
   assert.equal(fashionInfoPayload(account, itemTemplates).wingAvata, 1098057);
@@ -186,9 +188,10 @@ test('engulfing a new fashion piece consumes it and activates its style in the c
   assert.deepEqual(account.gameState.inventory, []);
   assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057]);
   const book = fashionBookPayload(account, itemTemplates);
-  // The catalog lists every fashion; the engulfed style is first (owned),
-  // the rest follow as not yet owned.
-  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1098058, 1108057, 1118057, 1128057]);
+  // `info` holds only the owned (engulfed) style; `fashionIds` is the
+  // full catalog, with the owned style first.
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057]);
+  assert.deepEqual(book.fashionIds, [1098057, 1098058, 1108057, 1118057, 1128057]);
   assert.equal(book.info[0].isSwitch, false, 'a newly engulfed style stays marked as new until opened');
   const marked = markFashionBookSeen(account, 1098057, itemTemplates);
   assert.equal(marked.ok, true);

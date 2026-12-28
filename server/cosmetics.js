@@ -467,32 +467,42 @@ function allFashionTemplateIds(itemTemplates) {
 
 function fashionBookPayload(account, itemTemplates, skillTemplates) {
   // The collection is a full catalog: every fashion in the game, so the
-  // player can SEE the styles he does not own yet. Owned styles come
-  // first (activated + physical pieces in the bag); the rest follow.
-  // A style the player does not own has isSwitch false and no appraisal,
-  // so it shows as not yet activated. Equipping still requires owning
-  // the piece (validateFashionAppearance enforces it), so listing the
-  // catalog here only makes the styles visible, it does not grant them.
+  // player can SEE the styles he does not own yet. But the two lists
+  // play different roles client-side, and mixing them up is what made
+  // every style look acquired:
+  // - `info` drives bookList (tempId -> isSwitch). The client treats a
+  //   style as owned/active only when its id is a key in bookList, so
+  //   `info` must list ONLY the styles the player owns (activated +
+  //   physical pieces in the bag). Putting an unowned style here made
+  //   the client render it in full color, as if acquired.
+  // - `fashionIds` is the display list. An id here that is NOT in
+  //   bookList is rendered by the client in black and white (the
+  //   not-owned group), which is how an unactivated style should look.
+  //   (It is only dropped when bookList is null AND Property3 == 1;
+  //   every fashion template has Property3 == 0, so none are dropped.)
+  // So: owned styles go in `info` AND first in `fashionIds`; the styles
+  // he does not own go only in `fashionIds`, after the owned ones.
+  // Equipping still requires owning the piece (validateFashionAppearance),
+  // so this only makes the styles visible, it does not grant them.
   const ownedIds = ownedFashionTemplateIds(account, itemTemplates);
   const ownedSet = new Set(ownedIds);
   const allIds = allFashionTemplateIds(itemTemplates);
-  const collectionFashionIds = [
-    ...ownedIds,
-    ...allIds.filter((tempId) => !ownedSet.has(tempId)),
-  ];
-  // "Seen" only ever covers activated styles: a bag-only or unowned style
-  // has never been in the collection, so it stays marked as new.
+  // "Seen" only ever covers activated styles: a bag-only style has never
+  // been in the collection, so it stays marked as new (isSwitch false).
   const unlockedIds = unlockedFashionTemplateIds(account, itemTemplates);
   const seenIds = new Set(seenFashionTemplateIds(account, itemTemplates, unlockedIds));
   const appraisals = fashionAppraisalEntries(account, itemTemplates, skillTemplates);
   return {
     templateId: 0,
-    info: collectionFashionIds.map((tempId) => ({
+    info: ownedIds.map((tempId) => ({
       tempId,
       isSwitch: seenIds.has(tempId),
       appraisalSkill: appraisals.get(tempId) || 0,
     })),
-    fashionIds: collectionFashionIds,
+    fashionIds: [
+      ...ownedIds,
+      ...allIds.filter((tempId) => !ownedSet.has(tempId)),
+    ],
   };
 }
 
