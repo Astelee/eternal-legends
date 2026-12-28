@@ -54375,6 +54375,22 @@ function handleGamePacket(session, packet) {
           position: { x: Number(position.x), y: Number(position.y) },
         });
       }
+      // The tutorial client can stop sending route points after its mob AI
+      // acquires the hero. Start the tutorial encounter from this authoritative
+      // engagement signal instead of waiting for a later 5124 position sync.
+      if (session.localTutorialStarted && !releaseContext && account
+        && Number(session.localTutorialMapId || tutorialMap.Id) === mapId
+        && Number(session.localTutorialTargetNodeId) === nodeId) {
+        const started = startTutorialBattle(session, account, node, packet.clientId);
+        addEvent('tutorial-mob-aggro-engagement', {
+          userId: Number(account.userId) || 0,
+          mapId,
+          nodeId,
+          started,
+          source: 'node-lockstate',
+        });
+        if (started) return;
+      }
       // The client sends C_NODE_LOCKSTATE only after its mob AI has acquired
       // the player. Treat that as the combat engagement signal for an eligible
       // release-campaign target, instead of waiting for another player route
