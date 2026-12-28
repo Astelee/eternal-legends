@@ -628,13 +628,23 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
   })();
 </script>
 <script>
-  // Eternal Legends — tela de carregamento entre o login e o jogo.
-  // Depois do login, o cliente LayaAir baixa ~11 MB de scripts (servidos com
-  // no-store, ou seja, baixados de novo a cada login) e inicializa o WebGL
-  // antes do primeiro quadro ("Começar jogo"). Nesse intervalo a página
-  // ficava só com o fundo escuro (#06080f) — a "tela preta" de ~3 s. Esta
-  // tela cobre esse intervalo com a identidade do jogo e some quando o canvas
-  // do cliente aparece (a tela de carregamento do próprio jogo assume dali).
+  // Eternal Legends — tela de carregamento entre o clique em "Começar Jogo"
+  // e o primeiro quadro do jogo.
+  // Depois do clique, o cliente LayaAir baixa ~11 MB de scripts (servidos
+  // com no-store, ou seja, baixados de novo a cada login) e inicializa o
+  // WebGL. O cliente mostra sua própria tela de "Começar" e só entra no jogo
+  // depois de um segundo clique — por isso o auto-enter (patch do cliente)
+  // entra sozinho quando a lista de servidores carrega. Esta tela cobre
+  // TODO o intervalo: ela só some quando o cliente avisa que a cena do
+  // castelo começou ("local-game-scene-ready", disparado pelo patch do
+  // cliente em SceneManager.setScene). Ela NÃO some mais quando o canvas
+  // aparece — o canvas existe bem antes da tela de "Começar" do cliente
+  // pintar, e era isso que deixava a tela preta.
+  // Fallback: se a janela de login do cliente montar
+  // ("local-game-start-screen-ready") e o jogo não começar em 15 s (o
+  // auto-enter não aconteceu), a tela some para o jogador ver a tela de
+  // "Começar" do cliente e clicar manualmente. E há o limite absoluto de
+  // 60 s para nunca prender o jogador.
   (function () {
     var overlay = document.getElementById('game-loading');
     var statusEl = document.getElementById('game-loading-status');
@@ -648,12 +658,13 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       'Abrindo os portões…'
     ];
     var FALLBACK_MS = 60000;
-    var CANVAS_SETTLE_MS = 700;
+    var SCENE_READY_SETTLE_MS = 700;
+    var START_SCREEN_FALLBACK_MS = 15000;
     var messageIndex = 0;
     var messageTimer = null;
     var fallbackTimer = null;
     var settleTimer = null;
-    var observer = null;
+    var startScreenTimer = null;
     var visible = false;
 
     function hasGameCanvas() {
@@ -664,7 +675,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       if (messageTimer) { clearInterval(messageTimer); messageTimer = null; }
       if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
       if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
-      if (observer) { observer.disconnect(); observer = null; }
+      if (startScreenTimer) { clearTimeout(startScreenTimer); startScreenTimer = null; }
     }
     function hideGameLoading() {
       if (!visible) return;
@@ -674,7 +685,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     }
     function showGameLoading() {
       // Se o canvas do jogo já existe, o cliente já está na tela — não há
-      // nada para cobrir (ex.: voltar ao login e tocar "Continuar" de novo).
+      // nada para cobrir (ex.: voltar ao login e tocar "Começar Jogo" de novo).
       if (hasGameCanvas()) return;
       if (visible) return;
       visible = true;
@@ -690,23 +701,31 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         messageIndex = (messageIndex + 1) % MESSAGES.length;
         if (statusEl) statusEl.textContent = MESSAGES[messageIndex];
       }, 1400);
-      // O cliente cria o canvas do LayaAir ao inicializar; a partir daí a
-      // tela de carregamento do próprio jogo assume. Espera um pouco para o
-      // primeiro quadro pintar antes de esconder esta tela.
-      if (typeof MutationObserver === 'function') {
-        observer = new MutationObserver(function () {
-          if (!hasGameCanvas()) return;
-          if (settleTimer) return;
-          settleTimer = setTimeout(hideGameLoading, CANVAS_SETTLE_MS);
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-      }
       // Segurança: a tela de carregamento nunca pode prender o jogador.
       fallbackTimer = setTimeout(hideGameLoading, FALLBACK_MS);
     }
+    // O jogo começou (a cena do castelo está trocando e a tela de
+    // carregamento do próprio cliente assume): espera um pouco para a tela
+    // de carregamento do cliente pintar antes de esconder esta tela.
+    function onGameSceneReady() {
+      if (!visible) return;
+      if (settleTimer) return;
+      settleTimer = setTimeout(hideGameLoading, SCENE_READY_SETTLE_MS);
+    }
+    // A janela de login do cliente montou, mas o jogo ainda não começou
+    // (o auto-enter não aconteceu — ex.: o botão "Começar" do cliente não
+    // foi habilitado). Dá um tempo para o auto-enter acontecer; se não
+    // acontecer, some para o jogador ver a tela do cliente e clicar
+    // manualmente em vez de ficar preso na tela de carregamento.
+    function onStartScreenReady() {
+      if (!visible) return;
+      if (startScreenTimer) return;
+      startScreenTimer = setTimeout(hideGameLoading, START_SCREEN_FALLBACK_MS);
+    }
     window.__elShowGameLoading = showGameLoading;
     window.__elHideGameLoading = hideGameLoading;
-    window.addEventListener('local-game-scene-ready', hideGameLoading);
+    window.addEventListener('local-game-scene-ready', onGameSceneReady);
+    window.addEventListener('local-game-start-screen-ready', onStartScreenReady);
     if (backBtn) backBtn.addEventListener('click', function () {
       hideGameLoading();
       if (gate) gate.hidden = false;

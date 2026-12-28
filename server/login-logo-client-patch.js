@@ -29,6 +29,14 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
         if (window.__wartuneUltraLogoAttempts <= 600) Laya.timer.once(16, window, window.__mountWartuneUltraLogo);
         return;
       }
+      // A janela de login do cliente existe: avisa a página (a tela de
+      // carregamento usa isso como fallback — se o auto-enter não acontecer
+      // em alguns segundos, ela some para o jogador clicar no "Começar" do
+      // próprio cliente em vez de ficar preso na tela de carregamento).
+      if (!window.__elStartScreenReadyDispatched) {
+        window.__elStartScreenReadyDispatched = true;
+        try { window.dispatchEvent(new CustomEvent('local-game-start-screen-ready')); } catch (error) {}
+      }
       if (target.__wartuneUltraLogoMounted) {
         window.__wartuneUltraLogoMounted = true;
         return;

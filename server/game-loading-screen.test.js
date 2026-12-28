@@ -6,9 +6,23 @@
 // A tela de entrada combina login + "Começar Jogo" numa única tela. Depois
 // do clique em "Começar Jogo", o cliente LayaAir baixa ~11 MB de scripts e
 // inicializa o WebGL antes do primeiro quadro. Nesse intervalo a página
-// ficava só com o fundo escuro (#06080f) — a "tela preta" de ~3 s. A tela de
-// carregamento cobre esse intervalo com a identidade do Eternal Legends e
-// some quando o canvas do cliente aparece.
+// ficava só com o fundo escuro (#06080f) — a "tela preta" de ~3 s.
+//
+// Como a tela de carregamento some:
+// - Quando o cliente avisa que a cena do castelo começou
+//   ("local-game-scene-ready", disparado pelo patch do cliente em
+//   SceneManager.setScene). É o sinal de que o jogo está entrando — a tela
+//   de carregamento do próprio cliente assume dali.
+// - Fallback: se a janela de login do cliente montar
+//   ("local-game-start-screen-ready") e o jogo não começar em 15 s (o
+//   auto-enter não aconteceu), a tela some para o jogador ver a tela de
+//   "Começar" do cliente e clicar manualmente.
+// - Limite absoluto de 60 s para nunca prender o jogador.
+//
+// A tela NÃO some mais quando o canvas aparece: o canvas do LayaAir existe
+// bem antes da tela de "Começar" do cliente pintar, e era isso que deixava
+// a tela preta (a tela de carregamento sumia e a tela do cliente ainda não
+// tinha pintado).
 //
 // Requer jsdom (não é dependência do repo): rode com
 //   NODE_PATH=/caminho/para/node_modules node --test server/game-loading-screen.test.js
@@ -177,19 +191,63 @@ maybeTest('"Começar Jogo" mostra a tela de carregamento sem recarregar a págin
   dom.window.close();
 });
 
-maybeTest('canvas do jogo faz a tela de carregamento sumir', async () => {
+maybeTest('canvas do jogo NÃO esconde a tela de carregamento (correção da tela preta)', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
   login(window, document);
   await sleep(100);
   startGame(document);
   assert.equal(document.getElementById('game-loading').hidden, false);
-  // O cliente cria o canvas do LayaAir ao inicializar.
+  // O cliente cria o canvas do LayaAir ao inicializar, mas a tela de
+  // "Começar" do cliente ainda não pintou. Antes, a tela de carregamento
+  // sumia aqui e a página ficava preta até a tela do cliente pintar.
   document.body.appendChild(document.createElement('canvas'));
+  await sleep(1500);
+  assert.equal(
+    document.getElementById('game-loading').hidden, false,
+    'a tela de carregamento deve continuar visível mesmo com o canvas criado',
+  );
+  // A tela de entrada continua escondida.
+  assert.equal(document.getElementById('account-gate').hidden, true);
+  dom.window.close();
+});
+
+maybeTest('"local-game-scene-ready" (cena do castelo) esconde a tela de carregamento', async () => {
+  const { dom } = createDom();
+  const { window, document } = dom.window;
+  login(window, document);
+  await sleep(100);
+  startGame(document);
+  assert.equal(document.getElementById('game-loading').hidden, false);
+  // O canvas existe, mas a tela continua visível até o jogo avisar que a
+  // cena do castelo começou.
+  document.body.appendChild(document.createElement('canvas'));
+  await sleep(200);
+  assert.equal(document.getElementById('game-loading').hidden, false);
+  window.dispatchEvent(new window.CustomEvent('local-game-scene-ready'));
   await sleep(1100);
   assert.equal(document.getElementById('game-loading').hidden, true);
   // A tela de entrada continua escondida: o jogo assumiu.
   assert.equal(document.getElementById('account-gate').hidden, true);
+  dom.window.close();
+});
+
+maybeTest('"local-game-start-screen-ready" não esconde na hora, mas esconde após o fallback', async () => {
+  const { dom } = createDom();
+  const { window, document } = dom.window;
+  login(window, document);
+  await sleep(100);
+  startGame(document);
+  assert.equal(document.getElementById('game-loading').hidden, false);
+  // A janela de login do cliente montou, mas o auto-enter não aconteceu.
+  // A tela de carregamento NÃO some na hora (dá tempo para o auto-enter).
+  window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
+  await sleep(1000);
+  assert.equal(document.getElementById('game-loading').hidden, false);
+  // Após o fallback (15 s), ela some para o jogador ver a tela do cliente
+  // e clicar manualmente no "Começar".
+  await sleep(15500);
+  assert.equal(document.getElementById('game-loading').hidden, true);
   dom.window.close();
 });
 
