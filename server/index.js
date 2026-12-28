@@ -63092,6 +63092,14 @@ async function handleApi(req, res, url) {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     return res.end();
   }
+  if (req.method === 'GET' && url.pathname === '/api/admin/talent-diag') {
+    if (!isAdminAuthorizedRequest(req, url)) {
+      return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
+    }
+    let content = '';
+    try { content = fs.readFileSync(path.join(LOG_DIR, 'talent-diag.log'), 'utf8'); } catch { content = ''; }
+    return sendJson(res, 200, { log: content.slice(-20000) });
+  }
   if (req.method === 'POST' && (url.pathname === '/upload/' || url.pathname === '/upload')) {
     const body = await readRequestBody(req);
     return sendJson(res, 200, { ok: true, receivedBytes: body.length, local: true });
