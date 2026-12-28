@@ -40,8 +40,6 @@ function makeSkillTemplates() {
       PreTemplateId: '', NeedPlayerGrade: 0, SonType: 1002 }],
     [301002, { TemplateId: 301002, MasterType: 100, Index: 20, Grades: 2, NextTemplateId: 0,
       PreTemplateId: '301001', NeedPlayerGrade: 1, SonType: 1002 }],
-    [303001, { TemplateId: 303001, MasterType: 100, Index: 30, Grades: 1, NextTemplateId: 0,
-      PreTemplateId: '', NeedPlayerGrade: 0, SonType: 1003 }],
   ]);
 }
 
@@ -139,13 +137,10 @@ test('talent branch selection only accepts branches present in release templates
 test('branch talent skills require the selected branch and retain their own rank chain', () => {
   const account = makeAccount({ gameState: { talentGrade: 2, talentPoint: 2 } });
   const templates = makeSkillTemplates();
-  // With no branch selected yet, upgrading a branch root auto-selects its
-  // branch instead of leaving the whole talent tree locked.
-  assert.equal(talentSkillUpgradeResult(account, { skillTempId: 301001 }, templates).ok, true);
-  assert.equal(account.gameState.currentBranch, 1002);
-  // A different branch is still rejected while this branch is selected.
-  assert.equal(talentSkillUpgradeResult(account, { skillTempId: 303001 }, templates).reason,
+  assert.equal(talentSkillUpgradeResult(account, { skillTempId: 301001 }, templates).reason,
     'talent-branch-not-selected');
+  assert.equal(selectTalentBranch(account, 1002, templates).ok, true);
+  assert.equal(talentSkillUpgradeResult(account, { skillTempId: 301001 }, templates).ok, true);
   assert.equal(talentSkillUpgradeResult(account, { skillTempId: 301002 }, templates).ok, true);
   assert.equal(account.gameState.talentSkill, '301002');
 });

@@ -36263,6 +36263,7 @@ function handleHeroRunePacket(session, packet) {
       'rune-max-level': 'That rune is already at its maximum level.',
       'rune-upgrade-data-missing': 'Rune upgrade data is unavailable.',
       'runestone-data-missing': 'Runestone data is unavailable.',
+      'daily-runestone-limit': 'The daily runestone limit has been reached.',
       'insufficient-runestones': 'You do not have enough Runestones.',
       'invalid-rune-key': 'That rune setup is invalid.',
       'rune-slot-locked-or-duplicate': 'That rune slot is locked or duplicates another rune.',

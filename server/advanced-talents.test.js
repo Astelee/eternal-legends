@@ -100,33 +100,17 @@ test('advanced-talent skill ranks enforce class, rank sequence, and available po
   });
   assert.equal(wrongClass.reason, 'advanced-talent-skill-not-in-character-class');
 
-  // A multi-rank jump (the client's bulk stepper) is allowed when the
-  // player has one talent point per rank: jumping two ranks ahead from
-  // 3100101 lands on 3100103 and spends 2 points.
-  const bulkAccount = account({ gameState: {
-    advancedTalentGrade: 3,
-    advancedTalentPoint: 2,
-    advancedTalentSkill: '3100101',
-  } });
-  const bulk = performAdvancedTalentOperation(bulkAccount, {
-    op: 2,
-    skillTempId: 3100103,
-  }, { gradeRows, skillTemplates });
-  assert.equal(bulk.ok, true);
-  assert.equal(bulk.ranks, 2);
-  assert.deepEqual([bulkAccount.gameState.advancedTalentPoint, bulkAccount.gameState.advancedTalentSkill], [0, '3100103']);
-
-  const shortOnPoints = account({ gameState: {
+  const wrongRankAccount = account({ gameState: {
     advancedTalentGrade: 3,
     advancedTalentPoint: 1,
     advancedTalentSkill: '3100101',
   } });
-  const shortJump = performAdvancedTalentOperation(shortOnPoints, {
+  const wrongRank = performAdvancedTalentOperation(wrongRankAccount, {
     op: 2,
     skillTempId: 3100103,
   }, { gradeRows, skillTemplates });
-  assert.equal(shortJump.reason, 'no-advanced-talent-points');
-  assert.equal(shortOnPoints.gameState.advancedTalentSkill, '3100101');
+  assert.equal(wrongRank.reason, 'advanced-talent-skill-rank-not-next');
+  assert.equal(wrongRankAccount.gameState.advancedTalentSkill, '3100101');
 
   const noPoint = performAdvancedTalentOperation(player, { op: 2, skillTempId: 3100102 }, {
     gradeRows,

@@ -154,30 +154,17 @@ function upgradeAdvancedTalentSkill(account, request, skillTemplates) {
   const currentRow = storedIds.map((id) => skillTemplates.get(id))
     .find((row) => row && integer(row.MasterType) === integer(target.MasterType)
       && integer(row.Index, -1) === index);
-  const currentAt = currentRow
-    ? chain.findIndex((row) => integer(row.TemplateId) === integer(currentRow.TemplateId))
-    : -1;
-  // The client sends the target N ranks ahead when the stepper is set above
-  // 1 (it walks the chain forward that many steps). Accept the whole jump
-  // and charge one talent point per rank, instead of rejecting every target
-  // that is not the immediate next rank — that rejection is what made the
-  // bulk option do nothing at all.
-  const ranks = targetAt - currentAt;
-  if (ranks < 1) return { ok: false, reason: 'advanced-talent-skill-rank-not-next' };
-  for (let step = currentAt + 1; step <= targetAt; step += 1) {
-    const stepRow = chain[step];
-    const previousRow = step > 0 ? chain[step - 1] : null;
-    const expectedGrade = (previousRow ? integer(previousRow.Grades) : 0) + 1;
-    if (!stepRow || integer(stepRow.Grades) !== expectedGrade) {
-      return { ok: false, reason: 'advanced-talent-skill-chain-not-found' };
-    }
-    const requiredPredecessor = integer(stepRow.PreTemplateId);
-    if (requiredPredecessor && (!previousRow
-      || integer(previousRow.TemplateId) !== requiredPredecessor)) {
-      return { ok: false, reason: 'advanced-talent-prerequisite-not-learned' };
-    }
+  const expectedId = currentRow
+    ? integer(currentRow.NextTemplateId)
+    : integer(chain.find((row) => integer(row.Grades) === 1)?.TemplateId);
+  if (!expectedId || skillId !== expectedId
+    || targetGrade !== (currentRow ? integer(currentRow.Grades) + 1 : 1)) {
+    return { ok: false, reason: 'advanced-talent-skill-rank-not-next' };
   }
-  if (state.talentPoint < ranks) return { ok: false, reason: 'no-advanced-talent-points' };
+  const requiredPredecessor = integer(target.PreTemplateId);
+  if (requiredPredecessor && (!currentRow || integer(currentRow.TemplateId) !== requiredPredecessor)) {
+    return { ok: false, reason: 'advanced-talent-prerequisite-not-learned' };
+  }
 
   const updatedIds = storedIds.filter((id) => {
     const row = skillTemplates.get(id);
@@ -185,10 +172,10 @@ function upgradeAdvancedTalentSkill(account, request, skillTemplates) {
       && integer(row.Index, -1) === index);
   });
   updatedIds.push(skillId);
-  state.talentPoint -= ranks;
+  state.talentPoint -= 1;
   state.talentSkill = updatedIds.join(',');
   persistAdvancedTalent(account, state);
-  return { ok: true, operation: 'skill-up', skillTempId: skillId, ranks, ...advancedTalentState(account) };
+  return { ok: true, operation: 'skill-up', skillTempId: skillId, ...advancedTalentState(account) };
 }
 
 function performAdvancedTalentOperation(account, request, options = {}) {

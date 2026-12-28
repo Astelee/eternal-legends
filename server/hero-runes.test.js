@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
+  RUNESTONE_DAILY_LIMIT,
   heroRuneSnapshot,
   performHeroRuneOperation,
 } = require('./hero-runes');
@@ -80,52 +81,18 @@ test('normal rune training consumes generic runestones and advances via release 
   assert.equal(result.gameState.heroRunes[0].runeGp, 1000);
   assert.equal(result.gameState.heroRunes[0].swallowCount, 20);
   assert.equal(result.gameState.inventory[0].count, 10);
+  assert.equal(result.gameState.heroRuneDaily.countByType['1'], 20);
 
-  // There is no daily runestone limit on this realm: a bulk training above
-  // the original 1,000-per-day cap goes through, limited only by the stones
-  // actually owned.
-  const bulk = account(35, {
+  const atLimit = account(35, {
     heroRunes: [{ runeId: 101, runeGp: 0 }],
-    inventory: [{ id: 1, templateId: 3020010, count: 5000, bagType: 1, objectId: 0, pos: 8 }],
+    heroRuneDaily: { date: options.dateKey, countByType: { 1: RUNESTONE_DAILY_LIMIT - 1 } },
+    inventory: [{ id: 1, templateId: 3020010, count: 10, bagType: 1, objectId: 0, pos: 8 }],
   });
-  const bulkResult = performHeroRuneOperation(bulk, {
-    userId: 17, opType: 2, runeId: 101, count: 2000,
+  const capped = performHeroRuneOperation(atLimit, {
+    userId: 17, opType: 2, runeId: 101, count: 2,
   }, options);
-  assert.equal(bulkResult.ok, true);
-  assert.equal(bulkResult.gameState.inventory[0].count, 3000);
-  assert.equal(bulkResult.gameState.heroRunes[0].swallowCount, 2000);
-
-  // The client sends the whole stack for a bulk training, but only the
-  // stones the rune needs to reach its max grade are consumed: a rune at
-  // 99,000/100,000 GP needs 20 stones (1,000 GP), so sending 5,000 leaves
-  // 4,980 in the bag instead of burning the whole stack on one rune.
-  const nearMax = account(35, {
-    heroRunes: [{ runeId: 101, runeGp: 99000, swallowCount: 0 }],
-    inventory: [{ id: 1, templateId: 3020010, count: 5000, bagType: 1, objectId: 0, pos: 8 }],
-  });
-  const capped = performHeroRuneOperation(nearMax, {
-    userId: 17, opType: 2, runeId: 101, count: 5000,
-  }, options);
-  assert.equal(capped.ok, true);
-  assert.equal(capped.gameState.heroRunes[0].runeGp, 100000);
-  assert.equal(capped.gameState.heroRunes[0].swallowCount, 20);
-  assert.equal(capped.gameState.inventory[0].count, 4980);
-  assert.deepEqual(capped.consumedItems, [{ templateId: 3020010, count: 20 }]);
-
-  // A rune whose GP was pushed past its type's max threshold (the old
-  // bulk-training bug consumed the whole stack) is clamped back to the max
-  // when it is loaded, so the client never sees the overflowed value.
-  const overflowed = account(35, {
-    heroRunes: [{ runeId: 101, runeGp: 900000, swallowCount: 16014 }],
-    inventory: [],
-  });
-  const normalized = performHeroRuneOperation(overflowed, {
-    userId: 17, opType: 2, runeId: 101, count: 1,
-  }, options);
-  const snapshotRune = normalized.response.runeInfo.runeinfo
-    .find((entry) => entry.runeId === 101);
-  assert.ok(snapshotRune, 'rune snapshot should include the overflowed rune');
-  assert.equal(snapshotRune.runeGp, 100000);
+  assert.equal(capped.reason, 'daily-runestone-limit');
+  assert.equal(atLimit.gameState.inventory[0].count, 10);
 });
 
 test('rune loadout validates ownership, duplicate types, and level-unlocked slots', () => {

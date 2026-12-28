@@ -2,6 +2,7 @@
 
 const LEARN_RUNESTONE_SON_TYPE = 302;
 const DEFAULT_RUNESTONE_ID = 3020010;
+const RUNESTONE_DAILY_LIMIT = 1000;
 const RUNESTONE_EXP_FALLBACK = 50;
 const EMPTY_RUNE_KEY = '-1,-1,-1';
 
@@ -17,16 +18,6 @@ function runeTemplatesById(options = {}) {
     .filter(([id]) => id > 0));
 }
 
-function maxRuneGpForType(byId, runeType) {
-  let maxGp = 0;
-  for (const template of byId.values()) {
-    if (integer(template && template.RuneType) === runeType) {
-      maxGp = Math.max(maxGp, integer(template.NeedGp));
-    }
-  }
-  return maxGp;
-}
-
 function normalizeLearnedRunes(gameState, options = {}) {
   const byId = runeTemplatesById(options);
   const source = Array.isArray(gameState && gameState.heroRunes) ? gameState.heroRunes : [];
@@ -37,16 +28,10 @@ function normalizeLearnedRunes(gameState, options = {}) {
     if (!template) continue;
     const runeType = integer(template.RuneType);
     if (!runeType || learned.has(runeType)) continue;
-    // A rune's GP can never exceed its type's max-grade threshold. An
-    // earlier bulk-training bug consumed the whole runestone stack at once
-    // and pushed a rune's GP far past the max (900,000 vs 100,000); the
-    // client renders that overflowed rune without color, so clamp it here
-    // and every read (snapshot and operations) sees a valid value.
-    const maxGp = maxRuneGpForType(byId, runeType);
     learned.set(runeType, {
       runeType,
       runeId,
-      runeGp: Math.min(Math.max(0, integer(entry.runeGp)), maxGp),
+      runeGp: Math.max(0, integer(entry.runeGp)),
       swallowCount: Math.max(0, integer(entry.swallowCount)),
       runeHole: String(entry.runeHole || ''),
       tempHole: String(entry.tempHole || ''),
@@ -206,6 +191,18 @@ function consumeBagItem(inventory, templateId, count) {
   };
 }
 
+function dailyConsumption(gameState, dateKey) {
+  const raw = gameState && gameState.heroRuneDaily;
+  if (!raw || raw.date !== dateKey || !raw.countByType || typeof raw.countByType !== 'object') {
+    return { date: dateKey, countByType: {} };
+  }
+  return {
+    date: dateKey,
+    countByType: Object.fromEntries(Object.entries(raw.countByType)
+      .map(([key, value]) => [key, Math.max(0, integer(value))])),
+  };
+}
+
 function operationResponse(account, opType, options, opResult = false) {
   return {
     userId: Math.max(0, integer(account && account.userId)),
@@ -238,7 +235,6 @@ function performHeroRuneOperation(account, request, options = {}) {
   const runestoneId = Math.max(1, integer(options.runestoneId, DEFAULT_RUNESTONE_ID));
   let rune;
   let inventoryChanged = false;
-  let consumedRunestones = 0;
 
   if (opType === 1) {
     const runeId = integer(request.runeId);
@@ -288,32 +284,16 @@ function performHeroRuneOperation(account, request, options = {}) {
       || integer(lowRunestone.Property1) !== 0) {
       return fail(account, opType, options, 'runestone-data-missing');
     }
-    // No daily runestone limit on this realm: the original 1,000-per-day
-    // cap blocked bulk training (the client sends the whole stack at once)
-    // and stopped runes from leveling once the cap was used up, even with
-    // thousands of runestones in the bag. Training is limited only by how
-    // many runestones the player actually owns.
-    const expPerStone = Math.max(1, integer(lowRunestone.Property2, RUNESTONE_EXP_FALLBACK));
-    // Never consume more stones than the rune needs to reach its max grade:
-    // the client sends the whole stack for a bulk training, and consuming
-    // all of it for a rune that only needed a few stones burned the entire
-    // stock on a single rune. Cap the count at the stones needed to reach
-    // the max grade's GP threshold.
-    let maxTemplate = currentTemplate;
-    while (integer(maxTemplate.NextRuneId) > 0) {
-      const following = byId.get(integer(maxTemplate.NextRuneId));
-      if (!following) break;
-      maxTemplate = following;
+    const daily = dailyConsumption(state, options.dateKey || new Date(options.nowMs || Date.now()).toISOString().slice(0, 10));
+    const usedToday = Math.max(0, integer(daily.countByType[String(rune.runeType)]));
+    if (count > RUNESTONE_DAILY_LIMIT - usedToday) {
+      return fail(account, opType, options, 'daily-runestone-limit');
     }
-    const maxGp = Math.max(0, integer(maxTemplate.NeedGp));
-    const stonesNeeded = Math.max(0, Math.ceil((maxGp - rune.runeGp) / expPerStone));
-    const effectiveCount = Math.min(count, stonesNeeded);
-    if (effectiveCount <= 0) return fail(account, opType, options, 'rune-max-level');
-    const consumed = consumeBagItem(inventory, runestoneId, effectiveCount);
+    const consumed = consumeBagItem(inventory, runestoneId, count);
     if (!consumed.ok) return fail(account, opType, options, 'insufficient-runestones');
-    consumedRunestones = effectiveCount;
-    rune.runeGp += effectiveCount * expPerStone;
-    rune.swallowCount += effectiveCount;
+    const expPerStone = Math.max(1, integer(lowRunestone.Property2, RUNESTONE_EXP_FALLBACK));
+    rune.runeGp += count * expPerStone;
+    rune.swallowCount += count;
     let current = currentTemplate;
     while (integer(current.NextRuneId) > 0) {
       const following = byId.get(integer(current.NextRuneId));
@@ -322,6 +302,8 @@ function performHeroRuneOperation(account, request, options = {}) {
       rune.runeId = integer(following.TemplateId);
       current = following;
     }
+    daily.countByType[String(rune.runeType)] = usedToday + count;
+    state.heroRuneDaily = daily;
     state.inventory = consumed.inventory;
     state.heroRunes = [...learned.values()];
     state.heroRuneKey = resolvedRuneKey(state, options).join(',');
@@ -363,13 +345,14 @@ function performHeroRuneOperation(account, request, options = {}) {
     response: operationResponse(resultAccount, opType, options, true),
     consumedItems: opType === 1
       ? [{ templateId: integer(bagItemAtPosition(inventory, request.learnRunePos)?.templateId), count: 1 }]
-      : opType === 2 ? [{ templateId: runestoneId, count: consumedRunestones }] : [],
+      : opType === 2 ? [{ templateId: runestoneId, count: integer(request.count) }] : [],
   };
 }
 
 module.exports = {
   DEFAULT_RUNESTONE_ID,
   EMPTY_RUNE_KEY,
+  RUNESTONE_DAILY_LIMIT,
   equippedHeroRuneSkills,
   heroRuneSnapshot,
   performHeroRuneOperation,
