@@ -12,15 +12,23 @@
 // the start of a scroll, so the tooltip never opens: tapping a node does
 // nothing at all, no popup, no highlight, no error. The server-side upgrade
 // itself works (verified by a direct node test), the nodes are just
-// unreachable in the client.
+// unreachable in the client. Other tooltips in the game (skill popup, bag
+// item popup) work fine, so the failure is specific to these nodes.
 //
-// Fix: show the tooltip on MOUSE_DOWN instead (nn.onMouseDown). Zp then
-// opens the tooltip the moment the node is pressed, with no move-distance
-// check and no wait for the release. The tooltip is the same
-// TalentItemTips window with the same "Aprender" button, so learning a
-// node works exactly as before once the popup opens.
+// Fix, in two layers:
+// 1. Show the tooltip on MOUSE_DOWN instead (nn.onMouseDown). Zp then
+//    opens the tooltip the moment the node is pressed, with no
+//    move-distance check and no wait for the release.
+// 2. Add a direct GButton onClick handler on the node itself that opens
+//    the same TalentItemTips window with the node's data. This bypasses
+//    the tooltip manager entirely, so the popup opens even if Zp's
+//    press/release tracking never fires for the node. The tooltip is the
+//    same window with the same "Aprender" button, so learning a node works
+//    exactly as before once the popup opens.
 const TALENT_NODE_TST_CTOR_BEFORE = 'class TSt extends GTt{constructor(){super(...arguments),this.extData="center",this.canOperate=!1,this.showType=nn.onClick,this.startPoint=new Laya.Point(0,0)}';
 const TALENT_NODE_TST_CTOR_AFTER = 'class TSt extends GTt{constructor(){super(...arguments),this.extData="center",this.canOperate=!1,this.showType=nn.onMouseDown,this.startPoint=new Laya.Point(0,0)}';
+const TALENT_NODE_TST_ONCONSTRUCT_BEFORE = 'class TSt extends GTt{constructor(){super(...arguments),this.extData="center",this.canOperate=!1,this.showType=nn.onMouseDown,this.startPoint=new Laya.Point(0,0)}onConstruct(){super.onConstruct()}';
+const TALENT_NODE_TST_ONCONSTRUCT_AFTER = 'class TSt extends GTt{constructor(){super(...arguments),this.extData="center",this.canOperate=!1,this.showType=nn.onMouseDown,this.startPoint=new Laya.Point(0,0)}onConstruct(){super.onConstruct(),this.onClick(this,this.__onTalentNodeClick)}__onTalentNodeClick(){if(this._itemdata&&this._itemdata.templateInfo){V7.Instance.ShowWind(Hht.TalentItemTips,[this._itemdata,this.canOperate,this.extData],!1)}}';
 
 function replaceExactlyOnce(source, before, after, label) {
   const beforeCount = source.split(before).length - 1;
@@ -33,12 +41,19 @@ function replaceExactlyOnce(source, before, after, label) {
 }
 
 function patchTalentNodeClickClientBundle42(source) {
-  return replaceExactlyOnce(
+  let patched = replaceExactlyOnce(
     String(source),
     TALENT_NODE_TST_CTOR_BEFORE,
     TALENT_NODE_TST_CTOR_AFTER,
     'talent node TSt constructor showType',
   );
+  patched = replaceExactlyOnce(
+    patched,
+    TALENT_NODE_TST_ONCONSTRUCT_BEFORE,
+    TALENT_NODE_TST_ONCONSTRUCT_AFTER,
+    'talent node TSt onConstruct click handler',
+  );
+  return patched;
 }
 
 module.exports = { patchTalentNodeClickClientBundle42 };

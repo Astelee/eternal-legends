@@ -29,6 +29,10 @@ test('talent node click patch switches TSt to show the tooltip on press', () => 
     !patched.includes('class TSt extends GTt{constructor(){super(...arguments),this.extData="center",this.canOperate=!1,this.showType=nn.onClick,this.startPoint=new Laya.Point(0,0)}'),
     'expected no remaining nn.onClick in the TSt constructor',
   );
+  assert.ok(
+    patched.includes('__onTalentNodeClick(){if(this._itemdata&&this._itemdata.templateInfo){V7.Instance.ShowWind(Hht.TalentItemTips,[this._itemdata,this.canOperate,this.extData],!1)}}'),
+    'expected a direct onClick handler that opens TalentItemTips',
+  );
   // The patch is idempotent: applying it to an already-patched bundle is a no-op.
   assert.strictEqual(patchTalentNodeClickClientBundle42(patched), patched);
 });
