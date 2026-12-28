@@ -26,12 +26,14 @@ const ROOM_BLITZ_SENDERS = Object.freeze([
     request: 'static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new oC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,vZ.Instance.send(Bn.U_C_CAMPAIGN_ENTER,a)',
     patched: 'static sendRoomCampaignBlitz(){vZ.Instance.send(8600,new oC)}static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new oC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,vZ.Instance.send(Bn.U_C_CAMPAIGN_ENTER,a)',
     senderClass: 'uC',
+    dialogClass: 'Kr',
   }),
   Object.freeze({
     id: '4.2',
     request: 'static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
     patched: 'static sendRoomCampaignBlitz(){U1.Instance.send(8600,new iC)}static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)',
     senderClass: 'hC',
+    dialogClass: 'Zr',
   }),
 ]);
 
@@ -55,8 +57,8 @@ const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enable
 // and width): Começar spans the panel width, so placing Blitz to its left
 // pushed it off-panel and on top of the other controls.
 const ROOM_BLITZ_METHODS_REQUEST = '__pveStartClick(t,e){if(this.roomInfo&&t){';
-function roomBlitzMethods(senderClass) {
-  return '__initBlitzBtn(){if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz sem ganhos: completa a masmorra na hora, sem entregar recompensas, EXP ou missão, e sem gastar tentativa. Continuar?":"Modo Blitz: completa a masmorra na hora e entrega tudo (recompensas, EXP e missão). Consome 1 tentativa. Continuar?";Kr.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz()}__pveStartClick(t,e){if(this.roomInfo&&t){';
+function roomBlitzMethods(senderClass, dialogClass) {
+  return '__initBlitzBtn(){if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz sem ganhos: completa a masmorra na hora, sem entregar recompensas, EXP ou missão, e sem gastar tentativa. Continuar?":"Modo Blitz: completa a masmorra na hora e entrega tudo (recompensas, EXP e missão). Consome 1 tentativa. Continuar?";'+dialogClass+'.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz()}__pveStartClick(t,e){if(this.roomInfo&&t){';
 }
 
 function replaceOnce(contents, nativeText, patchedText, label) {
@@ -86,7 +88,10 @@ function patchMultiplayerCampaignBlitzClientBundle(source) {
   const ctorMatches = ROOM_BLITZ_CTOR_REQUESTS.filter((anchor) => contents.includes(anchor));
   const refreshPresent = contents.includes(ROOM_BLITZ_REFRESH_REQUEST);
   const methodsPresent = contents.includes(ROOM_BLITZ_METHODS_REQUEST);
-  if (ctorMatches.length === 0 && !refreshPresent && !methodsPresent) return contents;
+  if (ctorMatches.length === 0 && !refreshPresent && !methodsPresent) {
+    if (contents.length > 100000) throw new Error('Room Blitz sender found, but PVE room panel hooks are missing');
+    return contents;
+  }
   if (ctorMatches.length !== 1 || !refreshPresent || !methodsPresent) {
     throw new Error(`Expected all room Blitz panel hooks, found ctor ${ctorMatches.length}, refresh ${refreshPresent ? 1 : 0}, methods ${methodsPresent ? 1 : 0}`);
   }
@@ -95,7 +100,7 @@ function patchMultiplayerCampaignBlitzClientBundle(source) {
   contents = replaceOnce(contents, ROOM_BLITZ_REFRESH_REQUEST,
     ROOM_BLITZ_REFRESH_PATCHED, 'room Blitz button state refresh');
   contents = replaceOnce(contents, ROOM_BLITZ_METHODS_REQUEST,
-    roomBlitzMethods(sender.senderClass), 'room Blitz button methods');
+    roomBlitzMethods(sender.senderClass, sender.dialogClass), 'room Blitz button methods');
   return contents;
 }
 
