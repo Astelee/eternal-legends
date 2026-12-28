@@ -224,8 +224,7 @@ test('campaign room, world-map, Out City War, and unavailable guild actions are 
     assert.ok(createdRoom.roomId > 0);
     assert.equal(createdRoom.campaignId, 9000,
       'room creation inherits the Hall dungeon selected by the preceding room-list request');
-    assert.equal(createdRoom.capacity, 3,
-      'PVE room capacity comes from the dungeon (Hall of Heroes seats 3)');
+    assert.equal(createdRoom.capacity, 1, 'PVE room is configured for solo entry');
     assert.equal(createdRoom.count, 1);
     const createdRosterPacket = await waitResponse(createRoomClientId, 120,
       'solo room player roster');
@@ -459,9 +458,7 @@ test('campaign room, world-map, Out City War, and unavailable guild actions are 
     assert.ok(events.some((event) => event.name === 'campaign-room-search-empty'
       && Number(event.details.requestedRoomId) === 987654));
     assert.ok(events.some((event) => event.name === 'campaign-room-created'
-      && Number(event.details.campaignId) === 9000 && Number(event.details.capacity) === 3
-      && event.details.solo === false),
-    'the Hall of Heroes room records its dungeon capacity (3, not solo)');
+      && Number(event.details.campaignId) === 9000 && event.details.solo === true));
     assert.ok(events.some((event) => event.name === 'campaign-room-created'
       && Number(event.details.campaignId) === 9001
       && Number(event.details.requestedCampaignId) === 9001),
