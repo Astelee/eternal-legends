@@ -1,0 +1,185 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const { patchMultiplayerCampaignBlitzClientBundle } = require('./multiplayer-campaign-blitz-client-patch');
+const { ROOM_CAMPAIGN_BLITZ_CODE } = require('./multiplayer-campaign-blitz');
+
+const senderClass = 'class uC{'
+  + 'static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new oC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,vZ.Instance.send(Bn.U_C_CAMPAIGN_ENTER,a)}}';
+
+const roomPanel = 'class Nc{constructor(t){this.btnStart=__makeButton();this.btnStart.width=120;this.btnStart.height=40;this.btnStart.x=300;this.btnStart.y=500;this.addChild=(c)=>__children.push(c)}}class Wtt extends Nc{'
+  + 'constructor(t){super(t),this.clickBtnIncomeState=-1,this.showCancelBtnIncomeTip=!0,'
+  + 'this.btnStart.soundRes=on.CAMPAIGN_READY_SOUND,this.btnStart.setCommonClickInternal(),this._inited=1}'
+  + 'refreshOptBtn(){if(!this.roomInfo)return;let t=this.roomInfo.mapTemplate,e=this.model.isOwner;'
+  + 'this.btnLock.enabled=e,this.btnLock.selected=Boolean(this.roomInfo.password),'
+  + 'this.btnCancel.visible=!e,this.btnReady.visible=!e,'
+  + 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,'
+  + 'this.btnCrossStart.enabled=this.roomInfo.allPlayerReader}'
+  + '__pveStartClick(t,e){if(this.roomInfo&&t){this.ctrl.senPlayerStart()}else this.btnStart.enabled=!0}'
+  + 'get model(){return this.ctrl.data}'
+  + 'get roomInfo(){return nq.Instance.roomInfo}}';
+
+function makeFakeButton() {
+  const handlers = new Map();
+  return {
+    width: 0, height: 0, x: 0, y: 0, title: '', visible: true, enabled: true,
+    isDisposed: false, resourceURL: 'ui://RoomHall/Btn_Start', styledFromOriginal: false,
+    onClick(owner, handler) { handlers.set('click', { owner, handler }); },
+    offClick() { handlers.delete('click'); },
+    setSize(w, h) { this.width = w; this.height = h; },
+    setCommonClickInternal() {},
+    click() { const entry = handlers.get('click'); if (entry) entry.handler.call(entry.owner); },
+  };
+}
+
+test('room Blitz sender sends the new C_ROOM_CAMPAIGN_BLITZ packet (8600)', () => {
+  const source = `${senderClass}\nglobalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  assert.equal(patched.includes('sendRoomCampaignBlitz'), true);
+  assert.equal(ROOM_CAMPAIGN_BLITZ_CODE, 8600);
+  assert.equal(patchMultiplayerCampaignBlitzClientBundle(patched), patched, 'Blitz patch is idempotent');
+  const sent = [];
+  const context = {
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: (code, request) => sent.push({ code, request }) } },
+  };
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  context.__Sender.sendRoomCampaignBlitz();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].code, 8600);
+});
+
+test('room panel gains a Modo Blitz button beside Começar that asks before sending', () => {
+  const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  assert.equal(patched.includes('sendRoomCampaignBlitz'), true);
+  assert.equal(patched.includes('__initBlitzBtn'), true);
+  assert.equal(patched.includes('Modo Blitz'), true);
+  assert.equal(patchMultiplayerCampaignBlitzClientBundle(patched), patched, 'Blitz patch is idempotent');
+
+  const sent = [];
+  const dialogs = [];
+  const children = [];
+  const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: (code, request) => sent.push({ code, request }) } },
+    fgui: { UIPackage: {
+      createObjectFromURL: (url) => { const b = makeFakeButton(); b.styledFromOriginal = url === 'ui://RoomHall/Btn_Start'; return b; },
+      createObject: () => makeFakeButton(),
+    } },
+    Kr: { Instance: { Show: (...args) => dialogs.push(args) } },
+    on: { CAMPAIGN_READY_SOUND: 'ready' },
+    DI: { STATE_COMPETEING: 3 },
+    nq: { Instance: { roomInfo: null } },
+  };
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
+  panel.ctrl = { data: { isOwner: true, isNoGet: false } };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, allPlayerReader: true, roomState: 0 };
+  assert.equal(children.length, 1, 'the Blitz button is added to the room panel');
+  const blitzButton = children[0];
+  assert.equal(blitzButton.title, 'Modo Blitz');
+  assert.equal(blitzButton.height, 40);
+  assert.equal(blitzButton.styledFromOriginal, true, 'Blitz button reuses the Começar button component and its background');
+  assert.equal(blitzButton.x, 300, 'Blitz button sits directly below Começar (same left edge)');
+  assert.equal(blitzButton.y, 500 + 40 + 8, 'Blitz button sits below Começar, never on top of it');
+  // Clicking asks for confirmation first; nothing is sent yet.
+  blitzButton.click();
+  assert.equal(dialogs.length, 1, 'clicking Modo Blitz opens a confirmation dialog');
+  assert.equal(sent.length, 0, 'nothing is sent before confirming');
+  assert.match(dialogs[0][3], /Modo Blitz/);
+  assert.match(dialogs[0][3], /1 tentativa/);
+  // Declining sends nothing.
+  dialogs[0][6](false);
+  assert.equal(sent.length, 0);
+  // Confirming sends the Blitz packet.
+  blitzButton.click();
+  dialogs[1][6](true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].code, 8600);
+  // The refresh syncs the Blitz button with the Começar button: owner-only,
+  // enabled when every other member is ready, hidden while competing.
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.visible, true);
+  assert.equal(blitzButton.enabled, true);
+  context.nq.Instance.roomInfo.allPlayerReader = false;
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.enabled, false, 'Blitz is disabled while another member has not clicked Pronto');
+  context.nq.Instance.roomInfo.allPlayerReader = true;
+  context.nq.Instance.roomInfo.roomState = 2;
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.visible, false, 'Blitz is hidden while the room is competing (roomState 2)');
+  // The refresh re-glues the button below Começar even if the layout moved.
+  panel.btnStart.x = 210;
+  panel.btnStart.y = 480;
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.x, 210, 'refresh keeps the Blitz button under Começar');
+  assert.equal(blitzButton.y, 480 + 40 + 8, 'refresh keeps the Blitz button under Começar');
+});
+
+test('room Blitz patch also applies to the 4.2 bundle shapes', () => {
+  const sender42 = 'class hC{'
+    + 'static sendStartCampaignScene(t=0,e=0,i=null,s=!1,n=!1){var a=new iC;1==e&&(a.paraInt1=e),a.paraBool1=s,a.paraInt2=t,a.isCross=n,U1.Instance.send(Wn.U_C_CAMPAIGN_ENTER,a)}}';
+  const panel42 = roomPanel
+    .replace('class Wtt extends Nc', 'class nnt extends Nc')
+    .replace('on.CAMPAIGN_READY_SOUND', '_n.CAMPAIGN_READY_SOUND');
+  const source = `${sender42}\n${panel42}\nglobalThis.__Sender=hC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  assert.equal(patched.includes('sendRoomCampaignBlitz'), true);
+  assert.equal(patched.includes('__blitzConfirm(t){t&&hC.sendRoomCampaignBlitz()}'), true,
+    'the 4.2 room panel calls the 4.2 sender');
+  assert.equal(patchMultiplayerCampaignBlitzClientBundle(patched), patched, 'Blitz patch is idempotent');
+  const sent = [];
+  const context = {
+    iC: class {},
+    Wn: { U_C_CAMPAIGN_ENTER: 5039 },
+    U1: { Instance: { send: (code, request) => sent.push({ code, request }) } },
+    fgui: { UIPackage: { createObject: () => makeFakeButton() } },
+  };
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  context.__Sender.sendRoomCampaignBlitz();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].code, 8600);
+});
+
+test('room Blitz confirmation reflects the no-gains (Recompensa Tentativa) choice', () => {
+  const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  const dialogs = [];
+  const children = [];
+  const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: () => {} } },
+    fgui: { UIPackage: { createObjectFromURL: () => makeFakeButton(), createObject: () => makeFakeButton() } },
+    Kr: { Instance: { Show: (...args) => dialogs.push(args) } },
+    on: { CAMPAIGN_READY_SOUND: 'ready' },
+    DI: { STATE_COMPETEING: 3 },
+    nq: { Instance: { roomInfo: null } },
+  };
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.ctrl = { data: { isOwner: true, isNoGet: true } };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, allPlayerReader: true, roomState: 0 };
+  assert.equal(children.length, 1, 'the Blitz button is added to the room panel');
+  panel.btn_blitz.click();
+  assert.equal(dialogs.length, 1);
+  assert.match(dialogs[0][3], /sem ganhos/);
+  assert.match(dialogs[0][3], /sem gastar tentativa/);
+});
