@@ -383,7 +383,7 @@ test('multiplayer Blitz: solo, duo readiness, per-member attempts, missions, and
     const blitzNoGainClientId = sendBlitz(ownerConn, blitzNoGainRequestId);
     const noGainNoticePacket = await ownerConn.waitResponse(blitzNoGainClientId, 111, 'attempt opt-out Blitz notice');
     const noGainNotice = gameProto.chat.ChatChannelMsg.decode(noGainNoticePacket.body);
-    assert.match(noGainNotice.encodeMsg, /tentativa diária foi preservada/,
+    assert.match(noGainNotice.encodeMsg, /tentativa diária não foi consumida/,
       'the opt-out notice says the owner kept the daily attempt');
     assert.match(noGainNotice.encodeMsg, /EXP/,
       'opting out of the attempt does not suppress experience');
