@@ -31956,7 +31956,9 @@ function settleRoomBlitzMember(memberAccount, options = {}) {
 
   if (campaignUsesRewardAttempts(campaignId)) {
     if (member && member.isNoGet) {
-      result.attemptNotSelected = true;
+      const availableAttempt = campaignRewardAttemptsFor(memberAccount, campaignId);
+      result.attemptNotSelected = Boolean(availableAttempt && availableAttempt.available);
+      result.attemptSkipped = !result.attemptNotSelected;
     } else {
       const consumed = isHallOfHeroesCampaign(campaignId)
         ? completeMultiplayerCampaignRewardAttempt(memberAccount.gameState || {})
@@ -32361,7 +32363,7 @@ function handleRoomCampaignBlitzPacket(session, packet) {
         : entry.settled.attemptSkipped
           ? 'Não havia tentativa diária disponível; as recompensas comuns foram mantidas.'
           : entry.settled.attemptNotSelected
-            ? 'Sua tentativa diária foi preservada.'
+            ? 'A tentativa diária não foi consumida.'
             : '';
       const missionText = entry.settled.missionCompleted
         ? 'O objetivo de masmorra multiplayer recebeu progresso.'
