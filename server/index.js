@@ -316,6 +316,11 @@ const {
   activateAvatarItem,
 } = require('./cosmetics');
 const {
+  outerCityShopInfoPayload: buildOuterCityShopInfoPayload,
+  tryBuyOuterCityShopItem,
+  tryRefreshOuterCityShop,
+} = require('./outer-city-shop');
+const {
   tryEnchant,
   tryMould,
   tryDisassemble,
@@ -2071,6 +2076,8 @@ const {
 } = require('./couple-competition');
 const MATE_LORDS_JOIN_COST = Math.max(0, Math.floor(Number(releaseConfig.get('Mate_Join')) || 0));
 const MATE_LORDS_EVENT_DAY = Math.max(1, Math.min(7, Number(releaseConfig.get('MateLords_Day')) || 5));
+const OUTER_CITY_SHOP_REFRESH_COST = Math.max(0,
+  Math.floor(Number(releaseConfig.get('ShopFresh_NeedDiamond')) || 75));
 const MATE_LORDS_EVENT_TIME = String(releaseConfig.get('Mate_Time') || '20:00,21:00');
 const MATE_LORDS_TEAM_THRESHOLDS = String(releaseConfig.get('Mate_TeamType') || '2600,1500,800,200')
   .split(',').map((value) => Math.max(0, Number(value) || 0));
@@ -43836,55 +43843,7 @@ function fieldsMatchShape(fields, expected) {
 }
 
 function outerCityShopInfoPayload(account) {
-  const gameState = account && account.gameState || {};
-  const today = new Date().toISOString().slice(0, 10);
-  const grade = Math.max(1, Math.floor(Number(account && account.grade) || 1));
-  const job = Math.max(0, Math.floor(Number(account && account.job) || 0));
-  const eligible = outerCityShopRows.filter((row) => Number(row.Type) === 2
-    && Number(row.MinLevel || 0) <= grade
-    && (!Number(row.MaxLevel) || Number(row.MaxLevel) >= grade)
-    && (!Number(row.NeedJob) || Number(row.NeedJob) === job)
-    && itemTemplates.has(Number(row.ItemId))
-    && Number(row.Random) > 0);
-  const seed = crypto.createHash('sha256')
-    .update(`outer-city-shop:${Number(account && account.userId) || 0}:${today}`)
-    .digest().readUInt32LE(0) || 1;
-  let randomState = seed >>> 0;
-  const random = () => {
-    randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
-    return randomState / 0x100000000;
-  };
-  const remaining = [...eligible];
-  const offers = [];
-  while (remaining.length && offers.length < 6) {
-    const totalWeight = remaining.reduce((total, row) => total + Math.max(1, Number(row.Random) || 1), 0);
-    let roll = random() * totalWeight;
-    let selectedIndex = remaining.length - 1;
-    for (let index = 0; index < remaining.length; index += 1) {
-      roll -= Math.max(1, Number(remaining[index].Random) || 1);
-      if (roll < 0) {
-        selectedIndex = index;
-        break;
-      }
-    }
-    const [row] = remaining.splice(selectedIndex, 1);
-    offers.push({
-      mapshopitemid: Number(row.MapShopId) || 0,
-      mapshopcostid: 0,
-      isbuy: false,
-      index: offers.length,
-      count: Math.max(1, Math.floor(Number(row.Count) || 1)),
-    });
-  }
-  return {
-    userId: Number(account && account.userId) || 0,
-    freshTime: `${today} 00:00:00`,
-    bless: 0,
-    freshCount: 0,
-    items: offers,
-    weeklyLimitItems: [],
-    score: Math.max(0, Math.floor(Number(gameState.outerCityShopScore) || 0)),
-  };
+  return buildOuterCityShopInfoPayload(account, outerCityShopRows, itemTemplates);
 }
 
 function snsInfoPayloadForAccount(account, savedProfile = null) {
@@ -60037,9 +59996,86 @@ function handleGamePacket(session, packet) {
             userId: Number(account.userId) || 0,
             offerCount: outerCityShopInfoPayload(account).items.length,
           });
+        } else if (Number(request.op) === 2) {
+          const result = tryBuyOuterCityShopItem(account, request, outerCityShopRows,
+            itemTemplates, {
+              playerBagCapacity: playerBagCapacity(account, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE),
+            });
+          if (result.ok) {
+            saveAccount(account);
+            session.account = account;
+            sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
+              outerCityShopInfoPayload(account), packet.clientId);
+            sendBagUpdate(session, account, packet.clientId);
+            sendPlayerInfo(session, account, packet.clientId);
+            addEvent('outer-city-shop-bought', {
+              userId: Number(account.userId) || 0,
+              mapShopId: result.mapShopId,
+              templateId: result.templateId,
+              count: result.count,
+              balensSpent: result.balensSpent,
+              boundBalensSpent: result.boundBalensSpent,
+              secretStonesSpent: result.secretStonesSpent,
+            });
+          } else {
+            const reasonMessages = {
+              'insufficient-balens': 'You do not have enough Balens for this purchase.',
+              'insufficient-secret-stone': 'You do not have enough Secret Stones for this exchange.',
+              'outer-city-shop-offer-not-found': 'This shop offer is no longer available.',
+              'outer-city-shop-already-bought': 'You already bought this offer.',
+              'outer-city-shop-not-eligible': 'Your level does not meet this offer.',
+              'outer-city-shop-weekly-limit': 'You reached the weekly limit for this exchange.',
+              'outer-city-shop-unknown-type': 'This shop request could not be identified.',
+              'bag-full': 'Your bag is full. Make room before buying.',
+            };
+            sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+              encodeMsg: reasonMessages[result.reason]
+                || 'This Outer City Shop purchase could not be completed.',
+            }, packet.clientId);
+            sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
+              outerCityShopInfoPayload(account), packet.clientId);
+            addEvent('outer-city-shop-buy-rejected', {
+              userId: Number(account.userId) || 0,
+              reason: result.reason,
+              required: Number(result.required) || 0,
+            });
+          }
+        } else if (Number(request.op) === 3) {
+          const result = tryRefreshOuterCityShop(account, request, {
+            refreshCost: OUTER_CITY_SHOP_REFRESH_COST,
+          });
+          if (result.ok) {
+            saveAccount(account);
+            session.account = account;
+            sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
+              outerCityShopInfoPayload(account), packet.clientId);
+            sendPlayerInfo(session, account, packet.clientId);
+            sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+              encodeMsg: 'The Mystery Shop offers have been refreshed.',
+            }, packet.clientId);
+            addEvent('outer-city-shop-refreshed', {
+              userId: Number(account.userId) || 0,
+              refreshCount: result.refreshCount,
+              balensSpent: result.balensSpent,
+              boundBalensSpent: result.boundBalensSpent,
+            });
+          } else {
+            sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+              encodeMsg: result.reason === 'insufficient-balens'
+                ? 'You do not have enough Balens to refresh the shop.'
+                : 'The Mystery Shop could not be refreshed.',
+            }, packet.clientId);
+            sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
+              outerCityShopInfoPayload(account), packet.clientId);
+            addEvent('outer-city-shop-refresh-rejected', {
+              userId: Number(account.userId) || 0,
+              reason: result.reason,
+              required: Number(result.required) || 0,
+            });
+          }
         } else {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Outer City Shop purchases and refreshes are unavailable here. No currency or items were changed.',
+            encodeMsg: 'This Outer City Shop request is not supported. No currency or items were changed.',
           }, packet.clientId);
           sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
             outerCityShopInfoPayload(account), packet.clientId);
@@ -60047,7 +60083,7 @@ function handleGamePacket(session, packet) {
             userId: Number(account.userId) || 0,
             service: 'outer-city-shop-action',
             op: Number(request.op) || 0,
-            reason: 'purchase-and-refresh-settlement-not-configured',
+            reason: 'unsupported-shop-op',
           });
         }
         return;
@@ -60059,21 +60095,43 @@ function handleGamePacket(session, packet) {
           isButton: Boolean(request.isButton),
           payType: Number(request.payType) || 0,
         });
+        const result = tryRefreshOuterCityShop(account, request, {
+          refreshCost: OUTER_CITY_SHOP_REFRESH_COST,
+        });
+        const payload = outerCityShopInfoPayload(account);
+        if (result.ok) {
+          saveAccount(account);
+          session.account = account;
+          sendPlayerInfo(session, account, packet.clientId);
+          addEvent('outer-city-shop-refreshed', {
+            userId: Number(account.userId) || 0,
+            refreshCount: result.refreshCount,
+            balensSpent: result.balensSpent,
+            boundBalensSpent: result.boundBalensSpent,
+            via: 'shop-fresh-req',
+          });
+        } else {
+          sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+            encodeMsg: result.reason === 'insufficient-balens'
+              ? 'You do not have enough Balens to refresh the shop.'
+              : 'The Mystery Shop could not be refreshed.',
+          }, packet.clientId);
+          addEvent('outer-city-shop-refresh-rejected', {
+            userId: Number(account.userId) || 0,
+            reason: result.reason,
+            required: Number(result.required) || 0,
+            via: 'shop-fresh-req',
+          });
+        }
         sendGamePacket(session, 4384, gameProto.mall.ShopFreshRspMsg, {
           itemId: [],
           isCanBuy: [],
           freshLastdate: `${new Date().toISOString().slice(0, 10)} 00:00:00`,
-          buyCount: 0,
-          maxBuyCount: 0,
+          buyCount: payload.items.filter((item) => item.isbuy).length,
+          maxBuyCount: payload.items.length,
         }, packet.clientId);
-        sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: 'Outer City Shop refresh is unavailable here. No currency or items were changed.',
-        }, packet.clientId);
-        addEvent('local-service-ignored', {
-          userId: Number(account.userId) || 0,
-          service: 'outer-city-shop-refresh',
-          reason: 'refresh-settlement-not-configured',
-        });
+        sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
+          payload, packet.clientId);
         return;
       }
       traceGameProtocol('inbound', session, packet.code, packet.clientId, {
