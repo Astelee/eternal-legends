@@ -1077,7 +1077,6 @@ const campaignBlitzTimers = new Map();
 const campaignBlitzResultDeliveryTimers = new Map();
 // Prevent simultaneous or immediately replayed room Blitz requests from settling twice.
 const roomCampaignBlitzInFlight = new Set();
-const roomCampaignBlitzLastCompletedAt = new Map();
 const loadedRuntimeSourceHashes = new Map(RUNTIME_SOURCE_FILES.map((filename) => [
   filename,
   crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, filename))).digest('hex'),
@@ -32047,7 +32046,7 @@ function handleRoomCampaignBlitzPacket(session, packet) {
     return true;
   }
   const roomId = Number(room && room.roomId) || 0;
-  const lastCompletedAt = roomCampaignBlitzLastCompletedAt.get(roomId) || 0;
+  const lastCompletedAt = Number(room && room.blitzLastCompletedAt) || 0;
   if (roomId && (roomCampaignBlitzInFlight.has(roomId)
     || Date.now() - lastCompletedAt < 2000)) {
     sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
@@ -32058,100 +32057,100 @@ function handleRoomCampaignBlitzPacket(session, packet) {
   if (roomId) roomCampaignBlitzInFlight.add(roomId);
   try {
     const gate = canBlitzRoom(room, account.userId);
-  if (!gate.ok) {
-    const message = gate.reason === 'no-room'
-      ? 'Create or enter a multiplayer room first to use Modo Blitz.'
-      : gate.reason === 'not-a-member'
-        ? 'You are not in this multiplayer room.'
-        : 'Modo Blitz is locked: every other player in the room must click Pronto first.';
-    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: message,
-    }, packet.clientId);
-    return true;
-  }
-  const campaignId = Number(room.campaignId) || 0;
-  const context = releaseCampaignContext(campaignId);
-  if (!context) {
-    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: 'This dungeon is not available for Modo Blitz.',
-    }, packet.clientId);
-    return true;
-  }
-  const preCampaignId = Number(context.campaign.PreCampaignId) || 0;
-  const previousCleared = preCampaignId <= 0
-    || campaignRankEntries(account).some((entry) => Number(entry.campaignId) === preCampaignId);
-  if (!previousCleared) {
-    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: `Complete campaign ${preCampaignId} first to use Modo Blitz here.`,
-    }, packet.clientId);
-    return true;
-  }
-  // Same level rule as entering the dungeon: only the minimum level is
-  // enforced (the maximum level is not, so higher-level players can still
-  // help in a lower dungeon).
-  const minLevel = Number(context.campaign.MinLevel || context.map.MinLevel || 1);
-  if (Number(account.grade) < minLevel) {
-    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: `You need to be at least level ${minLevel} to use Modo Blitz here.`,
-    }, packet.clientId);
-    return true;
-  }
-  const clearedNodeIds = multiplayerBlitzClearedNodeIds({
-    campaignId, nodes: context.nodes, mapId: context.mapId,
-  });
-  if (!clearedNodeIds.length) {
-    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: 'This dungeon has no combat to Blitz.',
-    }, packet.clientId);
-    return true;
-  }
-  const results = [];
-  for (const member of gate.members) {
-    const memberAccount = getAccountById(member.userId);
-    if (!memberAccount) {
-      results.push({ userId: member.userId, ok: false, withRewards: false, reason: 'account-offline' });
-      continue;
-    }
-    const memberSession = Number(member.userId) === Number(room.ownerUserId)
-      ? room.ownerSession
-      : (room.memberSessions instanceof Map ? room.memberSessions.get(Number(member.userId)) : null);
-    const settled = settleRoomBlitzMember(memberAccount, {
-      context, clearedNodeIds, withRewards: !member.isNoGet,
-    });
-    saveAccount(memberAccount);
-    if (memberSession) {
-      memberSession.account = memberAccount;
-      sendPlayerInfo(memberSession, memberAccount, packet.clientId);
-      sendQuestUpdate(memberSession, memberAccount, packet.clientId);
-      sendBagUpdate(memberSession, memberAccount, packet.clientId);
-      const summary = settled.withRewards
-        ? (settled.attemptSkipped
-          ? `Modo Blitz concluído! Você ganhou ${settled.experience.toLocaleString('pt-BR')} de EXP e a missão foi concluída, mas não havia tentativa de recompensa disponível, então nenhum item foi entregue.`
-          : `Modo Blitz concluído! Você ganhou ${settled.experience.toLocaleString('pt-BR')} de EXP, ${settled.gold.toLocaleString('pt-BR')} de ouro e ${settled.rewards.length} tipo(s) de item, e a missão foi concluída.`)
-        : 'Modo Blitz concluído sem ganhos: nenhum item, EXP ou missão foi entregue.';
-      sendGamePacket(memberSession, 111, gameProto.chat.ChatChannelMsg, {
-        encodeMsg: summary,
+    if (!gate.ok) {
+      const message = gate.reason === 'no-room'
+        ? 'Create or enter a multiplayer room first to use Modo Blitz.'
+        : gate.reason === 'not-a-member'
+          ? 'You are not in this multiplayer room.'
+          : 'Modo Blitz is locked: every other player in the room must click Pronto first.';
+      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: message,
       }, packet.clientId);
-      if (campaignUsesRewardAttempts(campaignId)) {
-        sendCampaignRewardAttemptCount(memberSession, memberAccount, campaignId, packet.clientId);
-      }
+      return true;
     }
-    results.push(settled);
-  }
-  // The reward choice is consumed by the Blitz, like the normal flow resets
-  // it after a run, so a second Blitz cannot double-consume without
-  // re-checking the room's Recompensa Tentativa checkbox.
-  room.rewardAttemptSelected = false;
-  broadcastRoomRoster(room, packet.clientId, session);
-  roomCampaignBlitzLastCompletedAt.set(roomId, Date.now());
-  addEvent('room-campaign-blitz-completed', {
-    userId: Number(account.userId),
-    roomId: room.roomId,
-    campaignId,
-    clearedNodeIds,
-    results,
-  });
-  return true;
+    const campaignId = Number(room.campaignId) || 0;
+    const context = releaseCampaignContext(campaignId);
+    if (!context) {
+      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: 'This dungeon is not available for Modo Blitz.',
+      }, packet.clientId);
+      return true;
+    }
+    const preCampaignId = Number(context.campaign.PreCampaignId) || 0;
+    const previousCleared = preCampaignId <= 0
+      || campaignRankEntries(account).some((entry) => Number(entry.campaignId) === preCampaignId);
+    if (!previousCleared) {
+      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: `Complete campaign ${preCampaignId} first to use Modo Blitz here.`,
+      }, packet.clientId);
+      return true;
+    }
+    // Same level rule as entering the dungeon: only the minimum level is
+    // enforced (the maximum level is not, so higher-level players can still
+    // help in a lower dungeon).
+    const minLevel = Number(context.campaign.MinLevel || context.map.MinLevel || 1);
+    if (Number(account.grade) < minLevel) {
+      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: `You need to be at least level ${minLevel} to use Modo Blitz here.`,
+      }, packet.clientId);
+      return true;
+    }
+    const clearedNodeIds = multiplayerBlitzClearedNodeIds({
+      campaignId, nodes: context.nodes, mapId: context.mapId,
+    });
+    if (!clearedNodeIds.length) {
+      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+        encodeMsg: 'This dungeon has no combat to Blitz.',
+      }, packet.clientId);
+      return true;
+    }
+    const results = [];
+    for (const member of gate.members) {
+      const memberAccount = getAccountById(member.userId);
+      if (!memberAccount) {
+        results.push({ userId: member.userId, ok: false, withRewards: false, reason: 'account-offline' });
+        continue;
+      }
+      const memberSession = Number(member.userId) === Number(room.ownerUserId)
+        ? room.ownerSession
+        : (room.memberSessions instanceof Map ? room.memberSessions.get(Number(member.userId)) : null);
+      const settled = settleRoomBlitzMember(memberAccount, {
+        context, clearedNodeIds, withRewards: !member.isNoGet,
+      });
+      saveAccount(memberAccount);
+      if (memberSession) {
+        memberSession.account = memberAccount;
+        sendPlayerInfo(memberSession, memberAccount, packet.clientId);
+        sendQuestUpdate(memberSession, memberAccount, packet.clientId);
+        sendBagUpdate(memberSession, memberAccount, packet.clientId);
+        const summary = settled.withRewards
+          ? (settled.attemptSkipped
+            ? `Modo Blitz concluído! Você ganhou ${settled.experience.toLocaleString('pt-BR')} de EXP e a missão foi concluída, mas não havia tentativa de recompensa disponível, então nenhum item foi entregue.`
+            : `Modo Blitz concluído! Você ganhou ${settled.experience.toLocaleString('pt-BR')} de EXP, ${settled.gold.toLocaleString('pt-BR')} de ouro e ${settled.rewards.length} tipo(s) de item, e a missão foi concluída.`)
+          : 'Modo Blitz concluído sem ganhos: nenhum item, EXP ou missão foi entregue.';
+        sendGamePacket(memberSession, 111, gameProto.chat.ChatChannelMsg, {
+          encodeMsg: summary,
+        }, packet.clientId);
+        if (campaignUsesRewardAttempts(campaignId)) {
+          sendCampaignRewardAttemptCount(memberSession, memberAccount, campaignId, packet.clientId);
+        }
+      }
+      results.push(settled);
+    }
+    // The reward choice is consumed by the Blitz, like the normal flow resets
+    // it after a run, so a second Blitz cannot double-consume without
+    // re-checking the room's Recompensa Tentativa checkbox.
+    room.rewardAttemptSelected = false;
+    broadcastRoomRoster(room, packet.clientId, session);
+    room.blitzLastCompletedAt = Date.now();
+    addEvent('room-campaign-blitz-completed', {
+      userId: Number(account.userId),
+      roomId: room.roomId,
+      campaignId,
+      clearedNodeIds,
+      results,
+    });
+    return true;
   } finally {
     if (roomId) roomCampaignBlitzInFlight.delete(roomId);
   }
