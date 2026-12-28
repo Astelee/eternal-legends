@@ -8,6 +8,7 @@ const {
   canBlitzRoom,
   planMultiplayerBlitzRun,
 } = require('./multiplayer-campaign-blitz');
+const { isReleaseCampaignFloorSequence } = require('./release-campaign');
 
 function releaseConfigTable(table) {
   const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
@@ -38,7 +39,10 @@ function contextFor(campaignId) {
     map: campaignMaps[0],
     maps: campaignMaps,
     mapIds,
-    nodes: nodes.filter((row) => mapIds.includes(Number(row.CampaignId))),
+    nodes: nodes.filter((row) => mapIds.includes(Number(row.CampaignId)))
+      .filter((row) => Number(row.NodeState) !== 8
+        || Number(row.MasterType) === 62
+        || isReleaseCampaignFloorSequence(nodes, Number(row.CampaignId))),
   };
 }
 
