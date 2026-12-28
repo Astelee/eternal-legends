@@ -97,6 +97,7 @@ test('bulk engulf adds an Engolir Todas button that sends the new bulk packet', 
   panel.btn_compose.x = 190;
   panel.btn_compose.y = 100;
   panel.btn_detail = makeFakeButton();
+  panel.width = 500;
   panel.height = 500;
   const children = [];
   panel.addChild = (child) => children.push(child);
@@ -104,10 +105,10 @@ test('bulk engulf adds an Engolir Todas button that sends the new bulk packet', 
   assert.equal(children.length, 1, 'the bulk button is added to the panel');
   const bulkButton = children[0];
   assert.equal(bulkButton.title, 'Engolir Todas');
-  assert.equal(bulkButton.width, 120);
+  assert.equal(bulkButton.width, 160, 'bulk button expands to fit its full label');
   assert.equal(bulkButton.height, 40);
-  assert.equal(panel.btn_compose.x, 126, 'the original button moves to center the two-button row');
-  assert.equal(bulkButton.x, 254, 'bulk button sits beside the original button');
+  assert.equal(panel.btn_compose.x, 106, 'the original button moves to center the expanded two-button row');
+  assert.equal(bulkButton.x, 234, 'bulk button sits beside the original button');
   assert.equal(bulkButton.y, 100, 'both buttons share the same row');
   assert.equal(bulkButton.styledFromOriginal, true, 'bulk button reuses the original button component and its background');
   bulkButton.click();
