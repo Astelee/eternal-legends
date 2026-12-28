@@ -72,6 +72,17 @@ test('resumes the native Bear route when the map dialogue closes after Huntera t
     ['attackFun'],
     'walkNext',
   ]);
+
+  // A duplicate native node-success notification must not issue a second
+  // route while the Bear handoff is already active.
+  context.y_t = { xjy: () => {} };
+  context.__attackNodeHandler({ readBody: () => ({ nodeId: 1000106 }) });
+  assert.deepEqual(calls, [
+    ['camera', 12, 34, 0.6, true],
+    ['attackFun'],
+    'walkNext',
+  ]);
+  assert.equal(mapModel._localTutorialBearWalkIssued, true);
 });
 
 test('does not reroute to the Bear when later story dialogue closes after the Bear is defeated', () => {
