@@ -71,7 +71,7 @@ test('release clothing Engulf levels are shared and use their shipped stat and s
   assert.deepEqual(levelOne.flatStats, {});
 });
 
-test('fashion collection lists every owned appearance, bag pieces included', () => {
+test('fashion collection is a full catalog: owned first, then the styles not owned yet', () => {
   const account = { grade: 22, gameState: { inventory: [
     { templateId: 1098057, count: 1, bagType: 1 },
     { templateId: 1108057, count: 1, bagType: 0 },
@@ -80,18 +80,19 @@ test('fashion collection lists every owned appearance, bag pieces included', () 
   ] } };
 
   assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057, 1108057, 1118057, 1128057]);
-  // Clothing in the bag is listed too, so a style the player owns is
-  // visible in the collection before it is engulfed. Bag-only styles
-  // are marked as not yet seen (isSwitch false).
+  // The collection lists every fashion in the game so the player can see
+  // the styles he does not own yet. Owned styles come first; the one
+  // style in the mock data he does not own (1098058) follows. None are
+  // marked seen, so they all show as not yet activated.
   const book = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
-  assert.deepEqual(book.info.map((entry) => entry.isSwitch), [false, false, false, false]);
-  assert.deepEqual(book.fashionIds, [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057, 1098058]);
+  assert.deepEqual(book.info.map((entry) => entry.isSwitch), [false, false, false, false, false]);
+  assert.deepEqual(book.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058]);
 
   account.gameState.unlockedFashionIds = [1098057, 1098057, 999999];
   const unlockedBook = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(unlockedBook.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
-  assert.deepEqual(unlockedBook.fashionIds, [1098057, 1108057, 1118057, 1128057], 'the collection contains unique valid owned appearances');
+  assert.deepEqual(unlockedBook.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057, 1098058]);
+  assert.deepEqual(unlockedBook.fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058], 'the collection contains unique valid owned appearances first, then the rest of the catalog');
 });
 
 test('wearing clothing preserves the item but does not activate collection entry', () => {
@@ -126,8 +127,8 @@ test('wearing clothing preserves the item but does not activate collection entry
   assert.equal(secondWear.ok, true);
   assert.deepEqual(secondWear.newlyUnlockedTemplateIds, []);
   assert.deepEqual(secondWear.inventory.map((item) => item.count), [1, 2, 1, 1]);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057, 1098058]);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057, 1108057, 1118057, 1128057, 1098058]);
   assert.equal(fashionInfoPayload(account, itemTemplates).clothAvata, 1128057);
   assert.equal(fashionInfoPayload(account, itemTemplates).wingAvata, 1098057);
 });
@@ -185,7 +186,9 @@ test('engulfing a new fashion piece consumes it and activates its style in the c
   assert.deepEqual(account.gameState.inventory, []);
   assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057]);
   const book = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057]);
+  // The catalog lists every fashion; the engulfed style is first (owned),
+  // the rest follow as not yet owned.
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1098058, 1108057, 1118057, 1128057]);
   assert.equal(book.info[0].isSwitch, false, 'a newly engulfed style stays marked as new until opened');
   const marked = markFashionBookSeen(account, 1098057, itemTemplates);
   assert.equal(marked.ok, true);
@@ -217,7 +220,10 @@ test('engulfing a duplicate collection piece consumes it and grants EXP without 
   assert.equal(result.experienceAdded, 1600);
   assert.deepEqual(result.unlockedFashionIds, [1098057]);
   assert.deepEqual(account.gameState.inventory, []);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057]);
+  // The catalog still lists every fashion, but the engulfed style appears
+  // only once (owned, first) — the duplicate engulf added no new entry.
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057, 1098058, 1108057, 1118057, 1128057]);
+  assert.equal(fashionBookPayload(account, itemTemplates).fashionIds.filter((id) => id === 1098057).length, 1);
 });
 
 test('engulf rejects invalid counts, unrelated items, and max-level fashion without consuming anything', () => {

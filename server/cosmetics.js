@@ -452,16 +452,36 @@ function tryIdentifyFashion(account, templateId, itemTemplates, skillTemplates, 
   };
 }
 
+function allFashionTemplateIds(itemTemplates) {
+  if (!itemTemplates || typeof itemTemplates.values !== 'function') return [];
+  const ids = [];
+  for (const template of itemTemplates.values()) {
+    if (template && Number(template.MasterType) === 1
+      && FASHION_SON_TYPES.has(Number(template.SonType))) {
+      ids.push(Number(template.TemplateId));
+    }
+  }
+  return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))]
+    .sort((a, b) => a - b);
+}
+
 function fashionBookPayload(account, itemTemplates, skillTemplates) {
-  // The collection lists every fashion the player OWNS: the activated
-  // (engulfed) styles plus the physical pieces still in the bag. Only
-  // showing activated ones hid the styles the player already has, so a
-  // new outfit in the bag was invisible in this panel until engulfed.
-  // A bag-only style has isSwitch false (never "seen" in the collection),
-  // which marks it as not yet activated.
-  const collectionFashionIds = ownedFashionTemplateIds(account, itemTemplates);
-  // "Seen" only ever covers activated styles: a bag-only style has never
-  // been in the collection, so it stays marked as new (isSwitch false).
+  // The collection is a full catalog: every fashion in the game, so the
+  // player can SEE the styles he does not own yet. Owned styles come
+  // first (activated + physical pieces in the bag); the rest follow.
+  // A style the player does not own has isSwitch false and no appraisal,
+  // so it shows as not yet activated. Equipping still requires owning
+  // the piece (validateFashionAppearance enforces it), so listing the
+  // catalog here only makes the styles visible, it does not grant them.
+  const ownedIds = ownedFashionTemplateIds(account, itemTemplates);
+  const ownedSet = new Set(ownedIds);
+  const allIds = allFashionTemplateIds(itemTemplates);
+  const collectionFashionIds = [
+    ...ownedIds,
+    ...allIds.filter((tempId) => !ownedSet.has(tempId)),
+  ];
+  // "Seen" only ever covers activated styles: a bag-only or unowned style
+  // has never been in the collection, so it stays marked as new.
   const unlockedIds = unlockedFashionTemplateIds(account, itemTemplates);
   const seenIds = new Set(seenFashionTemplateIds(account, itemTemplates, unlockedIds));
   const appraisals = fashionAppraisalEntries(account, itemTemplates, skillTemplates);
