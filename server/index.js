@@ -31956,9 +31956,7 @@ function settleRoomBlitzMember(memberAccount, options = {}) {
 
   if (campaignUsesRewardAttempts(campaignId)) {
     if (member && member.isNoGet) {
-      const availableAttempt = campaignRewardAttemptsFor(memberAccount, campaignId);
-      result.attemptNotSelected = Boolean(availableAttempt && availableAttempt.available);
-      result.attemptSkipped = !result.attemptNotSelected;
+      result.attemptNotSelected = true;
     } else {
       const consumed = isHallOfHeroesCampaign(campaignId)
         ? completeMultiplayerCampaignRewardAttempt(memberAccount.gameState || {})
