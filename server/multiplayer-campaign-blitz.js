@@ -15,7 +15,11 @@ const {
   transitionReleaseCampaignMap,
 } = require('./release-campaign');
 const { isHallOfHeroesCampaign } = require('./multiplayer-campaign-attempts');
-const { isSpireDungeon } = require('./spire-dungeon');
+const {
+  isSpireDungeon,
+  startSpireDungeonRun,
+  completeSpireDungeonBattle,
+} = require('./spire-dungeon');
 const {
   selectCampaignBattleDrops,
   selectCampaignCompletionDrops,
@@ -114,7 +118,29 @@ function planMultiplayerBlitzRun({
     return { ok: false, reason: 'campaign-data-missing' };
   }
   if (isSpireDungeon(campaignId)) {
-    return { ok: false, reason: 'special-spire-settlement-required' };
+    const startedSpire = startSpireDungeonRun(gameState, {
+      dungeonId: campaignId,
+      map: context.map || maps[0],
+      grade,
+      runId,
+      now,
+    });
+    if (!startedSpire.ok) return startedSpire;
+    const completedSpire = completeSpireDungeonBattle(
+      startedSpire.gameState, nodes, campaignId,
+    );
+    if (!completedSpire.ok) return completedSpire;
+    const run = completedSpire.state && completedSpire.state.activeRun;
+    return {
+      ok: true,
+      campaignId,
+      campaignType: 'spire-dungeon',
+      gameState: completedSpire.gameState,
+      clearedNodeIds: completedSpire.spireClearedNodeIds,
+      staminaAfter: Math.max(0, int(stamina)),
+      attempt: Number(run && run.attempt) || 0,
+      run,
+    };
   }
 
   const started = startReleaseCampaignRun(gameState, {
@@ -140,6 +166,7 @@ function planMultiplayerBlitzRun({
       return {
         ok: true,
         campaignId,
+        campaignType: 'release-campaign',
         gameState: nextGameState,
         clearedNodeIds,
         staminaAfter: started.staminaAfter,
@@ -157,18 +184,17 @@ function planMultiplayerBlitzRun({
     if (!target) return { ok: false, reason: 'route-target-missing', targetId };
 
     if (isReleaseCampaignCombatNode(target)) {
-      const useBossTerminalTypes = Array.isArray(terminalMasterTypes)
+      const isGuardWar = [5911, 5921, 5931].includes(campaignId);
+      const useBossTerminalTypes = !isGuardWar && (
+        Array.isArray(terminalMasterTypes)
         || isHallOfHeroesCampaign(campaignId)
-        || isReleaseCampaignFloorSequence(nodes, run.mapId);
+        || isReleaseCampaignFloorSequence(nodes, run.mapId)
+      );
+      const completionOptions = Array.isArray(terminalMasterTypes)
+        ? { terminalMasterTypes }
+        : useBossTerminalTypes ? { terminalMasterTypes: [41, 42] } : {};
       const completion = completeReleaseCampaignNode(
-        nextGameState,
-        campaignId,
-        target,
-        nodes,
-        {
-          terminalMasterTypes: Array.isArray(terminalMasterTypes)
-            ? terminalMasterTypes : useBossTerminalTypes ? [41, 42] : [41],
-        },
+        nextGameState, campaignId, target, nodes, completionOptions,
       );
       if (!completion.ok) {
         return { ok: false, reason: 'node-completion-rejected', nodeId: targetId };
@@ -230,6 +256,7 @@ function rollMultiplayerBlitzDrops({
   random = Math.random,
 } = {}) {
   const id = int(campaignId);
+  if (isSpireDungeon(id)) return { items: [], gold: 0 };
   const nodes = Array.isArray(context && context.nodes) ? context.nodes : [];
   const rolled = [];
   for (const nodeId of [...new Set((Array.isArray(clearedNodeIds) ? clearedNodeIds : [])
