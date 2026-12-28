@@ -51,6 +51,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     .account-message{min-height:20px;margin:14px 0 8px;color:#c3bda9;font-size:13px;line-height:1.45}
     .account-message[data-tone="error"]{color:#ff9d92}
     .account-message[data-tone="success"]{color:#b7df9b}
+    .account-server{margin:0 0 14px;text-align:center;color:#d8b978;font:700 12px/1.5 Georgia,"Times New Roman",serif;letter-spacing:.18em;text-transform:uppercase}
     .account-primary{width:100%;min-height:48px;border:1px solid #6b4d1c;border-radius:9px;background-image:url(res/game/login-web/button-gold.png);background-size:100% 100%;color:#241a08;font-size:15px;font-weight:800;font-family:Georgia,"Times New Roman",serif;letter-spacing:.05em;cursor:pointer;text-shadow:0 1px rgba(255,240,200,.55);box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 1px rgba(255,255,255,.4);transition:filter .15s ease,transform .1s ease}
     .account-primary:hover{filter:brightness(1.08)}
     .account-primary:active{transform:scale(.985)}
@@ -205,7 +206,8 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       </form>
       <section id="account-ready" hidden>
         <p id="account-ready-message" class="account-message" data-tone="success" role="status"></p>
-        <button id="launch-game" class="account-primary" type="button">Continuar para o jogo</button>
+        <p class="account-server">Reino: Eternal Legends</p>
+        <button id="launch-game" class="account-primary" type="button">Começar Jogo</button>
         <button id="logout-account" class="account-secondary" type="button">Sair</button>
       </section>
       <p class="account-footnote">Eternal Legends &middot; Sua conta e seu progresso ficam salvos no servidor.</p>
@@ -350,19 +352,12 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
   window.startLocalGame = window.startLocalGame || function () {
     // Mostra a tela de carregamento (cobre o intervalo até o primeiro quadro
     // do cliente). É idempotente e não mostra nada se o canvas do jogo já
-    // existe — ex.: voltar ao login e tocar "Continuar para o jogo" de novo.
+    // existe — ex.: voltar ao login e tocar "Começar Jogo" de novo.
     if (typeof window.__elShowGameLoading === 'function') {
       try { window.__elShowGameLoading(); } catch (error) {}
     }
     if (window.__localGameStarted) return;
     window.__localGameStarted = true;
-    // Remember that a game session is running in this tab. The in-game
-    // 'Retornar ao Login' button calls platform logout + location.reload();
-    // the platform logout does not clear our localStorage token, so a plain
-    // reload would auto-start the game again and the button would look
-    // broken. Marking the session here lets the page-load logic below show
-    // the account screen instead of auto-starting after such a reload.
-    try { sessionStorage.setItem('localGameWasRunning', '1'); } catch (error) {}
     if (typeof window.__elApplyGameSettings === 'function') {
       try { window.__elApplyGameSettings(); } catch (error) {}
     }
@@ -428,21 +423,22 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         if (account.userId) store.setItem('localAccountUserId', String(account.userId));
       } catch (error) {}
     }
+    // Estado "pronto para jogar" da tela de entrada: o formulário some e o
+    // botão "Começar Jogo" aparece em destaque. O cliente só começa a
+    // carregar depois do clique nesse botão (nunca sozinho).
     function showReady(username, text) {
       form.hidden = true;
       tabs.hidden = true;
       ready.hidden = false;
-      readyMessage.textContent = text || 'Você entrou como ' + username + '. Continue para abrir o jogo.';
+      if (cardTitle) cardTitle.textContent = 'Pronto para jogar';
+      readyMessage.textContent = text || 'Você entrou como ' + username + '. Toque em "Começar Jogo" para abrir o jogo.';
     }
-    // Vai direto para o cliente e a tela de "Começar jogo", como no cliente
-    // oficial: depois de entrar na conta não há um passo intermediário.
+    // Abre o jogo: chamado SÓ quando o jogador toca em "Começar Jogo" na
+    // tela de entrada. É aqui — e só aqui — que o cliente LayaAir começa a
+    // carregar (~11 MB): o download acontece DEPOIS do clique, nunca antes.
     // A URL ?user=&from=WAN é ajustada sem recarregar a página (o cliente lê
-    // os parâmetros em tempo de execução): a recarga antiga deixava a página
-    // sem nada — a "tela preta" — enquanto o cliente baixava. Sem ela, a
-    // transição é imediata e a tela de carregamento cobre o intervalo até o
-    // primeiro quadro do jogo. O painel "Continuar para o jogo" continua
-    // existindo só como retorno (ex.: voltar do jogo, ou se o cliente falhar
-    // ao carregar).
+    // os parâmetros em tempo de execução). A tela de entrada some e a tela de
+    // carregamento cobre o intervalo até o primeiro quadro do jogo.
     function goToGame(accountName) {
       var query = new URLSearchParams(location.search);
       if (query.get('user') === accountName && query.get('from') === 'WAN') {
@@ -461,13 +457,13 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       if (typeof window.__elShowGameLoading === 'function') { try { window.__elShowGameLoading(); } catch (error) {} }
       window.startLocalGame();
     }
-    // Se o cliente falhar ao carregar depois do avanço automático, volta a
-    // mostrar a tela de conta com o botão "Continuar para o jogo".
+    // Se o cliente falhar ao carregar depois do clique em "Começar Jogo",
+    // volta a mostrar a tela de entrada com o botão "Começar Jogo".
     window.__elGameLoadFailed = function () {
       if (typeof window.__elHideGameLoading === 'function') { try { window.__elHideGameLoading(); } catch (error) {} }
       gate.hidden = false;
       var accountName = readStored('localAccountUsername');
-      if (accountName) showReady(accountName, 'Não foi possível carregar o jogo. Toque em "Continuar para o jogo" para tentar novamente.');
+      if (accountName) showReady(accountName, 'Não foi possível carregar o jogo. Toque em "Começar Jogo" para tentar novamente.');
     };
 
     function setMode(nextMode) {
@@ -539,7 +535,11 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
           return;
         }
         storeAccount(result.token, result.account);
-        goToGame(result.account.userName);
+        submit.disabled = false;
+        submit.textContent = 'Entrar no Reino';
+        // Login feito: mostra o botão "Começar Jogo" na mesma tela (sem
+        // recarregar e sem avançar sozinho para o cliente).
+        showReady(result.account.userName);
       } catch (error) {
         message.textContent = translateError(error.message) || 'Não foi possível falar com o servidor.';
         message.dataset.tone = 'error';
@@ -548,6 +548,8 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       }
     });
 
+    // Botão "Começar Jogo": único caminho para abrir o cliente. O download
+    // do jogo (~11 MB) só começa depois deste clique.
     document.getElementById('launch-game').addEventListener('click', function () {
       var accountName = readStored('localAccountUsername');
       if (!accountName) { setMode('login'); form.hidden = false; tabs.hidden = false; ready.hidden = true; return; }
@@ -607,22 +609,14 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
             store.setItem('localAccountNickname', result.account.nickName || result.account.userName);
             if (result.account.userId) store.setItem('localAccountUserId', String(result.account.userId));
           } catch (error) {}
-          var reloadedFromGame = false;
-          try { reloadedFromGame = sessionStorage.getItem('localGameWasRunning') === '1'; } catch (error) {}
-          if (reloadedFromGame) {
-            // The page reloaded while a game session was running (e.g. the
-            // in-game 'Retornar ao Login' button). Show the account screen
-            // instead of auto-starting, so the player can switch accounts.
-            try { sessionStorage.removeItem('localGameWasRunning'); } catch (error) {}
-          }
-          if (!reloadedFromGame) {
-            // Sessão lembrada: vai direto para o jogo (tela de "Começar jogo").
-            goToGame(result.account.userName);
-            return;
-          }
+          // Sessão lembrada: mostra a tela de entrada com o botão "Começar
+          // Jogo" em destaque (não avança sozinho para o cliente — o
+          // download do jogo só começa depois do clique). Vale também para
+          // quem voltou do jogo com "Retornar ao Login": a conta continua
+          // conectada e é só tocar em "Começar Jogo" de novo.
           showReady(result.account.userName, result.account.hasCharacter
-            ? 'Bem-vindo de volta, ' + result.account.userName + '. Continue para abrir o jogo.'
-            : 'Você entrou como ' + result.account.userName + '. Continue para criar seu personagem no jogo.');
+            ? 'Bem-vindo de volta, ' + result.account.userName + '. Toque em "Começar Jogo" para abrir o jogo.'
+            : 'Você entrou como ' + result.account.userName + '. Toque em "Começar Jogo" para criar seu personagem no jogo.');
         })
         .catch(function () {
           clearStored('localAccountToken');

@@ -1,12 +1,14 @@
 'use strict';
 
-// Tela de carregamento entre o login e a tela de "Começar jogo" (index.html).
+// Tela de carregamento entre o clique em "Começar Jogo" e o primeiro quadro
+// do cliente (index.html).
 //
-// Depois do login, o cliente LayaAir baixa ~11 MB de scripts e inicializa o
-// WebGL antes do primeiro quadro. Nesse intervalo a página ficava só com o
-// fundo escuro (#06080f) — a "tela preta" de ~3 s. A tela de carregamento
-// cobre esse intervalo com a identidade do Eternal Legends e some quando o
-// canvas do cliente aparece.
+// A tela de entrada combina login + "Começar Jogo" numa única tela. Depois
+// do clique em "Começar Jogo", o cliente LayaAir baixa ~11 MB de scripts e
+// inicializa o WebGL antes do primeiro quadro. Nesse intervalo a página
+// ficava só com o fundo escuro (#06080f) — a "tela preta" de ~3 s. A tela de
+// carregamento cobre esse intervalo com a identidade do Eternal Legends e
+// some quando o canvas do cliente aparece.
 //
 // Requer jsdom (não é dependência do repo): rode com
 //   NODE_PATH=/caminho/para/node_modules node --test server/game-loading-screen.test.js
@@ -104,39 +106,74 @@ function login(window, document, { username = 'testelogin', password = 'senha123
   );
 }
 
+function startGame(document) {
+  document.getElementById('launch-game').click();
+}
+
+function indexJsInjected(document) {
+  return [...document.querySelectorAll('script')].some(
+    (script) => script.getAttribute('src') === 'index.js',
+  );
+}
+
 const run = test;
 const maybeTest = (name, fn) => run(name, { skip: !JSDOM }, async (t) => {
   if (!JSDOM) t.skip('jsdom não instalado: ' + (jsdomError && jsdomError.message));
   await fn(t);
 });
 
-maybeTest('tela de carregamento começa escondida e a tela de login visível', async () => {
+maybeTest('tela de carregamento começa escondida e a tela de entrada visível', async () => {
   const { dom } = createDom();
   const { document } = dom.window;
   assert.equal(document.getElementById('game-loading').hidden, true);
   assert.equal(document.getElementById('account-gate').hidden, false);
   assert.equal(document.getElementById('game-loading-status').textContent, 'Carregando o jogo…');
+  // A tela de entrada começa no formulário de login (o "Começar Jogo" só
+  // aparece depois de entrar na conta).
+  assert.equal(document.getElementById('account-form').hidden, false);
+  assert.equal(document.getElementById('account-ready').hidden, true);
   dom.window.close();
 });
 
-maybeTest('login mostra a tela de carregamento sem recarregar a página', async () => {
+maybeTest('login mostra o botão "Começar Jogo" e não avança sozinho para o cliente', async () => {
+  const { dom, navigations } = createDom();
+  const { window, document } = dom.window;
+  login(window, document);
+  await sleep(100);
+  // A tela de entrada continua visível, agora no estado "pronto para jogar".
+  assert.equal(document.getElementById('account-gate').hidden, false);
+  assert.equal(document.getElementById('account-form').hidden, true);
+  assert.equal(document.getElementById('account-ready').hidden, false);
+  assert.equal(document.getElementById('launch-game').textContent, 'Começar Jogo');
+  assert.match(
+    document.getElementById('account-ready-message').textContent,
+    /testelogin/,
+  );
+  // Nada do cliente foi carregado: nem a tela de carregamento, nem o
+  // index.js, nem mudança de URL.
+  assert.equal(document.getElementById('game-loading').hidden, true);
+  assert.equal(indexJsInjected(document), false);
+  assert.equal(window.location.search, '');
+  assert.deepEqual(navigations, []);
+  dom.window.close();
+});
+
+maybeTest('"Começar Jogo" mostra a tela de carregamento sem recarregar a página', async () => {
   const { dom, navigations, jsdomErrors } = createDom();
   const { window, document } = dom.window;
   login(window, document);
   await sleep(100);
+  startGame(document);
   // Sem recarga: a URL muda via replaceState, sem navegação.
   assert.equal(window.location.search, '?user=testelogin&from=WAN');
   assert.deepEqual(navigations, []);
   assert.ok(!jsdomErrors.some((message) => /navigation/i.test(message)));
-  // A tela de login some e a de carregamento aparece no lugar.
+  // A tela de entrada some e a de carregamento aparece no lugar.
   assert.equal(document.getElementById('account-gate').hidden, true);
   assert.equal(document.getElementById('game-loading').hidden, false);
   assert.equal(document.getElementById('game-loading-status').textContent, 'Carregando o jogo…');
   // O cliente começa a carregar (index.js injetado).
-  const injected = [...document.querySelectorAll('script')].some(
-    (script) => script.getAttribute('src') === 'index.js',
-  );
-  assert.equal(injected, true);
+  assert.equal(indexJsInjected(document), true);
   dom.window.close();
 });
 
@@ -145,25 +182,30 @@ maybeTest('canvas do jogo faz a tela de carregamento sumir', async () => {
   const { window, document } = dom.window;
   login(window, document);
   await sleep(100);
+  startGame(document);
   assert.equal(document.getElementById('game-loading').hidden, false);
   // O cliente cria o canvas do LayaAir ao inicializar.
   document.body.appendChild(document.createElement('canvas'));
   await sleep(1100);
   assert.equal(document.getElementById('game-loading').hidden, true);
-  // A tela de login continua escondida: o jogo assumiu.
+  // A tela de entrada continua escondida: o jogo assumiu.
   assert.equal(document.getElementById('account-gate').hidden, true);
   dom.window.close();
 });
 
-maybeTest('falha ao carregar o jogo esconde a tela de carregamento e volta ao login', async () => {
+maybeTest('falha ao carregar o jogo esconde a tela de carregamento e volta à tela de entrada', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
   login(window, document);
   await sleep(100);
+  startGame(document);
   assert.equal(document.getElementById('game-loading').hidden, false);
   window.__elGameLoadFailed();
   assert.equal(document.getElementById('game-loading').hidden, true);
   assert.equal(document.getElementById('account-gate').hidden, false);
+  // Volta ao estado "pronto para jogar": o botão "Começar Jogo" continua lá.
+  assert.equal(document.getElementById('account-ready').hidden, false);
+  assert.equal(document.getElementById('launch-game').textContent, 'Começar Jogo');
   assert.match(
     document.getElementById('account-ready-message').textContent,
     /Não foi possível carregar o jogo/,
@@ -171,31 +213,39 @@ maybeTest('falha ao carregar o jogo esconde a tela de carregamento e volta ao lo
   dom.window.close();
 });
 
-maybeTest('"Voltar para o login" esconde a tela de carregamento e mostra a tela de login', async () => {
+maybeTest('"Voltar para o login" esconde a tela de carregamento e mostra a tela de entrada', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
   login(window, document);
   await sleep(100);
+  startGame(document);
   assert.equal(document.getElementById('game-loading').hidden, false);
   document.getElementById('game-loading-back').click();
   assert.equal(document.getElementById('game-loading').hidden, true);
   assert.equal(document.getElementById('account-gate').hidden, false);
+  // Volta ao estado "pronto para jogar" (conta continua conectada).
+  assert.equal(document.getElementById('account-ready').hidden, false);
+  assert.equal(document.getElementById('account-form').hidden, true);
   dom.window.close();
 });
 
 maybeTest('canvas já existente não mostra a tela de carregamento (jogo já está na tela)', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
-  // O jogo já carregou antes (ex.: voltou ao login e tocou "Continuar").
+  // O jogo já carregou antes (ex.: voltou ao login e tocou "Começar Jogo").
   document.body.appendChild(document.createElement('canvas'));
   login(window, document);
   await sleep(100);
+  assert.equal(document.getElementById('account-gate').hidden, false);
+  assert.equal(document.getElementById('account-ready').hidden, false);
+  assert.equal(document.getElementById('game-loading').hidden, true);
+  startGame(document);
   assert.equal(document.getElementById('account-gate').hidden, true);
   assert.equal(document.getElementById('game-loading').hidden, true);
   dom.window.close();
 });
 
-maybeTest('sessão lembrada avança direto para a tela de carregamento, sem recarregar', async () => {
+maybeTest('sessão lembrada mostra o botão "Começar Jogo" direto, sem avançar sozinha', async () => {
   const { VirtualConsole } = require('jsdom');
   const virtualConsole = new VirtualConsole();
   const navigations = [];
@@ -231,10 +281,21 @@ maybeTest('sessão lembrada avança direto para a tela de carregamento, sem reca
     },
   });
   await sleep(150);
-  assert.equal(dom.window.location.search, '?user=testelogin&from=WAN');
+  // A tela de entrada aparece no estado "pronto para jogar": nada do
+  // cliente foi carregado e a URL não mudou.
+  assert.equal(dom.window.location.search, '');
   assert.deepEqual(navigations, []);
+  assert.equal(dom.window.document.getElementById('account-gate').hidden, false);
+  assert.equal(dom.window.document.getElementById('account-ready').hidden, false);
+  assert.equal(dom.window.document.getElementById('launch-game').textContent, 'Começar Jogo');
+  assert.equal(dom.window.document.getElementById('game-loading').hidden, true);
+  assert.equal(indexJsInjected(dom.window.document), false);
+  // Só depois do clique em "Começar Jogo" o cliente começa a carregar.
+  dom.window.document.getElementById('launch-game').click();
+  assert.equal(dom.window.location.search, '?user=testelogin&from=WAN');
   assert.equal(dom.window.document.getElementById('account-gate').hidden, true);
   assert.equal(dom.window.document.getElementById('game-loading').hidden, false);
+  assert.equal(indexJsInjected(dom.window.document), true);
   dom.window.close();
 });
 
