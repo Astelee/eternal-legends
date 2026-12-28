@@ -453,13 +453,20 @@ function tryIdentifyFashion(account, templateId, itemTemplates, skillTemplates, 
 }
 
 function fashionBookPayload(account, itemTemplates, skillTemplates) {
-  const collectionFashionIds = unlockedFashionTemplateIds(account, itemTemplates);
-  const seenIds = new Set(seenFashionTemplateIds(account, itemTemplates, collectionFashionIds));
+  // The collection lists every fashion the player OWNS: the activated
+  // (engulfed) styles plus the physical pieces still in the bag. Only
+  // showing activated ones hid the styles the player already has, so a
+  // new outfit in the bag was invisible in this panel until engulfed.
+  // A bag-only style has isSwitch false (never "seen" in the collection),
+  // which marks it as not yet activated.
+  const collectionFashionIds = ownedFashionTemplateIds(account, itemTemplates);
+  // "Seen" only ever covers activated styles: a bag-only style has never
+  // been in the collection, so it stays marked as new (isSwitch false).
+  const unlockedIds = unlockedFashionTemplateIds(account, itemTemplates);
+  const seenIds = new Set(seenFashionTemplateIds(account, itemTemplates, unlockedIds));
   const appraisals = fashionAppraisalEntries(account, itemTemplates, skillTemplates);
   return {
     templateId: 0,
-    // This client panel is the character's activated collection. Physical
-    // clothing in the bag is not listed until it has been engulfed.
     info: collectionFashionIds.map((tempId) => ({
       tempId,
       isSwitch: seenIds.has(tempId),

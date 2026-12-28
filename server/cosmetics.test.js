@@ -71,7 +71,7 @@ test('release clothing Engulf levels are shared and use their shipped stat and s
   assert.deepEqual(levelOne.flatStats, {});
 });
 
-test('fashion collection includes only appearances activated by engulfing', () => {
+test('fashion collection lists every owned appearance, bag pieces included', () => {
   const account = { grade: 22, gameState: { inventory: [
     { templateId: 1098057, count: 1, bagType: 1 },
     { templateId: 1108057, count: 1, bagType: 0 },
@@ -80,14 +80,18 @@ test('fashion collection includes only appearances activated by engulfing', () =
   ] } };
 
   assert.deepEqual(ownedFashionTemplateIds(account, itemTemplates), [1098057, 1108057, 1118057, 1128057]);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).info, [],
-    'clothing in inventory is not activated in the collection');
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, []);
+  // Clothing in the bag is listed too, so a style the player owns is
+  // visible in the collection before it is engulfed. Bag-only styles
+  // are marked as not yet seen (isSwitch false).
+  const book = fashionBookPayload(account, itemTemplates);
+  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(book.info.map((entry) => entry.isSwitch), [false, false, false, false]);
+  assert.deepEqual(book.fashionIds, [1098057, 1108057, 1118057, 1128057]);
 
   account.gameState.unlockedFashionIds = [1098057, 1098057, 999999];
-  const book = fashionBookPayload(account, itemTemplates);
-  assert.deepEqual(book.info.map((entry) => Number(entry.tempId)), [1098057]);
-  assert.deepEqual(book.fashionIds, [1098057], 'the collection contains only unique valid engulfed appearances');
+  const unlockedBook = fashionBookPayload(account, itemTemplates);
+  assert.deepEqual(unlockedBook.info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(unlockedBook.fashionIds, [1098057, 1108057, 1118057, 1128057], 'the collection contains unique valid owned appearances');
 });
 
 test('wearing clothing preserves the item but does not activate collection entry', () => {
@@ -122,8 +126,8 @@ test('wearing clothing preserves the item but does not activate collection entry
   assert.equal(secondWear.ok, true);
   assert.deepEqual(secondWear.newlyUnlockedTemplateIds, []);
   assert.deepEqual(secondWear.inventory.map((item) => item.count), [1, 2, 1, 1]);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).info, []);
-  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, []);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).info.map((entry) => Number(entry.tempId)), [1098057, 1108057, 1118057, 1128057]);
+  assert.deepEqual(fashionBookPayload(account, itemTemplates).fashionIds, [1098057, 1108057, 1118057, 1128057]);
   assert.equal(fashionInfoPayload(account, itemTemplates).clothAvata, 1128057);
   assert.equal(fashionInfoPayload(account, itemTemplates).wingAvata, 1098057);
 });
