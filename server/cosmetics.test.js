@@ -229,7 +229,7 @@ test('engulfing a duplicate collection piece consumes it and grants EXP without 
   assert.equal(fashionBookPayload(account, itemTemplates).fashionIds.filter((id) => id === 1098057).length, 1);
 });
 
-test('engulf rejects invalid counts, unrelated items, and max-level fashion without consuming anything', () => {
+test('engulf rejects invalid counts and unrelated items without consuming anything', () => {
   const account = { grade: 22, gameState: {
     fashionGrade: 3,
     unlockedFashionIds: [1098057],
@@ -239,11 +239,22 @@ test('engulf rejects invalid counts, unrelated items, and max-level fashion with
   const invalid = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 2 }, itemTemplates, rows);
   assert.equal(invalid.ok, false);
   assert.equal(account.gameState.inventory[0].count, 1);
-  // Already-unlocked piece at max level: nothing new to unlock, still rejected.
-  const maxed = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 }, itemTemplates, rows);
-  assert.equal(maxed.ok, false);
-  assert.equal(maxed.reason, 'fashion-level-maxed');
-  assert.equal(account.gameState.inventory[0].count, 1);
+});
+
+test('engulfing an already-unlocked piece at max level consumes it for no EXP instead of erroring', () => {
+  const account = { grade: 22, gameState: {
+    fashionGrade: 3,
+    unlockedFashionIds: [1098057],
+    inventory: [{ id: 1, templateId: 1098057, count: 1, bagType: 1, pos: 2 }],
+  } };
+  const rows = [{ Types: 113, Grades: 2, Data: 300 }, { Types: 113, Grades: 3, Data: 400 }];
+  const result = tryEngulfFashionItem(account, { bagType: 1, bagPos: 2, composeId: 1098057, count: 1 }, itemTemplates, rows, new Map([['Fashion_Wing', '1600']]));
+  assert.equal(result.ok, true);
+  assert.equal(result.collectionUnlocked, false);
+  assert.equal(result.experienceAdded, 0);
+  assert.equal(result.fashionGrade, 3);
+  assert.deepEqual(account.gameState.inventory, []);
+  assert.deepEqual(account.gameState.unlockedFashionIds, [1098057]);
 });
 
 test('a maxed fashion grade still unlocks a new style instead of blocking it', () => {
@@ -370,4 +381,32 @@ test('fashion identification follows release level, Gold/Core costs, chance, per
   assert.equal(initialFailure.succeeded, false);
   assert.equal(failedInitial.gameState.gold, 0, 'initial identification consumes its Gold on failure');
   assert.equal(failedInitial.gameState.fashionAppraisals[fashionId], undefined);
+});
+
+test('fashion identification works for a style carried in the bag before it is engulfed', () => {
+  const fashionId = 1090201; // shipped wing style: Property2=4, TransformId=4
+  // The style is in the bag but not yet activated in the collection.
+  const account = { grade: 27, gameState: {
+    gold: 1_000_000,
+    unlockedFashionIds: [],
+    inventory: [{ id: 1, templateId: fashionId, count: 1, bagType: 1, pos: 2 }],
+  } };
+  const result = tryIdentifyFashion(account, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0);
+  assert.equal(result.ok, true);
+  assert.equal(result.succeeded, true);
+  assert.equal(result.goldCost, 400_000, 'initial identification costs 200,000 × (6 - Property2) Gold');
+  assert.equal(account.gameState.gold, 600_000);
+  assert.ok(account.gameState.fashionAppraisals[fashionId], 'the appraisal is stored for the style');
+});
+
+test('fashion identification still requires owning the style at all', () => {
+  const fashionId = 1090201;
+  // Neither in the bag nor in the collection: nothing to identify.
+  const account = { grade: 27, gameState: { gold: 1_000_000, unlockedFashionIds: [], inventory: [] } };
+  const result = tryIdentifyFashion(account, fashionId, releaseFashionItems, releaseFashionSkills,
+    fashionSkillPropertyRows, () => 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'fashion-not-unlocked');
+  assert.equal(account.gameState.gold, 1_000_000);
 });

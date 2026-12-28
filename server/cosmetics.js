@@ -175,9 +175,12 @@ function tryEngulfFashionItem(account, request, itemTemplates, upgradeRows, conf
   // A maxed fashion grade used to reject the whole engulf, so a NEW style
   // could never be activated (the collection unlock only happens inside
   // engulf). A new piece still unlocks its style when maxed; it just
-  // grants no EXP. Materials and already-unlocked pieces stay rejected.
+  // grants no EXP. An already-unlocked piece is consumed for no EXP, so
+  // duplicate pieces can be cleared instead of erroring at max level.
+  // Materials stay rejected at max level: Fashion Cores are spent on
+  // identification refreshes, so engulfing them for no EXP would waste them.
   const fashionMaxed = !levelMap.has(fashionGrade + 1);
-  if (fashionMaxed && !collectionUnlocked) {
+  if (fashionMaxed && isFashionMaterial) {
     return { ok: false, reason: 'fashion-level-maxed' };
   }
   if (fashionMaxed) experience = 0;
@@ -356,7 +359,10 @@ function tryIdentifyFashion(account, templateId, itemTemplates, skillTemplates, 
   if (!item || Number(item.MasterType) !== 1 || !FASHION_SON_TYPES.has(Number(item.SonType))) {
     return { ok: false, reason: 'invalid-fashion-template', templateId: id };
   }
-  if (!unlockedFashionTemplateIds(account, itemTemplates).includes(id)) {
+  // Identification applies to a style the player owns: either activated in
+  // the collection or carried as a physical piece in the bag. Requiring an
+  // engulf first forced an extra step for a piece the player already holds.
+  if (!ownedFashionTemplateIds(account, itemTemplates).includes(id)) {
     return { ok: false, reason: 'fashion-not-unlocked', templateId: id };
   }
   const characterGrade = Math.max(1, Math.floor(Number(account && account.grade) || 1));
