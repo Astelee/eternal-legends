@@ -10507,8 +10507,11 @@ function serveStatic(req, res, url) {
           const multiplayerBlitzClientPatchPath = require.resolve('./multiplayer-campaign-blitz-client-patch');
           delete require.cache[multiplayerBlitzClientPatchPath];
           const { patchMultiplayerCampaignBlitzClientBundle } = require(multiplayerBlitzClientPatchPath);
-          const activeBundle = Buffer.from(patchMultiplayerCampaignBlitzClientBundle(
-            persistentBundle.toString('utf8'),
+          const mountSpeedClientPatchPath = require.resolve('./mount-speed-client-patch');
+          delete require.cache[mountSpeedClientPatchPath];
+          const { patchMountSpeedClientBundle } = require(mountSpeedClientPatchPath);
+          const activeBundle = Buffer.from(patchMountSpeedClientBundle(
+            patchMultiplayerCampaignBlitzClientBundle(persistentBundle.toString('utf8')),
           ));
           headers['Content-Length'] = activeBundle.length;
           res.writeHead(200, headers);
@@ -10606,6 +10609,9 @@ function serveStatic(req, res, url) {
           const multiplayerBlitzClientPatchPath = require.resolve('./multiplayer-campaign-blitz-client-patch');
           delete require.cache[multiplayerBlitzClientPatchPath];
           const { patchMultiplayerCampaignBlitzClientBundle } = require(multiplayerBlitzClientPatchPath);
+          const mountSpeedClientPatchPath = require.resolve('./mount-speed-client-patch');
+          delete require.cache[mountSpeedClientPatchPath];
+          const { patchMountSpeedClientBundle } = require(mountSpeedClientPatchPath);
           const guardArenaClientPatchPath = require.resolve('./guard-arena-client-patch');
           delete require.cache[guardArenaClientPatchPath];
           const { patchGuardArenaClientBundle } = require(guardArenaClientPatchPath);
@@ -10653,7 +10659,9 @@ function serveStatic(req, res, url) {
           const persistentFixClient = applyPersistentClientFixes(bagJobClient, 'legacy');
           const bagRenderClient = patchBagRenderClientBundle(persistentFixClient);
           const lostTowerClient = patchLostTowerClientBundle(bagRenderClient);
-          const multiplayerBlitzClient = patchMultiplayerCampaignBlitzClientBundle(lostTowerClient);
+          const multiplayerBlitzClient = patchMountSpeedClientBundle(
+            patchMultiplayerCampaignBlitzClientBundle(lostTowerClient),
+          );
           patched = Buffer.from(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGuardArenaClientBundle(multiplayerBlitzClient),
           )));
