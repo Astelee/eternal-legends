@@ -44,4 +44,38 @@ function patchCampaignBlitzButtonClientBundle42(contents) {
     MATCHED_BLITZ_BUTTON_42, 'campaign Blitz button');
 }
 
-module.exports = { patchCampaignBlitzClientBundle, patchCampaignBlitzButtonClientBundle42 };
+// 4.2.1.0 live bundle (and 4.2.0.0): the Mopup reward window enables its
+// Confirmar (btnStop) button only from __mopupEnd, which runs only when the
+// MOPUP_END event fires while the window is open. When a Blitz result is
+// re-delivered after a reconnect, the status-10 packet is processed while the
+// window is closed: the event fires with no listener, so the button stays
+// disabled even though the model already says the sweep ended and the reward
+// panel re-opens showing the rewards. Sync the end state when the progress
+// page shows an already ended sweep, so Confirmar is clickable again. The
+// sync is a no-op while a sweep is still running (mopupEnd is false then)
+// and idempotent when the normal end path already ran __mopupEnd.
+const NATIVE_MOPUP_SET_PAGE_42 = 'setPage(t=!1){this.model.isMopup=t,this.gMopuping.visible=t,this.gMopupPre.visible=!t,this.frameData.type==iy.CampaignMopup?this.frameData.state=t?ey.CampaignMopuping:ey.CampaignMopupPre:this.frameData.type==iy.PetCampaignMopup?this.frameData.state=t?ey.PetCampaignMopupping:ey.PetCampaignMopupPre:this.frameData.state=t?ey.MazeMopuping:ey.MazeMopupPre,t&&(this.speedImmediately(),this.__refreshMopupingList())}';
+const MATCHED_MOPUP_SET_PAGE_42 = 'setPage(t=!1){this.model.isMopup=t,this.gMopuping.visible=t,this.gMopupPre.visible=!t,this.frameData.type==iy.CampaignMopup?this.frameData.state=t?ey.CampaignMopuping:ey.CampaignMopupPre:this.frameData.type==iy.PetCampaignMopup?this.frameData.state=t?ey.PetCampaignMopupping:ey.PetCampaignMopupPre:this.frameData.state=t?ey.MazeMopuping:ey.MazeMopupPre,t&&(this.speedImmediately(),this.__refreshMopupingList(),this.model.mopupEnd&&this.__mopupEnd())}';
+const NATIVE_MOPUP_SET_PAGE_LEGACY = 'setPage(t=!1){this.model.isMopup=t,this.gMopuping.visible=t,this.gMopupPre.visible=!t,this.frameData.type==oy.CampaignMopup?this.frameData.state=t?ry.CampaignMopuping:ry.CampaignMopupPre:this.frameData.type==oy.PetCampaignMopup?this.frameData.state=t?ry.PetCampaignMopupping:ry.PetCampaignMopupPre:this.frameData.state=t?ry.MazeMopuping:ry.MazeMopupPre,t&&(this.speedImmediately(),this.__refreshMopupingList())}';
+const MATCHED_MOPUP_SET_PAGE_LEGACY = 'setPage(t=!1){this.model.isMopup=t,this.gMopuping.visible=t,this.gMopupPre.visible=!t,this.frameData.type==oy.CampaignMopup?this.frameData.state=t?ry.CampaignMopuping:ry.CampaignMopupPre:this.frameData.type==oy.PetCampaignMopup?this.frameData.state=t?ry.PetCampaignMopupping:ry.PetCampaignMopupPre:this.frameData.state=t?ry.MazeMopuping:ry.MazeMopupPre,t&&(this.speedImmediately(),this.__refreshMopupingList(),this.model.mopupEnd&&this.__mopupEnd())}';
+
+function patchMopupSetPageClientBundle(contents) {
+  const source = String(contents);
+  if (source.includes(MATCHED_MOPUP_SET_PAGE_42)
+    || source.includes(MATCHED_MOPUP_SET_PAGE_LEGACY)) return source;
+  if (source.includes(NATIVE_MOPUP_SET_PAGE_42)) {
+    if (source.split(NATIVE_MOPUP_SET_PAGE_42).length - 1 !== 1) {
+      throw new Error('Expected one 4.2 Mopup setPage client hook, found more than one');
+    }
+    return source.replace(NATIVE_MOPUP_SET_PAGE_42, MATCHED_MOPUP_SET_PAGE_42);
+  }
+  if (source.includes(NATIVE_MOPUP_SET_PAGE_LEGACY)) {
+    if (source.split(NATIVE_MOPUP_SET_PAGE_LEGACY).length - 1 !== 1) {
+      throw new Error('Expected one legacy Mopup setPage client hook, found more than one');
+    }
+    return source.replace(NATIVE_MOPUP_SET_PAGE_LEGACY, MATCHED_MOPUP_SET_PAGE_LEGACY);
+  }
+  throw new Error('Expected one 4.2/legacy Mopup setPage client hook, found 0');
+}
+
+module.exports = { patchCampaignBlitzClientBundle, patchCampaignBlitzButtonClientBundle42, patchMopupSetPageClientBundle };

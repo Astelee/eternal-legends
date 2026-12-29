@@ -518,6 +518,152 @@ test('native campaign Blitz spends stamina, returns rewards, and handles duplica
   }
 });
 
+test('Blitz result re-delivered after a reconnect can be confirmed and never reappears', {
+  timeout: 90000,
+}, async (t) => {
+  const tempRoot = createTestWorkspace(t, 'campaign-blitz-reconnect-confirm');
+  const dataDir = path.join(tempRoot, 'data');
+  const logDir = path.join(tempRoot, 'logs');
+  const port = await freePort();
+  const adminPort = await freePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const received = [];
+  const packetErrors = [];
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(port),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+    },
+    stdio: ['ignore', 'ignore', 'ignore'],
+  });
+  let socket;
+  let database;
+
+  const connect = async () => {
+    const nextSocket = new WebSocket(`ws://127.0.0.1:${port}/ws/game`);
+    nextSocket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      nextSocket.addEventListener('open', resolve, { once: true });
+      nextSocket.addEventListener('error', reject, { once: true });
+    });
+    const serverRxKey = DEFAULT_KEY.slice();
+    nextSocket.addEventListener('message', (event) => {
+      try {
+        const packet = decryptPacket(Buffer.from(event.data), serverRxKey);
+        assert.equal(packet.readUInt16BE(0), 29099);
+        assert.equal(packet.readUInt16BE(4), calculateChecksum(packet));
+        received.push({ code: packet.readUInt16BE(6), clientId: packet.readInt32BE(8), body: packet.subarray(20), bodyLength: packet.length });
+      } catch (error) {
+        packetErrors.push(error);
+      }
+    });
+    return nextSocket;
+  };
+
+  try {
+    await waitForHealth(baseUrl, child);
+    const registration = await registerAndLogin(baseUrl, 'campaign-blitz-reconnect-confirm');
+    assert.equal(registration.status, 200);
+    const { account } = await registration.json();
+
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'));
+    const row = database.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    gameState.weary = 100;
+    gameState.tutorialCompletedAt = Date.now();
+    gameState.starterKitGranted = true;
+    gameState.completedCampaignIds = [1103];
+    gameState.inventory = [];
+    database.prepare('UPDATE accounts SET grade = 5, game_state = ? WHERE user_id = ?')
+      .run(JSON.stringify(gameState), account.userId);
+    database.close();
+    database = null;
+
+    socket = await connect();
+    let clientTxKey = DEFAULT_KEY.slice();
+    const clientId = 47;
+    const sendOn = (target, code, proto, payload) => {
+      target.send(encodeGamePacket(code, clientId, Buffer.from(proto.encode(payload).finish()), clientTxKey));
+    };
+    sendOn(socket, 20001, gameProto.player.LoginReqMsg, { playerId: account.userId, ekeys: DEFAULT_KEY });
+    clientTxKey = DEFAULT_KEY.slice();
+    await waitForPackets(received, (packets) => packets.some((packet) => packet.code === 3), child, 'gateway login');
+
+    const sendSweep = (opType, count = 0, campaignId = 1104) => sendOn(socket, 8528,
+      gameProto.campaign.CampaignSweepReq, {
+        sweepType: 1, opType, campaignId, count, enterType: 1,
+      });
+    const readSweepResponses = (from) => received.slice(from)
+      .filter((packet) => packet.code === 4425)
+      .map((packet) => gameProto.campaign.CampaignSweepRsp.decode(packet.body));
+
+    // First session: run the Blitz and let it settle, but never press
+    // Confirm — the reward panel is left unacknowledged, as in a disconnect
+    // during the 23:26 deploy.
+    let from = received.length;
+    sendSweep(1, 1, 1104);
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 10),
+      child, 'Blitz settlement on the first session');
+    assert.equal(readSweepResponses(from).filter((entry) => entry.status === 10).length, 1,
+      'the first settlement sends the reward screen exactly once');
+
+    // Disconnect without confirming, then log in again on a fresh socket.
+    socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    socket = await connect();
+    clientTxKey = DEFAULT_KEY.slice();
+    from = received.length;
+    sendOn(socket, 20001, gameProto.player.LoginReqMsg, { playerId: account.userId, ekeys: DEFAULT_KEY });
+    clientTxKey = DEFAULT_KEY.slice();
+    await waitForPackets(received, (packets) => packets.some((packet) => packet.code === 3), child, 'gateway re-login');
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 10),
+      child, 'login re-delivers the unacknowledged Blitz result');
+    assert.equal(readSweepResponses(from).filter((entry) => entry.status === 10).length, 1,
+      'the re-delivery sends the reward screen exactly once, so the panel re-opens');
+
+    // Now Confirm closes it: the server acknowledges, and a later GetResult
+    // stays silent instead of re-opening the panel.
+    from = received.length;
+    sendSweep(4, 0, 1104);
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 9),
+      child, 'Confirm acknowledges the re-delivered Blitz result');
+    from = received.length;
+    sendSweep(3, 0, 1104);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.ok(!readSweepResponses(from).some((entry) => entry.status === 10),
+      'no reward screen reappears after Confirm either');
+
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+    const updated = JSON.parse(database.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
+      .get(account.userId).game_state);
+    assert.equal(updated.campaignSweep.status, 'complete');
+    assert.ok(Number(updated.campaignSweep.resultDeliveredAt) > 0,
+      'the delivered reward is stamped on the sweep');
+    assert.ok(updated.campaignSweep.resultAcknowledgedAt,
+      'Confirm acknowledged the result after the reconnect');
+    assert.equal(updated.inventory.reduce((sum, item) => sum + Number(item.count || 0), 0), 1,
+      'the re-delivery does not grant the reward a second time');
+    database.close();
+    database = null;
+
+    assert.deepEqual(packetErrors, []);
+  } finally {
+    database?.close();
+    if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
+    child.kill();
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 2500);
+      child.once('exit', () => { clearTimeout(timer); resolve(); });
+    });
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('Blitz unlocks the next campaign live and the reward screen appears only once', {
   timeout: 90000,
 }, async (t) => {

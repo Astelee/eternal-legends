@@ -10837,7 +10837,7 @@ function serveStatic(req, res, url) {
           const { patchFirstRechargeClientBundle } = require(firstRechargePatchPath);
           const campaignBlitzPatchPath = require.resolve('./campaign-blitz-client-patch');
           delete require.cache[campaignBlitzPatchPath];
-          const { patchCampaignBlitzClientBundle } = require(campaignBlitzPatchPath);
+          const { patchCampaignBlitzClientBundle, patchMopupSetPageClientBundle } = require(campaignBlitzPatchPath);
           const staminaBulkPatchPath = require.resolve('./stamina-bulk-client-patch');
           delete require.cache[staminaBulkPatchPath];
           const { patchStaminaBulkClientBundle } = require(staminaBulkPatchPath);
@@ -10930,7 +10930,7 @@ function serveStatic(req, res, url) {
           const { patchChannelLogoutClientBundle } = require(channelLogoutPatchPath);
           const localClient = patchAutoEnterClientBundle(patchTutorialClientBundle(source.toString('utf8')));
           const rechargeClient = patchFirstRechargeClientBundle(localClient);
-          const campaignClient = patchCampaignBlitzClientBundle(rechargeClient);
+          const campaignClient = patchMopupSetPageClientBundle(patchCampaignBlitzClientBundle(rechargeClient));
           const staminaClient = patchStaminaBulkClientBundle(campaignClient);
           const fashionClient = patchFashionClientBundle(staminaClient);
           const mapUiClient = patchMapUiStartupBundle(fashionClient);

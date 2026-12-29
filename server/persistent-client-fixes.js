@@ -9,7 +9,7 @@ const { patchArcaneFeastRecipePreview } = require('./arcane-feast-client-patch')
 const { patchOriginRelicVisibility } = require('./origin-relic-client-patch');
 const { patchQuestExpiryClientBundle } = require('./quest-expiry-client-patch');
 const { patchEnchantLuckStoneClientBundle42 } = require('./enchant-luck-stone-client-patch');
-const { patchCampaignBlitzButtonClientBundle42 } = require('./campaign-blitz-client-patch');
+const { patchCampaignBlitzButtonClientBundle42, patchMopupSetPageClientBundle } = require('./campaign-blitz-client-patch');
 const { patchBagGemSocketClientBundle42 } = require('./bag-gem-socket-client-patch');
 const { patchTalentDiagClientBundle42 } = require('./talent-diag-client-patch');
 const { patchTalentRootInitClientBundle42 } = require('./talent-root-init-client-patch');
@@ -23,7 +23,8 @@ function applyPersistentClientFixes(source, protocol) {
     const withOriginRelicVisibility = patchOriginRelicVisibility(withQuestExpiry);
     const withEnchantLuckStone = patchEnchantLuckStoneClientBundle42(withOriginRelicVisibility);
     const withBlitzButton = patchCampaignBlitzButtonClientBundle42(withEnchantLuckStone);
-    const withBagGemSocket = patchBagGemSocketClientBundle42(withBlitzButton);
+    const withMopupSetPage = patchMopupSetPageClientBundle(withBlitzButton);
+    const withBagGemSocket = patchBagGemSocketClientBundle42(withMopupSetPage);
     const withTalentDiag = patchTalentDiagClientBundle42(withBagGemSocket);
     const withTalentRootInit = patchTalentRootInitClientBundle42(withTalentDiag);
     return patchArcaneFeastRecipePreview(patchBattleProtectionClientBundle42(withTalentRootInit));
