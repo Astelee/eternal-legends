@@ -169,3 +169,114 @@ test('local admin page lists accounts and delivers Balens, currencies, and items
 
 });
 
+test('admin stars endpoint reads, grants and maxes Cosmos through the live server', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-admin-stars-'));
+  const logDir = path.join(dataDir, 'logs');
+  const [gamePort, adminPort] = await Promise.all([freePort(), freePort()]);
+  const projectRoot = path.resolve(__dirname, '..');
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      WARTUNE_PORT: String(gamePort),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+    },
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([once(child, 'exit'), new Promise((resolve) => setTimeout(resolve, 4000))]);
+    }
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const gameBase = `http://127.0.0.1:${gamePort}`;
+  const adminBase = `http://127.0.0.1:${adminPort}`;
+  await waitForServer(`${adminBase}/admin`, child);
+
+  const username = `admstars${Date.now()}`;
+  const response = await registerAndLogin(gameBase, username);
+  assert.equal(response.status, 200);
+  const { account } = await response.json();
+  const gameDb = new DatabaseSync(path.join(dataDir, 'game.sqlite'));
+  gameDb.prepare(`UPDATE accounts SET has_character = 1, nick_name = ?, grade = ?, sex = ?, job = ?
+    WHERE user_id = ?`).run('Admin Stars Hero', 160, 1, 1, Number(account.userId));
+  gameDb.close();
+
+  const starsUrl = `${adminBase}/api/admin/stars?accountId=${account.userId}&characterId=${account.userId}`;
+  let starsResponse = await fetch(starsUrl);
+  assert.equal(starsResponse.status, 200);
+  let summary = await starsResponse.json();
+  assert.equal(summary.ok, true);
+  assert.equal(summary.starpoint, 0);
+  assert.deepEqual(summary.stars, []);
+
+  const postStars = async (body) => {
+    const res = await fetch(`${adminBase}/api/admin/stars`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId: account.userId, characterId: account.userId, ...body }),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+
+  let result = await postStars({ action: 'grant-points', points: 250000 });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.starpoint, 250000);
+
+  result = await postStars({ action: 'grant-items', templateId: 6, count: 3 });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.granted.length, 3);
+  assert.ok(result.body.granted.every((star) => star.templateId === 6 && star.grade === 1
+    && star.name === 'Astral energy'));
+
+  result = await postStars({ action: 'grant-items', templateId: 202, count: 1 });
+  assert.equal(result.status, 200);
+  const brutalityId = result.body.granted[0].id;
+  assert.equal(result.body.granted[0].name, 'Brutality');
+
+  result = await postStars({ action: 'set-grade', starId: brutalityId, grade: 10 });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.star.grade, 10);
+  assert.equal(result.body.star.gp, 0);
+
+  result = await postStars({ action: 'grant-items', templateId: 206, count: 1 });
+  assert.equal(result.status, 200);
+  const p6Id = result.body.granted[0].id;
+
+  result = await postStars({ action: 'max-all' });
+  assert.equal(result.status, 200);
+  // Brutality (P2) was already maxed at 10; the P6 star rises to 20.
+  assert.deepEqual(result.body.alreadyMax.map((star) => star.id), [brutalityId]);
+  assert.deepEqual(result.body.maxed.map((star) => [star.id, star.gradeAfter]), [[p6Id, 20]]);
+  assert.deepEqual(result.body.skipped.map((star) => star.id).sort(), [result.body.stars
+    .filter((star) => star.templateId === 6).map((star) => star.id)].flat().sort());
+  assert.ok(result.body.skipped.every((star) => star.reason === 'star-material'));
+
+  // The mutations survived saveAccount: a fresh read shows them.
+  starsResponse = await fetch(starsUrl);
+  summary = await starsResponse.json();
+  assert.equal(summary.starpoint, 250000);
+  assert.equal(summary.stars.find((star) => star.id === brutalityId).grade, 10);
+  assert.equal(summary.stars.find((star) => star.id === p6Id).grade, 20);
+  assert.equal(summary.stars.filter((star) => star.templateId === 6).length, 3);
+
+  result = await postStars({ action: 'grant-items', templateId: 999999, count: 1 });
+  assert.equal(result.status, 400);
+  assert.equal(result.body.reason, 'unknown-star-template');
+
+  result = await postStars({ action: 'grant-points', points: 0 });
+  assert.equal(result.status, 400);
+  assert.equal(result.body.reason, 'invalid-star-point-quantity');
+
+  result = await postStars({ action: 'explode' });
+  assert.equal(result.status, 400);
+
+  result = await postStars({ action: 'set-grade', starId: brutalityId, grade: 11 });
+  assert.equal(result.status, 400);
+  assert.equal(result.body.reason, 'invalid-star-grade');
+});

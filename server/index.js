@@ -423,6 +423,13 @@ const {
 } = require('./star-system');
 const { applyStarBattleTriggers } = require('./star-battle');
 const {
+  adminGrantStarItems,
+  adminGrantStarPoints,
+  adminMaxAllStars,
+  adminSetStarGrade,
+  adminStarSummary,
+} = require('./admin-stars');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -64578,6 +64585,124 @@ async function handleApi(req, res, url) {
         talentPoint: Number(account.gameState && account.gameState.talentPoint) || 0,
         talentGrade: Number(account.gameState && account.gameState.talentGrade) || 0,
         talents: talentNodesForAdmin(account, skillTemplates),
+      });
+    }
+    // Cosmos (Astral) admin: the grants API only knows the bundled item
+    // table, so star-table items (Astral Energy, Energine) and star grades
+    // cannot be delivered through it. These routes use the star system's
+    // own rules (server/admin-stars.js) and the same admin gate as every
+    // other /api/admin/* route above (loopback or ?adminToken=/Bearer).
+    if (req.method === 'GET' && url.pathname === '/api/admin/stars') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/stars?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminStarSummary(account, {
+          templateFor: (templateId) => starTemplates.get(Number(templateId)),
+          upgradeRowsForType: (type) => starUpgradeRowsByType.get(Number(type)) || [],
+          starBagBonus: starBagBonusSlots(account),
+        }),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/stars') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...starsBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/stars', starsBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const starOptions = {
+        templateFor: (templateId) => starTemplates.get(Number(templateId)),
+        upgradeRowsForType: (type) => starUpgradeRowsByType.get(Number(type)) || [],
+        starBagBonus: starBagBonusSlots(account),
+      };
+      const action = String(body.action || '');
+      let result;
+      if (action === 'grant-points') {
+        result = adminGrantStarPoints(account, { points: body.points });
+      } else if (action === 'grant-items') {
+        result = adminGrantStarItems(account, { templateId: body.templateId, count: body.count }, starOptions);
+      } else if (action === 'set-grade') {
+        result = adminSetStarGrade(account, { starId: body.starId, grade: body.grade }, starOptions);
+      } else if (action === 'max-all') {
+        result = adminMaxAllStars(account, starOptions);
+      } else {
+        return sendJson(res, 400, { error: 'Choose a star action: grant-points, grant-items, set-grade or max-all.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'invalid-star-point-quantity': 'Star Points must be a positive whole number.',
+          'star-point-limit': 'This would exceed the Star Point limit.',
+          'unknown-star-template': 'The selected star is not in the bundled star table.',
+          'invalid-star-quantity': 'Star quantity must be a positive whole number.',
+          'star-bag-full': 'The character star bag has no room for these stars. Nothing was sent.',
+          'star-id-overflow': 'No free star record id is available.',
+          'star-not-found': 'That star does not belong to the selected character.',
+          'star-material': 'Feed materials (Energine, Astral Energy) have no grade to set.',
+          'star-not-upgradeable': 'That star has no upgrade path.',
+          'invalid-star-grade': 'Choose a grade within the star upgrade range.',
+        })[result.reason] || 'The star change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-stars', {
+        userId: account.userId,
+        action,
+        ...(action === 'grant-points' ? { points: result.added } : {}),
+        ...(action === 'grant-items' ? { templateId: Number(body.templateId) || 0, count: result.granted.length } : {}),
+        ...(action === 'set-grade' ? { starId: result.star.id, grade: result.star.grade } : {}),
+        ...(action === 'max-all'
+          ? { maxed: result.maxed.length, alreadyMax: result.alreadyMax.length, skipped: result.skipped.length }
+          : {}),
+      });
+      const summary = adminStarSummary(account, starOptions);
+      for (const session of activeGameSessions) {
+        if (Number(session.userId) !== account.userId || session.socket.destroyed) continue;
+        const liveAccount = getAccountById(account.userId);
+        if (!liveAccount) continue;
+        session.account = liveAccount;
+        sendStarSystemSnapshot(session, liveAccount);
+        sendPlayerInfo(session, liveAccount);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        stars: summary.stars,
+        starpoint: summary.starpoint,
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/topup-simulation') {
