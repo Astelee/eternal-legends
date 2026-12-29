@@ -263,8 +263,12 @@ test('native campaign Blitz spends stamina, returns rewards, and handles duplica
 
     from = received.length;
     sendSweep(3);
-    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 10),
-      child, 'idempotent Blitz result');
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const duplicateResponses = readSweepResponses(from);
+    assert.ok(duplicateResponses.some((entry) => entry.status === 9),
+      'a duplicate GetResult after delivery answers EMPTY instead of re-sending the reward');
+    assert.ok(!duplicateResponses.some((entry) => entry.status === 10),
+      'a duplicate GetResult must not re-send status 10 and re-open the Blitz reward screen');
     database = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
     updated = JSON.parse(database.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
       .get(account.userId).game_state);
@@ -494,6 +498,182 @@ test('native campaign Blitz spends stamina, returns rewards, and handles duplica
     assert.equal(cappedBounty.templateId, 601);
     assert.ok(cappedBounty.conditionProgress[0] > 0,
       'level-72/80-capped campaign enemies count for a level-160 character within the bounty range');
+    database.close();
+    database = null;
+
+    assert.deepEqual(packetErrors, []);
+  } finally {
+    database?.close();
+    if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
+    child.kill();
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 2500);
+      child.once('exit', () => { clearTimeout(timer); resolve(); });
+    });
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('Blitz unlocks the next campaign live and the reward screen appears only once', {
+  timeout: 90000,
+}, async (t) => {
+  const tempRoot = createTestWorkspace(t, 'campaign-blitz-reward-restore');
+  const dataDir = path.join(tempRoot, 'data');
+  const logDir = path.join(tempRoot, 'logs');
+  const port = await freePort();
+  const adminPort = await freePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const received = [];
+  const packetErrors = [];
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(port),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+    },
+    stdio: ['ignore', 'ignore', 'ignore'],
+  });
+  let socket;
+  let database;
+
+  try {
+    await waitForHealth(baseUrl, child);
+    const registration = await registerAndLogin(baseUrl, 'campaign-blitz-reward-restore');
+    assert.equal(registration.status, 200);
+    const { account } = await registration.json();
+
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'));
+    const row = database.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    gameState.weary = 100;
+    gameState.tutorialCompletedAt = Date.now();
+    // 1103 cleared, so 1104 (PreCampaignId 1103) can be blitzed but is not
+    // cleared yet: settling this Blitz must unlock it live.
+    gameState.completedCampaignIds = [1103];
+    gameState.inventory = [];
+    database.prepare('UPDATE accounts SET grade = 5, game_state = ? WHERE user_id = ?')
+      .run(JSON.stringify(gameState), account.userId);
+    database.close();
+    database = null;
+
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws/game`);
+    socket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    const serverRxKey = DEFAULT_KEY.slice();
+    socket.addEventListener('message', (event) => {
+      try {
+        const packet = decryptPacket(Buffer.from(event.data), serverRxKey);
+        assert.equal(packet.readUInt16BE(0), 29099);
+        assert.equal(packet.readUInt16BE(4), calculateChecksum(packet));
+        received.push({ code: packet.readUInt16BE(6), clientId: packet.readInt32BE(8), body: packet.subarray(20), bodyLength: packet.length });
+      } catch (error) {
+        packetErrors.push(error);
+      }
+    });
+
+    let clientTxKey = DEFAULT_KEY.slice();
+    const clientId = 41;
+    const send = (code, proto, payload) => {
+      socket.send(encodeGamePacket(code, clientId, Buffer.from(proto.encode(payload).finish()), clientTxKey));
+    };
+    send(20001, gameProto.player.LoginReqMsg, { playerId: account.userId, ekeys: DEFAULT_KEY });
+    clientTxKey = DEFAULT_KEY.slice();
+    await waitForPackets(received, (packets) => packets.some((packet) => packet.code === 3), child, 'gateway login');
+
+    const sendSweep = (opType, count = 0, campaignId = 1104) => send(8528, gameProto.campaign.CampaignSweepReq, {
+      sweepType: 1,
+      opType,
+      campaignId,
+      count,
+      enterType: 1,
+    });
+    const readSweepResponses = (from) => received.slice(from)
+      .filter((packet) => packet.code === 4425)
+      .map((packet) => gameProto.campaign.CampaignSweepRsp.decode(packet.body));
+    const readRankLists = (from) => received.slice(from)
+      .filter((packet) => packet.code === 4151)
+      .map((packet) => gameProto.campaign.RankListRspMsg.decode(packet.body));
+
+    let from = received.length;
+    sendSweep(1, 1, 1104);
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 1),
+      child, 'Blitz start on the next campaign');
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 10),
+      child, 'Blitz settlement');
+    // Front 2: the rank list must arrive live, with the newly cleared
+    // campaign, so the next campaign unlocks without a relog.
+    const rankLists = readRankLists(from);
+    assert.ok(rankLists.length > 0, 'settling a Blitz pushes the campaign rank list live');
+    assert.ok(rankLists.some((entry) => (entry.rankInfo || []).some((info) => Number(info.campaignId) === 1104)),
+      'the pushed rank list includes the campaign the Blitz just cleared');
+    // Front 1: the reward sequence is delivered exactly once.
+    assert.equal(readSweepResponses(from).filter((entry) => entry.status === 10).length, 1,
+      'the first settlement sends the reward screen exactly once');
+
+    // A duplicate GetResult (the bundled client re-sends it whenever the
+    // reward panel opens or refreshes) must not re-send the reward.
+    from = received.length;
+    sendSweep(3, 0, 1104);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const duplicateResponses = readSweepResponses(from);
+    assert.ok(duplicateResponses.some((entry) => entry.status === 9),
+      'a duplicate GetResult after delivery answers EMPTY');
+    assert.ok(!duplicateResponses.some((entry) => entry.status === 10),
+      'a duplicate GetResult must not re-open the Blitz reward screen');
+
+    // Confirm acknowledges the result; a later GetResult stays silent too.
+    from = received.length;
+    sendSweep(4, 0, 1104);
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 9),
+      child, 'Confirm acknowledges the Blitz result');
+    from = received.length;
+    sendSweep(3, 0, 1104);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.ok(!readSweepResponses(from).some((entry) => entry.status === 10),
+      'no reward screen reappears after Confirm either');
+
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+    let updated = JSON.parse(database.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
+      .get(account.userId).game_state);
+    assert.ok((updated.completedCampaignIds || []).includes(1104),
+      'the blitzed campaign is recorded as completed');
+    assert.equal(updated.campaignSweep.status, 'complete');
+    assert.ok(Number(updated.campaignSweep.resultDeliveredAt) > 0,
+      'the delivered reward is stamped on the sweep');
+    assert.ok(updated.campaignSweep.resultAcknowledgedAt,
+      'Confirm acknowledged the result');
+    assert.equal(updated.inventory.reduce((sum, item) => sum + Number(item.count || 0), 0), 1,
+      'the first Blitz granted its reward exactly once');
+    database.close();
+    database = null;
+
+    // The player can immediately run the next Blitz.
+    from = received.length;
+    sendSweep(1, 1, 1104);
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 1),
+      child, 'second Blitz start');
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 10),
+      child, 'second Blitz settlement');
+    assert.equal(readSweepResponses(from).filter((entry) => entry.status === 10).length, 1,
+      'the second Blitz also delivers its reward exactly once');
+
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+    updated = JSON.parse(database.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
+      .get(account.userId).game_state);
+    assert.ok((updated.completedCampaignIds || []).includes(1104),
+      'the blitzed campaign is still recorded as completed');
+    assert.equal(updated.campaignSweep.status, 'complete');
+    assert.ok(Number(updated.campaignSweep.resultDeliveredAt) > 0,
+      'the second delivered reward is stamped on the sweep');
+    assert.equal(updated.inventory.reduce((sum, item) => sum + Number(item.count || 0), 0), 2,
+      'each of the two Blitzes granted its reward exactly once');
     database.close();
     database = null;
 

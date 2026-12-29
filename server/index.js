@@ -32435,6 +32435,23 @@ function sendCampaignBlitzResultsOneByOne(session, sweep, clientId) {
     sendGamePacket(session, 4425, gameProto.campaign.CampaignSweepRsp, payload, clientId);
     if (isFinal) {
       campaignBlitzResultDeliveryTimers.delete(userId);
+      // The full reward sequence has now reached this session. Stamp the
+      // sweep so a later duplicate GetResult does not re-send the sequence:
+      // the bundled client sends GetResult again whenever the reward panel
+      // opens or refreshes, and every re-sent status-10 re-opens the panel,
+      // so the reward screen would pop up every few seconds without a new
+      // Blitz. The stamp is only set once the final packet actually goes
+      // out; a socket that dies mid-delivery leaves it unset, so the login
+      // re-delivery below can still restore the result after a reconnect.
+      sweep.resultDeliveredAt = Date.now();
+      const deliveryAccount = session.account
+        || (userId ? getAccountById(userId) : null);
+      if (deliveryAccount && deliveryAccount.gameState
+        && deliveryAccount.gameState.campaignSweep
+        && Number(deliveryAccount.gameState.campaignSweep.createdAt) === Number(sweep.createdAt)) {
+        deliveryAccount.gameState.campaignSweep.resultDeliveredAt = sweep.resultDeliveredAt;
+        saveAccount(deliveryAccount);
+      }
       return;
     }
     job.timer = setTimeout(() => sendNext(index + 1), CAMPAIGN_BLITZ_RESULT_DELIVERY_INTERVAL_MS);
@@ -32444,7 +32461,7 @@ function sendCampaignBlitzResultsOneByOne(session, sweep, clientId) {
   sendNext(0);
 }
 
-function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = false } = {}) {
+function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = false, forceRedeliver = false } = {}) {
   const sweep = account && account.gameState && account.gameState.campaignSweep;
   const settled = completeCampaignBlitz(account, {
     itemTemplates,
@@ -32559,7 +32576,10 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
     // campaign in the chain unlocks.
     const completedCampaignIds = [...new Set((Array.isArray(account.gameState.completedCampaignIds)
       ? account.gameState.completedCampaignIds : []).map(Number).filter(Number.isInteger))];
-    if (blitzCampaignId > 0 && !completedCampaignIds.includes(blitzCampaignId)) {
+    // The Blitz clears this campaign for the first time: the next campaign
+    // in the chain unlocks, and the client must learn that live (below).
+    const blitzUnlocksCampaign = blitzCampaignId > 0 && !completedCampaignIds.includes(blitzCampaignId);
+    if (blitzUnlocksCampaign) {
       completedCampaignIds.push(blitzCampaignId);
     }
     account.gameState = {
@@ -32574,6 +32594,11 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
     sendPlayerInfo(session, account, clientId);
     if (bountyProgressed) sendBountyTaskUpdate(session, account, clientId);
     sendQuestUpdate(session, account, clientId);
+    // A newly cleared campaign unlocks the next one in the chain. Push the
+    // rank list now so the campaign panel updates in real time; without
+    // this the next campaign stays greyed out until the player relogs
+    // (login is the only other place the list is sent).
+    if (blitzUnlocksCampaign) sendCampaignRankList(session, account, clientId);
     sendBagUpdate(session, account, clientId);
     sendCastleYieldUpdate(session, account, clientId);
     for (const mail of settled.mails) {
@@ -32592,6 +32617,23 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
       mailed: settled.mails.length,
     });
   }
+  if (settled.duplicate && !forceRedeliver && settled.sweep.resultDeliveredAt) {
+    // The reward sequence already reached this session once. Answer EMPTY
+    // instead of re-sending it: the bundled client re-sends GetResult
+    // whenever the reward panel opens or refreshes, and every re-sent
+    // status-10 would re-open the panel a few seconds later. Login
+    // re-delivery (forceRedeliver) is exempt: after a reconnect the client
+    // may genuinely have missed the result.
+    sendGamePacket(session, 4425, gameProto.campaign.CampaignSweepRsp, {
+      result: [],
+      status: CAMPAIGN_BLITZ_STATUS.EMPTY,
+      sweepType: CAMPAIGN_BLITZ_TYPE,
+      totalGp: 0,
+      dropItems: [],
+      campaignId: Math.max(0, Number(settled.sweep.campaignId) || 0),
+    }, clientId);
+    return settled;
+  }
   sendCampaignBlitzResultsOneByOne(session, settled.sweep, clientId);
   return settled;
 }
@@ -32609,7 +32651,13 @@ function scheduleCampaignBlitzAutoResult(session, account, clientId, sweep) {
     const currentSweep = current && current.gameState && current.gameState.campaignSweep;
     if (!current || !currentSweep || currentSweep.status !== 'running'
       || Number(currentSweep.createdAt) !== expectedCreatedAt) return;
-    sendCampaignBlitzSettlement(session, current, clientId);
+    const settled = sendCampaignBlitzSettlement(session, current, clientId);
+    if (!settled.ok && settled.reason === 'not-ready') {
+      // The timer delay is computed from the floored start time, so it can
+      // fire a hair before readyAt. Retry instead of leaving the sweep
+      // stuck 'running' forever with no settlement and no reward.
+      scheduleCampaignBlitzAutoResult(session, current, clientId, settled.sweep);
+    }
   }, delay);
   timer.unref?.();
   campaignBlitzTimers.set(userId, timer);
@@ -52146,7 +52194,9 @@ function handleGamePacket(session, packet) {
           // A completed result can remain buffered if the client changed scenes
           // or disconnected before its reward panel opened. Re-deliver it after
           // login until the client's normal close/cancel action acknowledges it.
-          sendCampaignBlitzSettlement(session, account, packet.clientId);
+          // Force the re-delivery: the result may already have been sent to
+          // the previous session, and the client may genuinely have missed it.
+          sendCampaignBlitzSettlement(session, account, packet.clientId, { forceRedeliver: true });
         }
         // Let the normal load request initialize its bag and hero models from
         // this repaired persisted state; the initial player record above must
