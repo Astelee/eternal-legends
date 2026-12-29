@@ -119,14 +119,17 @@ test('room panel gains a Modo Blitz button beside Começar that asks before send
   assert.equal(sent.length, 1);
   assert.equal(sent[0].code, 8600);
   assert.equal(sent[0].request.paraBool1, true, 'the panel forwards its live no-attempt choice');
-  // Blitz is visible only in PVE group rooms (capacity 2-4) and follows
-  // the native owner/readiness rules.
+  // Blitz is visible in PVE multiplayer rooms (capacity >= 2, no upper
+  // bound) and follows the native owner/readiness rules.
   panel.refreshOptBtn();
   assert.equal(blitzButton.visible, true);
   assert.equal(blitzButton.enabled, true);
   context.nq.Instance.roomInfo.capacity = 1;
   panel.refreshOptBtn();
   assert.equal(blitzButton.visible, false, 'Blitz is hidden in ordinary solo campaign rooms');
+  context.nq.Instance.roomInfo.capacity = 5;
+  panel.refreshOptBtn();
+  assert.equal(blitzButton.visible, true, 'Blitz shows in larger multiplayer rooms too (no capacity ceiling)');
   context.nq.Instance.roomInfo.capacity = 3;
   context.nq.Instance.roomInfo.roomType = 2;
   panel.refreshOptBtn();
@@ -271,4 +274,160 @@ test('room Blitz confirmation explains that opting out does not consume the dail
   assert.equal(dialogs.length, 1);
   assert.match(dialogs[0][3], /não consumirá uma tentativa diária/);
   assert.match(dialogs[0][3], /recompensas comuns, EXP e progresso da missão/);
+});
+
+test('solo owner in a 1/3 multiplayer room sees an enabled Modo Blitz button', () => {
+  const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  const children = [];
+  const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: () => {} } },
+    fgui: { UIPackage: { createObjectFromURL: () => makeFakeButton(), createObject: () => makeFakeButton() } },
+    Kr: { Instance: { Show: () => {} } },
+    on: { CAMPAIGN_READY_SOUND: 'ready' },
+    DI: { STATE_COMPETEING: 3 },
+    nq: { Instance: { roomInfo: null } },
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
+  panel.ctrl = { data: { isOwner: true, isNoGet: false } };
+  // Exactly Diego's room: Floresta do Submundo, capacity 3, owner alone.
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0, count: 1 };
+  panel.refreshOptBtn();
+  assert.equal(children.length, 1, 'the Blitz button appears for the solo owner of a multiplayer room');
+  assert.equal(children[0].title, 'Modo Blitz');
+  assert.equal(children[0].visible, true, 'solo Blitz is visible (no Pronto needed when alone)');
+  assert.equal(children[0].enabled, true, 'solo Blitz is enabled (no Pronto needed when alone)');
+  assert.equal(children[0].y, 500 + 40 + 8, 'Blitz sits below Começar');
+});
+
+test('Blitz button is created from the Começar button class when the URL and Dialog paths fail', () => {
+  const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  const children = [];
+  const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: () => {} } },
+    // In the live minified client btnStart.resourceURL does not exist and
+    // the Dialog package may not be loaded: both paths below fail.
+    fgui: { UIPackage: {
+      createObjectFromURL: () => { throw new Error('no resourceURL in minified client'); },
+      createObject: () => { throw new Error('Dialog package not loaded'); },
+    } },
+    Kr: { Instance: { Show: () => {} } },
+    on: { CAMPAIGN_READY_SOUND: 'ready' },
+    DI: { STATE_COMPETEING: 3 },
+    nq: { Instance: { roomInfo: null } },
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
+  panel.ctrl = { data: { isOwner: true, isNoGet: false } };
+  // The Começar button's own class can build an identical button from its
+  // already-loaded package, without any URL or shared package.
+  panel.btnStart.constructor = { createInstance: () => { const b = makeFakeButton(); b.fromCreateInstance = true; return b; } };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
+  panel.refreshOptBtn();
+  assert.equal(children.length, 1, 'the button is still created via the Começar class');
+  assert.equal(children[0].fromCreateInstance, true, 'it came from the Começar button class, not the dead URL path');
+  assert.equal(children[0].visible, true);
+});
+
+test('a failed addChild retries on the next refresh instead of stranding the button', () => {
+  const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  const children = [];
+  const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: () => {} } },
+    fgui: { UIPackage: { createObjectFromURL: () => makeFakeButton(), createObject: () => makeFakeButton() } },
+    Kr: { Instance: { Show: () => {} } },
+    on: { CAMPAIGN_READY_SOUND: 'ready' },
+    DI: { STATE_COMPETEING: 3 },
+    nq: { Instance: { roomInfo: null } },
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
+  panel.ctrl = { data: { isOwner: true, isNoGet: false } };
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
+  // First refresh: addChild throws (e.g. panel not ready). The button must
+  // NOT be remembered as created, or no later refresh would retry.
+  const realAddChild = panel.addChild;
+  let addChildCalls = 0;
+  panel.addChild = (child) => { addChildCalls += 1; if (addChildCalls === 1) throw new Error('addChild failed'); realAddChild(child); };
+  assert.doesNotThrow(() => panel.refreshOptBtn(), 'refresh survives a failed addChild');
+  assert.equal(children.length, 0, 'nothing was added when addChild failed');
+  assert.equal(panel.btn_blitz, null, 'the button is not remembered after a failed addChild');
+  assert.equal(panel.btnStart.visible, true, 'Começar is still shown');
+  // Second refresh: addChild works now, the button appears.
+  panel.refreshOptBtn();
+  assert.equal(children.length, 1, 'the next refresh retries and adds the button');
+  assert.equal(children[0].title, 'Modo Blitz');
+  assert.equal(children[0].visible, true);
+});
+
+test('when every creation path fails the room still works and the failure is recorded', () => {
+  const source = `${senderClass}\n${roomPanel}\nglobalThis.__Panel=Wtt;globalThis.__Sender=uC;`;
+  const patched = patchMultiplayerCampaignBlitzClientBundle(source);
+  const children = [];
+  const context = {
+    __makeButton: makeFakeButton,
+    __children: children,
+    oC: class {},
+    Bn: { U_C_CAMPAIGN_ENTER: 5039 },
+    vZ: { Instance: { send: () => {} } },
+    fgui: { UIPackage: {
+      createObjectFromURL: () => { throw new Error('no resourceURL'); },
+      createObject: () => { throw new Error('package not loaded'); },
+    } },
+    Kr: { Instance: { Show: () => {} } },
+    on: { CAMPAIGN_READY_SOUND: 'ready' },
+    DI: { STATE_COMPETEING: 3 },
+    nq: { Instance: { roomInfo: null } },
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  const panel = new context.__Panel();
+  panel.btnLock = makeFakeButton();
+  panel.btnCancel = makeFakeButton();
+  panel.btnReady = makeFakeButton();
+  panel.btnCrossStart = makeFakeButton();
+  panel.ctrl = { data: { isOwner: true, isNoGet: false } };
+  // Plain Object constructor has no createInstance, so every path fails.
+  assert.equal(typeof panel.btnStart.constructor.createInstance, 'undefined');
+  context.nq.Instance.roomInfo = { mapTemplate: {}, capacity: 3, roomType: 0, allPlayerReader: true, roomState: 0 };
+  assert.doesNotThrow(() => panel.refreshOptBtn(), 'refresh survives total creation failure');
+  assert.equal(children.length, 0, 'no button is added when creation fails');
+  assert.equal(context.__roomBlitzBtnError, 'blitz-button-create-failed', 'the failure is recorded for diagnosis');
+  assert.equal(panel.btnStart.visible, true, 'Começar is still shown');
+  assert.equal(panel.btnStart.enabled, true, 'Começar is still enabled');
+  assert.doesNotThrow(() => panel.refreshOptBtn(), 'a second refresh also survives');
 });

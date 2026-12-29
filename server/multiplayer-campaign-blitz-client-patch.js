@@ -44,11 +44,26 @@ const ROOM_BLITZ_SENDERS = Object.freeze([
 // the button appears as soon as the room is displayed. __initBlitzBtn is
 // idempotent and failure-proof (try/catch): if button creation ever fails,
 // the room simply shows without the Blitz button instead of breaking.
+// Creation is layered because no single path is reliable in the live
+// (minified) client: `btnStart.resourceURL` does not exist there (the
+// property is minified away — 0 occurrences in the original bundles), so
+// the URL path is dead and the button must come from the component class
+// itself (`btnStart.constructor.createInstance()`, same component as
+// Começar, already-loaded package) or from a shared package
+// (Dialog/Btn_2red, Dialog/Btn_3red, Base/Btn_Common). The button is only
+// remembered once addChild succeeds, so a failed addChild retries on the
+// next refresh instead of assuming a button that was never added.
 const ROOM_BLITZ_REFRESH_REQUEST = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,';
 // STATE_COMPETEING is 2 in both bundle families (legacy DI and 4.2 yI), so
 // compare against the number instead of a bundle-specific enum. The button
-// is re-glued below Começar on every refresh so it follows the layout.
-const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.__initBlitzBtn(),this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomType===0&&this.roomInfo.capacity>=2&&this.roomInfo.capacity<=4,this.btn_blitz.enabled=this.roomInfo.allPlayerReader,this.btn_blitz.x=this.btnStart.x,this.btn_blitz.y=this.btnStart.y+this.btnStart.height+8),';
+// is re-glued below Começar on every refresh so it follows the layout. It
+// is visible to the room owner in any multiplayer PVE room (roomType 0,
+// capacity >= 2 — no upper bound, so larger parties also get it), including
+// solo (the owner alone in a 1/3 room: Blitz works directly, no Pronto
+// needed); it is only disabled while another member has not clicked Pronto
+// (allPlayerReader). Solo-capacity rooms (capacity 1) and Domain rooms stay
+// hidden.
+const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enabled=this.roomInfo.allPlayerReader,this.__initBlitzBtn(),this.btn_blitz&&(this.btn_blitz.visible=e&&this.roomInfo.roomType===0&&this.roomInfo.capacity>=2,this.btn_blitz.enabled=this.roomInfo.allPlayerReader,this.btn_blitz.x=this.btnStart.x,this.btn_blitz.y=this.btnStart.y+this.btnStart.height+8),';
 
 // Recreate the exact FairyGUI component used by the existing Começar button
 // so the Blitz action inherits its original background, border, font and
@@ -60,9 +75,18 @@ const ROOM_BLITZ_REFRESH_PATCHED = 'this.btnStart.visible=e,this.btnStart.enable
 // other controls. It is never created in the panel constructor: a
 // constructor-time addChild could abort the whole panel, leaving the room
 // blank (no dungeon name, no member models, no free-slot markers).
+// Creation tries, in order: the Começar button's own class createInstance
+// (same component, already-loaded package — the reliable path in the live
+// minified client, where btnStart.resourceURL does not exist), the package
+// URL (kept for non-minified clients), then generic red/common buttons
+// from the shared Dialog and Base packages. If every path fails, the
+// failure is recorded on window.__roomBlitzBtnError for diagnosis and the
+// room simply shows without the button. The button is only remembered
+// after addChild succeeds, so a failed addChild retries on the next
+// refresh instead of stranding an un-added button.
 const ROOM_BLITZ_METHODS_REQUEST = '__pveStartClick(t,e){if(this.roomInfo&&t){';
 function roomBlitzMethods(senderClass, dialogClass) {
-  return '__initBlitzBtn(){try{if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b)return;this.btn_blitz=b;b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b)}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}catch(e){}}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção não consumirá uma tentativa diária; recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?":"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção usará uma tentativa diária, se disponível. Recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?";'+dialogClass+'.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz(this.model.isNoGet)}__pveStartClick(t,e){if(this.roomInfo&&t){';
+  return '__initBlitzBtn(){try{if(!this.btn_blitz||this.btn_blitz.isDisposed){this.btn_blitz=null;let b=null;try{let C=this.btnStart&&this.btnStart.constructor;C&&C.createInstance&&(b=C.createInstance())}catch(e){}if(!b){try{let u=this.btnStart&&this.btnStart.resourceURL;u&&(b=fgui.UIPackage.createObjectFromURL(u))}catch(e){}}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_2red")}catch(e){}}if(!b){try{b=fgui.UIPackage.createObject("Dialog","Btn_3red")}catch(e){}}if(!b){try{b=fgui.UIPackage.createObject("Base","Btn_Common")}catch(e){}}if(!b){try{window.__roomBlitzBtnError="blitz-button-create-failed"}catch(e){}return}b.title="Modo Blitz";b.height=this.btnStart.height;this.addChild(b);this.btn_blitz=b;try{window.__roomBlitzBtnError=""}catch(e){}}let g=8,w=this.btnStart.width;this.btn_blitz.setSize?this.btn_blitz.setSize(w,this.btnStart.height):(this.btn_blitz.width=w,this.btn_blitz.height=this.btnStart.height);this.btn_blitz.x=this.btnStart.x;this.btn_blitz.y=this.btnStart.y+this.btnStart.height+g;this.btn_blitz.offClick(this,this.__blitzClick);this.btn_blitz.onClick(this,this.__blitzClick)}catch(e){}}__blitzClick(){if(!this.roomInfo)return;let h=this.model.isNoGet?"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção não consumirá uma tentativa diária; recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?":"Modo Blitz: a masmorra será concluída instantaneamente. Sua opção usará uma tentativa diária, se disponível. Recompensas comuns, EXP e progresso da missão serão concedidos normalmente. Continuar?";'+dialogClass+'.Instance.Show(null,null,null,h,null,null,this.__blitzConfirm.bind(this))}__blitzConfirm(t){t&&' + senderClass + '.sendRoomCampaignBlitz(this.model.isNoGet)}__pveStartClick(t,e){if(this.roomInfo&&t){';
 }
 
 function replaceOnce(contents, nativeText, patchedText, label) {
