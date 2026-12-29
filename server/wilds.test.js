@@ -269,6 +269,43 @@ test('bot cities are served as attackable Type 1 wilds cities below the level-15
     assert.equal(served.castleName, city.Name_en);
     assert.equal(served.posX, position.posX);
     assert.equal(served.posY, position.posY);
+    // The bot ids (105/106) have no row in t_s_mapphysicposition: sending
+    // them as templateId makes the client dereference a missing SonType and
+    // freeze the outer-city globe. The template must be one the client has
+    // (the row's SonType, 101) while the id stays unique for battle/quests.
+    assert.equal(served.templateId, 101, `bot city ${city.ID} must use a known template, never its own id`);
+    assert.notEqual(served.templateId, city.ID);
     assert.ok(String(city.Heroes || '').trim(), 'bot city must have a hero formation to be attackable');
+  }
+});
+
+test('castle templateIds are always rows the client has: official cities keep their id, bot cities use SonType', () => {
+  // Same injected rows as the bot-city test above.
+  const botCities = [
+    { ID: 105, Type: 1, SonType: 101, Grade: 10, Heroes: '1021,3', PhysicId: 850370, Name_en: 'Bot City', Name_pt: 'Cidade Bot' },
+    { ID: 106, Type: 1, SonType: 101, Grade: 10, Heroes: '1022,3', PhysicId: 750470, Name_en: 'Bot City 2', Name_pt: 'Cidade Bot 2' },
+  ];
+  const rows = [...positionRows, ...botCities];
+  // Both serving paths go through castleRecord: the all-info list and the
+  // grid response.
+  const records = wildsAllInfoRecords({
+    mapId: WILDS_MAP_ID,
+    grade: 5,
+    mapRows,
+    positionRows: rows,
+    mapMineRows: [],
+    accounts: [],
+    account: { userId: 1 },
+  });
+  const byId = new Map(records.map((entry) => [Number(entry.id), entry]));
+  for (const officialId of [101, 102, 103, 104]) {
+    assert.equal(byId.get(officialId).templateId, officialId,
+      `official city ${officialId} must keep its own id as templateId`);
+  }
+  for (const bot of botCities) {
+    const served = byId.get(bot.ID);
+    assert.ok(served, `bot city ${bot.ID} should be in the all-info list`);
+    assert.equal(served.templateId, 101,
+      `bot city ${bot.ID} must use its SonType as template, never its own id`);
   }
 });
