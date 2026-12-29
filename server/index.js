@@ -10446,6 +10446,43 @@ async function proxyGameAssetSafe(res, redirectUrl, filename) {
   }
 }
 
+// Cache of patched client bundles. Patching the 11 MB client bundle runs
+// ~20 string patches over the whole file (~3 s of blocked event loop per
+// request, measured on the Termux phone) and the bundle is served with
+// `no-store`, so every game entry re-patched it and froze the server for
+// ~3 s: asset requests and WebSocket heartbeats stalled behind it, which
+// showed up as slow entry, "Reconectar" and slow loading of everything.
+// The patched output is cached in memory and rebuilt only when the bundle
+// source or any server-side .js file changed on disk (mtime), so patch
+// edits are still picked up on the next browser refresh without a server
+// restart.
+const patchedBundleCache = new Map(); // pathname -> { fingerprint, buf }
+function patchedBundleFingerprint(bundleFile) {
+  try {
+    // A fingerprint over every file's mtime (not just the newest one),
+    // so touching any single file — even to an older timestamp —
+    // invalidates the cache.
+    const parts = [`bundle:${fs.statSync(bundleFile).mtimeMs}`];
+    for (const name of fs.readdirSync(__dirname).sort()) {
+      if (!name.endsWith('.js')) continue;
+      try {
+        parts.push(`${name}:${fs.statSync(path.join(__dirname, name)).mtimeMs}`);
+      } catch { /* ignore unreadable files */ }
+    }
+    return parts.join('|');
+  } catch {
+    return ''; // fall back to re-patching every time
+  }
+}
+function getCachedPatchedBundle(pathname, fingerprint) {
+  const entry = patchedBundleCache.get(pathname);
+  if (!entry || entry.fingerprint !== fingerprint) return null;
+  return entry.buf;
+}
+function setCachedPatchedBundle(pathname, fingerprint, buf) {
+  patchedBundleCache.set(pathname, { fingerprint, buf });
+}
+
 function serveStatic(req, res, url) {
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); }
@@ -10654,6 +10691,13 @@ function serveStatic(req, res, url) {
     }
     const activeOfficial42BundlePath = clientBundlePath(CLIENT_ASSET_VERSION);
     if (CLIENT_PROTOCOL_VERSION === '4.2.0.0' && pathname === activeOfficial42BundlePath) {
+      const bundleFingerprint = patchedBundleFingerprint(filename);
+      const cachedBundle = getCachedPatchedBundle(pathname, bundleFingerprint);
+      if (cachedBundle) {
+        headers['Content-Length'] = cachedBundle.length;
+        res.writeHead(200, headers);
+        return res.end(cachedBundle);
+      }
       return fs.readFile(filename, (readError, source) => {
         if (readError) return sendJson(res, 500, { error: 'Could not read the 4.2 game client bundle' });
         try {
@@ -10740,6 +10784,7 @@ function serveStatic(req, res, url) {
           const activeBundle = Buffer.from(patchWarfieldClientBundle(patchAutoFightClientBundle(patchMountSpeedClientBundle(
             patchMultiplayerCampaignBlitzClientBundle(persistentBundle.toString('utf8')),
           ))));
+          setCachedPatchedBundle(pathname, bundleFingerprint, activeBundle);
           headers['Content-Length'] = activeBundle.length;
           res.writeHead(200, headers);
           return res.end(activeBundle);
@@ -10752,6 +10797,13 @@ function serveStatic(req, res, url) {
     if (pathname === clientBundlePath(CLIENT_ASSET_VERSION)
       || pathname === '/js/bundle_release-6938732abd.js'
       || pathname === '/js/bundle_release-bfda791c87.js') {
+      const legacyFingerprint = patchedBundleFingerprint(filename);
+      const cachedLegacyBundle = getCachedPatchedBundle(pathname, legacyFingerprint);
+      if (cachedLegacyBundle) {
+        headers['Content-Length'] = cachedLegacyBundle.length;
+        res.writeHead(200, headers);
+        return res.end(cachedLegacyBundle);
+      }
       return fs.readFile(filename, (readError, source) => {
         if (readError) return sendJson(res, 500, { error: 'Could not read the bundled game client' });
         let patched;
@@ -10906,6 +10958,7 @@ function serveStatic(req, res, url) {
           console.error('Could not apply the local tutorial handoff patch:', patchError.message);
           return sendJson(res, 500, { error: 'Could not apply the local tutorial handoff patch' });
         }
+        setCachedPatchedBundle(pathname, legacyFingerprint, patched);
         headers['Content-Length'] = patched.length;
         res.writeHead(200, headers);
         return res.end(patched);
