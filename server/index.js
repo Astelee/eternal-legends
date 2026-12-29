@@ -1022,6 +1022,8 @@ const {
 } = require('./troops');
 const { applyPawnSpecialConversion, applyPawnSpecialRequest } = require('./pawn-special-abilities');
 const {
+  DINAH_CAMPAIGN_NODE_ID,
+  isDinahFollowing,
   tutorialDinahFollowPayload,
 } = require('./tutorial-companion');
 const {
@@ -9465,8 +9467,15 @@ function maybeRefreshTutorialPortalNodeList(session, account, clientId) {
     refreshSent: Boolean(session.localTutorialPortalRefreshSent),
   })) return false;
   session.localTutorialPortalRefreshSent = true;
+  // The refresh exists only to light the portal ball (drop the dead Bear
+  // from the list). Dinah must NOT be re-sent here: she is already on the
+  // client from the map-entry 127, and the client merges 127 lists across
+  // refreshes and retains cached sprites — re-sending her node renders a
+  // second Dinah standing next to the first, neither following the player.
   sendGamePacket(session, 127, gameProto.campaign.CampaignNodeListMsg, {
-    node: campaignNodesForAccount(account).map(campaignNodePayload),
+    node: campaignNodesForAccount(account)
+      .filter((row) => Number(row.Id) !== DINAH_CAMPAIGN_NODE_ID)
+      .map(campaignNodePayload),
   }, clientId);
   addEvent('tutorial-portal-node-list-refreshed', {
     userId: account.userId,
@@ -18175,16 +18184,19 @@ function campaignNodesForAccount(
   const completed = completedCampaignNodeIds(account);
   const nodes = tutorialAllCampaignNodes.filter((row) => Number(row.CampaignId) === Number(mapId)
     && shouldExposeTutorialCampaignNode(row, mapId)
-    && !completed.has(Number(row.Id)));
-  // Dinah is NOT a map node on the second scene: she reaches the client
-  // only as the native escort follower (4124 NPCFollowMsg, sent on map
-  // entry). She used to be pushed into this list as well, as a stationary
-  // node 3 cells behind the spawn — and the bundled campaign controller
-  // treated her as an arrival target: it reported "arrival at Dinah" about
-  // once a second while she trailed the player, and every report stopped
-  // the auto-path to the Bear, so the walk to the first Bear took a minute
-  // and the player stood stuck while Dinah wandered off on her own. The
-  // 4124 packet alone renders her and makes her follow.
+    && !completed.has(Number(row.Id))
+    // Once Dinah is rescued she follows the player (4124 escort packet)
+    // and must NOT be in the node list as a stationary node: the client
+    // merges 127 lists across refreshes and retains cached sprites, so a
+    // re-sent Dinah node renders a second Dinah, and the stationary node
+    // is treated as an arrival target that stops the walk to the portal.
+    && !(Number(row.Id) === DINAH_CAMPAIGN_NODE_ID && isDinahFollowing(account)));
+  // Dinah is NOT a map node once she follows: she reaches the client only
+  // as the native escort follower (4124 NPCFollowMsg, sent on map entry
+  // and at the rescue). Before the rescue she IS a stationary node on the
+  // first scene, standing by the Bear — the client treats her as an
+  // arrival target there, which is what the rescue walk needs. After the
+  // rescue the 4124 packet alone renders her and makes her follow.
   return nodes;
 }
 
@@ -56738,7 +56750,41 @@ function handleGamePacket(session, packet) {
           session.localTutorialDinahRescueHandled = true;
           const queued = queueTutorialDialogues(session, account, [3, 4]);
           if (queued.length) flushTutorialDialoguesForScene(session, account, packet.clientId);
+          // Dinah is rescued: she stops being a stationary map node and
+          // starts following the player. Destroy the stationary sprite
+          // (128 state 8 — the same update that removes a defeated
+          // monster) and start the native escort follow (4124) so there
+          // is exactly one Dinah and she trails the player to the portal
+          // instead of standing there as an arrival target that stops
+          // the walk. Persist the flag so map re-entries also exclude
+          // her from the 127 and re-send the follow packet instead.
+          account.gameState = { ...(account.gameState || {}), tutorialDinahFollowing: true };
           markTutorialNodeVisited(account, nodeId);
+          const rescuedDinahTemplate = tutorialAllCampaignNodes
+            .find((row) => Number(row.Id) === DINAH_CAMPAIGN_NODE_ID);
+          sendGamePacket(session, 128, gameProto.campaign.CampaignNodeUpdateMsg, {
+            nodeId: DINAH_CAMPAIGN_NODE_ID,
+            nodeState: 8,
+            sonType: Number(rescuedDinahTemplate && rescuedDinahTemplate.SonType) || 0,
+            visitUserIds: [],
+            visitServerName: [],
+            leftFightingTime: 0,
+          }, packet.clientId);
+          const rescuedDinahFollow = tutorialDinahFollowPayload(
+            account, localMapId, rescuedDinahTemplate,
+            session.localTutorialPosition || { x: Number(node.FixX), y: Number(node.FixY) },
+          );
+          if (rescuedDinahFollow) {
+            sendGamePacket(session, 4124, gameProto.campaign.NPCFollowMsg, rescuedDinahFollow, packet.clientId);
+            addEvent('tutorial-dinah-follow-started', {
+              userId: account.userId,
+              mapId: localMapId,
+              escortId: rescuedDinahFollow.escortId,
+              followId: rescuedDinahFollow.followId,
+              curPosX: rescuedDinahFollow.curPosX,
+              curPosY: rescuedDinahFollow.curPosY,
+            });
+          }
           addEvent('tutorial-dinah-rescue', {
             userId: account.userId,
             nodeId,
