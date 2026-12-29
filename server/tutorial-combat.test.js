@@ -16,8 +16,6 @@ const {
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
-  TUTORIAL_BATTLE_CRIT_PITY_ATTACKS,
-  resolveTutorialBattleCrit,
 } = require('./tutorial-combat');
 
 const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
@@ -108,35 +106,36 @@ test('critical-hit chance rises with net ForceHit and stays inside 2%-35%', () =
   const closeTo = (actual, expected) => {
     assert.ok(Math.abs(actual - expected) < 1e-9, `expected ${actual} to be close to ${expected}`);
   };
-  // Base 5% with no net ForceHit.
-  closeTo(tutorialBattleCritChance(0, 0), 0.05);
-  closeTo(tutorialBattleCritChance(100, 100), 0.05);
-  // +1% per 150 net ForceHit: 1500 net -> 15%.
-  closeTo(tutorialBattleCritChance(1500, 0), 0.15);
+  // Chances are in percent now (5 = 5%). Base 5% with no net ForceHit.
+  closeTo(tutorialBattleCritChance(0, 0), 5);
+  closeTo(tutorialBattleCritChance(100, 100), 5);
+  // +1% per 150 net ForceHit (ForceHit - CriticalResistance): 1500 net -> 15%.
+  closeTo(tutorialBattleCritChance(1500, 0), 15);
   // A well-geared hero (3000 net) crits ~25%.
-  closeTo(tutorialBattleCritChance(3000, 0), 0.25);
-  // Tenacity reduces the net; a huge Tenacity gap floors at 2%, never 0.
-  closeTo(tutorialBattleCritChance(100, 10000), 0.02);
+  closeTo(tutorialBattleCritChance(3000, 0), 25);
+  // CriticalResistance reduces the net; a huge resistance gap floors at
+  // 2%, never 0.
+  closeTo(tutorialBattleCritChance(100, 10000), 2);
   // A huge ForceHit advantage caps at 35%, never near-always.
-  closeTo(tutorialBattleCritChance(100000, 0), 0.35);
+  closeTo(tutorialBattleCritChance(100000, 0), 35);
   // Negative inputs are treated as 0.
-  closeTo(tutorialBattleCritChance(-50, -50), 0.05);
+  closeTo(tutorialBattleCritChance(-50, -50), 5);
 });
 
 test('critical-hit chance can be overridden by environment for tuning and tests', () => {
   const previous = process.env.WARTUNE_BATTLE_CRIT_CHANCE;
   try {
     process.env.WARTUNE_BATTLE_CRIT_CHANCE = '1';
-    assert.equal(tutorialBattleCritChance(0, 0), 1);
+    assert.equal(tutorialBattleCritChance(0, 0), 100);
     process.env.WARTUNE_BATTLE_CRIT_CHANCE = '0';
     assert.equal(tutorialBattleCritChance(3000, 0), 0);
     process.env.WARTUNE_BATTLE_CRIT_CHANCE = '0.5';
-    assert.equal(tutorialBattleCritChance(0, 0), 0.5);
+    assert.equal(tutorialBattleCritChance(0, 0), 50);
     // Out-of-range or non-numeric values fall back to the formula.
     process.env.WARTUNE_BATTLE_CRIT_CHANCE = '2';
-    assert.equal(tutorialBattleCritChance(0, 0), 0.05);
+    assert.equal(tutorialBattleCritChance(0, 0), 5);
     process.env.WARTUNE_BATTLE_CRIT_CHANCE = 'not-a-number';
-    assert.equal(tutorialBattleCritChance(0, 0), 0.05);
+    assert.equal(tutorialBattleCritChance(0, 0), 5);
   } finally {
     if (previous === undefined) delete process.env.WARTUNE_BATTLE_CRIT_CHANCE;
     else process.env.WARTUNE_BATTLE_CRIT_CHANCE = previous;
@@ -160,62 +159,16 @@ test('critical-hit multiplier defaults to 1.5x and honours the environment overr
   }
 });
 
-test('critical-hit pity guarantees a crit after four straight non-crit hero attacks', () => {
-  // A fresh hero (ForceHit 100 vs 0 Tenacity) sits at ~5.7%: with a roll
-  // that always misses, the drought climbs one per attack and the fifth
-  // attack is a guaranteed crit, so the player sees one within a few
-  // short tutorial battles instead of never.
-  assert.equal(TUTORIAL_BATTLE_CRIT_PITY_ATTACKS, 4);
+test('no crit pity timer exists anymore: four straight misses do not force a crit', () => {
+  // The pity timer (commit 16008c4) was artificial and is removed: crit
+  // depends only on ForceHit vs CriticalResistance. A fresh hero
+  // (ForceHit 100 vs 0 CriticalResistance) sits at ~5.67%, so a roll that
+  // always misses never crits, however many attacks pass.
   const neverCrits = () => 0.99;
-  let state = resolveTutorialBattleCrit(100, 0, 0, neverCrits);
-  assert.deepEqual(state, { isCrit: false, chance: 0.05666666666666667, drought: 1, pitied: false });
-  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
-  assert.equal(state.drought, 2);
-  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
-  assert.equal(state.drought, 3);
-  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
-  assert.equal(state.drought, 4);
-  // Fifth attack: pity fires even though the roll would miss.
-  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
-  assert.deepEqual(state, { isCrit: true, chance: 1, drought: 0, pitied: true });
-});
-
-test('critical-hit pity resets on a natural crit and ignores bad drought values', () => {
-  // A natural crit resets the drought to zero.
-  assert.deepEqual(
-    resolveTutorialBattleCrit(3000, 0, 3, () => 0.01),
-    { isCrit: true, chance: 0.25, drought: 0, pitied: false },
-  );
-  // A natural miss below the pity threshold just climbs the drought.
-  assert.deepEqual(
-    resolveTutorialBattleCrit(100, 0, 1, () => 0.99).drought,
-    2,
-  );
-  // Negative, missing or non-numeric drought reads as zero.
-  assert.equal(resolveTutorialBattleCrit(100, 0, -5, () => 0.99).drought, 1);
-  assert.equal(resolveTutorialBattleCrit(100, 0, undefined, () => 0.99).drought, 1);
-  assert.equal(resolveTutorialBattleCrit(100, 0, 'junk', () => 0.99).drought, 1);
-});
-
-test('critical-hit pity does not override a forced environment chance', () => {
-  const previous = process.env.WARTUNE_BATTLE_CRIT_CHANCE;
-  try {
-    // Forced 0 stays 0 even past the pity threshold (the wire tests rely
-    // on this), and forced 1 still crits and resets the drought.
-    process.env.WARTUNE_BATTLE_CRIT_CHANCE = '0';
-    assert.deepEqual(
-      resolveTutorialBattleCrit(100, 0, 99, () => 0.01),
-      { isCrit: false, chance: 0, drought: 100, pitied: false },
-    );
-    process.env.WARTUNE_BATTLE_CRIT_CHANCE = '1';
-    assert.deepEqual(
-      resolveTutorialBattleCrit(100, 0, 99, () => 0.99),
-      { isCrit: true, chance: 1, drought: 0, pitied: false },
-    );
-  } finally {
-    if (previous === undefined) delete process.env.WARTUNE_BATTLE_CRIT_CHANCE;
-    else process.env.WARTUNE_BATTLE_CRIT_CHANCE = previous;
+  for (let index = 0; index < 10; index += 1) {
+    assert.equal(rollTutorialBattleCrit(100, 0, neverCrits).isCrit, false);
   }
+  assert.equal(rollTutorialBattleCrit(100, 0, neverCrits).chance, 5 + 100 / 150);
 });
 
 test('critical-hit rolls follow the computed chance over many attempts', () => {
@@ -236,7 +189,7 @@ test('critical-hit rolls follow the computed chance over many attempts', () => {
     if (rollTutorialBattleCrit(0, 0, deterministicRandom).isCrit) crits += 1;
   }
   assert.equal(crits, 5);
-  // The roll reports the chance it used.
-  assert.deepEqual(rollTutorialBattleCrit(3000, 0, () => 0.99), { isCrit: false, chance: 0.25 });
-  assert.deepEqual(rollTutorialBattleCrit(3000, 0, () => 0.01), { isCrit: true, chance: 0.25 });
+  // The roll reports the chance it used (in percent).
+  assert.deepEqual(rollTutorialBattleCrit(3000, 0, () => 0.99), { isCrit: false, chance: 25 });
+  assert.deepEqual(rollTutorialBattleCrit(3000, 0, () => 0.01), { isCrit: true, chance: 25 });
 });

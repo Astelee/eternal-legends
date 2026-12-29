@@ -4,6 +4,11 @@
 //  - Fix 1 (crit): with WARTUNE_BATTLE_CRIT_CHANCE=1 the idle normal attack
 //    carries extraData=1 on its damage (the client's crit/"havoc" flag) and
 //    logs a tutorial-battle-critical-hit event; with chance=0 it carries 0.
+//  - Fix 1b (block): with WARTUNE_BATTLE_BLOCK_CHANCE=1 the idle normal
+//    attack carries parry=true on its damage (the client's block flag),
+//    deals half damage, and logs a tutorial-battle-block event; with
+//    chance=0 it carries parry=false. The old crit pity timer is gone:
+//    no seeded drought can force a crit anymore.
 //  - Fix 2 (wrong skill): tapping a rage skill the hero cannot afford
 //    (10811 costs 10 rage, hero starts at 0) now gets a HeroOrderMsg (75)
 //    with result=1 and a tutorial-battle-action-rejected event naming the
@@ -129,12 +134,9 @@ async function waitForEvent(databasePath, child, getOutput, predicate, label) {
 // The caller owns closing the socket and killing the child (via `cleanup`).
 // extraEnv may carry `seedTutorialBlessing: true` (not a server env var):
 // it sets gameState.tutorialBlessingGranted on the test account so the
-// hero also knows the follow-up skill 10811. `seedHeroCritDrought: N`
-// sets gameState.heroCritDrought so the pity timer can be driven
-// end-to-end: with the drought at the threshold the next hero attack
-// must crit on the wire even though the random roll would miss.
+// hero also knows the follow-up skill 10811.
 async function startTutorialBattle(t, extraEnv) {
-  const { seedTutorialBlessing, seedHeroCritDrought, ...serverEnv } = extraEnv || {};
+  const { seedTutorialBlessing, ...serverEnv } = extraEnv || {};
   const tempRoot = createTestWorkspace(t, 'battle-crit-rejection');
   const dataDir = path.join(tempRoot, 'data');
   const logDir = path.join(tempRoot, 'logs');
@@ -208,7 +210,7 @@ async function startTutorialBattle(t, extraEnv) {
   assert.ok(account);
   assert.equal(account.userId, 2, 'the test character uses the second account ID');
 
-  if (seedTutorialBlessing || seedHeroCritDrought !== undefined) {
+  if (seedTutorialBlessing) {
     // Unlock the Dinah follow-up skill (10811) on the test account so the
     // hero knows a rage-costing skill. The battle setup re-reads the
     // gameState, mirroring the gear/skill seeding in
@@ -219,9 +221,6 @@ async function startTutorialBattle(t, extraEnv) {
         .get(account.userId);
       const gameState = JSON.parse(row.game_state || '{}');
       if (seedTutorialBlessing) gameState.tutorialBlessingGranted = true;
-      if (seedHeroCritDrought !== undefined) {
-        gameState.heroCritDrought = Math.max(0, Math.floor(Number(seedHeroCritDrought) || 0));
-      }
       setupDb.prepare('UPDATE accounts SET game_state = ? WHERE user_id = ?')
         .run(JSON.stringify(gameState), account.userId);
     } finally {
@@ -327,7 +326,7 @@ test('a forced critical hit carries extraData=1 on the wire', {
         && Number(details.skillId) === 10000,
       'server critical-hit event for the hero normal attack');
     assert.equal(Number(critEvent.skillId), 10000);
-    assert.equal(Number(critEvent.chance), 1);
+    assert.equal(Number(critEvent.chance), 100, 'forced crit chance is 100%');
     assert.deepEqual(session.packetErrors, []);
   } finally {
     await session.cleanup(session.socket);
@@ -360,14 +359,72 @@ test('a forced non-critical hit carries extraData=0 on the wire', {
   }
 });
 
-test('a hero at the pity threshold crits on the next attack without a forced chance', {
+test('a forced block carries parry=true and halves the damage on the wire', {
+  timeout: 60000,
+}, async (t) => {
+  // Crit is forced off in both sessions so the comparison is deterministic:
+  // base damage is the same fresh-hero normal attack, and only the block
+  // differs. The blocked session must deal exactly floor(unblocked / 2).
+  const blocked = await startTutorialBattle(t, {
+    WARTUNE_BATTLE_CRIT_CHANCE: '0', WARTUNE_BATTLE_BLOCK_CHANCE: '1',
+  });
+  const unblocked = await startTutorialBattle(t, {
+    WARTUNE_BATTLE_CRIT_CHANCE: '0', WARTUNE_BATTLE_BLOCK_CHANCE: '0',
+  });
+  try {
+    const idleAttack = async (session) => {
+      await session.waitForEvent(
+        (name, details) => name === 'tutorial-battle-idle-auto-action'
+          && Number(details.userId) === session.account.userId
+          && details.battleId === session.battle.battleId,
+        'automatic normal attack for an idle turn');
+      await session.waitForPackets((packets) => packets.some((packet) => {
+        if (packet.code !== 153) return false;
+        const attack = gameProto.battle.AttackOrderMsg.decode(packet.body);
+        return attack.battleId === session.battle.battleId && Number(attack.orderId) === 10000;
+      }), 'normal attack packet from idle turn');
+      return findAttackOrder(session.received, session.battle.battleId, 10000);
+    };
+    const blockedAttack = await idleAttack(blocked);
+    assert.ok(blockedAttack, 'the blocked idle normal attack reached the client');
+    assert.ok(blockedAttack.damages.length > 0, 'the attack damaged a target');
+    assert.equal(blockedAttack.damages[0].parry, true,
+      'a blocked hit sets the client parry flag on its damage');
+    assert.equal(Number(blockedAttack.damages[0].extraData), 0,
+      'a blocked non-crit leaves the crit flag clear');
+    const blockEvent = await blocked.waitForEvent(
+      (name, details) => name === 'tutorial-battle-block'
+        && Number(details.userId) === blocked.account.userId
+        && details.battleId === blocked.battle.battleId
+        && Number(details.skillId) === 10000,
+      'server block event for the hero normal attack');
+    assert.equal(Number(blockEvent.chance), 100, 'forced block chance is 100%');
+    const plainAttack = await idleAttack(unblocked);
+    assert.ok(plainAttack, 'the unblocked idle normal attack reached the client');
+    assert.ok(plainAttack.damages.length > 0, 'the attack damaged a target');
+    assert.equal(plainAttack.damages[0].parry, false,
+      'an unblocked hit leaves the client parry flag clear');
+    assert.ok(Number(plainAttack.damages[0].damageValue) > 0);
+    assert.equal(
+      Number(blockedAttack.damages[0].damageValue),
+      Math.floor(Number(plainAttack.damages[0].damageValue) / 2),
+      'a blocked hit deals exactly half the unblocked damage');
+    assert.deepEqual(blocked.packetErrors, []);
+    assert.deepEqual(unblocked.packetErrors, []);
+  } finally {
+    await blocked.cleanup(blocked.socket);
+    await unblocked.cleanup(unblocked.socket);
+  }
+});
+
+test('no seeded drought can force a crit anymore: the pity timer is gone', {
   timeout: 30000,
 }, async (t) => {
-  // No WARTUNE_BATTLE_CRIT_CHANCE override: the natural ~5% roll would
-  // almost certainly miss, but the seeded drought (4 straight non-crit
-  // hero attacks) makes the pity fire, so the idle normal attack must
-  // carry extraData=1 and the crit event must say it was pitied.
-  const session = await startTutorialBattle(t, { seedHeroCritDrought: 4 });
+  // The old pity timer guaranteed a crit after 4 straight non-crit hero
+  // attacks. It was artificial and is removed: with crit forced off, the
+  // idle normal attack must not crit even if the account carries a stale
+  // heroCritDrought value in its gameState.
+  const session = await startTutorialBattle(t, { WARTUNE_BATTLE_CRIT_CHANCE: '0' });
   try {
     await session.waitForEvent(
       (name, details) => name === 'tutorial-battle-idle-auto-action'
@@ -382,15 +439,8 @@ test('a hero at the pity threshold crits on the next attack without a forced cha
     const attack = findAttackOrder(session.received, session.battle.battleId, 10000);
     assert.ok(attack, 'the idle normal attack reached the client');
     assert.ok(attack.damages.length > 0, 'the attack damaged a target');
-    assert.equal(Number(attack.damages[0].extraData), 1,
-      'the pity crit sets the client crit flag (extraData bit 0) on its damage');
-    const critEvent = await session.waitForEvent(
-      (name, details) => name === 'tutorial-battle-critical-hit'
-        && Number(details.userId) === session.account.userId
-        && details.battleId === session.battle.battleId
-        && Number(details.skillId) === 10000,
-      'server critical-hit event for the pity attack');
-    assert.equal(critEvent.pitied, true, 'the crit came from the pity timer, not the roll');
+    assert.equal(Number(attack.damages[0].extraData), 0,
+      'a forced-off crit stays off with no pity timer to rescue it');
     assert.deepEqual(session.packetErrors, []);
   } finally {
     await session.cleanup(session.socket);

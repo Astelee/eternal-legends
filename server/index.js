@@ -493,8 +493,18 @@ const {
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
-  resolveTutorialBattleCrit,
 } = require('./tutorial-combat');
+const {
+  combatStatsFromTemplate,
+  combatStatsFromHeroSheet,
+  combatStatsFromGuardPayload,
+  combatStatsFromActor,
+  emptyCombatModifiers,
+  sumStatusModifier,
+  rollCrit,
+  rollBlock,
+  blockDamageMultiplier,
+} = require('./combat-mechanics');
 const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds, tutorialSecondSkill } = require('./tutorial-skills');
 const {
   PASSIVE_STAT_KEYS,
@@ -16924,7 +16934,10 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0) {
   const seen = new Set();
   // 305 is intentionally omitted from passive state: the live battle loop
   // needs an originating strike to calculate its per-tick value.
-  const supportedAttackTypes = new Set([14, 15, 20, 34, 38, 39, 43]);
+  // 16 = Crit Rate, 17 = Crit DMG, 31 = Chance of Receiving Crit Hit and
+  // 43 = Block Rate are the combat-mechanics modifiers from the original
+  // buffer table; they are stored here so the central core can read them.
+  const supportedAttackTypes = new Set([14, 15, 16, 17, 20, 31, 34, 38, 39, 43]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
     const skill = skillTemplates.get(skillId);
@@ -16982,6 +16995,12 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0) {
         status.remainingTriggers = Number.MAX_SAFE_INTEGER;
       }
       if (attackType === 43) status.valueAdd = Number(template.AttackValue) || 0;
+      // Crit Rate (16) and Chance of Receiving Crit Hit (31) are
+      // AttackValue-based like Block Rate (43); Crit DMG (17) is
+      // ValuePercent-based and already rides on valuePercent.
+      if (attackType === 16 || attackType === 31) {
+        status.valueAdd = Number(template.AttackValue) || 0;
+      }
       if (attackType === 305) status.remainingTriggers = Number.MAX_SAFE_INTEGER;
       activeStatuses.push(status);
     }
@@ -17270,6 +17289,7 @@ function heroInfoPayload(account, options = {}) {
     defensePenetration: total('DefensePenetration'),
     criticalResistance: total('CriticalResistance'),
     parryResistance: total('ParryResistance'),
+    parryPenetration: total('ParryPenetration'),
   };
 }
 
@@ -17288,7 +17308,8 @@ function simpleHeroDetailPayload(account) {
     'powerPoint', 'agilityPoint', 'intellectPoint', 'captainPoint', 'physiquePoint',
     'skillIndex', 'isActiveSecond', 'isActiveThird', 'headId', 'fireResi', 'waterResi', 'electResi',
     'windResi', 'darkResi', 'lightResi', 'reduceResi', 'totalStrength', 'baseStrength',
-    'totalTenacity', 'baseTenacity',
+    'totalTenacity', 'baseTenacity', 'defensePenetration', 'criticalResistance',
+    'parryResistance', 'parryPenetration',
   ];
   const payload = Object.fromEntries(fields.map((field) => [field, hero[field]]));
   const state = account.gameState || {};
@@ -17316,6 +17337,10 @@ function simpleHeroPropertyPayload(account) {
     conat: hero.totalConatArmy,
     strength: hero.totalStrength,
     tenacity: hero.totalTenacity,
+    defensePenetration: hero.defensePenetration,
+    criticalResistance: hero.criticalResistance,
+    parryResistance: hero.parryResistance,
+    parryPenetration: hero.parryPenetration,
   };
 }
 
@@ -20564,6 +20589,13 @@ function guardBattlePayloadFor(account, guard, position) {
     parry: stat(13),
     strength: stat(1),
     tenacity: stat(20),
+    // Crit/block stats for the combat core: attackProps types 24/25 are
+    // CriticalResistance / ParryPenetration in the client's role-stat map.
+    // (Type 20 is labelled "tenacity" here for historical reasons; in the
+    // client map it is ReduceResi, and the client ignores the tenacity
+    // field — combat never reads it.)
+    criticalResistance: stat(24),
+    parryPenetration: stat(25),
     skillId: skillIds,
     awakeningSkillId: awakeningId,
     headId: Number(template.Icon) || account.headId,
@@ -20587,6 +20619,12 @@ function guardActorStateFromPayload(entry) {
     hp: Number(entry && entry.hp) || 1,
     maxHp: Number(entry && entry.maxHp) || 1,
     pos: Number(entry && entry.pos) || 0,
+    // Crit/block stats, carried from the guard payload so the combat core
+    // can resolve the guard as attacker and defender.
+    forceHit: Number(entry && entry.forceHit) || 0,
+    parry: Number(entry && entry.parry) || 0,
+    criticalResistance: Number(entry && entry.criticalResistance) || 0,
+    parryPenetration: Number(entry && entry.parryPenetration) || 0,
     sp: Math.max(0, Number(entry && entry.sp) || 0),
     spMax: Math.max(0, Number(entry && entry.spMax) || 0),
     ragePerAction: Math.max(0, Number(entry && entry.ragePerAction) || 0),
@@ -25668,9 +25706,13 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         level: 1,
       });
       const isImmediateHealBuffer = attackType === 305 && /\b(?:restore|restores|heal|heals)\b/.test(name);
-      if (!isImmediateHealBuffer && [14, 15, 20, 38, 39, 43, 305].includes(attackType)
+      // 16 = Crit Rate, 17 = Crit DMG, 31 = Chance of Receiving Crit Hit:
+      // stored like Block Rate (43) so the combat core can read them.
+      // 16/31 are AttackValue-based, 17 is ValuePercent-based.
+      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 31, 38, 39, 43, 305].includes(attackType)
         && (Number(template.ValuePercent) || [38, 39, 305].includes(attackType)
-          || (attackType === 43 && Number(template.AttackValue)))) {
+          || ((attackType === 43 || attackType === 16 || attackType === 31)
+            && Number(template.AttackValue)))) {
         const validCount = Math.max(1, Number(template.ValidCount) || 1);
         const targetDamage = targets.find((result) => Number(result.livingId) === targetId);
         const status = {
@@ -25679,7 +25721,8 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           targetId,
           attackType,
           valuePercent: Number(template.ValuePercent),
-          ...(attackType === 43 ? { valueAdd: Number(template.AttackValue) || 0 } : {}),
+          ...((attackType === 43 || attackType === 16 || attackType === 31)
+            ? { valueAdd: Number(template.AttackValue) || 0 } : {}),
           expiresRound: Number(battle.round) + validCount - 1,
         };
         if (attackType === 38) status.remainingUses = 1;
@@ -25782,47 +25825,95 @@ function advanceBattleTalentSealOrder(account, battle, skillId) {
   return nextOrder;
 }
 
-// Critical-hit stats for a single attack. The hero's ForceHit/Tenacity come
-// from the full hero sheet (cached on the battle so it is computed once per
-// fight); enemies and troops read their template ForceHit, and the defender's
-// Tenacity comes from the first damaging target (the hero's Physique when
-// the hero is the target, the pawn template's Physique for enemy targets —
-// pawn templates carry no Physique, so enemy Tenacity is effectively 0).
-// Anything unresolvable falls back to 0, which yields the base crit chance.
-function tutorialBattleCritStatsForAttack(account, battle, attackerType, attackerTemplate, targets) {
-  let forceHit = 0;
-  let tenacity = 0;
-  if (attackerType === 'hero') {
-    if (!battle.heroCritStats) {
-      const hero = heroInfoPayload(account) || {};
-      battle.heroCritStats = {
-        forceHit: Math.max(0, Number(hero.totalForceHit) || 0),
-        tenacity: Math.max(0, Number(hero.totalTenacity) || 0),
-      };
-    }
-    forceHit = Number(battle.heroCritStats.forceHit) || 0;
-  } else {
-    forceHit = Math.max(0, Number(attackerTemplate && attackerTemplate.ForceHit) || 0);
+// Combat-mechanics stats for a single attack (server/combat-mechanics.js).
+//
+// The attacker and each defender resolve their ForceHit / Parry /
+// CriticalResistance / ParryResistance / ParryPenetration from their OWN
+// data, by entity kind:
+// - hero: the full hero sheet (heroInfoPayload) + the active battle sylph's
+//   passive skills, cached on the battle (battle.heroCombatStats).
+// - troop / enemy pawn: the pawn template (ForceHit, Parry,
+//   CriticalResistance, ParryPenetration all exist on it).
+// - enemy hero-template boss: the hero template, looked up in
+//   playerTemplates — the old code only looked in pawnTemplates, so a boss
+//   always read as 0 for every stat.
+// - guard (player or enemy): the guard payload's forceHit/parry (attackProps
+//   types 12/13) plus criticalResistance/parryPenetration (types 24/25).
+// - sylph driver: pet templates carry no crit/block attributes, so a sylph
+//   resolves to all zeros.
+// Tenacity is NOT read anywhere: pawns have no Tenacity field, the 4.2
+// client never uses it, and CriticalResistance is the real crit resistance.
+// Anything unresolvable falls back to 0.
+function battleHeroCombatStats(account, battle) {
+  if (!battle.heroCombatStats) {
+    battle.heroCombatStats = combatStatsFromHeroSheet(
+      heroInfoPayload(account) || {}, battle.sylphPassiveStats || {});
   }
-  const firstTarget = Array.isArray(targets)
-    ? targets.find((target) => target && !target.isHeal) || null : null;
-  if (firstTarget) {
-    if (Number(firstTarget.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID) {
-      if (!battle.heroCritStats) {
-        const hero = heroInfoPayload(account) || {};
-        battle.heroCritStats = {
-          forceHit: Math.max(0, Number(hero.totalForceHit) || 0),
-          tenacity: Math.max(0, Number(hero.totalTenacity) || 0),
-        };
+  return battle.heroCombatStats;
+}
+
+function battleAttackerCombatStats(account, battle, attackerType, attackerTemplate) {
+  if (attackerType === 'hero') return battleHeroCombatStats(account, battle);
+  if (attackerType === 'guard') return combatStatsFromGuardPayload(battle.guardActor || {});
+  if (attackerType === 'sylph') return combatStatsFromActor(null);
+  // Troops, enemy pawns, hero-template bosses and enemy guards all carry
+  // their stats on the attacker template resolved by tutorialBattleAttack
+  // (pawn template, hero template, or the enemy-guard inline template,
+  // which now carries forceHit/parry/criticalResistance/parryPenetration).
+  return combatStatsFromActor(attackerTemplate);
+}
+
+function battleDefenderCombatStats(account, battle, target) {
+  if (!target) return combatStatsFromActor(null);
+  const targetLivingId = Number(target.livingId) || 0;
+  if (targetLivingId === LOCAL_BATTLE_PLAYER_HERO_ID) {
+    return battleHeroCombatStats(account, battle);
+  }
+  if (Number(battle.guardActor && battle.guardActor.livingId) === targetLivingId) {
+    return combatStatsFromGuardPayload(battle.guardActor);
+  }
+  if (Number(battle.sylphActor && battle.sylphActor.livingId) === targetLivingId) {
+    return combatStatsFromActor(null);
+  }
+  const index = Number(target.index);
+  if (index >= 0) {
+    if (target.isEnemy) {
+      const kind = String((battle.enemyTemplateKinds || [])[index] || '');
+      if (kind === 'guard') {
+        const entry = (battle.enemyGuardAttackerTemplates || [])[index];
+        return combatStatsFromGuardPayload(entry || {});
       }
-      tenacity = Number(battle.heroCritStats.tenacity) || 0;
-    } else if (Number(firstTarget.index) >= 0) {
-      const templateId = Number((battle.enemyTemplateIds || [])[Number(firstTarget.index)]) || 0;
-      const template = templateId > 0 ? pawnTemplates.get(templateId) : null;
-      tenacity = Math.max(0, Number(template && template.Physique) || 0);
+      const templateId = Number((battle.enemyTemplateIds || [])[index]) || 0;
+      const template = templateId > 0
+        ? (kind === 'hero'
+          ? playerTemplates.find((row) => Number(row.TemplateId) === templateId) || null
+          : pawnTemplates.get(templateId))
+        : null;
+      return combatStatsFromTemplate(template);
     }
+    // Ally troop (an enemy attacker hitting a troop, or a confused ally).
+    const templateId = Number((battle.allyTemplateIds || [])[index]) || 0;
+    return combatStatsFromTemplate(templateId > 0 ? pawnTemplates.get(templateId) : null);
   }
-  return { forceHit, tenacity };
+  return combatStatsFromActor(null);
+}
+
+// Skill-buffer modifiers for one strike (original buffer table,
+// AttackType 16/17/31/43). Crit Rate (16) and Crit DMG (17) sit on the
+// ATTACKER; Chance of Receiving Crit Hit (31) and Block Rate (43) sit on
+// the DEFENDER. All are additive percentage points except Crit DMG, which
+// scales the crit multiplier.
+function battleCombatModifiers(battle, attackerLivingId, defenderLivingId) {
+  const modifiers = emptyCombatModifiers();
+  modifiers.critRateMod = sumStatusModifier(
+    tutorialBattleActiveStatuses(battle, attackerLivingId, 16), 'valueAdd');
+  modifiers.critDamageMod = sumStatusModifier(
+    tutorialBattleActiveStatuses(battle, attackerLivingId, 17), 'valuePercent');
+  modifiers.receiveCritMod = sumStatusModifier(
+    tutorialBattleActiveStatuses(battle, defenderLivingId, 31), 'valueAdd');
+  modifiers.blockRateMod = sumStatusModifier(
+    tutorialBattleActiveStatuses(battle, defenderLivingId, 43), 'valueAdd');
+  return modifiers;
 }
 
 function tutorialBattleAttack(
@@ -26460,39 +26551,34 @@ function tutorialBattleAttack(
       livingId: Number(battle.enemyLivingIds[index]) || 0,
       isEnemy: true,
     }));
-  // Critical hit: rolled once per attack from the attacker's ForceHit vs the
-  // first damaging target's Tenacity. A crit multiplies the damage (×1.5 by
-  // default) and is flagged on the damage results so the client renders it
-  // (extraData low bit = the client's "havoc" crit flag). Heals, morphs and
-  // rune percent damage never crit.
+  // Critical hit: rolled once per attack from the attacker's ForceHit vs
+  // the first damaging target's CriticalResistance, through the central
+  // core (server/combat-mechanics.js). A crit multiplies the damage (x1.5
+  // by default, scaled by Crit DMG buffs) and is flagged on the damage
+  // results so the client renders it (extraData low bit = the client's
+  // "havoc" crit flag). Heals, morphs and rune percent damage never crit.
+  // There is no pity timer: crit depends only on attributes and skill
+  // modifiers (see combat-mechanics.js).
   const hasDamagingTarget = !isSylphHeal && !isUnMorphRequest
     && targets.some((target) => target && !target.isHeal);
-  const critStats = hasDamagingTarget
-    ? tutorialBattleCritStatsForAttack(account, battle, attackerType, attackerTemplate, targets)
-    : { forceHit: 0, tenacity: 0 };
-  // The hero rolls with the pity timer: after 4 straight non-crit hero
-  // attacks the next one is a guaranteed crit, so a fresh hero (base ~5%,
-  // one or two attacks per short tutorial battle) actually shows a crit on
-  // screen within a few battles. Troops and enemies roll pure RNG. The
-  // drought counter lives in the account's gameState and is saved at battle
-  // end next to the leftover rage.
-  let critRoll = { isCrit: false, chance: 0 };
+  const firstDamagingTarget = hasDamagingTarget
+    ? targets.find((target) => target && !target.isHeal) || null : null;
+  const attackerCombatStats = hasDamagingTarget
+    ? battleAttackerCombatStats(account, battle, attackerType, attackerTemplate)
+    : null;
+  const firstDefenderCombatStats = firstDamagingTarget
+    ? battleDefenderCombatStats(account, battle, firstDamagingTarget)
+    : null;
+  let critRoll = { isCrit: false, chance: 0, multiplier: 1 };
   if (hasDamagingTarget) {
-    if (attackerType === 'hero') {
-      const drought = Math.max(0, Math.floor(
-        Number(account.gameState && account.gameState.heroCritDrought) || 0));
-      critRoll = resolveTutorialBattleCrit(critStats.forceHit, critStats.tenacity, drought);
-      account.gameState = {
-        ...(account.gameState || {}),
-        heroCritDrought: critRoll.drought,
-      };
-    } else {
-      critRoll = rollTutorialBattleCrit(critStats.forceHit, critStats.tenacity);
-    }
+    const critModifiers = battleCombatModifiers(
+      battle, attackLivingId, Number(firstDamagingTarget.livingId) || 0);
+    critRoll = rollCrit(attackerCombatStats, firstDefenderCombatStats,
+      { modifiers: critModifiers });
   }
   const isCrit = Boolean(critRoll.isCrit);
   if (isCrit) {
-    baseDamage = Math.max(1, Math.floor(baseDamage * tutorialBattleCritMultiplier()));
+    baseDamage = Math.max(1, Math.floor(baseDamage * critRoll.multiplier));
     addEvent('tutorial-battle-critical-hit', {
       userId: Number(account.userId) || 0,
       battleId: String(battle.battleId || ''),
@@ -26500,9 +26586,9 @@ function tutorialBattleAttack(
       round: Number(battle.round) || 0,
       skillId: Number(skillId) || 0,
       chance: Number(critRoll.chance) || 0,
-      forceHit: Number(critStats.forceHit) || 0,
-      tenacity: Number(critStats.tenacity) || 0,
-      pitied: Boolean(critRoll.pitied),
+      forceHit: Number(attackerCombatStats && attackerCombatStats.forceHit) || 0,
+      criticalResistance: Number(firstDefenderCombatStats
+        && firstDefenderCombatStats.criticalResistance) || 0,
     });
   }
   for (const [targetOrder, target] of targets.entries()) {
@@ -26566,9 +26652,41 @@ function tutorialBattleAttack(
       ? baseAttack * sylphHybridHealPercent / 100
       : heroRune && sylphPercentHeal
       ? maxHp * sylphPercentHeal / 100 : rawDamage;
-    const damage = isHealingTarget
+    let damage = isHealingTarget
       ? Math.max(1, Math.floor(unmodifiedHeal * Math.max(0, 1 + percentModifier / 100)))
       : Math.max(1, Math.floor(runeTargetDamage * Math.max(0, 1 + percentModifier / 100)));
+    // Block (Parry): rolled once per target, from the defender's Parry vs
+    // the attacker's ParryPenetration (shielded by the defender's
+    // ParryResistance), through the central core. A blocked hit deals half
+    // damage (WARTUNE_BATTLE_BLOCK_REDUCTION) and is flagged on the damage
+    // result so the client renders it (the `parry` field of the damage
+    // result). Heals, morphs and rune percent damage never block. The
+    // reduction applies before damage-taken triggers and shields, so they
+    // see the blocked amount.
+    let isParry = false;
+    if (!isHealingTarget && !isRunePercentDamage && damage > 0 && hasDamagingTarget) {
+      const defenderCombatStats = battleDefenderCombatStats(account, battle, target);
+      const blockModifiers = battleCombatModifiers(
+        battle, attackLivingId, targetLivingId);
+      const blockRoll = rollBlock(attackerCombatStats, defenderCombatStats,
+        { modifiers: blockModifiers });
+      isParry = Boolean(blockRoll.isParry);
+      if (isParry) {
+        damage = Math.max(1, Math.floor(damage * blockDamageMultiplier()));
+        addEvent('tutorial-battle-block', {
+          userId: Number(account.userId) || 0,
+          battleId: String(battle.battleId || ''),
+          nodeId: Number(battle.nodeId) || 0,
+          round: Number(battle.round) || 0,
+          skillId: Number(skillId) || 0,
+          targetLivingId,
+          chance: Number(blockRoll.chance) || 0,
+          parry: Number(defenderCombatStats.parry) || 0,
+          parryPenetration: Number(attackerCombatStats
+            && attackerCombatStats.parryPenetration) || 0,
+        });
+      }
+    }
     if (!isHealingTarget && damage > 0) {
       consumeDamageTakenTriggers({ battle, targetId: target.livingId, damage });
     }
@@ -26625,6 +26743,10 @@ function tutorialBattleAttack(
       // Only damaging hits crit. The client reads extraData bit 0 as its
       // "havoc" crit flag (red flash + crit-styled number).
       isCrit: Boolean(isCrit && !isHealingTarget),
+      // Only damaging hits block. The client reads the damage result's
+      // `parry` field and renders "Parry" text (crit text is suppressed
+      // when a hit is both crit and parried).
+      isParry: Boolean(isParry && !isHealingTarget),
     });
   }
   for (const result of damageResults) {
@@ -26812,7 +26934,7 @@ function tutorialBattleAttack(
       damageValue: result.damageValue,
       leftValue: result.leftValue,
       extraData: result.isCrit ? 1 : 0,
-      parry: false,
+      parry: Boolean(result.isParry),
       dropInfos: [],
       order: result.order,
       hpLimit: result.hpLimit,
@@ -27599,6 +27721,12 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
             DefaultSkill: Number(defaultAttack && defaultAttack.TemplateId) || 0,
             skillIds: guardActor.skillIds,
             lastSkillId: 0,
+            // Crit/block stats from the guard payload, so enemy guards
+            // roll crits and blocks like any other attacker/defender.
+            forceHit: Number(entry.forceHit) || 0,
+            parry: Number(entry.parry) || 0,
+            criticalResistance: Number(entry.criticalResistance) || 0,
+            parryPenetration: Number(entry.parryPenetration) || 0,
           };
         }),
     } : {}),

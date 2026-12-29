@@ -1,0 +1,457 @@
+'use strict';
+
+// Unit tests for the central combat-mechanics core (server/combat-mechanics.js).
+//
+// These cover the 17 mandatory scenarios from the brief, at the core level,
+// plus the attribute simulations: more ForceHit -> more crits, more
+// CriticalResistance -> fewer crits, more Parry -> real blocks. Every test
+// asserts the final damage multiplier and the wire-facing result fields,
+// not just a boolean.
+//
+// Entity stats use the real template ranges:
+// - fresh hero: ForceHit 100, Parry ~0, CriticalResistance 0.
+// - maxed hero: ForceHit ~3000, Parry ~3000.
+// - common pawn: ForceHit ~722 (median), Parry ~750-1000.
+// - high-resistance pawn: CriticalResistance 1600-4314 (the 22 rows that
+//   carry it), Parry up to 7000.
+// - hero-template boss: ForceHit up to 15900, CriticalResistance up to 10565.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  emptyCombatStats,
+  combatStatsFromTemplate,
+  combatStatsFromHeroSheet,
+  combatStatsFromGuardPayload,
+  combatStatsFromActor,
+  emptyCombatModifiers,
+  sumStatusModifier,
+  critChancePercent,
+  critMultiplier,
+  rollCrit,
+  blockChancePercent,
+  blockDamageMultiplier,
+  rollBlock,
+  resolveAttackMechanics,
+} = require('./combat-mechanics');
+
+const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
+function loadTable(name) {
+  const file = fs.readdirSync(configDir)
+    .find((filename) => filename.startsWith(`${name}-`) && filename.endsWith('.json'));
+  assert.ok(file, `bundled ${name} table is present`);
+  return JSON.parse(fs.readFileSync(path.join(configDir, file), 'utf8'))[name];
+}
+
+const freshHero = { forceHit: 100, parry: 0, criticalResistance: 0, parryResistance: 0, parryPenetration: 0 };
+const maxedHero = { forceHit: 3000, parry: 3000, criticalResistance: 2500, parryResistance: 500, parryPenetration: 2000 };
+const commonPawn = { forceHit: 722, parry: 900, criticalResistance: 0, parryResistance: 0, parryPenetration: 0 };
+const highResistPawn = { forceHit: 722, parry: 1000, criticalResistance: 3000, parryResistance: 0, parryPenetration: 0 };
+const heroBoss = { forceHit: 5000, parry: 4000, criticalResistance: 5000, parryResistance: 0, parryPenetration: 3000 };
+
+const closeTo = (actual, expected, message) => {
+  assert.ok(Math.abs(actual - expected) < 1e-9, message || `expected ${actual} to be close to ${expected}`);
+};
+
+// (1) Player crits a monster: fresh hero vs a common pawn, forced roll.
+test('(1) player crits a monster', () => {
+  const result = rollCrit(freshHero, commonPawn, { randomFn: () => 0.01 });
+  assert.equal(result.isCrit, true);
+  assert.equal(result.multiplier, 1.5);
+  closeTo(result.chance, 5 + 100 / 150);
+  // Final damage: a 100-damage hit becomes 150. The crit and block rolls
+  // share the random stream, so use a sequence: 0.01 crits, 0.99 does not
+  // block.
+  const rolls = [0.01, 0.99];
+  let index = 0;
+  const mechanics = resolveAttackMechanics(freshHero, commonPawn, { randomFn: () => rolls[index++ % rolls.length] });
+  assert.equal(mechanics.isCrit, true);
+  assert.equal(mechanics.isParry, false);
+  assert.equal(Math.floor(100 * mechanics.damageMultiplier), 150);
+});
+
+// (2) Monster crits a player: a pawn with ForceHit 722 vs a fresh hero.
+test('(2) monster crits a player', () => {
+  const result = rollCrit(commonPawn, freshHero, { randomFn: () => 0.01 });
+  assert.equal(result.isCrit, true);
+  closeTo(result.chance, 5 + 722 / 150);
+});
+
+// (3) Player resists a crit: a maxed hero's CriticalResistance vs a pawn.
+test('(3) player resists a crit', () => {
+  // Pawn ForceHit 722 vs hero CriticalResistance 2500: net -1778 -> below
+  // base, floored at 2%. The same roll that crits a fresh hero misses here.
+  closeTo(critChancePercent(commonPawn, maxedHero), 2);
+  assert.equal(rollCrit(commonPawn, maxedHero, { randomFn: () => 0.03 }).isCrit, false);
+  assert.equal(rollCrit(commonPawn, freshHero, { randomFn: () => 0.03 }).isCrit, true);
+});
+
+// (4) Monster resists a crit: a high-resistance pawn vs a fresh hero.
+test('(4) monster resists a crit', () => {
+  // Fresh hero ForceHit 100 vs pawn CriticalResistance 3000: floored at 2%.
+  closeTo(critChancePercent(freshHero, highResistPawn), 2);
+  assert.equal(rollCrit(freshHero, highResistPawn, { randomFn: () => 0.03 }).isCrit, false);
+  // The same hero crits a common pawn (no resistance) on that roll.
+  assert.equal(rollCrit(freshHero, commonPawn, { randomFn: () => 0.03 }).isCrit, true);
+});
+
+// (5) Player blocks a monster attack.
+test('(5) player blocks a monster attack', () => {
+  // Maxed hero Parry 3000 vs pawn: ~20% block, halved damage.
+  closeTo(blockChancePercent(commonPawn, maxedHero), 20);
+  const result = rollBlock(commonPawn, maxedHero, { randomFn: () => 0.05 });
+  assert.equal(result.isParry, true);
+  assert.equal(blockDamageMultiplier(), 0.5);
+  const mechanics = resolveAttackMechanics(commonPawn, maxedHero, { randomFn: () => 0.05 });
+  assert.equal(mechanics.isParry, true);
+  assert.equal(Math.floor(100 * mechanics.damageMultiplier), 50);
+  // A fresh hero (Parry 0) never blocks.
+  assert.equal(blockChancePercent(commonPawn, freshHero), 0);
+  assert.equal(rollBlock(commonPawn, freshHero, { randomFn: () => 0 }).isParry, false);
+});
+
+// (6) Monster blocks a player attack.
+test('(6) monster blocks a player attack', () => {
+  // Common pawn Parry 900 -> 6% block.
+  closeTo(blockChancePercent(freshHero, commonPawn), 6);
+  const result = rollBlock(freshHero, commonPawn, { randomFn: () => 0.02 });
+  assert.equal(result.isParry, true);
+  // Sequence: 0.99 does not crit (5.67% chance), 0.02 blocks.
+  const rolls = [0.99, 0.02];
+  let index = 0;
+  const mechanics = resolveAttackMechanics(freshHero, commonPawn, { randomFn: () => rolls[index++ % rolls.length] });
+  assert.equal(mechanics.isCrit, false);
+  assert.equal(mechanics.isParry, true);
+  assert.equal(Math.floor(100 * mechanics.damageMultiplier), 50);
+});
+
+// (7) Critical-resistance penetration: more ForceHit overcomes resistance.
+// There is no dedicated "CriticalResistance penetration" attribute in the
+// templates (ReduceResi only feeds battle rating, not damage), so the
+// penetration effect is the net ForceHit - CriticalResistance: raising
+// ForceHit restores the crit chance a high resistance took away.
+test('(7) critical-resistance penetration via net ForceHit', () => {
+  closeTo(critChancePercent(freshHero, highResistPawn), 2);
+  closeTo(critChancePercent({ ...freshHero, forceHit: 3000 }, highResistPawn), 5);
+  closeTo(critChancePercent({ ...freshHero, forceHit: 4500 }, highResistPawn), 15);
+  // Simulation: over 100 evenly-spaced rolls, the maxed hero crits the
+  // high-resistance pawn 5 times, the fresh hero only 2.
+  const rolls = Array.from({ length: 100 }, (_, index) => index / 100);
+  const countCrits = (attacker) => {
+    let index = 0;
+    let crits = 0;
+    for (let i = 0; i < 100; i += 1) {
+      if (rollCrit(attacker, highResistPawn, { randomFn: () => rolls[index++ % 100] }).isCrit) crits += 1;
+    }
+    return crits;
+  };
+  assert.equal(countCrits(freshHero), 2);
+  assert.equal(countCrits({ ...freshHero, forceHit: 3000 }), 5);
+  assert.equal(countCrits({ ...freshHero, forceHit: 4500 }), 15);
+});
+
+// (8) Block penetration: ParryPenetration cuts the defender's Parry,
+// shielded by the defender's ParryResistance.
+test('(8) block penetration effect', () => {
+  // Defender Parry 3000, attacker ParryPenetration 2000, no resistance:
+  // effective 1000 -> 6.67%.
+  closeTo(blockChancePercent(
+    { ...commonPawn, parryPenetration: 2000 },
+    { ...maxedHero, parryResistance: 0 },
+  ), 1000 / 150);
+  // Defender ParryResistance 500 shields 500 of that penetration: 1500 -> 10%.
+  closeTo(blockChancePercent(
+    { ...commonPawn, parryPenetration: 2000 },
+    { ...maxedHero, parryResistance: 500 },
+  ), 1500 / 150);
+  // Penetration can never push effective Parry below 0.
+  assert.equal(blockChancePercent(
+    { ...commonPawn, parryPenetration: 99999 }, maxedHero,
+  ), 0);
+  // And ParryResistance can never make the block chance exceed the
+  // unpenetrated value.
+  closeTo(blockChancePercent(
+    { ...commonPawn, parryPenetration: 2000 },
+    { ...maxedHero, parryResistance: 99999 },
+  ), 20);
+});
+
+// (9) Hero-template boss attacks: bosses read their hero-template stats.
+test('(9) hero-template boss attacks and defends with its own template', () => {
+  const fromTemplate = combatStatsFromTemplate({
+    ForceHit: 5000, Parry: 4000, CriticalResistance: 5000, ParryPenetration: 3000,
+  });
+  assert.deepEqual(fromTemplate, heroBoss);
+  // The boss crits a fresh hero often (ForceHit 5000 vs CR 0 -> capped 35%).
+  assert.equal(critChancePercent(heroBoss, freshHero), 35);
+  // The boss blocks a fresh hero often (Parry 4000 -> 26.67%).
+  closeTo(blockChancePercent(freshHero, heroBoss), 4000 / 150);
+  // And the boss resists a fresh hero's crits (CR 5000 -> floored 2%).
+  assert.equal(critChancePercent(freshHero, heroBoss), 2);
+});
+
+// (10) Troop attacks: troops read their pawn template like any attacker.
+test('(10) troop attacks use the pawn template stats', () => {
+  const troop = combatStatsFromTemplate({ ForceHit: 722, Parry: 900 });
+  assert.deepEqual(troop, commonPawn);
+  assert.equal(rollCrit(troop, freshHero, { randomFn: () => 0.01 }).isCrit, true);
+  assert.equal(rollBlock(troop, freshHero, { randomFn: () => 0.01 }).isParry, false);
+  // A troop's attack can be blocked by a hero with Parry.
+  assert.equal(rollBlock(troop, maxedHero, { randomFn: () => 0.01 }).isParry, true);
+});
+
+// (11) Multiplayer battles: the core is entity-based, not mode-based.
+// Every mode resolves through tutorialBattleAttack with the same attacker /
+// defender stats, so a multiplayer hero and a campaign hero with the same
+// stats roll the same chances. This test pins that the resolver takes no
+// mode parameter at all.
+test('(11) multiplayer and campaign battles share the same core', () => {
+  const a = resolveAttackMechanics(freshHero, commonPawn, { randomFn: () => 0.01 });
+  const b = resolveAttackMechanics(freshHero, commonPawn, { randomFn: () => 0.01 });
+  assert.deepEqual(a, b);
+  assert.equal(a.isCrit, true);
+  assert.equal(a.isParry, true); // 0.01 < 6% block chance too
+  assert.equal(Math.floor(100 * a.damageMultiplier), 75); // 100 * 1.5 * 0.5
+});
+
+// (12) Campaign battles: same core, same results as (11).
+test('(12) campaign battles use the same core', () => {
+  // Attacker with no ParryPenetration so the pawn's Parry 1000 survives.
+  const attacker = { ...maxedHero, parryPenetration: 0 };
+  const result = resolveAttackMechanics(attacker, highResistPawn, { randomFn: () => 0.03 });
+  // Net 0 -> base 5%: roll 0.03 crits. Parry 1000 -> 6.67%: roll 0.03 blocks.
+  assert.equal(result.isCrit, true);
+  assert.equal(result.isParry, true);
+  assert.equal(Math.floor(100 * result.damageMultiplier), 75);
+});
+
+// (13) Blitz mode: Blitz is a sweep auto-resolve of cleared campaigns and
+// never resolves per-strike damage, so no crit/block roll exists there.
+// This pins that the core does not invent one: a sweep result carries no
+// per-strike mechanics fields.
+test('(13) blitz mode performs no per-strike resolution', () => {
+  const { startCampaignBlitz } = require('./campaign-blitz');
+  const account = { userId: 1, grade: 160, gameState: { weary: 100 } };
+  const campaign = { CampaignId: 1001, BaseGp: 10, Item: [2030706] };
+  const itemTemplates = new Map([[2030706, { TemplateId: 2030706 }]]);
+  const result = startCampaignBlitz(account, {
+    campaign, campaignId: 1001, count: 1, completed: true, itemTemplates,
+    random: () => 0.5, settlementDelayMs: 0,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.sweep.results[0].items[0].templateId, 2030706);
+  assert.equal('isCrit' in result.sweep.results[0], false);
+  assert.equal('isParry' in result.sweep.results[0], false);
+});
+
+// (14) Normal damage without crit: no multiplier, no block.
+test('(14) normal damage without crit or block', () => {
+  const result = resolveAttackMechanics(freshHero, commonPawn, { randomFn: () => 0.99 });
+  assert.equal(result.isCrit, false);
+  assert.equal(result.isParry, false);
+  assert.equal(result.damageMultiplier, 1);
+  assert.equal(Math.floor(100 * result.damageMultiplier), 100);
+});
+
+// (15) Blocked damage: half damage, and a blocked crit still shows both.
+test('(15) blocked damage is halved; a blocked crit combines both', () => {
+  // Block without crit: 50.
+  let result = resolveAttackMechanics(commonPawn, maxedHero, { randomFn: () => 0.10 });
+  assert.equal(result.isCrit, false); // 0.10 > 2% crit chance (floored)
+  assert.equal(result.isParry, true); // 0.10 < 20% block chance
+  assert.equal(Math.floor(100 * result.damageMultiplier), 50);
+  // Crit + block together: 100 * 1.5 * 0.5 = 75.
+  result = resolveAttackMechanics(freshHero, commonPawn, { randomFn: () => 0.01 });
+  assert.equal(result.isCrit, true);
+  assert.equal(result.isParry, true);
+  assert.equal(Math.floor(100 * result.damageMultiplier), 75);
+});
+
+// (16) Missing or null attributes resolve to 0, never NaN.
+test('(16) missing or null attributes resolve to zero', () => {
+  assert.deepEqual(combatStatsFromTemplate(null), emptyCombatStats());
+  assert.deepEqual(combatStatsFromTemplate({}), emptyCombatStats());
+  assert.deepEqual(combatStatsFromActor({ ForceHit: null, Parry: undefined }), emptyCombatStats());
+  assert.deepEqual(combatStatsFromHeroSheet(null), emptyCombatStats());
+  assert.deepEqual(combatStatsFromGuardPayload(null), emptyCombatStats());
+  assert.deepEqual(combatStatsFromTemplate({ ForceHit: 'junk', Parry: NaN }), emptyCombatStats());
+  assert.deepEqual(combatStatsFromTemplate({ ForceHit: -100, Parry: -5 }), emptyCombatStats());
+  // A zero-stat attacker vs a zero-stat defender: base crit 5%, no block.
+  assert.equal(critChancePercent(emptyCombatStats(), emptyCombatStats()), 5);
+  assert.equal(blockChancePercent(emptyCombatStats(), emptyCombatStats()), 0);
+  const result = resolveAttackMechanics(emptyCombatStats(), emptyCombatStats(), { randomFn: () => 0.5 });
+  assert.equal(result.isCrit, false);
+  assert.equal(result.isParry, false);
+  assert.equal(result.damageMultiplier, 1);
+});
+
+// (17) The client cannot impose a crit or block result on the server.
+// The resolver only reads server-side stats; extra fields on the input
+// objects (e.g. a client-sent isCrit/isParry) are ignored.
+test('(17) client-sent crit/block flags cannot influence the roll', () => {
+  const attacker = { ...freshHero, isCrit: true, isParry: true, extraData: 1, parry: true };
+  const defender = { ...commonPawn, isCrit: true, isParry: true };
+  const result = resolveAttackMechanics(attacker, defender, { randomFn: () => 0.99 });
+  assert.equal(result.isCrit, false);
+  assert.equal(result.isParry, false);
+  assert.equal(result.damageMultiplier, 1);
+  // And the server's own roll does not depend on any client-supplied
+  // chance: the same stats with the same roll always agree.
+  assert.deepEqual(
+    resolveAttackMechanics(freshHero, commonPawn, { randomFn: () => 0.01 }),
+    resolveAttackMechanics(attacker, defender, { randomFn: () => 0.01 }),
+  );
+});
+
+// Skill modifiers: the original buffer table's AttackTypes 16/17/31/43.
+test('skill modifiers: Crit Rate, Crit DMG, Receiving Crit and Block Rate', () => {
+  const mods = { ...emptyCombatModifiers(), critRateMod: 10 };
+  closeTo(critChancePercent(freshHero, commonPawn, mods), 5 + 100 / 150 + 10);
+  // Chance of Receiving Crit Hit (type 31) on the defender adds too.
+  // 5 + 100/150 + 30 = 35.67%, capped at the 35% ceiling.
+  const recv = { ...emptyCombatModifiers(), receiveCritMod: 30 };
+  assert.equal(critChancePercent(freshHero, commonPawn, recv), 35);
+  // Crit DMG (type 17) scales the multiplier: +30% -> x1.95.
+  closeTo(critMultiplier({ ...emptyCombatModifiers(), critDamageMod: 30 }), 1.95);
+  const rolls = [0.01, 0.99];
+  let index = 0;
+  const mechanics = resolveAttackMechanics(freshHero, commonPawn, {
+    randomFn: () => rolls[index++ % rolls.length],
+    modifiers: { ...emptyCombatModifiers(), critDamageMod: 30 },
+  });
+  assert.equal(mechanics.isCrit, true);
+  assert.equal(mechanics.isParry, false);
+  assert.equal(Math.floor(100 * mechanics.damageMultiplier), 195);
+  // Block Rate (type 43) on the defender adds percentage points.
+  const block = { ...emptyCombatModifiers(), blockRateMod: 10 };
+  closeTo(blockChancePercent(freshHero, commonPawn, block), 6 + 10);
+  // Negative Block Rate (a debuff) reduces the block chance, floored at 0.
+  const debuff = { ...emptyCombatModifiers(), blockRateMod: -50 };
+  assert.equal(blockChancePercent(freshHero, commonPawn, debuff), 0);
+  // Negative Crit Rate reduces the crit chance, floored at 2%.
+  const critDebuff = { ...emptyCombatModifiers(), critRateMod: -50 };
+  assert.equal(critChancePercent(freshHero, commonPawn, critDebuff), 2);
+});
+
+// Status summing: AttackValue-based buffers sum valueAdd, Crit DMG sums
+// valuePercent.
+test('status modifiers sum across active buffers', () => {
+  assert.equal(sumStatusModifier([
+    { attackType: 16, valueAdd: 10 },
+    { attackType: 16, valueAdd: 20 },
+  ], 'valueAdd'), 30);
+  assert.equal(sumStatusModifier([
+    { attackType: 17, valuePercent: 30 },
+    { attackType: 17, valuePercent: -10 },
+  ], 'valuePercent'), 20);
+  assert.equal(sumStatusModifier(null, 'valueAdd'), 0);
+  assert.equal(sumStatusModifier([], 'valueAdd'), 0);
+});
+
+// Hero sheet reader: totals plus the battle sylph's passive skills.
+test('hero sheet reader adds the battle sylph passive stats', () => {
+  const sheet = combatStatsFromHeroSheet({
+    totalForceHit: 100, totalParry: 50,
+    criticalResistance: 200, parryResistance: 30, parryPenetration: 40,
+  }, { ForceHit: 500, Parry: 100, CriticalResistance: 300 });
+  assert.deepEqual(sheet, {
+    forceHit: 600, parry: 150, criticalResistance: 500, parryResistance: 30, parryPenetration: 40,
+  });
+});
+
+// Guard reader: payload fields.
+test('guard reader uses the payload forceHit/parry fields', () => {
+  assert.deepEqual(combatStatsFromGuardPayload({
+    forceHit: 800, parry: 700, criticalResistance: 100, parryPenetration: 50,
+  }), { forceHit: 800, parry: 700, criticalResistance: 100, parryResistance: 0, parryPenetration: 50 });
+});
+
+// Template reader: real pawn rows carry ForceHit/Parry, and the 22 special
+// rows carry CriticalResistance/ParryPenetration.
+test('template reader uses the real pawn and hero template values', () => {
+  const pawns = loadTable('t_s_pawntemplate');
+  const withCritResist = pawns.filter((row) => Number(row.CriticalResistance) > 0);
+  assert.equal(withCritResist.length, 22);
+  const sample = combatStatsFromTemplate(withCritResist[0]);
+  assert.ok(sample.criticalResistance >= 1600 && sample.criticalResistance <= 4314);
+  assert.ok(sample.parryPenetration >= 2000 && sample.parryPenetration <= 4909);
+  assert.equal(sample.parryResistance, 0, 'pawns carry no ParryResistance field');
+  const heroes = loadTable('t_s_herotemplate');
+  const heroWithResist = heroes.find((row) => Number(row.CriticalResistance) > 0);
+  assert.ok(heroWithResist);
+  assert.equal(combatStatsFromTemplate(heroWithResist).parryResistance, 0);
+  // No pawn or hero template has a Tenacity field.
+  assert.equal(pawns.some((row) => 'Tenacity' in row), false);
+  assert.equal(heroes.some((row) => 'Tenacity' in row), false);
+});
+
+// Simulations: attribute scaling over 100 evenly-spaced rolls.
+test('simulation: more ForceHit means more crits', () => {
+  const rolls = Array.from({ length: 100 }, (_, index) => index / 100);
+  const countCrits = (forceHit) => {
+    let index = 0;
+    let crits = 0;
+    for (let i = 0; i < 100; i += 1) {
+      if (rollCrit({ ...freshHero, forceHit }, commonPawn, { randomFn: () => rolls[index++ % 100] }).isCrit) crits += 1;
+    }
+    return crits;
+  };
+  assert.equal(countCrits(0), 5);
+  assert.equal(countCrits(100), 6); // 5.67% -> rolls 0.00-0.05 crit
+  assert.equal(countCrits(1500), 15);
+  assert.equal(countCrits(3000), 25);
+  assert.equal(countCrits(100000), 35); // capped
+});
+
+test('simulation: more CriticalResistance means fewer crits', () => {
+  const rolls = Array.from({ length: 100 }, (_, index) => index / 100);
+  const countCrits = (criticalResistance) => {
+    let index = 0;
+    let crits = 0;
+    for (let i = 0; i < 100; i += 1) {
+      if (rollCrit(maxedHero, { ...commonPawn, criticalResistance }, { randomFn: () => rolls[index++ % 100] }).isCrit) crits += 1;
+    }
+    return crits;
+  };
+  assert.equal(countCrits(0), 25);
+  assert.equal(countCrits(1500), 15);
+  assert.equal(countCrits(3000), 5);
+  assert.equal(countCrits(10000), 2); // floored
+});
+
+test('simulation: more Parry means real blocks', () => {
+  const rolls = Array.from({ length: 100 }, (_, index) => index / 100);
+  const countBlocks = (parry) => {
+    let index = 0;
+    let blocks = 0;
+    for (let i = 0; i < 100; i += 1) {
+      if (rollBlock(freshHero, { ...commonPawn, parry }, { randomFn: () => rolls[index++ % 100] }).isParry) blocks += 1;
+    }
+    return blocks;
+  };
+  assert.equal(countBlocks(0), 0);
+  assert.equal(countBlocks(900), 6);
+  assert.equal(countBlocks(3000), 20);
+  assert.equal(countBlocks(7000), 35); // capped
+});
+
+test('simulation: blocked damage totals match the halved expectation', () => {
+  // 100 attacks of 100 damage against a 20%-block defender, with the
+  // crit and block rolls sharing one deterministic stream (two rolls per
+  // attack, so the pattern repeats every 50 attacks): per 50 attacks,
+  // 3 crit+block (75 each), 7 block-only (50 each), 40 plain (100 each)
+  // = 4575; over 100 attacks the total is 9150.
+  const rolls = Array.from({ length: 100 }, (_, index) => index / 100);
+  let index = 0;
+  let total = 0;
+  for (let i = 0; i < 100; i += 1) {
+    const mechanics = resolveAttackMechanics(
+      { ...freshHero, forceHit: 0 },
+      { ...commonPawn, parry: 3000 },
+      { randomFn: () => rolls[index++ % 100] },
+    );
+    total += Math.floor(100 * mechanics.damageMultiplier);
+  }
+  assert.equal(total, 9150);
+});

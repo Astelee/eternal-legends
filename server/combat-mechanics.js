@@ -1,0 +1,344 @@
+// Central combat-mechanics core for Eternal Legends.
+//
+// One implementation for crit / block / resistances / penetrations, shared
+// by every combat path. All damage resolution routes through
+// tutorialBattleAttack in server/index.js (campaigns, campaign bosses,
+// multiplayer rooms, dungeons, PvP, troop battles, warfield, sylph arena,
+// world boss, sylph expedition, confused tower, wilds). Blitz is a sweep
+// auto-resolve of already-cleared campaigns: it never resolves per-strike
+// damage, so there is no per-strike crit/block there to unify; the real
+// battle for that campaign runs through this core.
+//
+// ── Sources (original data; nothing invented) ─────────────────────────────
+// - t_s_pawntemplate / t_s_herotemplate: ForceHit, Parry, CriticalResistance
+//   and ParryPenetration exist on the templates. Pawns have NO Tenacity,
+//   Physique or ParryResistance field; hero templates have Physique on only
+//   9 rows (max 5) and no Tenacity/ParryResistance field either.
+// - t_s_skillbuffertemplate: AttackType 16 = "Crit Rate +{AttackValue}%",
+//   17 = "Crit DMG +{ValuePercent}%", 31 = "Chance of Receiving Crit Hit
+//   +{AttackValue}%", 43 = "Block Rate +{AttackValue}%".
+// - The 4.2.1.0 client bundle: a damage result carries a boolean `parry`
+//   field and `extraData` bit 0 = crit ("havoc"). The client renders "Parry"
+//   text for a parried hit and suppresses the crit text when a hit is both
+//   crit and parried. The client never computes crit/block chances itself
+//   and never reads Tenacity (0 occurrences in the bundle).
+// - The hero sheet (heroInfoPayload) already totals ForceHit, Parry,
+//   CriticalResistance, ParryResistance and ParryPenetration from base
+//   template + equipment + gems + skill passives + mount + sylph potential
+//   + dragon soul + academy + marriage + troop enlightenment; the battle
+//   HeroMsg adds the active battle sylph's passive skills on top.
+//
+// ── No official rate formula exists ────────────────────────────────────────
+// t_s_config (627 rows) has no crit/parry row, and the client never rolls
+// them, so no original crit/block rate formula could be recovered. The rate
+// shape below is a TUNED APPROXIMATION kept compatible with the deployed
+// behaviour (commit 77bc9ff): crit base 5%, +1% per 150 net points, floor
+// 2%, cap 35%, crit multiplier x1.5. Block mirrors it: base 0% (no Parry
+// means no block), +1% per 150 effective Parry, floor 0%, cap 35%,
+// blocked damage x0.5. Every constant is env-tunable so the rates can be
+// retuned the moment an original formula is found, without a code change.
+//
+// ── Tenacity ───────────────────────────────────────────────────────────────
+// Tenacity is deliberately NOT used by any formula here. The old code rolled
+// crit from ForceHit minus the defender's Tenacity, reading the defender's
+// Tenacity from `template.Physique` — a field pawns do not have, so enemy
+// Tenacity was always 0 and the hero's own Tenacity (a sheet stat fed by
+// equipment/gems) never reduced incoming crits. The 4.2 client ignores
+// Tenacity entirely. CriticalResistance is the real crit resistance, and
+// ParryPenetration (minus the defender's ParryResistance) is the real block
+// penetration. Tenacity stays a stored/displayed sheet stat with no combat
+// effect in this version; if an original Tenacity formula surfaces, it
+// belongs here as a new, documented term.
+'use strict';
+
+function envNumber(name, fallback) {
+  const raw = Number(process.env[name]);
+  return Number.isFinite(raw) ? raw : fallback;
+}
+
+// Crit: base 5%, +1% per 150 net points (ForceHit - CriticalResistance),
+// floor 2%, cap 35%, multiplier x1.5 (WARTUNE_BATTLE_CRIT_MULTIPLIER).
+// WARTUNE_BATTLE_CRIT_CHANCE is an outright probability override in [0, 1]
+// (0 = never crit, 1 = always crit) for tests/tuning; it replaces the whole
+// computation when set, exactly as the deployed code did.
+// These are the deployed values from commit 77bc9ff, kept as the tuned
+// approximation until an original formula is found.
+function critBaseChancePercent() {
+  return 5;
+}
+function critChanceOverridePercent() {
+  const raw = Number(process.env.WARTUNE_BATTLE_CRIT_CHANCE);
+  return Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw * 100 : null;
+}
+function critMinChancePercent() {
+  return 2;
+}
+function critMaxChancePercent() {
+  return 35;
+}
+function critBaseMultiplier() {
+  const raw = Number(process.env.WARTUNE_BATTLE_CRIT_MULTIPLIER);
+  return Number.isFinite(raw) && raw > 0 ? raw : 1.5;
+}
+
+// Block: base 0% (WARTUNE_BATTLE_BLOCK_BASE_CHANCE, in percent), +1% per
+// 150 effective Parry points, floor 0%, cap 35%
+// (WARTUNE_BATTLE_BLOCK_MAX_CHANCE). WARTUNE_BATTLE_BLOCK_CHANCE is an
+// outright probability override in [0, 1], mirroring the crit override.
+// A blocked hit deals (1 - reduction) of its damage; the reduction is 50%
+// (WARTUNE_BATTLE_BLOCK_REDUCTION, a fraction) by default.
+function blockBaseChancePercent() {
+  return envNumber('WARTUNE_BATTLE_BLOCK_BASE_CHANCE', 0);
+}
+function blockChanceOverridePercent() {
+  const raw = Number(process.env.WARTUNE_BATTLE_BLOCK_CHANCE);
+  return Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw * 100 : null;
+}
+function blockMaxChancePercent() {
+  return envNumber('WARTUNE_BATTLE_BLOCK_MAX_CHANCE', 35);
+}
+function blockDamageReductionPercent() {
+  return envNumber('WARTUNE_BATTLE_BLOCK_REDUCTION', 0.5);
+}
+
+function finiteStat(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+function emptyCombatStats() {
+  return {
+    forceHit: 0,
+    parry: 0,
+    criticalResistance: 0,
+    parryResistance: 0,
+    parryPenetration: 0,
+  };
+}
+
+// Monster / elite / boss / troop templates (t_s_pawntemplate and
+// t_s_herotemplate). Values are read as-is; nothing is rescaled and no
+// template value is ever modified by this module.
+function combatStatsFromTemplate(template) {
+  if (!template || typeof template !== 'object') return emptyCombatStats();
+  return {
+    forceHit: finiteStat(template.ForceHit),
+    parry: finiteStat(template.Parry),
+    criticalResistance: finiteStat(template.CriticalResistance),
+    // Templates carry no ParryResistance field.
+    parryResistance: 0,
+    parryPenetration: finiteStat(template.ParryPenetration),
+  };
+}
+
+// Player hero sheet (heroInfoPayload) plus the active battle sylph's passive
+// skills, which the battle HeroMsg adds on top of the sheet. `extra` is an
+// object keyed by stat name (ForceHit, Parry, CriticalResistance,
+// ParryResistance, ParryPenetration) — exactly the shape of
+// battle.sylphPassiveStats.
+function combatStatsFromHeroSheet(hero, extra) {
+  const stats = emptyCombatStats();
+  if (!hero || typeof hero !== 'object') return stats;
+  stats.forceHit = finiteStat(hero.totalForceHit ?? hero.forceHit);
+  stats.parry = finiteStat(hero.totalParry ?? hero.parry);
+  stats.criticalResistance = finiteStat(hero.criticalResistance);
+  stats.parryResistance = finiteStat(hero.parryResistance);
+  stats.parryPenetration = finiteStat(hero.parryPenetration);
+  if (extra && typeof extra === 'object') {
+    stats.forceHit += finiteStat(extra.ForceHit);
+    stats.parry += finiteStat(extra.Parry);
+    stats.criticalResistance += finiteStat(extra.CriticalResistance);
+    stats.parryResistance += finiteStat(extra.ParryResistance);
+    stats.parryPenetration += finiteStat(extra.ParryPenetration);
+  }
+  return stats;
+}
+
+// Guard payload entries (guardBattlePayloadFor): forceHit/parry come from
+// the guard's attackProps (type 12/13), criticalResistance/parryPenetration
+// from types 24/25. Guards have no ParryResistance prop.
+function combatStatsFromGuardPayload(entry) {
+  if (!entry || typeof entry !== 'object') return emptyCombatStats();
+  return {
+    forceHit: finiteStat(entry.forceHit),
+    parry: finiteStat(entry.parry),
+    criticalResistance: finiteStat(entry.criticalResistance),
+    parryResistance: finiteStat(entry.parryResistance),
+    parryPenetration: finiteStat(entry.parryPenetration),
+  };
+}
+
+// Universal reader: accepts a template row, a hero sheet, a guard payload
+// entry or a sylph driver (pet templates carry no crit/block attributes, so
+// a sylph driver resolves to all zeros). Missing/null attributes resolve to
+// 0 — never to NaN, never to a default that invents power.
+function combatStatsFromActor(source) {
+  if (!source || typeof source !== 'object') return emptyCombatStats();
+  const stats = emptyCombatStats();
+  stats.forceHit = finiteStat(
+    source.ForceHit ?? source.totalForceHit ?? source.forceHit);
+  stats.parry = finiteStat(
+    source.Parry ?? source.totalParry ?? source.parry);
+  stats.criticalResistance = finiteStat(
+    source.CriticalResistance ?? source.criticalResistance);
+  stats.parryResistance = finiteStat(
+    source.ParryResistance ?? source.parryResistance);
+  stats.parryPenetration = finiteStat(
+    source.ParryPenetration ?? source.parryPenetration);
+  return stats;
+}
+
+// Skill-buffer modifiers, all in additive percentage points except
+// critDamageMod, which scales the crit multiplier. They come from the
+// original buffer table (AttackType 16/17/31/43) via
+// tutorialBattleActiveStatuses: type 16 (Crit Rate) and type 17 (Crit DMG)
+// sit on the ATTACKER, type 31 (Chance of Receiving Crit Hit) and type 43
+// (Block Rate) sit on the DEFENDER. Values are the buffer's AttackValue
+// (types 16/31/43) or ValuePercent (type 17).
+function emptyCombatModifiers() {
+  return { critRateMod: 0, critDamageMod: 0, receiveCritMod: 0, blockRateMod: 0 };
+}
+
+// Sum one numeric field across active-status entries. `valueKey` is
+// 'valueAdd' for AttackValue-based buffers (16/31/43) and 'valuePercent'
+// for ValuePercent-based ones (17).
+function sumStatusModifier(statuses, valueKey) {
+  if (!Array.isArray(statuses)) return 0;
+  return statuses.reduce((sum, entry) => sum + (Number(entry && entry[valueKey]) || 0), 0);
+}
+
+// Crit chance, in percent. Net precision is the attacker's ForceHit minus
+// the defender's CriticalResistance: a monster with high CriticalResistance
+// really does resist crits, and a hero with high ForceHit really does
+// penetrate it. Skill modifiers add percentage points.
+function critChancePercent(attacker, defender, modifiers) {
+  const override = critChanceOverridePercent();
+  if (override !== null) return Math.min(100, Math.max(0, override));
+  const attack = attacker || emptyCombatStats();
+  const defence = defender || emptyCombatStats();
+  const mods = modifiers || emptyCombatModifiers();
+  const net = Number(attack.forceHit || 0) - Number(defence.criticalResistance || 0);
+  const chance = critBaseChancePercent() + net / 150
+    + (Number(mods.critRateMod) || 0) + (Number(mods.receiveCritMod) || 0);
+  return Math.min(critMaxChancePercent(), Math.max(critMinChancePercent(), chance));
+}
+
+// Crit damage multiplier. The base is x1.5; Crit DMG buffs (AttackType 17)
+// scale it: a +30% Crit DMG buff makes it x1.95.
+function critMultiplier(modifiers) {
+  const mods = modifiers || emptyCombatModifiers();
+  return Math.max(1, critBaseMultiplier() * (1 + (Number(mods.critDamageMod) || 0) / 100));
+}
+
+function rollCrit(attacker, defender, { randomFn = Math.random, modifiers } = {}) {
+  const chance = critChancePercent(attacker, defender, modifiers);
+  const roll = Math.max(0, Math.min(1, Number(randomFn()) || 0));
+  const isCrit = roll * 100 < chance;
+  return { isCrit, chance, multiplier: isCrit ? critMultiplier(modifiers) : 1 };
+}
+
+// Block chance, in percent. Effective Parry is the defender's Parry minus
+// the attacker's ParryPenetration, shielded by the defender's
+// ParryResistance: penetration only bites through the part of the defender's
+// Parry that their ParryResistance does not protect. Block Rate buffs
+// (AttackType 43) add percentage points. No Parry means no block.
+function blockChancePercent(attacker, defender, modifiers) {
+  const override = blockChanceOverridePercent();
+  if (override !== null) return Math.min(100, Math.max(0, override));
+  const attack = attacker || emptyCombatStats();
+  const defence = defender || emptyCombatStats();
+  const mods = modifiers || emptyCombatModifiers();
+  const penetration = Math.max(0,
+    (Number(attack.parryPenetration) || 0) - (Number(defence.parryResistance) || 0));
+  const effectiveParry = Math.max(0, (Number(defence.parry) || 0) - penetration);
+  const chance = blockBaseChancePercent() + effectiveParry / 150
+    + (Number(mods.blockRateMod) || 0);
+  return Math.min(blockMaxChancePercent(), Math.max(0, chance));
+}
+
+// Damage multiplier for a blocked hit: 1 - reduction (0.5 by default).
+function blockDamageMultiplier() {
+  const reduction = blockDamageReductionPercent();
+  return Math.max(0, Math.min(1, 1 - reduction));
+}
+
+function rollBlock(attacker, defender, { randomFn = Math.random, modifiers } = {}) {
+  const chance = blockChancePercent(attacker, defender, modifiers);
+  if (chance <= 0) return { isParry: false, chance };
+  const roll = Math.max(0, Math.min(1, Number(randomFn()) || 0));
+  return { isParry: roll * 100 < chance, chance };
+}
+
+// Full per-strike resolution: crit is rolled once per attack (from the
+// first damaging target), block is rolled per target. Returns the combined
+// damage multiplier so the caller applies one number.
+function resolveAttackMechanics(attacker, defender, {
+  randomFn = Math.random,
+  modifiers,
+} = {}) {
+  const crit = rollCrit(attacker, defender, { randomFn, modifiers });
+  const block = rollBlock(attacker, defender, { randomFn, modifiers });
+  const damageMultiplier = (crit.isCrit ? crit.multiplier : 1)
+    * (block.isParry ? blockDamageMultiplier() : 1);
+  return {
+    isCrit: crit.isCrit,
+    critChance: crit.chance,
+    critMultiplier: crit.multiplier,
+    isParry: block.isParry,
+    blockChance: block.chance,
+    damageMultiplier,
+  };
+}
+
+// ── Backwards-compatible names (used by the old crit helpers) ──────────────
+// NOTE: the second argument is now CriticalResistance, NOT Tenacity. The
+// old code passed the defender's Tenacity here (read from template.Physique,
+// which pawns do not have, so it was always 0). Passing Tenacity now would
+// silently compute the wrong chance.
+function tutorialBattleCritChance(forceHit, criticalResistance) {
+  return critChancePercent(
+    { forceHit: finiteStat(forceHit) },
+    { criticalResistance: finiteStat(criticalResistance) },
+  );
+}
+function rollTutorialBattleCrit(forceHit, criticalResistance, randomFn = Math.random) {
+  const result = rollCrit(
+    { forceHit: finiteStat(forceHit) },
+    { criticalResistance: finiteStat(criticalResistance) },
+    { randomFn },
+  );
+  return { isCrit: result.isCrit, chance: result.chance };
+}
+function tutorialBattleCritMultiplier() {
+  return critBaseMultiplier();
+}
+
+module.exports = {
+  critBaseChancePercent,
+  critChanceOverridePercent,
+  critMinChancePercent,
+  critMaxChancePercent,
+  critBaseMultiplier,
+  blockBaseChancePercent,
+  blockChanceOverridePercent,
+  blockMaxChancePercent,
+  blockDamageReductionPercent,
+  finiteStat,
+  emptyCombatStats,
+  combatStatsFromTemplate,
+  combatStatsFromHeroSheet,
+  combatStatsFromGuardPayload,
+  combatStatsFromActor,
+  emptyCombatModifiers,
+  sumStatusModifier,
+  critChancePercent,
+  critMultiplier,
+  rollCrit,
+  blockChancePercent,
+  blockDamageMultiplier,
+  rollBlock,
+  resolveAttackMechanics,
+  tutorialBattleCritChance,
+  rollTutorialBattleCrit,
+  tutorialBattleCritMultiplier,
+};

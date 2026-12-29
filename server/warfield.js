@@ -37,7 +37,7 @@
 //    at any hour. No schedule push is needed.
 //
 // State lives in `account.gameState.warfield`, the same pattern as the
-// hero crit drought (`heroCritDrought`) and the Sylph Arena (`petChallenge`):
+// leftover rage (`heroRage`) and the Sylph Arena (`petChallenge`):
 // { dailyDate, attemptsUsed, wins, losses, honor }.
 
 const WARFIELD_DAILY_ATTEMPTS_DEFAULT = 1;
