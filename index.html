@@ -340,12 +340,17 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       var orig = console[lv];
       console[lv] = function () {
         var translatedArgs = Array.prototype.map.call(arguments, translateConsoleArg);
-        if (n++ < 600) { try { post('console.' + lv, Array.prototype.map.call(translatedArgs, function (a) { try { return typeof a === 'string' ? a : (a && a.stack) || JSON.stringify(a); } catch (e) { return String(a); } }).join(' ')); } catch (e) {} }
+        if (n++ < 1000) { try { post('console.' + lv, Array.prototype.map.call(translatedArgs, function (a) { try { return typeof a === 'string' ? a : (a && a.stack) || JSON.stringify(a); } catch (e) { return String(a); } }).join(' ')); } catch (e) {} }
         return orig.apply(console, translatedArgs);
       };
     });
     window.addEventListener('beforeunload', function () { post('unload', 'page unloading after ' + n + ' console lines'); });
     post('boot', location.href + ' webgl=' + !!document.createElement('canvas').getContext('webgl') + ' localStorageEntries=' + (function () { try { return localStorage.length; } catch (e) { return 'n/a'; } })());
+    // Etapas da página (login, carregamento, entrada no jogo) usam o mesmo
+    // endpoint de log, sem o limite de linhas do espelho de console e sem
+    // dados sensíveis — só o nome da etapa. O fetch usa keepalive para o
+    // registro sobreviver ao recarregamento da página.
+    window.__elClientLog = post;
   })();
 </script>
 <script>
@@ -556,18 +561,31 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       goToGame(accountName);
     });
     // Encerra a sessão (revoga no servidor e limpa o token) e volta para a
-    // tela de login. Usado pelo "Sair" e pelo "Mudar de conta" da engrenagem.
+    // tela de login. Usado pelo "Sair", pelo "Mudar de conta" da engrenagem
+    // e pelo "Retornar ao login" da tela de carregamento.
+    // Guarda contra dois logouts simultâneos (dois cliques, ou o "Sair" e o
+    // "Retornar ao login" ao mesmo tempo): o segundo chamado é ignorado.
+    var logoutInFlight = false;
     async function performLogout(button) {
+      if (logoutInFlight) return;
+      logoutInFlight = true;
       var token = readStored('localAccountToken');
       var usernameBeforeLogout = readStored('localAccountUsername');
       if (button) { button.disabled = true; button.textContent = 'Saindo…'; }
       var revoked = false;
       try {
+        // Tempo limite: se o servidor não responder, não deixa a interface
+        // travada em "Saindo…" — a sessão local é limpa mesmo assim (a
+        // sessão no servidor expira sozinha) e o aviso explica isso.
+        var logoutController = ('AbortController' in window) ? new AbortController() : null;
+        var logoutTimeoutId = logoutController ? setTimeout(function () { try { logoutController.abort(); } catch (error) {} }, 8000) : null;
         var response = await fetch('/api/auth/logout', {
           method: 'POST',
-          headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+          signal: logoutController ? logoutController.signal : undefined
         });
         revoked = response.ok;
+        if (logoutTimeoutId) clearTimeout(logoutTimeoutId);
       } catch (error) {
         // Clear the browser session even when the local server is unreachable.
       }
@@ -582,9 +600,33 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         : 'Você saiu neste navegador. O servidor não confirmou o encerramento da sessão.');
       location.reload();
     }
+    // A tela de carregamento usa o mesmo logout (botão "Retornar ao login"):
+    // o logout mora no escopo privado desta rotina, então é exposto aqui.
+    // O recarregamento mata o cliente do jogo (canvas, cenas, timers e
+    // conexões), sem deixar nada ativo em segundo plano. Personagem,
+    // progresso, inventário e configurações ficam salvos no servidor.
+    window.__elPerformLogout = performLogout;
     logout.addEventListener('click', function () { performLogout(logout); });
     var switchAccountBtn = document.getElementById('settings-switch-account');
     if (switchAccountBtn) switchAccountBtn.addEventListener('click', function () { performLogout(switchAccountBtn); });
+    // Defesa: o cliente lê `isSwitchSite`/`siteData` do localStorage ao
+    // carregar a lista de servidores; um siteData corrompido faria o parse
+    // quebrar antes de habilitar o botão "Começar" do cliente, sem nenhuma
+    // mensagem — e o estado persistiria a cada recarregamento. Se não for
+    // um JSON válido, descarta os dois para o cliente usar o servidor
+    // padrão. Não toca em tokens, contas ou progresso.
+    (function clearCorruptSiteData() {
+      try {
+        if (localStorage.getItem('isSwitchSite') !== 'true') return;
+        var rawSiteData = localStorage.getItem('siteData');
+        if (!rawSiteData) return;
+        var parsedSiteData = JSON.parse(rawSiteData);
+        if (!parsedSiteData || typeof parsedSiteData !== 'object') throw new Error('invalid siteData');
+      } catch (error) {
+        try { localStorage.removeItem('isSwitchSite'); } catch (e) {}
+        try { localStorage.removeItem('siteData'); } catch (e) {}
+      }
+    })();
     var savedToken = readStored('localAccountToken');
     var logoutNotice = sessionStorage.getItem('localLogoutNotice');
     if (logoutNotice) {
@@ -612,8 +654,11 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
           // Sessão lembrada: mostra a tela de entrada com o botão "Começar
           // Jogo" em destaque (não avança sozinho para o cliente — o
           // download do jogo só começa depois do clique). Vale também para
-          // quem voltou do jogo com "Retornar ao Login": a conta continua
-          // conectada e é só tocar em "Começar Jogo" de novo.
+          // quem voltou do jogo pelo botão interno ("Retornar ao Login" da
+          // tela de configurações do cliente): a conta continua conectada
+          // e é só tocar em "Começar Jogo" de novo. O "Retornar ao login"
+          // da tela de carregamento, ao contrário, encerra a sessão (veja
+          // o botão game-loading-back) — por isso ele pede o login de novo.
           showReady(result.account.userName, result.account.hasCharacter
             ? 'Bem-vindo de volta, ' + result.account.userName + '. Toque em "Começar Jogo" para abrir o jogo.'
             : 'Você entrou como ' + result.account.userName + '. Toque em "Começar Jogo" para criar seu personagem no jogo.');
@@ -634,7 +679,10 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
   // com no-store, ou seja, baixados de novo a cada login) e inicializa o
   // WebGL. O cliente mostra sua própria tela de "Começar" e só entra no jogo
   // depois de um segundo clique — por isso o auto-enter (patch do cliente)
-  // entra sozinho quando a lista de servidores carrega. Esta tela cobre
+  // entra sozinho quando a lista de servidores carrega. O auto-enter não é
+  // uma tentativa única: um tick de retry observa o estado real do botão
+  // "Começar" do cliente e repete a entrada se ela for cancelada ou
+  // recusada (veja server/auto-enter-client-patch.js). Esta tela cobre
   // TODO o intervalo: ela só some quando o cliente avisa que a cena do
   // castelo começou ("local-game-scene-ready", disparado pelo patch do
   // cliente em SceneManager.setScene). Ela NÃO some mais quando o canvas
@@ -666,6 +714,15 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     var settleTimer = null;
     var startScreenTimer = null;
     var visible = false;
+
+    // Diagnóstico: registra cada etapa da entrada no jogo (mostrar/esconder
+    // a tela, cena pronta, fallback) no log do cliente, sem dados sensíveis
+    // — só o nome da etapa. Usa o mesmo endpoint do espelho de console.
+    function logPageEvent(msg) {
+      try {
+        if (typeof window.__elClientLog === 'function') window.__elClientLog('page', msg);
+      } catch (error) {}
+    }
 
     function hasGameCanvas() {
       // O canvas das partículas da tela de login não conta.
@@ -702,7 +759,11 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         if (statusEl) statusEl.textContent = MESSAGES[messageIndex];
       }, 1400);
       // Segurança: a tela de carregamento nunca pode prender o jogador.
-      fallbackTimer = setTimeout(hideGameLoading, FALLBACK_MS);
+      fallbackTimer = setTimeout(function () {
+        logPageEvent('loading overlay hidden by 60s absolute fallback (scene never became ready)');
+        hideGameLoading();
+      }, FALLBACK_MS);
+      logPageEvent('loading overlay shown');
     }
     // O jogo começou (a cena do castelo está trocando e a tela de
     // carregamento do próprio cliente assume): espera um pouco para a tela
@@ -710,6 +771,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     function onGameSceneReady() {
       if (!visible) return;
       if (settleTimer) return;
+      logPageEvent('local-game-scene-ready received (castle scene started)');
       settleTimer = setTimeout(hideGameLoading, SCENE_READY_SETTLE_MS);
     }
     // A janela de login do cliente montou, mas o jogo ainda não começou
@@ -720,13 +782,27 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     function onStartScreenReady() {
       if (!visible) return;
       if (startScreenTimer) return;
-      startScreenTimer = setTimeout(hideGameLoading, START_SCREEN_FALLBACK_MS);
+      logPageEvent('local-game-start-screen-ready received (client start screen mounted)');
+      startScreenTimer = setTimeout(function () {
+        logPageEvent('loading overlay hidden by 15s start-screen fallback (auto-enter did not happen)');
+        hideGameLoading();
+      }, START_SCREEN_FALLBACK_MS);
     }
     window.__elShowGameLoading = showGameLoading;
     window.__elHideGameLoading = hideGameLoading;
     window.addEventListener('local-game-scene-ready', onGameSceneReady);
     window.addEventListener('local-game-start-screen-ready', onStartScreenReady);
+    // "Retornar ao login" encerra a sessão de verdade: revoga no servidor,
+    // limpa o token e volta para a tela de login. O recarregamento da página
+    // mata o cliente do jogo (canvas, cenas, timers e conexões). Se o logout
+    // não estiver disponível (página antiga em cache), volta só a mostrar a
+    // tela de entrada, como antes.
     if (backBtn) backBtn.addEventListener('click', function () {
+      logPageEvent('loading back button clicked');
+      if (typeof window.__elPerformLogout === 'function') {
+        window.__elPerformLogout(backBtn);
+        return;
+      }
       hideGameLoading();
       if (gate) gate.hidden = false;
     });
