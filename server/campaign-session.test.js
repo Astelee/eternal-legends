@@ -98,3 +98,28 @@ test('recovery preserves active solo Maze floors and their saved map positions f
   assert.deepEqual(result.abandonedCampaigns, []);
   assert.deepEqual(result.removedMapIds, []);
 });
+
+test('recovery preserves a preserved multiplayer run and its map position but still abandons the rest', () => {
+  const gameState = {
+    releaseCampaignRuns: {
+      // Hall of Heroes 9000: the player relogged out of a live room.
+      9000: {
+        attempts: 1,
+        activeRun: { status: 'active', mapId: 2091, mapIds: [2091, 2092], clearedNodeIds: [209102, 209103, 209104] },
+      },
+      1007: { attempts: 1, activeRun: { status: 'active', mapId: 1182, mapIds: [1181, 1182] } },
+    },
+    campaignPositions: { 2091: { x: 1090, y: 570 }, 1181: { x: 20, y: 30 }, 1182: { x: 40, y: 50 } },
+  };
+
+  const result = recoverInterruptedCampaignSession(gameState, { preserveReleaseCampaignIds: [9000] });
+
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.abandonedCampaigns, ['release:1007']);
+  assert.deepEqual(result.removedMapIds, [1181, 1182]);
+  assert.equal(result.gameState.releaseCampaignRuns[9000].activeRun.status, 'active');
+  assert.deepEqual(result.gameState.releaseCampaignRuns[9000].activeRun.clearedNodeIds,
+    [209102, 209103, 209104]);
+  assert.deepEqual(result.gameState.campaignPositions, { 2091: { x: 1090, y: 570 } });
+  assert.equal(result.gameState.releaseCampaignRuns[1007].activeRun.status, 'abandoned');
+});

@@ -33,9 +33,23 @@ const DUNGEON_MAP_IDS = Object.freeze([
  * scene at gateway login and abandon any unfinished attempt so a stale client
  * scene cannot strand the character there. A Worg boss report is the one
  * exception: the client must be allowed back in to claim its pending result.
+ *
+ * `preserveReleaseCampaignIds` lists release campaigns whose active run must
+ * survive the login: a multiplayer room run (Hall of Heroes) is a shared
+ * party activity, not a solo attempt — abandoning it on relog throws the
+ * player out of the multiplayer they were in, with the progress they had
+ * already won. Preserved runs keep their cleared nodes and saved map
+ * positions so re-entering the dungeon resumes them.
  */
-function recoverInterruptedCampaignSession(gameState = {}) {
+function recoverInterruptedCampaignSession(gameState = {}, options = {}) {
   const original = gameState && typeof gameState === 'object' ? gameState : {};
+  const preservedReleaseCampaignIds = new Set(
+    (Array.isArray(options.preserveReleaseCampaignIds)
+      ? options.preserveReleaseCampaignIds
+      : options.preserveReleaseCampaignIds instanceof Set
+        ? [...options.preserveReleaseCampaignIds] : [])
+      .map(Number).filter((id) => Number.isInteger(id) && id > 0),
+  );
   const next = { ...original };
   const positions = { ...(original.campaignPositions || {}) };
   const worgRun = original.worgLair && original.worgLair.activeRun;
@@ -56,6 +70,8 @@ function recoverInterruptedCampaignSession(gameState = {}) {
   const releaseCampaignRuns = { ...(original.releaseCampaignRuns || {}) };
   for (const [campaignId, campaign] of Object.entries(releaseCampaignRuns)) {
     if (RESUMABLE_MAZE_CAMPAIGN_IDS.has(Number(campaignId))) continue;
+    // A run preserved for a live multiplayer room survives the relog.
+    if (preservedReleaseCampaignIds.has(Number(campaignId))) continue;
     const run = campaign && campaign.activeRun;
     if (!run || String(run.status || 'active') !== 'active') continue;
     releaseCampaignRuns[campaignId] = {

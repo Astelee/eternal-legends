@@ -1325,6 +1325,15 @@ const localGuildBattleStateSyncAt = new Map();
 let localGuildBattlePresenceSyncInFlight = false;
 const localCampaignRooms = new Map();
 const RELEASE_CAMPAIGN_CHEST_PROMPT_RETRY_MS = 15_000;
+// A player who relogs (or whose socket drops for a moment) must be able to
+// come back to the multiplayer room they were in. Room teardown on disconnect
+// is therefore deferred: the disconnect schedules it after this grace period,
+// and a login inside the window cancels it and re-attaches the new session.
+// Without the grace, every relog deletes the room (owner) or drops the
+// member from the roster, and the login recovery abandons the run — the
+// player is thrown out of the multiplayer with the progress already won.
+const CAMPAIGN_ROOM_RECONNECT_GRACE_MS = 120_000;
+const pendingCampaignRoomReconnects = new Map();
 let localCampaignRoomSequence = Date.now() & 0x7fffffff;
 // Parties are scoped to connected game sessions so disconnects cannot leave
 // stale members that satisfy marriage party checks.
@@ -17781,13 +17790,111 @@ function getLocalCampaignRoomForSession(session) {
     || (room.memberSessions instanceof Map
       && room.memberSessions.get(Number(session.userId)) === session));
   if (!room || !isMember || session.socket.destroyed) {
-    if (room && room.ownerSession && room.ownerSession.socket.destroyed) {
+    if (room && room.ownerSession && room.ownerSession.socket.destroyed
+      && !campaignRoomReconnectPending(Number(room.ownerUserId))) {
       removeLocalCampaignRoom(roomId, 'owner-disconnected');
     }
     if (session) session.localCampaignRoomId = 0;
     return null;
   }
   return room;
+}
+
+// Campaign ids of the live rooms a user belongs to (owner or member). Used
+// at gateway login to decide which active runs must survive the relog.
+function liveCampaignRoomCampaignIdsForUser(userId) {
+  const id = Math.max(0, Math.floor(Number(userId) || 0));
+  if (!id) return [];
+  const campaignIds = [];
+  for (const room of localCampaignRooms.values()) {
+    const isOwner = Number(room.ownerUserId) === id;
+    const isMember = room.memberSessions instanceof Map && room.memberSessions.has(id);
+    if (isOwner || isMember) campaignIds.push(Number(room.campaignId));
+  }
+  return [...new Set(campaignIds.filter((campaignId) => Number.isInteger(campaignId) && campaignId > 0))];
+}
+
+function campaignRoomReconnectPending(userId) {
+  const id = Math.max(0, Math.floor(Number(userId) || 0));
+  return id > 0 ? pendingCampaignRoomReconnects.get(id) || null : null;
+}
+
+function cancelCampaignRoomReconnect(userId) {
+  const pending = campaignRoomReconnectPending(userId);
+  if (!pending) return false;
+  if (pending.timer) clearTimeout(pending.timer);
+  pendingCampaignRoomReconnects.delete(Math.max(0, Math.floor(Number(userId) || 0)));
+  return true;
+}
+
+// Re-attach a freshly logged-in session to the live campaign room it belonged
+// to before the disconnect. The stale session reference (owner or member) is
+// replaced so the new session can re-enter the room (5024) and the dungeon
+// (5039) even while the room is inside (roomState 3). A still-live session
+// reference is never stolen: that belongs to a concurrent login, not a relog.
+// Returns the room, or null when the player has no live room.
+function reattachCampaignRoomSession(session, userId) {
+  const id = Math.max(0, Math.floor(Number(userId) || 0));
+  if (!session || !id) return null;
+  cancelCampaignRoomReconnect(id);
+  for (const room of localCampaignRooms.values()) {
+    const isOwner = Number(room.ownerUserId) === id;
+    const isMember = room.memberSessions instanceof Map && room.memberSessions.has(id);
+    if (!isOwner && !isMember) continue;
+    const storedSession = isOwner ? room.ownerSession : room.memberSessions.get(id);
+    if (storedSession && storedSession !== session
+      && storedSession.socket && !storedSession.socket.destroyed) continue;
+    if (storedSession && storedSession !== session
+      && Number(storedSession.localCampaignRoomId) === Number(room.roomId)) {
+      storedSession.localCampaignRoomId = 0;
+    }
+    if (isOwner) room.ownerSession = session;
+    else room.memberSessions.set(id, session);
+    session.localCampaignRoomId = Number(room.roomId);
+    addEvent('campaign-room-session-restored', {
+      userId: id,
+      roomId: Number(room.roomId),
+      campaignId: Number(room.campaignId),
+      role: isOwner ? 'owner' : 'member',
+    });
+    return room;
+  }
+  return null;
+}
+
+// Defer the disconnect teardown of a campaign room by the reconnect grace
+// period, so a relog inside the window can re-attach instead of losing the
+// room (and, with it, the multiplayer). When the timer fires, the original
+// teardown runs: members are dropped from the roster, owners delete the room.
+function scheduleCampaignRoomDisconnectTeardown(session) {
+  const userId = Math.max(0, Math.floor(Number(session && session.userId) || 0));
+  const roomId = Math.max(0, Math.floor(Number(session && session.localCampaignRoomId) || 0));
+  if (!userId || !roomId) return false;
+  const room = localCampaignRooms.get(roomId);
+  if (!room) return false;
+  cancelCampaignRoomReconnect(userId);
+  const timer = setTimeout(() => {
+    pendingCampaignRoomReconnects.delete(userId);
+    const currentRoom = localCampaignRooms.get(roomId);
+    if (!currentRoom) return;
+    if (Number(currentRoom.ownerUserId) !== userId) {
+      removeRoomRosterMember(currentRoom, userId);
+      if (currentRoom.memberSessions instanceof Map) {
+        currentRoom.memberSessions.delete(userId);
+      }
+      broadcastRoomRoster(currentRoom, 0);
+    } else {
+      removeLocalCampaignRoom(roomId, 'owner-disconnected');
+    }
+    addEvent('campaign-room-disconnect-teardown', {
+      userId,
+      roomId,
+      campaignId: Number(currentRoom.campaignId) || 0,
+    });
+  }, CAMPAIGN_ROOM_RECONNECT_GRACE_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+  pendingCampaignRoomReconnects.set(userId, { roomId, timer });
+  return true;
 }
 
 function nextLocalCampaignRoomId() {
@@ -25013,6 +25120,40 @@ function handleCampaignBattleDropTake(session, packet) {
     );
   }
   if (!granted.ok) {
+    // A full bag must not strand the player on the battle result screen: the
+    // bundled client can only leave the Victory panel by collecting the loot,
+    // and a rejected claim re-opens the same panel (4268) forever. Deliver
+    // the ordinary drops to the mailbox instead so the claim resolves and
+    // the rewards survive a relog. Relic failures keep the old behaviour:
+    // relics have their own bag and cannot be mailed.
+    if (granted.reason === 'bag-full' && ordinaryDrops.length) {
+      const mailed = createItemDeliveryMailBatch(rewardAccount, ordinaryDrops, itemTemplates,
+        Date.now(), {
+          title: 'Campaign battle loot',
+          contents: 'Your bag was full, so this battle loot was sent here. Make room in your bag and collect the attachments.',
+        });
+      if (mailed.ok) {
+        granted = {
+          ok: true,
+          rewards: ordinaryDrops.map((drop) => ({
+            itemId: Number(drop.itemId), count: Number(drop.count),
+          })),
+        };
+        sendCampaignRewardToast(session,
+          'Your bag was full, so the battle loot was sent to your mailbox.',
+          packet.clientId, pending.mapId);
+        addEvent('campaign-battle-drop-claim-mailed', {
+          userId: account.userId,
+          signId,
+          nodeId: pending.nodeId,
+          mapId: pending.mapId,
+          rewards: granted.rewards,
+          mailIds: mailed.mails.map((mail) => Number(mail.id)),
+        });
+      }
+    }
+  }
+  if (!granted.ok) {
     sendGamePacket(session, 4268, gameProto.battle.BattleReportMsg, {
       signId,
       baseItem: pending.drops.map((drop) => ({ templateId: drop.itemId, count: drop.count })),
@@ -30469,7 +30610,7 @@ function enterReleaseCampaignPairedPortal(session, account, context, portalNode,
 }
 
 function enterReleaseCampaign(session, account, campaignId, clientId, options = {}) {
-  const context = releaseCampaignContext(campaignId);
+  let context = releaseCampaignContext(campaignId);
   if (!context) {
     sendGamePacket(session, 126, gameProto.campaign.CampaignNotifyMsg, {
       id: 2,
@@ -30500,7 +30641,24 @@ function enterReleaseCampaign(session, account, campaignId, clientId, options = 
     || campaignRankEntries(account).some((entry) => Number(entry.campaignId) === preCampaignId);
   const stamina = ensurePlayerStamina(account);
   const previousRun = releaseCampaignState(account.gameState || {}, context.campaignId).activeRun;
-  const started = isSpireDungeon(context.campaignId)
+  // A relog (or a dropped socket) inside a live multiplayer room preserves
+  // the active run: re-entering resumes it — cleared nodes, consumed portals
+  // and attempt stay, no stamina is charged again, and the player spawns at
+  // their saved position. A fresh entry still starts a new run. Spire
+  // dungeons keep the fresh-start path.
+  const resumableRun = !isSpireDungeon(context.campaignId)
+    && previousRun && String(previousRun.status) === 'active' ? previousRun : null;
+  const resumeContext = resumableRun
+    ? releaseCampaignContext(campaignId, Number(resumableRun.mapId) || 0) : null;
+  const resuming = Boolean(resumableRun && resumeContext);
+  if (resuming) context = resumeContext;
+  const started = resuming
+    ? {
+      ok: true,
+      state: releaseCampaignState(account.gameState || {}, context.campaignId),
+      staminaAfter: stamina,
+    }
+    : isSpireDungeon(context.campaignId)
     ? startSpireDungeonRun(account.gameState || {}, {
       dungeonId: context.campaignId,
       map: context.map,
@@ -30552,8 +30710,12 @@ function enterReleaseCampaign(session, account, campaignId, clientId, options = 
   }
 
   const positions = { ...(account.gameState.campaignPositions || {}) };
-  delete positions[String(context.mapId)];
-  let gameState = writeReleaseCampaignState(account.gameState || {}, context.campaignId, started.state);
+  // A resumed run keeps the player's saved position on the map; a fresh run
+  // starts at the entry.
+  if (!resuming) delete positions[String(context.mapId)];
+  let gameState = resuming
+    ? { ...(account.gameState || {}) }
+    : writeReleaseCampaignState(account.gameState || {}, context.campaignId, started.state);
   if (Number(context.campaignId) === SYLPH_ATOLL_CAMPAIGN_ID && previousRun) {
     const priorBattleCount = new Set((Array.isArray(previousRun.clearedNodeIds)
       ? previousRun.clearedNodeIds : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0)).size;
@@ -51742,7 +51904,14 @@ function handleGamePacket(session, packet) {
       }
       session.campaignRankListPostLoadSent = false;
       if (account) {
-        const recovery = recoverInterruptedCampaignSession(account.gameState || {});
+        // A relog inside the reconnect grace window must not throw the player
+        // out of their multiplayer room: preserve the active run of every
+        // live room they belong to, and re-attach this session to the room
+        // so they can re-enter it (and the dungeon) where they left off.
+        const liveRoomCampaignIds = liveCampaignRoomCampaignIdsForUser(account.userId);
+        const recovery = recoverInterruptedCampaignSession(account.gameState || {}, {
+          preserveReleaseCampaignIds: liveRoomCampaignIds,
+        });
         if (recovery.changed) {
           account.gameState = recovery.gameState;
           saveAccount(account);
@@ -51753,6 +51922,7 @@ function handleGamePacket(session, packet) {
             pendingWorgReward: recovery.pendingWorgReward,
           });
         }
+        if (liveRoomCampaignIds.length) reattachCampaignRoomSession(session, account.userId);
         // A gateway is a fresh scene session. Campaign entry sets its matching
         // flag before sending the room and scene packets; stale browser state
         // must never inherit permission to route or fight in an old instance.
@@ -62761,16 +62931,9 @@ function upgradeWebSocket(req, socket, head, pathname) {
       }
     }
     if (Number(session.localCampaignRoomId)) {
-      const disconnectRoom = localCampaignRooms.get(Number(session.localCampaignRoomId));
-      if (disconnectRoom && Number(disconnectRoom.ownerUserId) !== Number(session.userId)) {
-        removeRoomRosterMember(disconnectRoom, session.userId);
-        if (disconnectRoom.memberSessions instanceof Map) {
-          disconnectRoom.memberSessions.delete(Number(session.userId));
-        }
-        broadcastRoomRoster(disconnectRoom, 0);
-      } else {
-        removeLocalCampaignRoom(session.localCampaignRoomId, 'owner-disconnected');
-      }
+      // Defer the room teardown by the reconnect grace period: a relog
+      // inside the window re-attaches to the same room instead of losing it.
+      scheduleCampaignRoomDisconnectTeardown(session);
     }
     if (session.onlineRewardCheckpointTimer) {
       clearInterval(session.onlineRewardCheckpointTimer);
