@@ -16,6 +16,8 @@ const {
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
+  TUTORIAL_BATTLE_CRIT_PITY_ATTACKS,
+  resolveTutorialBattleCrit,
 } = require('./tutorial-combat');
 
 const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
@@ -155,6 +157,64 @@ test('critical-hit multiplier defaults to 1.5x and honours the environment overr
   } finally {
     if (previous === undefined) delete process.env.WARTUNE_BATTLE_CRIT_MULTIPLIER;
     else process.env.WARTUNE_BATTLE_CRIT_MULTIPLIER = previous;
+  }
+});
+
+test('critical-hit pity guarantees a crit after four straight non-crit hero attacks', () => {
+  // A fresh hero (ForceHit 100 vs 0 Tenacity) sits at ~5.7%: with a roll
+  // that always misses, the drought climbs one per attack and the fifth
+  // attack is a guaranteed crit, so the player sees one within a few
+  // short tutorial battles instead of never.
+  assert.equal(TUTORIAL_BATTLE_CRIT_PITY_ATTACKS, 4);
+  const neverCrits = () => 0.99;
+  let state = resolveTutorialBattleCrit(100, 0, 0, neverCrits);
+  assert.deepEqual(state, { isCrit: false, chance: 0.05666666666666667, drought: 1, pitied: false });
+  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
+  assert.equal(state.drought, 2);
+  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
+  assert.equal(state.drought, 3);
+  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
+  assert.equal(state.drought, 4);
+  // Fifth attack: pity fires even though the roll would miss.
+  state = resolveTutorialBattleCrit(100, 0, state.drought, neverCrits);
+  assert.deepEqual(state, { isCrit: true, chance: 1, drought: 0, pitied: true });
+});
+
+test('critical-hit pity resets on a natural crit and ignores bad drought values', () => {
+  // A natural crit resets the drought to zero.
+  assert.deepEqual(
+    resolveTutorialBattleCrit(3000, 0, 3, () => 0.01),
+    { isCrit: true, chance: 0.25, drought: 0, pitied: false },
+  );
+  // A natural miss below the pity threshold just climbs the drought.
+  assert.deepEqual(
+    resolveTutorialBattleCrit(100, 0, 1, () => 0.99).drought,
+    2,
+  );
+  // Negative, missing or non-numeric drought reads as zero.
+  assert.equal(resolveTutorialBattleCrit(100, 0, -5, () => 0.99).drought, 1);
+  assert.equal(resolveTutorialBattleCrit(100, 0, undefined, () => 0.99).drought, 1);
+  assert.equal(resolveTutorialBattleCrit(100, 0, 'junk', () => 0.99).drought, 1);
+});
+
+test('critical-hit pity does not override a forced environment chance', () => {
+  const previous = process.env.WARTUNE_BATTLE_CRIT_CHANCE;
+  try {
+    // Forced 0 stays 0 even past the pity threshold (the wire tests rely
+    // on this), and forced 1 still crits and resets the drought.
+    process.env.WARTUNE_BATTLE_CRIT_CHANCE = '0';
+    assert.deepEqual(
+      resolveTutorialBattleCrit(100, 0, 99, () => 0.01),
+      { isCrit: false, chance: 0, drought: 100, pitied: false },
+    );
+    process.env.WARTUNE_BATTLE_CRIT_CHANCE = '1';
+    assert.deepEqual(
+      resolveTutorialBattleCrit(100, 0, 99, () => 0.99),
+      { isCrit: true, chance: 1, drought: 0, pitied: false },
+    );
+  } finally {
+    if (previous === undefined) delete process.env.WARTUNE_BATTLE_CRIT_CHANCE;
+    else process.env.WARTUNE_BATTLE_CRIT_CHANCE = previous;
   }
 });
 

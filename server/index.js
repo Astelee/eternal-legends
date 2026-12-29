@@ -493,6 +493,7 @@ const {
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
+  resolveTutorialBattleCrit,
 } = require('./tutorial-combat');
 const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds } = require('./tutorial-skills');
 const {
@@ -26169,9 +26170,26 @@ function tutorialBattleAttack(
   const critStats = hasDamagingTarget
     ? tutorialBattleCritStatsForAttack(account, battle, attackerType, attackerTemplate, targets)
     : { forceHit: 0, tenacity: 0 };
-  const critRoll = hasDamagingTarget
-    ? rollTutorialBattleCrit(critStats.forceHit, critStats.tenacity)
-    : { isCrit: false, chance: 0 };
+  // The hero rolls with the pity timer: after 4 straight non-crit hero
+  // attacks the next one is a guaranteed crit, so a fresh hero (base ~5%,
+  // one or two attacks per short tutorial battle) actually shows a crit on
+  // screen within a few battles. Troops and enemies roll pure RNG. The
+  // drought counter lives in the account's gameState and is saved at battle
+  // end next to the leftover rage.
+  let critRoll = { isCrit: false, chance: 0 };
+  if (hasDamagingTarget) {
+    if (attackerType === 'hero') {
+      const drought = Math.max(0, Math.floor(
+        Number(account.gameState && account.gameState.heroCritDrought) || 0));
+      critRoll = resolveTutorialBattleCrit(critStats.forceHit, critStats.tenacity, drought);
+      account.gameState = {
+        ...(account.gameState || {}),
+        heroCritDrought: critRoll.drought,
+      };
+    } else {
+      critRoll = rollTutorialBattleCrit(critStats.forceHit, critStats.tenacity);
+    }
+  }
   const isCrit = Boolean(critRoll.isCrit);
   if (isCrit) {
     baseDamage = Math.max(1, Math.floor(baseDamage * tutorialBattleCritMultiplier()));
@@ -26184,6 +26202,7 @@ function tutorialBattleAttack(
       chance: Number(critRoll.chance) || 0,
       forceHit: Number(critStats.forceHit) || 0,
       tenacity: Number(critStats.tenacity) || 0,
+      pitied: Boolean(critRoll.pitied),
     });
   }
   for (const [targetOrder, target] of targets.entries()) {

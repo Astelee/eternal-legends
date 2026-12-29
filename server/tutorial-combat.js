@@ -80,6 +80,35 @@ function rollTutorialBattleCrit(attackerForceHit, defenderTenacity, randomFn = M
   return { isCrit: Number.isFinite(roll) && roll < chance, chance };
 }
 
+// Pity timer for the hero's critical hits.
+//
+// A fresh hero crits at the ~5% base rate and only attacks once or twice
+// per short tutorial battle (the troops kill the enemies first), so the
+// player can fight a whole evening without ever seeing a crit on screen —
+// the feature might as well not exist. After
+// TUTORIAL_BATTLE_CRIT_PITY_ATTACKS consecutive non-crit hero attacks the
+// next hero damaging attack is a guaranteed crit, so a crit appears within
+// a few battles at most. The counter lives in the account's gameState
+// (heroCritDrought) and is saved at battle end next to the leftover rage.
+//
+// The pity only applies to the hero: troops and enemies keep the pure roll,
+// so difficulty does not change, and a well-geared hero (natural ~25%)
+// almost never reaches the pity — its effective rate rises only to ~28%.
+// An explicit WARTUNE_BATTLE_CRIT_CHANCE override skips the pity, so the
+// forced 0/1 rates used by the wire tests stay exact.
+const TUTORIAL_BATTLE_CRIT_PITY_ATTACKS = 4;
+
+function resolveTutorialBattleCrit(attackerForceHit, defenderTenacity, drought, randomFn = Math.random) {
+  const cleanDrought = Math.max(0, Math.floor(Number(drought) || 0));
+  const override = Number(process.env.WARTUNE_BATTLE_CRIT_CHANCE);
+  const overrideActive = Number.isFinite(override) && override >= 0 && override <= 1;
+  if (!overrideActive && cleanDrought >= TUTORIAL_BATTLE_CRIT_PITY_ATTACKS) {
+    return { isCrit: true, chance: 1, drought: 0, pitied: true };
+  }
+  const { isCrit, chance } = rollTutorialBattleCrit(attackerForceHit, defenderTenacity, randomFn);
+  return { isCrit, chance, drought: isCrit ? 0 : cleanDrought + 1, pitied: false };
+}
+
 function queueTutorialHeroSkill(battle, requestedSkillId) {
   const skillId = Math.floor(Number(requestedSkillId) || 0);
   if (!battle || skillId <= 0) return false;
@@ -133,4 +162,6 @@ module.exports = {
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
+  TUTORIAL_BATTLE_CRIT_PITY_ATTACKS,
+  resolveTutorialBattleCrit,
 };

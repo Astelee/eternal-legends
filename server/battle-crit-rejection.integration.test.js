@@ -129,9 +129,12 @@ async function waitForEvent(databasePath, child, getOutput, predicate, label) {
 // The caller owns closing the socket and killing the child (via `cleanup`).
 // extraEnv may carry `seedTutorialBlessing: true` (not a server env var):
 // it sets gameState.tutorialBlessingGranted on the test account so the
-// hero also knows the follow-up skill 10811.
+// hero also knows the follow-up skill 10811. `seedHeroCritDrought: N`
+// sets gameState.heroCritDrought so the pity timer can be driven
+// end-to-end: with the drought at the threshold the next hero attack
+// must crit on the wire even though the random roll would miss.
 async function startTutorialBattle(t, extraEnv) {
-  const { seedTutorialBlessing, ...serverEnv } = extraEnv || {};
+  const { seedTutorialBlessing, seedHeroCritDrought, ...serverEnv } = extraEnv || {};
   const tempRoot = createTestWorkspace(t, 'battle-crit-rejection');
   const dataDir = path.join(tempRoot, 'data');
   const logDir = path.join(tempRoot, 'logs');
@@ -205,7 +208,7 @@ async function startTutorialBattle(t, extraEnv) {
   assert.ok(account);
   assert.equal(account.userId, 2, 'the test character uses the second account ID');
 
-  if (seedTutorialBlessing) {
+  if (seedTutorialBlessing || seedHeroCritDrought !== undefined) {
     // Unlock the Dinah follow-up skill (10811) on the test account so the
     // hero knows a rage-costing skill. The battle setup re-reads the
     // gameState, mirroring the gear/skill seeding in
@@ -215,7 +218,10 @@ async function startTutorialBattle(t, extraEnv) {
       const row = setupDb.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
         .get(account.userId);
       const gameState = JSON.parse(row.game_state || '{}');
-      gameState.tutorialBlessingGranted = true;
+      if (seedTutorialBlessing) gameState.tutorialBlessingGranted = true;
+      if (seedHeroCritDrought !== undefined) {
+        gameState.heroCritDrought = Math.max(0, Math.floor(Number(seedHeroCritDrought) || 0));
+      }
       setupDb.prepare('UPDATE accounts SET game_state = ? WHERE user_id = ?')
         .run(JSON.stringify(gameState), account.userId);
     } finally {
@@ -348,6 +354,43 @@ test('a forced non-critical hit carries extraData=0 on the wire', {
     assert.ok(attack.damages.length > 0, 'the attack damaged a target');
     assert.equal(Number(attack.damages[0].extraData), 0,
       'a non-critical hit leaves the client crit flag clear');
+    assert.deepEqual(session.packetErrors, []);
+  } finally {
+    await session.cleanup(session.socket);
+  }
+});
+
+test('a hero at the pity threshold crits on the next attack without a forced chance', {
+  timeout: 30000,
+}, async (t) => {
+  // No WARTUNE_BATTLE_CRIT_CHANCE override: the natural ~5% roll would
+  // almost certainly miss, but the seeded drought (4 straight non-crit
+  // hero attacks) makes the pity fire, so the idle normal attack must
+  // carry extraData=1 and the crit event must say it was pitied.
+  const session = await startTutorialBattle(t, { seedHeroCritDrought: 4 });
+  try {
+    await session.waitForEvent(
+      (name, details) => name === 'tutorial-battle-idle-auto-action'
+        && Number(details.userId) === session.account.userId
+        && details.battleId === session.battle.battleId,
+      'automatic normal attack for an idle turn');
+    await session.waitForPackets((packets) => packets.some((packet) => {
+      if (packet.code !== 153) return false;
+      const attack = gameProto.battle.AttackOrderMsg.decode(packet.body);
+      return attack.battleId === session.battle.battleId && Number(attack.orderId) === 10000;
+    }), 'normal attack packet from idle turn');
+    const attack = findAttackOrder(session.received, session.battle.battleId, 10000);
+    assert.ok(attack, 'the idle normal attack reached the client');
+    assert.ok(attack.damages.length > 0, 'the attack damaged a target');
+    assert.equal(Number(attack.damages[0].extraData), 1,
+      'the pity crit sets the client crit flag (extraData bit 0) on its damage');
+    const critEvent = await session.waitForEvent(
+      (name, details) => name === 'tutorial-battle-critical-hit'
+        && Number(details.userId) === session.account.userId
+        && details.battleId === session.battle.battleId
+        && Number(details.skillId) === 10000,
+      'server critical-hit event for the pity attack');
+    assert.equal(critEvent.pitied, true, 'the crit came from the pity timer, not the roll');
     assert.deepEqual(session.packetErrors, []);
   } finally {
     await session.cleanup(session.socket);
