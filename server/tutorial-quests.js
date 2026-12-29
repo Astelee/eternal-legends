@@ -1,6 +1,29 @@
 'use strict';
 
-const TUTORIAL_QUEST_IDS = [10, 20, 30, 40, 45, 50, 60];
+// The tutorial is ONE quest, not a chain. The official Wartune Ultra
+// tutorial (confirmed by Diego's reference video, part 2) starts with
+// "Taurens Estúpidos" (45) at level 1 and keeps that same quest through
+// every fight — Hunteras, Bears, Tauren — until the player reaches the
+// city, where it changes to "Melhorar a Prefeitura" (51). The earlier
+// chain [10, 20, 30, 40, 45, 50, 60] split the same arc into several
+// quests (10 "Passagem Enna", 30 "O Resgate", 40 "Chega de Ursos"),
+// which the client treats as a duplicated mission: when the quest
+// switched at the phase-2 boundary, the area skill unlocked in phase 1
+// (via Dinah's blessing) was lost, because it was tied to the phase-1
+// quest's state. Quests 10/20/30/40 carry no rewards at all (only 45
+// pays 10,000 gold + 6,000 GP), so nothing is lost by skipping them.
+// Quest 50 ("Recuperando a Cidade") stays as the claim step: it becomes
+// active when 45 completes (after the Tauren) and the Dinah arrival
+// claims it, which finishes the tutorial and hands off to the city.
+const TUTORIAL_QUEST_IDS = [45, 50];
+
+// The old split quests (10 "Passagem Enna", 20 empty, 30 "O Resgate",
+// 40 "Chega de Ursos") are no longer the tutorial sequence, but the
+// bundled client still requests them by id on load (its IsAuto list).
+// A request for one of them is a stale reference to the single tutorial
+// quest and must be redirected to it, not passed through and then
+// rejected by the tutorial-quest gate.
+const LEGACY_TUTORIAL_QUEST_IDS = [10, 20, 30, 40];
 
 // A quest is displayable when the client has something to show for it in
 // the tracker. The server only sends the templateId, so a quest whose
@@ -19,7 +42,11 @@ function nextTutorialQuestId(completedQuestIds, isQuestDisplayable = () => true)
 function normalizeTutorialQuestRequestId(templateId, completedQuestIds, isQuestDisplayable = () => true) {
   const requestedId = Number(templateId);
   const nextId = nextTutorialQuestId(completedQuestIds, isQuestDisplayable);
-  return nextId && TUTORIAL_QUEST_IDS.includes(requestedId) ? nextId : requestedId;
+  if (!nextId) return requestedId;
+  if (TUTORIAL_QUEST_IDS.includes(requestedId) || LEGACY_TUTORIAL_QUEST_IDS.includes(requestedId)) {
+    return nextId;
+  }
+  return requestedId;
 }
 
 function advanceTutorialQuestProgress(progress, templateId, addDate = new Date().toISOString().replace('T', ' ').slice(0, 19), isQuestDisplayable = () => true) {
@@ -70,6 +97,7 @@ function clearActiveQuestQueue(progress) {
 
 module.exports = {
   TUTORIAL_QUEST_IDS,
+  LEGACY_TUTORIAL_QUEST_IDS,
   nextTutorialQuestId,
   normalizeTutorialQuestRequestId,
   advanceTutorialQuestProgress,

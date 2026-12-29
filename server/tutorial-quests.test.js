@@ -11,10 +11,16 @@ const {
   shouldSendTutorialQuestFinishAck,
 } = require('./tutorial-quests');
 
-test('tutorial quests advance in the shipped Wiki opening order, one story task at a time', () => {
-  assert.deepEqual(TUTORIAL_QUEST_IDS, [10, 20, 30, 40, 45, 50, 60]);
+// The tutorial is ONE quest (45 "Taurens Estúpidos") from the start to the
+// city — the official flow (Diego's reference video, part 2). Quest 50
+// ("Recuperando a Cidade") is the claim step that finishes the tutorial.
+// The old chain [10, 20, 30, 40, 45, 50, 60] split the same arc into
+// several quests, which the client treated as a duplicated mission and
+// lost the phase-1 blessing skill at the phase-2 boundary.
+test('tutorial is a single quest (45) plus the city claim (50)', () => {
+  assert.deepEqual(TUTORIAL_QUEST_IDS, [45, 50]);
   let progress = {
-    active: [{ templateId: 45 }, { templateId: 20 }, { templateId: 52 }],
+    active: [{ templateId: 45 }, { templateId: 52 }],
     completed: [],
   };
 
@@ -34,37 +40,33 @@ test('tutorial quests advance in the shipped Wiki opening order, one story task 
 });
 
 test('stale client requests for any tutorial task select only the next incomplete task', () => {
-  assert.equal(normalizeTutorialQuestRequestId(45, []), 10);
-  assert.equal(normalizeTutorialQuestRequestId(45, [10]), 20);
-  assert.equal(normalizeTutorialQuestRequestId(20, [10, 20]), 30);
-  assert.equal(normalizeTutorialQuestRequestId(52, [10]), 52);
+  assert.equal(normalizeTutorialQuestRequestId(45, []), 45);
+  assert.equal(normalizeTutorialQuestRequestId(45, [45]), 50);
+  assert.equal(normalizeTutorialQuestRequestId(52, [45]), 52);
   assert.equal(normalizeTutorialQuestRequestId(45, TUTORIAL_QUEST_IDS), 45);
+  // A request for one of the old split quests (10/30/40) is a stale
+  // reference to the single tutorial quest, so it is redirected to it.
+  assert.equal(normalizeTutorialQuestRequestId(10, []), 45);
+  assert.equal(normalizeTutorialQuestRequestId(30, [45]), 50);
+  assert.equal(normalizeTutorialQuestRequestId(40, [45]), 50);
 });
 
-test('tutorial progression skips quests with no display text (quest 20 is empty)', () => {
-  // Quest 20 has no title or description in any language, so the client
-  // tracker has nothing to show while it is active. The sequence skips it.
-  const hasText = (id) => id !== 20;
-  assert.equal(nextTutorialQuestId([], hasText), 10);
-  assert.equal(nextTutorialQuestId([10], hasText), 30);
-  assert.equal(nextTutorialQuestId([10, 30, 40, 45, 50], hasText), 60);
-  assert.equal(nextTutorialQuestId([10, 30, 40, 45, 50, 60], hasText), null);
-  assert.equal(normalizeTutorialQuestRequestId(20, [10], hasText), 30);
-  assert.equal(normalizeTutorialQuestRequestId(45, [10], hasText), 30);
-
-  let progress = { active: [{ templateId: 10 }], completed: [] };
-  const result = advanceTutorialQuestProgress(progress, 10, '2026-10-26 00:00:00', hasText);
-  assert.equal(result.changed, true);
-  assert.equal(result.nextTemplateId, 30);
-  assert.deepEqual(result.progress.completed, [10]);
-  assert.equal(result.progress.active.some((entry) => Number(entry.templateId) === 30), true);
-  assert.equal(result.progress.active.some((entry) => Number(entry.templateId) === 20), false);
-
-  // Completing the skipped quest itself is a no-op: the sequence already
-  // moved past it, so it can never become the active tracker quest.
-  const skipped = advanceTutorialQuestProgress(result.progress, 20, '2026-10-26 00:00:00', hasText);
-  assert.equal(skipped.changed, false);
-  assert.equal(skipped.nextTemplateId, 30);
+test('the old split quests never advance the single tutorial quest', () => {
+  // Completing an old split quest (10 "Passagem Enna", 30 "O Resgate",
+  // 40 "Chega de Ursos") is a no-op: the tutorial quest is 45 and it
+  // stays active until the Tauren completes it.
+  const progress = { active: [{ templateId: 45 }], completed: [] };
+  for (const oldId of [10, 20, 30, 40]) {
+    const result = advanceTutorialQuestProgress(progress, oldId, '2026-10-26 00:00:00');
+    assert.equal(result.changed, false, `quest ${oldId} must not advance the tutorial`);
+    assert.equal(result.nextTemplateId, 45);
+  }
+  // The Tauren completes 45 and starts the city claim (50).
+  const done = advanceTutorialQuestProgress(progress, 45, '2026-10-26 00:00:00');
+  assert.equal(done.changed, true);
+  assert.equal(done.nextTemplateId, 50);
+  assert.deepEqual(done.progress.completed, [45]);
+  assert.equal(done.progress.active.some((entry) => Number(entry.templateId) === 50), true);
 });
 
 test('sends one finish acknowledgement for each valid quest per session', () => {

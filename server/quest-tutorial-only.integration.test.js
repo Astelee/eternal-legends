@@ -134,7 +134,7 @@ function markTutorialComplete(databasePath, userId) {
     const row = database.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(userId);
     const gameState = JSON.parse(row.game_state || '{}');
     gameState.tutorialCompletedAt = Date.now();
-    gameState.questProgress = { active: [], completed: [10, 20, 30, 40, 45, 50, 60] };
+    gameState.questProgress = { active: [], completed: [45, 50] };
     database.prepare('UPDATE accounts SET game_state = ? WHERE user_id = ?')
       .run(JSON.stringify(gameState), userId);
   } finally {
@@ -225,17 +225,18 @@ test('during the tutorial the 112 carries only the current tutorial quest', {
     socket = session.socket;
 
     // The bundled client requests every available IsAuto quest on first
-    // load. Simulate that: tutorial quests 10/20 plus the unrelated
-    // level-1 quests that used to flood the tracker (21, 55, 90, 100,
-    // 191, 229).
+    // load. Simulate that: the old split tutorial quests 10/20 plus the
+    // unrelated level-1 quests that used to flood the tracker (21, 55,
+    // 90, 100, 191, 229). The tutorial is a single quest (45), so the
+    // 112 must carry only 45.
     const beforeRequest = received.length;
     session.send(5012, gameProto.quest.QuestAddedMsg, { questId: [10, 20, 21, 55, 90, 100, 191, 229] });
     await waitForPackets(received, (packets) => packets.slice(beforeRequest)
       .some((packet) => packet.code === 112),
     child, diagnostics, 'quest list after the client requests all IsAuto quests');
     const first112 = received.slice(beforeRequest).find((packet) => packet.code === 112);
-    assert.deepEqual(questIdsIn112(first112), [10],
-      'the 112 after the IsAuto request carries only tutorial quest 10');
+    assert.deepEqual(questIdsIn112(first112), [45],
+      'the 112 after the IsAuto request carries only tutorial quest 45');
 
     // A load request must also return only the tutorial quest, and the
     // persisted active list must have been cleaned of the non-tutorial
@@ -246,13 +247,13 @@ test('during the tutorial the 112 carries only the current tutorial quest', {
       .some((packet) => packet.code === 112),
     child, diagnostics, 'quest list on load');
     const load112 = received.slice(beforeLoad).find((packet) => packet.code === 112);
-    assert.deepEqual(questIdsIn112(load112), [10],
-      'the 112 on load carries only tutorial quest 10');
+    assert.deepEqual(questIdsIn112(load112), [45],
+      'the 112 on load carries only tutorial quest 45');
     assert.deepEqual(
       readAccount(databasePath, account.userId).gameState.questProgress.active
         .map((entry) => Number(entry.templateId)),
-      [10],
-      'persisted active list holds only tutorial quest 10',
+      [45],
+      'persisted active list holds only tutorial quest 45',
     );
     assert.deepEqual(packetErrors, []);
 
@@ -340,8 +341,8 @@ test('Dinah rescue delivers her dialogues and re-issues the portal target', {
         completedCampaignNodes: [1000103, 1000104, 1000106],
         visitedCampaignNodes: [],
         questProgress: {
-          active: [{ templateId: 40, conditions: [0, 0, 0, 0], addDate: '2026-10-26 00:00:00' }],
-          completed: [10, 20, 30],
+          active: [{ templateId: 45, conditions: [0, 0, 0, 0], addDate: '2026-10-26 00:00:00' }],
+          completed: [],
         },
         campaignPositions: { 10001: { x: 1330, y: 310 } },
         tutorialDialoguesPlayed: [2],
@@ -387,7 +388,7 @@ test('Dinah rescue delivers her dialogues and re-issues the portal target', {
       child, diagnostics, 'gateway player record');
 
     // The post-Bear state was seeded before login (see above): the first
-    // Bear (1000106) is defeated, quest 30 is done, quest 40 is active,
+    // Bear (1000106) is defeated, the single tutorial quest 45 is active,
     // dialogue 2 was played, and the player stands at Dinah (1330,310) —
     // the exact state Teste1 was stuck in.
     send(5127, gameProto.campaign.CampaignReqMsg, {});

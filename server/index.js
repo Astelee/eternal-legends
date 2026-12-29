@@ -24248,12 +24248,14 @@ function finishTutorialBattle(session, account, battle, clientId) {
     gameState.completedCampaignNodes = completed;
     account.gameState = gameState;
 
+    // The tutorial is ONE quest (45 "Taurens Estúpidos") from the start to
+    // the city — the official flow (Diego's reference video, part 2). Only
+    // the last enemy, the Tauren, completes it; the earlier nodes (Hunteras,
+    // Bears) are part of the same quest and do not complete a quest of
+    // their own, so the tracker never switches mission mid-tutorial and
+    // the phase-1 blessing skill is not lost at the phase-2 boundary.
     const tutorialQuestForNode = new Map([
-      [1000103, 10], // First Huntera: Enna Pass.
-      [1000104, 20], // Two-Huntera encounter: clear the path.
-      [1000106, 30], // Gold Mountain Bear: rescue Dinah.
-      [1000203, 40], // Map-two Gold Mountain Bear: No More Bears.
-      [1000205, 45], // Brutal Bloodhoof: Stupid Taurens.
+      [1000205, 45], // Brutal Bloodhoof: Stupid Taurens — the last enemy.
     ]);
     const tutorialQuestId = tutorialQuestForNode.get(Number(battle.nodeId));
     if (tutorialQuestId) {
