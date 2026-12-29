@@ -619,6 +619,7 @@ test('Star load, move/equip, draw, and lock persist through native encrypted pac
       way: 3, mergePos: 3, beginType: 1, endType: 0, itemInfo: [],
     });
     await waitFor(() => received.some((packet) => packet.clientId === batchSublimateId && packet.code === 4953)
+      && received.some((packet) => packet.clientId === batchSublimateId && packet.code === 4178)
       && received.some((packet) => packet.clientId === batchSublimateId && packet.code === 115)
       && received.some((packet) => packet.clientId === batchSublimateId && packet.code === 109),
     child, diagnostics, 'Star sublimation and live resource updates');
@@ -628,6 +629,16 @@ test('Star load, move/equip, draw, and lock persist through native encrypted pac
     assert.deepEqual([batchSublimateStar.id, batchSublimateStar.templateId,
       batchSublimateStar.bagType, batchSublimateStar.pos, batchSublimateStar.grade, batchSublimateStar.gp],
     [71, 206, 1, 3, 2, 40]);
+    // The sublimated Star is also sent as a 4178 move so the client
+    // re-renders the slot with the new template instead of keeping the old
+    // (unsynthesized) silhouette until relog.
+    const batchSublimateMove = gameProto.star.StarMoveRspMsg.decode(
+      received.find((packet) => packet.clientId === batchSublimateId && packet.code === 4178).body,
+    );
+    assert.deepEqual(batchSublimateMove.move.map((entry) => [entry.changeType, entry.changePos,
+      entry.star_Info && entry.star_Info.id, entry.star_Info && entry.star_Info.templateId]), [
+      [1, 3, 71, 206],
+    ]);
     db = new DatabaseSync(databasePath, { readOnly: true });
     batchState = JSON.parse(db.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
       .get(account.userId).game_state);

@@ -455,3 +455,25 @@ test('simulation: blocked damage totals match the halved expectation', () => {
   }
   assert.equal(total, 9150);
 });
+
+test('crit-disabled attacker (Cosmos Vontade Destrutiva, AttackType 32) never crits', () => {
+  const attacker = { forceHit: 3000 };
+  const defender = { criticalResistance: 0 };
+  const disabled = { ...emptyCombatModifiers(), critDisabled: true };
+  assert.equal(critChancePercent(attacker, defender, disabled), 0);
+  assert.equal(rollCrit(attacker, defender, { randomFn: () => 0, modifiers: disabled }).isCrit, false);
+  const resolved = resolveAttackMechanics(attacker, defender, {
+    randomFn: () => 0,
+    modifiers: { ...disabled, critRateMod: 30, critDamageMod: 50 },
+  });
+  assert.equal(resolved.isCrit, false);
+  assert.equal(resolved.critChance, 0);
+  // Even a maxed crit-rate buff cannot re-enable crits while disabled.
+  assert.equal(
+    critChancePercent(attacker, defender, { ...disabled, critRateMod: 30 }), 0);
+  // Without the flag the same attacker crits on a 0 roll.
+  assert.equal(
+    rollCrit(attacker, defender, { randomFn: () => 0, modifiers: emptyCombatModifiers() }).isCrit,
+    true);
+  assert.equal(emptyCombatModifiers().critDisabled, false);
+});

@@ -5,11 +5,13 @@ const assert = require('node:assert/strict');
 const {
   arrangePlayerStars,
   composeStars,
+  equippedStarDefaultSkills,
   moveStar,
   performBatchStarOperation,
   pickOrSellTemporaryStars,
   playerStarCapacity,
   starMoveSnapshot,
+  sublimationSkillBonuses,
   thaneStarCapacity,
   toggleStarLock,
 } = require('./star-system');
@@ -385,4 +387,162 @@ test('selected Star pickup and sale reject locked, composed, missing, and capaci
   const fullBefore = JSON.stringify(full.gameState.starItems);
   assert.equal(pickOrSellTemporaryStars(full, { dropsite: 0, way: 1 }, options).reason, 'star-bag-full');
   assert.equal(JSON.stringify(full.gameState.starItems), fullBefore);
+});
+
+// ── Cosmos fixes (Dec 29): sublimation cliff, DefaultSkill battle effects,
+// sublimation move update ──────────────────────────────────────────────────
+
+// Property rows modeled on the shipped t_s_skillpropertytemplate: levels
+// 1-10 flat (AddType 1), levels 11-20 percent-only (AddType 0).
+function sublimationPropertyRows() {
+  const rows = new Map();
+  const add = (skillId, addType, stats) => rows.set(skillId,
+    [{ TemplateId: skillId, AddType: addType, ...stats }]);
+  // Crueldade family (ATQ): 54/level flat, then +1% PV per level from 11.
+  // The real percent progression for levels 11-20 is 1,1,1,2,2,3,3,4,4,5.
+  const percentAt = (level) => Math.floor((level - 9) / 2);
+  for (let level = 1; level <= 10; level += 1) {
+    add(40100100 + level, 1, { Attack: 54 * level, MagicAttack: 54 * level });
+  }
+  for (let level = 11; level <= 20; level += 1) {
+    add(40100100 + level, 0, { Live: percentAt(level) });
+  }
+  // PV family (Live): 500/level flat, then +1% DEF/MDEF per level from 11.
+  for (let level = 1; level <= 10; level += 1) {
+    add(40300100 + level, 1, { Live: 500 * level });
+  }
+  for (let level = 11; level <= 20; level += 1) {
+    add(40300100 + level, 0, { Defence: percentAt(level), MagicDefence: percentAt(level) });
+  }
+  // DEF family: 54/level flat, then +1% ATQ/MAG per level from 11.
+  for (let level = 1; level <= 10; level += 1) {
+    add(40500100 + level, 1, { Defence: 54 * level, MagicDefence: 54 * level });
+  }
+  for (let level = 11; level <= 20; level += 1) {
+    add(40500100 + level, 0, { Attack: percentAt(level), MagicAttack: percentAt(level) });
+  }
+  return rows;
+}
+
+function sublimationTemplate(family) {
+  return {
+    TemplateId: 9000 + family,
+    SublimationSkill: Array.from({ length: 20 }, (_, index) => family * 100000 + 101 + index),
+  };
+}
+
+test('sublimation skill keeps its flat bonus at grades 1-10 (ATQ family)', () => {
+  const rows = sublimationPropertyRows();
+  const template = sublimationTemplate(401);
+  assert.deepEqual(sublimationSkillBonuses(template, 1, rows), {
+    flatStats: { Attack: 54, MagicAttack: 54 }, percentStats: {},
+  });
+  assert.deepEqual(sublimationSkillBonuses(template, 10, rows), {
+    flatStats: { Attack: 540, MagicAttack: 540 }, percentStats: {},
+  });
+});
+
+test('sublimation skill does not lose its flat bonus at grades 11-20', () => {
+  const rows = sublimationPropertyRows();
+  const template = sublimationTemplate(401);
+  // The skill descriptions promise the cumulative total: grade 11 "ATQ
+  // +594 e +1% PV", grade 20 "ATQ +1080 e +5% PV". Before the fix the flat
+  // part vanished entirely at grade 11 (540 -> 0).
+  assert.deepEqual(sublimationSkillBonuses(template, 11, rows), {
+    flatStats: { Attack: 594, MagicAttack: 594 }, percentStats: { Live: 1 },
+  });
+  assert.deepEqual(sublimationSkillBonuses(template, 15, rows), {
+    flatStats: { Attack: 810, MagicAttack: 810 }, percentStats: { Live: 3 },
+  });
+  assert.deepEqual(sublimationSkillBonuses(template, 20, rows), {
+    flatStats: { Attack: 1080, MagicAttack: 1080 }, percentStats: { Live: 5 },
+  });
+});
+
+test('sublimation skill flat restoration covers the PV and DEF families', () => {
+  const rows = sublimationPropertyRows();
+  assert.deepEqual(sublimationSkillBonuses(sublimationTemplate(403), 11, rows), {
+    flatStats: { Live: 5500 }, percentStats: { Defence: 1, MagicDefence: 1 },
+  });
+  assert.deepEqual(sublimationSkillBonuses(sublimationTemplate(403), 20, rows), {
+    flatStats: { Live: 10000 }, percentStats: { Defence: 5, MagicDefence: 5 },
+  });
+  assert.deepEqual(sublimationSkillBonuses(sublimationTemplate(405), 20, rows), {
+    flatStats: { Defence: 1080, MagicDefence: 1080 },
+    percentStats: { Attack: 5, MagicAttack: 5 },
+  });
+  assert.deepEqual(sublimationSkillBonuses(sublimationTemplate(401), 0, rows), {
+    flatStats: {}, percentStats: {},
+  });
+});
+
+test('equipped Cosmos DefaultSkills are listed with grade-capped levels', () => {
+  const starTemplates = new Map([
+    [1001, { TemplateId: 1001, MasterType: 101, Profile: 6, DefaultSkill: 80701, DefaultSkillLimit: 10 }],
+    [1002, { TemplateId: 1002, MasterType: 9, Profile: 6, DefaultSkill: 80501, DefaultSkillLimit: 10 }],
+    [1003, { TemplateId: 1003, MasterType: 10, Profile: 6, DefaultSkill: 80601, DefaultSkillLimit: 10 }],
+    [1004, { TemplateId: 1004, MasterType: 13, Profile: 6, DefaultSkill: 81201, DefaultSkillLimit: 10 }],
+    [1005, { TemplateId: 1005, MasterType: 12, Profile: 6, DefaultSkill: 81001, DefaultSkillLimit: 10 }],
+    [1006, { TemplateId: 1006, MasterType: 100, Profile: 6, DefaultSkill: 80000, DefaultSkillLimit: 10 }],
+    [1007, { TemplateId: 1007, MasterType: 8, Profile: 6, DefaultSkill: 0, DefaultSkillLimit: 10 }],
+  ]);
+  const bufferRows = new Map([
+    [80701, { AttackType: 16, AttackValue: 1 }],
+    [80501, { AttackType: 32, ValuePercent: 3 }],
+    [80601, { AttackType: 33, ValuePercent: 1, Random: 10, BufferCd: 5 }],
+    [81201, { AttackType: 33, ValuePercent: 1, Random: 15, BufferCd: 3 }],
+    [81001, { AttackType: 31, AttackValue: -4, Random: 10, ValidCount: 2 }],
+    [80000, { AttackType: 80000 }],
+  ]);
+  const current = account();
+  current.gameState.starItems = [
+    { id: 1, templateId: 1001, userId: 7001, bagType: 2, pos: 0, grade: 3, gp: 0 },
+    { id: 2, templateId: 1002, userId: 7001, bagType: 2, pos: 1, grade: 15, gp: 0 },
+    { id: 3, templateId: 1003, userId: 7001, bagType: 2, pos: 2, grade: 10, gp: 0 },
+    { id: 4, templateId: 1004, userId: 7001, bagType: 2, pos: 3, grade: 10, gp: 0 },
+    { id: 5, templateId: 1005, userId: 7001, bagType: 2, pos: 4, grade: 10, gp: 0 },
+    // Energine (EXP on consume, not combat) and the skill-less star are out.
+    { id: 6, templateId: 1006, userId: 7001, bagType: 2, pos: 5, grade: 10, gp: 0 },
+    { id: 7, templateId: 1007, userId: 7001, bagType: 2, pos: 6, grade: 10, gp: 0 },
+    // Unequipped stars never fight, even with a combat DefaultSkill.
+    { id: 8, templateId: 1001, userId: 7001, bagType: 1, pos: 0, grade: 10, gp: 0 },
+  ];
+  assert.deepEqual(equippedStarDefaultSkills(current, {
+    templateFor: (id) => starTemplates.get(Number(id)),
+    skillBufferRowsById: bufferRows,
+  }), [
+    { skillId: 80701, level: 3, trigger: null },
+    { skillId: 80501, level: 10, trigger: null },
+    { skillId: 80601, level: 10, trigger: 'afterAttack' },
+    { skillId: 81201, level: 10, trigger: 'onBlock' },
+    { skillId: 81001, level: 10, trigger: 'onAttacked' },
+  ]);
+});
+
+test('batch sublimation returns the updated Star as a move so the client re-renders the slot', () => {
+  const current = account();
+  current.gameState.gold = 150000;
+  current.gameState.inventory = [
+    { templateId: 2100036, bagType: 1, pos: 0, count: 25 },
+  ];
+  current.gameState.starItems = [
+    { id: 41, templateId: 205, userId: current.userId, bagType: 1, pos: 3, grade: 2, gp: 40 },
+  ];
+  const result = performBatchStarOperation(current, {
+    way: 3,
+    mergePos: 3,
+    beginType: 1,
+    endType: 0,
+    itemInfo: [],
+  }, {
+    ...options,
+    sublimationFor: (templateId) => Number(templateId) === 205
+      ? { Material: 205, Product: 206, NeedGold: 100000, NeedItem: '2100036,20' }
+      : null,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.move, [
+    { changeType: 1, changePos: 3, star_Info: result.target },
+  ]);
+  assert.equal(result.target.templateId, 206);
 });

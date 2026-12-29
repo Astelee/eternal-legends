@@ -409,6 +409,7 @@ const {
   arrangePlayerStars,
   buyStarWithPoints,
   composeStars,
+  equippedStarDefaultSkills,
   moveStar,
   normalizeStarRandomSites,
   performBatchStarOperation,
@@ -417,8 +418,10 @@ const {
   starRandomOpenSite,
   starItemsForAccount,
   starMoveSnapshot,
+  sublimationSkillBonuses,
   toggleStarLock,
 } = require('./star-system');
+const { applyStarBattleTriggers } = require('./star-battle');
 const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
@@ -16988,7 +16991,7 @@ function heroCombatSkillIdsForAccount(account, hero = playerTemplateForAccount(a
   ])];
 }
 
-function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0) {
+function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = null) {
   const source = Math.max(0, Number(sourceId) || 0);
   const clientBuffers = [];
   const activeStatuses = [];
@@ -16999,11 +17002,23 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0) {
   // 16 = Crit Rate, 17 = Crit DMG, 31 = Chance of Receiving Crit Hit and
   // 43 = Block Rate are the combat-mechanics modifiers from the original
   // buffer table; they are stored here so the central core can read them.
-  const supportedAttackTypes = new Set([14, 15, 16, 17, 20, 31, 34, 38, 39, 43]);
+  // 32 (crit disabled, Vontade Destrutiva) and 33 (heal on attack/block)
+  // come from equipped Cosmos DefaultSkills; 33 fires on a battle event
+  // (applyStarBattleTriggers) instead of sitting as a flat modifier.
+  // skillMeta maps a skill id to { level, trigger }: Cosmos DefaultSkills
+  // scale with the star's grade (the client displays value x min(grade,
+  // DefaultSkillLimit)), so their buffer values are multiplied by `level`
+  // here. Skills without metadata keep level 1.
+  const supportedAttackTypes = new Set([14, 15, 16, 17, 20, 31, 32, 33, 34, 38, 39, 43]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
     const skill = skillTemplates.get(skillId);
     if (!skill || Number(skill.UseWay) !== 2) continue;
+    const meta = skillMeta && typeof skillMeta.get === 'function'
+      ? skillMeta.get(skillId) : null;
+    const level = meta && Number.isFinite(Number(meta.level))
+      ? Math.max(1, Math.floor(Number(meta.level))) : 1;
+    const trigger = meta && typeof meta.trigger === 'string' ? meta.trigger : null;
     const bufferIds = String(skill.BufferIds || '').split(/[|,;]/)
       .map(Number).filter((id) => Number.isInteger(id) && id > 0);
     for (const templateId of bufferIds) {
@@ -17047,7 +17062,7 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0) {
         sourceId: source,
         targetId: source,
         attackType,
-        valuePercent: Number(template.ValuePercent) || 0,
+        valuePercent: (Number(template.ValuePercent) || 0) * level,
         expiresRound: Number.MAX_SAFE_INTEGER,
         permanent: true,
       };
@@ -17056,14 +17071,40 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0) {
       if (attackType === 15 && Number(template.CountWay) > 0) {
         status.remainingTriggers = Number.MAX_SAFE_INTEGER;
       }
-      if (attackType === 43) status.valueAdd = Number(template.AttackValue) || 0;
+      if (attackType === 43) status.valueAdd = (Number(template.AttackValue) || 0) * level;
       // Crit Rate (16) and Chance of Receiving Crit Hit (31) are
       // AttackValue-based like Block Rate (43); Crit DMG (17) is
       // ValuePercent-based and already rides on valuePercent.
       if (attackType === 16 || attackType === 31) {
-        status.valueAdd = Number(template.AttackValue) || 0;
+        status.valueAdd = (Number(template.AttackValue) || 0) * level;
       }
       if (attackType === 305) status.remainingTriggers = Number.MAX_SAFE_INTEGER;
+      // AttackType 32 (Vontade Destrutiva): the attacker cannot crit, in
+      // exchange for a damage bonus (valuePercent, consumed with type 20
+      // in the damage path). The flag is read by battleCombatModifiers.
+      if (attackType === 32) status.critDisabled = true;
+      // AttackType 33 (heal): the trigger and its chance/cooldown come
+      // from the buffer row; applyStarBattleTriggers reads them after a
+      // strike. The heal amount is valuePercent (already level-scaled).
+      if (attackType === 33) {
+        status.healTrigger = trigger;
+        status.healChance = Number(template.Random) || 0;
+        status.healCooldownRounds = Math.max(1, Number(template.BufferCd) || 1);
+        status.nextAvailableRound = 0;
+      }
+      // AttackType 31 with an onAttacked trigger (Ilusão 81001/81002) is
+      // NOT a permanent receive-crit reduction: it only fires on a 10%
+      // roll when the hero is attacked, for ValidCount turns. Keep the
+      // permanent status as a marker (valueAdd 0) and let
+      // applyStarBattleTriggers push the temporary debuff.
+      if (attackType === 31 && trigger === 'onAttacked') {
+        status.valueAdd = 0;
+        status.onAttacked = {
+          chance: Number(template.Random) || 0,
+          valueAdd: (Number(template.AttackValue) || 0) * level,
+          durationRounds: Math.max(1, Number(template.ValidCount) || 1),
+        };
+      }
       activeStatuses.push(status);
     }
   }
@@ -17089,17 +17130,16 @@ function equippedStarStatBonuses(account) {
       addStat('flatStats', key, (Number(template[key]) || 0) * grade);
     }
 
-    const sublimationSkills = Array.isArray(template.SublimationSkill)
-      ? template.SublimationSkill : [];
-    const skillId = Number(sublimationSkills[grade - 1]) || 0;
-    if (!skillId) continue;
-    // A Star skill can have both flat (AddType 1) and percentage (AddType 0)
-    // rows under one TemplateId, so aggregate the rows without collapsing either.
-    for (const row of fashionSkillPropertyRowsById.get(skillId) || []) {
-      const target = Number(row.AddType) === 0 ? 'percentStats'
-        : Number(row.AddType) === 1 ? 'flatStats' : null;
-      if (!target) continue;
-      for (const key of PASSIVE_STAT_KEYS) addStat(target, key, row[key]);
+    // SublimationSkill bonuses (see sublimationSkillBonuses in
+    // star-system.js): grades 11-20 keep the flat part from the level-10
+    // row scaled by grade, plus the current row's percent part.
+    const sublimation = sublimationSkillBonuses(
+      template, grade, fashionSkillPropertyRowsById);
+    for (const key of Object.keys(sublimation.flatStats)) {
+      addStat('flatStats', key, sublimation.flatStats[key]);
+    }
+    for (const key of Object.keys(sublimation.percentStats)) {
+      addStat('percentStats', key, sublimation.percentStats[key]);
     }
   }
   return bonuses;
@@ -21573,7 +21613,26 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   const passiveSkillShields = [];
   const seedPassiveRole = (role, includeClientBuffers = true) => {
     if (!role || !Array.isArray(role.skillId)) return;
-    const effects = battlePassiveSkillEffects(role.skillId, role.livingId, role.maxHp);
+    // Equipped Cosmos (Astral) DefaultSkills are passive combat effects of
+    // the player's hero only: crit rate / crit base damage / block rate /
+    // damage taken / heal on attack / heal on block / crit-disabled. They
+    // were never wired into battle before, so the client displayed them and
+    // the server ignored them. Levels scale the buffer values by the star's
+    // grade (see equippedStarDefaultSkills).
+    const isPlayerHero = Number(role.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
+    const starDefaultSkills = isPlayerHero
+      ? equippedStarDefaultSkills(account, {
+        templateFor: (templateId) => starTemplates.get(Number(templateId)),
+        skillBufferRowsById: sylphSkillBufferRowsById,
+      })
+      : [];
+    const skillIds = starDefaultSkills.length
+      ? [...role.skillId, ...starDefaultSkills.map((entry) => entry.skillId)]
+      : role.skillId;
+    const skillMeta = starDefaultSkills.length
+      ? new Map(starDefaultSkills.map((entry) => [entry.skillId, entry])) : null;
+    const effects = battlePassiveSkillEffects(
+      skillIds, role.livingId, role.maxHp, skillMeta);
     if (includeClientBuffers) role.buffers = effects.clientBuffers;
     passiveSkillStatuses.push(...effects.activeStatuses);
     passiveSkillShields.push(...effects.activeShields);
@@ -26107,6 +26166,12 @@ function battleCombatModifiers(battle, attackerLivingId, defenderLivingId) {
     tutorialBattleActiveStatuses(battle, defenderLivingId, 31), 'valueAdd');
   modifiers.blockRateMod = sumStatusModifier(
     tutorialBattleActiveStatuses(battle, defenderLivingId, 43), 'valueAdd');
+  // AttackType 32 (Vontade Destrutiva, Cosmos DefaultSkill 80501/80502):
+  // the attacker cannot crit at all; critChancePercent turns this into a
+  // 0% chance. The damage bonus on the same buffer is consumed with type
+  // 20 in the damage path below.
+  modifiers.critDisabled = tutorialBattleActiveStatuses(battle, attackerLivingId, 32)
+    .some((status) => status.critDisabled);
   return modifiers;
 }
 
@@ -26832,7 +26897,12 @@ function tutorialBattleAttack(
     let percentModifier = 0;
     percentModifier += damageTakenPercentForTarget({ battle, targetId: target.livingId });
     if (!isHealingTarget) {
-      percentModifier += activeBuffers.filter((entry) => Number(entry.attackType) === 20
+      // AttackType 20 is the original "damage +X%" passive (Crueldade
+      // Cosmos 80201/80202 and other damage buffs); AttackType 32 (Vontade
+      // Destrutiva 80501/80502) carries the same damage bonus on a buffer
+      // whose other half disables crits, so both are summed here.
+      percentModifier += activeBuffers.filter((entry) =>
+        (Number(entry.attackType) === 20 || Number(entry.attackType) === 32)
         && Number(entry.sourceId) === livingId)
         .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
     } else {
@@ -27031,6 +27101,37 @@ function tutorialBattleAttack(
   if (rageFreeStatus) {
     battle.activeSkillBuffers = (battle.activeSkillBuffers || [])
       .filter((entry) => entry !== rageFreeStatus);
+  }
+  // Equipped Cosmos (Astral) event triggers: heal after the hero attacks
+  // (Saúde Abençoada), heal when the hero blocks (Bênção da Deusa
+  // Imaculada), receive-crit debuff when the hero is attacked (Ilusão).
+  // Placed after the skill-buffer resolution so the heal results do not
+  // leak into sylphBufferTargets. Heal results ride in the same
+  // AttackOrderMsg as the strike (negative damageValue = healing).
+  const starTrigger = applyStarBattleTriggers(battle, {
+    heroId: LOCAL_BATTLE_PLAYER_HERO_ID,
+    heroMaxHp: battle.heroMaxHp,
+    heroDealtDamage: isHero
+      && damageResults.some((result) => result.isHarmful && Number(result.damageValue) > 0),
+    heroBlocked: damageResults.some((result) => result.isParry
+      && Number(result.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID),
+    heroWasAttacked: damageResults.some((result) => result.isHarmful
+      && Number(result.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID),
+  });
+  for (const healResult of starTrigger.healResults) {
+    healResult.order = damageResults.length;
+    damageResults.push(healResult);
+  }
+  for (const event of starTrigger.events) {
+    addEvent('tutorial-battle-star-trigger', {
+      userId: Number(account.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      skillId: event.skillId,
+      type: event.type,
+      trigger: event.trigger || null,
+      heal: event.heal || 0,
+      valueAdd: event.valueAdd || 0,
+    });
   }
   const damage = damageResults.reduce((max, result) => Math.max(max, result.damageValue), 0);
   const targetId = Number(damageResults[0] && damageResults[0].livingId) || 0;

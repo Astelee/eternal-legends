@@ -565,6 +565,124 @@ function starTotalExp(star, template, options) {
   return Number.isSafeInteger(exp) ? exp : null;
 }
 
+// ── Sublimation-skill bonuses (Fix A) ──────────────────────────────────────
+// A special Star's SublimationSkill property rows are flat (AddType 1) for
+// levels 1-10 (ATQ/DEF +54 per level, PV +500 per level) and percent-only
+// (AddType 0) for levels 11-20 (the other stat family, 1-5%). The skill
+// descriptions prove the intended total is cumulative — level 11 "ATQ +594
+// e +1% PV", level 20 "ATQ +1080 e +5% PV" — but the server only read the
+// row for the current grade, so at grade 11 the whole flat bonus vanished
+// (a grade-10 Crueldade gave +540 ATQ; at grade 11 it gave +0 ATQ).
+// Restore the flat part past level 10 from the level-10 row scaled by
+// grade (row10 x grade/10 = 54 x grade), keeping the current row's percent
+// part as-is. Grades 1-10 are unchanged.
+function sublimationSkillBonuses(template, grade, skillPropertyRowsById) {
+  const flatStats = {};
+  const percentStats = {};
+  const addStat = (target, key, value) => {
+    const amount = Number(value) || 0;
+    if (!amount) return;
+    target[key] = (Number(target[key]) || 0) + amount;
+  };
+  const skills = Array.isArray(template && template.SublimationSkill)
+    ? template.SublimationSkill : [];
+  const level = Math.max(0, Math.floor(Number(grade) || 0));
+  if (!level || !skills.length) return { flatStats, percentStats };
+  const rowsById = skillPropertyRowsById && typeof skillPropertyRowsById.get === 'function'
+    ? skillPropertyRowsById : new Map();
+  const aggregate = (skillId, target, scale = 1) => {
+    const rows = rowsById.get(Number(skillId)) || [];
+    for (const row of rows) {
+      // The flat restoration only ever reads AddType 1 rows; a percent row
+      // under the same skill must never leak into the flat totals.
+      if (!row || typeof row !== 'object' || Number(row.AddType) !== 1) continue;
+      for (const key of Object.keys(row)) {
+        if (key === 'TemplateId' || key === 'AddType') continue;
+        addStat(target, key, (Number(row[key]) || 0) * scale);
+      }
+    }
+  };
+  const currentSkillId = Number(skills[level - 1]) || 0;
+  if (!currentSkillId) return { flatStats, percentStats };
+  // Current row: flat rows (levels 1-10) go to flatStats, percent rows
+  // (levels 11-20) go to percentStats.
+  const currentRows = rowsById.get(currentSkillId) || [];
+  for (const row of currentRows) {
+    if (!row || typeof row !== 'object') continue;
+    const target = Number(row.AddType) === 0 ? percentStats
+      : Number(row.AddType) === 1 ? flatStats : null;
+    if (!target) continue;
+    for (const key of Object.keys(row)) {
+      if (key === 'TemplateId' || key === 'AddType') continue;
+      addStat(target, key, row[key]);
+    }
+  }
+  // Levels 11-20 have no flat row of their own: restore the flat part from
+  // the level-10 row scaled by grade (540 x 11/10 = 594, 540 x 20/10 = 1080).
+  if (level > 10) {
+    const flatRowSkillId = Number(skills[9]) || 0;
+    if (flatRowSkillId && flatRowSkillId !== currentSkillId) {
+      const flatRows = rowsById.get(flatRowSkillId) || [];
+      const isFlatRow = flatRows.some((row) => Number(row && row.AddType) === 1);
+      if (isFlatRow) aggregate(flatRowSkillId, flatStats, level / 10);
+    }
+  }
+  return { flatStats, percentStats };
+}
+
+// Combat DefaultSkill AttackTypes the server applies in battle. Every other
+// DefaultSkill (e.g. Energine 80000-80002, which grants EXP when consumed)
+// is not a combat effect and is left out.
+const STAR_DEFAULT_SKILL_COMBAT_ATTACK_TYPES = new Set([15, 16, 17, 20, 31, 32, 33, 43]);
+
+// DefaultSkills that fire on a battle event instead of sitting as a
+// permanent status: 80601-80603 heal after the hero attacks, 81201-81203
+// heal when the hero blocks, 81001-81002 debuff the hero's receive-crit
+// chance for 2 turns when the hero is attacked. Keyed by skill id (= the
+// buffer id in t_s_skillbuffertemplate).
+const STAR_DEFAULT_SKILL_TRIGGERS = Object.freeze({
+  80601: 'afterAttack',
+  80602: 'afterAttack',
+  80603: 'afterAttack',
+  81201: 'onBlock',
+  81202: 'onBlock',
+  81203: 'onBlock',
+  81001: 'onAttacked',
+  81002: 'onAttacked',
+});
+
+// Equipped (THANE) Stars whose DefaultSkill is a combat effect, with the
+// level the battle code must scale the buffer by: the client displays the
+// buffer value x min(grade, DefaultSkillLimit) (getStarBufferDesc), so the
+// server scales by the same factor to match what the player sees.
+function equippedStarDefaultSkills(account, { templateFor, skillBufferRowsById } = {}) {
+  const skills = [];
+  if (typeof templateFor !== 'function') return skills;
+  const bufferRows = skillBufferRowsById && typeof skillBufferRowsById.get === 'function'
+    ? skillBufferRowsById : new Map();
+  for (const star of starItemsForAccount(account)) {
+    if (Number(star.bagType) !== STAR_BAG.THANE) continue;
+    const template = templateFor(Number(star.templateId));
+    if (!template) continue;
+    // DefaultSkill is a one-element array in the shipped data ([80202]).
+    const defaultSkill = Array.isArray(template.DefaultSkill)
+      ? template.DefaultSkill[0] : template.DefaultSkill;
+    const skillId = Number(defaultSkill) || 0;
+    if (!skillId) continue;
+    const buffer = bufferRows.get(skillId);
+    if (!buffer || !STAR_DEFAULT_SKILL_COMBAT_ATTACK_TYPES.has(Number(buffer.AttackType))) continue;
+    const grade = Math.max(0, Math.floor(Number(star.grade) || 0));
+    if (!grade) continue;
+    const limit = Math.max(1, Math.floor(Number(template.DefaultSkillLimit) || 10));
+    skills.push({
+      skillId,
+      level: Math.min(grade, limit),
+      trigger: STAR_DEFAULT_SKILL_TRIGGERS[skillId] || null,
+    });
+  }
+  return skills;
+}
+
 function composeStars(account, request, options = {}) {
   const stars = starItemsForAccount(account);
   const bagType = integer(request && request.bagType, -1);
@@ -1083,6 +1201,12 @@ function performBatchStarOperation(account, request, options = {}) {
     goldTotal: goldBefore - goldCost,
     inventoryChanged: true,
     stars: starItemsForAccount(account),
+    // Sublimation used to send only 4953 (StarInfoMsg). The client's 4953
+    // handler updates its star list, but the 4178 move is what re-renders
+    // the slot everywhere else — without it a sublimated Star could keep
+    // showing its old (unsynthesized) silhouette until relog. Mirror the
+    // composition result and send the updated Star as a move too.
+    move: [{ changeType: target.bagType, changePos: target.pos, star_Info: updatedTarget }],
   };
 }
 
@@ -1092,6 +1216,7 @@ module.exports = {
   arrangePlayerStars,
   buyStarWithPoints,
   composeStars,
+  equippedStarDefaultSkills,
   moveStar,
   normalizeStarRandomSites,
   pickOrSellTemporaryStars,
@@ -1102,6 +1227,7 @@ module.exports = {
   starInfoPayload,
   starItemsForAccount,
   starMoveSnapshot,
+  sublimationSkillBonuses,
   thaneStarCapacity,
   toggleStarLock,
 };

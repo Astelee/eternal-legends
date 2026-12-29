@@ -53,3 +53,31 @@ test('Worg battle builder rejects empty or malformed encounter payloads', () => 
   }), null);
   assert.equal(resolveCampaignEnemyTemplate({ enemyTemplateIds: [0] }, 0, new Map(), []), null);
 });
+
+test('Worg battle state seeds passive skill statuses (Cosmos included) into the live battle', () => {
+  const payload = {
+    soldiers: [{ livingId: 3, tempId: 77, side: 2, pos: 1, hp: 120, maxHp: 120 }],
+    heros: [{ livingId: 1, tempId: 1, side: 1, hp: 270, maxHp: 270 }],
+    allyArmyCounts: [],
+    enemyTemplateKinds: ['pawn'],
+    enemyArmyCounts: [1],
+  };
+  Object.defineProperty(payload, '_passiveSkillStatuses', {
+    value: [
+      { templateId: 80702, sourceId: 1, targetId: 1, attackType: 16, valueAdd: 20, valuePercent: 0 },
+      { templateId: 80603, sourceId: 1, targetId: 1, attackType: 33, valuePercent: 10, healTrigger: 'afterAttack' },
+    ],
+    enumerable: false,
+  });
+  const state = createWorgBattleState({
+    battleId: 'worg-star-test',
+    node: { Id: 102109, HeroGP: 240 },
+    payload,
+  });
+  assert.equal(state.activeSkillBuffers.length, 2);
+  assert.equal(state.activeSkillBuffers[0].templateId, 80702);
+  assert.equal(state.activeSkillBuffers[1].healTrigger, 'afterAttack');
+  // The copy is detached: mutating battle state must not rewrite the payload.
+  state.activeSkillBuffers[0].valueAdd = 0;
+  assert.equal(payload._passiveSkillStatuses[0].valueAdd, 20);
+});

@@ -194,9 +194,15 @@ function combatStatsFromActor(source) {
 // tutorialBattleActiveStatuses: type 16 (Crit Rate) and type 17 (Crit DMG)
 // sit on the ATTACKER, type 31 (Chance of Receiving Crit Hit) and type 43
 // (Block Rate) sit on the DEFENDER. Values are the buffer's AttackValue
-// (types 16/31/43) or ValuePercent (type 17).
+// (types 16/31/43) or ValuePercent (type 17). critDisabled comes from
+// AttackType 32 (Vontade Destrutiva, the Cosmos DefaultSkill 80501/80502):
+// the attacker cannot crit at all, in exchange for the type-20 damage bonus
+// on the same buffer.
 function emptyCombatModifiers() {
-  return { critRateMod: 0, critDamageMod: 0, receiveCritMod: 0, blockRateMod: 0 };
+  return {
+    critRateMod: 0, critDamageMod: 0, receiveCritMod: 0, blockRateMod: 0,
+    critDisabled: false,
+  };
 }
 
 // Sum one numeric field across active-status entries. `valueKey` is
@@ -210,13 +216,17 @@ function sumStatusModifier(statuses, valueKey) {
 // Crit chance, in percent. Net precision is the attacker's ForceHit minus
 // the defender's CriticalResistance: a monster with high CriticalResistance
 // really does resist crits, and a hero with high ForceHit really does
-// penetrate it. Skill modifiers add percentage points.
+// penetrate it. Skill modifiers add percentage points. A crit-disabled
+// attacker (AttackType 32, Vontade Destrutiva) cannot crit at all — the
+// chance is 0, below the usual 2% floor, because the buffer disables crits
+// outright in exchange for its damage bonus.
 function critChancePercent(attacker, defender, modifiers) {
   const override = critChanceOverridePercent();
   if (override !== null) return Math.min(100, Math.max(0, override));
+  const mods = modifiers || emptyCombatModifiers();
+  if (mods.critDisabled) return 0;
   const attack = attacker || emptyCombatStats();
   const defence = defender || emptyCombatStats();
-  const mods = modifiers || emptyCombatModifiers();
   const net = Number(attack.forceHit || 0) - Number(defence.criticalResistance || 0);
   const chance = critBaseChancePercent() + net / 150
     + (Number(mods.critRateMod) || 0) + (Number(mods.receiveCritMod) || 0);
