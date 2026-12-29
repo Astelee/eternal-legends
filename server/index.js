@@ -993,6 +993,14 @@ const { createWorgBattleState, resolveCampaignEnemyTemplate } = require('./worg-
 const { buildBattleEndActions } = require('./battle-end-actions');
 const { campaignTypeHasHeroEnemies, campaignEnemyHeroEntries } = require('./campaign-battle');
 const {
+  warfieldLimits,
+  warfieldState,
+  warfieldRemaining,
+  warfieldBracketForGrade,
+  warfieldSettlementRewards,
+  warfieldBotPick,
+} = require('./warfield');
+const {
   claimTempleStamina,
   parseTempleWindows,
   templeStaminaSnapshot,
@@ -1344,7 +1352,6 @@ const localUnavailableRequestReasons = new Map([
   [5121, 'campaign-army-selection-state-unavailable'],
   [8548, 'shared-guild-fight-state-unavailable'],
   [8549, 'guild-altar-encounter-state-unavailable'],
-  [8599, 'shared-warfield-attempt-counter-unavailable'],
   [8710, 'warlords-matchmaking-service-unavailable'],
   [8715, 'warlords-final-order-ledger-unavailable'],
   [8716, 'warlords-bet-settlement-unavailable'],
@@ -1390,7 +1397,6 @@ const localUnavailableRequestReasons = new Map([
   [8264, 'world-boss-live-state-unavailable'],
   [8470, 'world-boss-buffer-purchase-has-no-active-boss-state-or-settlement-contract'],
   [8526, 'world-boss-helper-state-unavailable'],
-  [8332, 'shared-warfield-unavailable'],
   [8325, 'star-data-reset-has-no-active-client-call-or-safe-state-reset-contract'],
   [8337, 'shared-warfield-report-list-unavailable'],
   [8338, 'shared-warfield-max-hp-state-unavailable'],
@@ -1520,6 +1526,7 @@ const CLIENT_SKIN_RESOURCE_AVAILABLE = CLIENT_RENDERABLE_SKIN_IDS.size > 0
 const heroRoadRows = CLIENT_PROTOCOL_VERSION === '4.2.0.0'
   ? loadReleaseConfigTable('t_s_hero_roadtemplate') : [];
 const dailyRechargeThresholdRows = loadReleaseConfigTable('t_s_daycharge');
+const battlefieldTemplateRows = loadReleaseConfigTable('t_s_battlefieldtemplate');
 const dailyRechargeAwardRows = loadReleaseConfigTable('t_s_dayschargeaward');
 const lordPrivilegeCardAwardRows = loadReleaseConfigTable('t_s_privilegecardawardtemplate');
 const kingContractRows = loadReleaseConfigTable('t_s_kingcontract');
@@ -10561,9 +10568,12 @@ function serveStatic(req, res, url) {
           const autoFightClientPatchPath = require.resolve('./auto-fight-client-patch');
           delete require.cache[autoFightClientPatchPath];
           const { patchAutoFightClientBundle } = require(autoFightClientPatchPath);
-          const activeBundle = Buffer.from(patchAutoFightClientBundle(patchMountSpeedClientBundle(
+          const warfieldClientPatchPath = require.resolve('./warfield-client-patch');
+          delete require.cache[warfieldClientPatchPath];
+          const { patchWarfieldClientBundle } = require(warfieldClientPatchPath);
+          const activeBundle = Buffer.from(patchWarfieldClientBundle(patchAutoFightClientBundle(patchMountSpeedClientBundle(
             patchMultiplayerCampaignBlitzClientBundle(persistentBundle.toString('utf8')),
-          )));
+          ))));
           headers['Content-Length'] = activeBundle.length;
           res.writeHead(200, headers);
           return res.end(activeBundle);
@@ -10666,6 +10676,9 @@ function serveStatic(req, res, url) {
           const autoFightClientPatchPath = require.resolve('./auto-fight-client-patch');
           delete require.cache[autoFightClientPatchPath];
           const { patchAutoFightClientBundle } = require(autoFightClientPatchPath);
+          const warfieldClientPatchPath = require.resolve('./warfield-client-patch');
+          delete require.cache[warfieldClientPatchPath];
+          const { patchWarfieldClientBundle } = require(warfieldClientPatchPath);
           const guardArenaClientPatchPath = require.resolve('./guard-arena-client-patch');
           delete require.cache[guardArenaClientPatchPath];
           const { patchGuardArenaClientBundle } = require(guardArenaClientPatchPath);
@@ -10713,9 +10726,9 @@ function serveStatic(req, res, url) {
           const persistentFixClient = applyPersistentClientFixes(bagJobClient, 'legacy');
           const bagRenderClient = patchBagRenderClientBundle(persistentFixClient);
           const lostTowerClient = patchLostTowerClientBundle(bagRenderClient);
-          const multiplayerBlitzClient = patchAutoFightClientBundle(patchMountSpeedClientBundle(
+          const multiplayerBlitzClient = patchWarfieldClientBundle(patchAutoFightClientBundle(patchMountSpeedClientBundle(
             patchMultiplayerCampaignBlitzClientBundle(lostTowerClient),
-          ));
+          )));
           patched = Buffer.from(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGuardArenaClientBundle(multiplayerBlitzClient),
           )));
@@ -16292,6 +16305,12 @@ function playerInfoPayload(account) {
     signRewardState: '',
     wearyLimit: Math.max(0, Math.floor(Number(account.gameState && account.gameState.wearyLimit) || 0)),
     weary: ensurePlayerStamina(account),
+    // PlayerMsg.warFieldCount is the number of Battlefield battles done
+    // today. The client derives the remaining Warfield attempts (and the
+    // Warfield daily task) from `WarField_MaxCount - warFieldCount`, so
+    // leaving it unset made the Battlefield always show 0 battles done
+    // and the attempt check always fail.
+    warFieldCount: warfieldState(account).attemptsUsed,
   };
 }
 
@@ -22820,6 +22839,65 @@ function finishLocalGuildBattlePvp(session, account, battle, clientId) {
   return true;
 }
 
+// Local Warfield (Campo de Batalha) settlement, dispatched from
+// finishTutorialBattle when the finished battle is a Warfield bot battle.
+// Settles the configured honor rewards (Battlefield_VictorySettlementRewards
+// on a win, Battlefield_FailSettlementRewards on a loss), records the
+// win/loss and the honor earned in gameState.warfield, and sends the battle
+// report (4103) so the client closes the battle and shows the result.
+function finishWarfieldBattle(session, account, battle, clientId) {
+  const victory = Number(battle.result) === 1;
+  const opponent = battle.warfieldOpponent && typeof battle.warfieldOpponent === 'object'
+    ? battle.warfieldOpponent : {};
+  const rewards = warfieldSettlementRewards(victory, releaseConfig);
+  const granted = rewards.length
+    ? grantEmbattleDrops(account, rewards.map((reward) => ({
+      itemId: Number(reward.itemId), count: Number(reward.count),
+    })))
+    : { ok: true, visibleDrops: [], gold: 0, drops: [], mails: [] };
+  const state = warfieldState(account);
+  state.wins = nonNegativeInt(state.wins) + (victory ? 1 : 0);
+  state.losses = nonNegativeInt(state.losses) + (victory ? 0 : 1);
+  state.honor = nonNegativeInt(state.honor)
+    + rewards.reduce((sum, reward) => sum
+      + (Number(reward.itemId) === 208001 ? Number(reward.count) : 0), 0);
+  account.gameState = { ...(account.gameState || {}), warfield: state };
+  saveAccount(account);
+  session.account = account;
+  if (granted.ok) sendEmbattleRewardUpdates(session, account, granted, clientId);
+  sendGamePacket(session, 4103, gameProto.battle.BattleReportMsg, {
+    battleId: String(battle.battleId || ''),
+    battleResult: Number(battle.result) || 2,
+    gpBonus: 0,
+    petGpBonus: 0,
+    param1: 0,
+    param2: 0,
+    battleScene: Math.max(1, Number(battle.battleType) || 6),
+    baseItem: granted.ok && Array.isArray(granted.visibleDrops)
+      ? granted.visibleDrops.map((drop) => ({
+        templateId: Number(drop.itemId), count: Number(drop.count),
+      })) : [],
+    signId: '',
+  }, clientId);
+  sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+    encodeMsg: victory
+      ? `Vitória no Campo de Batalha contra ${String(opponent.name || 'o oponente')}.`
+      : `Derrota no Campo de Batalha contra ${String(opponent.name || 'o oponente')}.`,
+  }, clientId);
+  sendPlayerInfo(session, account, clientId);
+  addEvent('warfield-finished', {
+    userId: Number(account.userId) || 0,
+    battlefieldId: Number(battle.warfieldBattlefieldId) || 0,
+    opponentName: String(opponent.name || ''),
+    result: Number(battle.result) || 2,
+    wins: state.wins,
+    losses: state.losses,
+    honor: state.honor,
+    rewards: rewards.map((reward) => `${reward.itemId}x${reward.count}`).join('|'),
+  });
+  return true;
+}
+
 function finishEmbattleBattle(session, account, battle, clientId) {
   const victory = Number(battle.result) === 1;
   const context = battle.embattleContext && typeof battle.embattleContext === 'object'
@@ -23323,6 +23401,9 @@ function finishTutorialBattle(session, account, battle, clientId) {
   }
   if (battle.campaignType === 'guild-battle-pvp') {
     return finishLocalGuildBattlePvp(session, account, battle, clientId);
+  }
+  if (battle.campaignType === 'warfield') {
+    return finishWarfieldBattle(session, account, battle, clientId);
   }
   if (battle.guildDungeonId) {
     return finishGuildDungeonBattle(session, account, battle, clientId);
@@ -27689,6 +27770,114 @@ function startLocalGuildBattlePvp(session, account, opponentEntry, clientId = 0,
     enemyHeroCount: battle.enemyHp.length,
     guardSkillIds: [...battle.guardSkillIds],
     runeSkillIds: battle.heroRuneSkills.map((rune) => Number(rune.skillTemplateId) || 0),
+  });
+  return true;
+}
+
+// Local Warfield (Campo de Batalha) entry: C_ENTER_WARFIELD (8332).
+// A single local realm has no cross-realm opponents, so the local
+// Battlefield is fought against a bot opponent scaled to the player — the
+// same approach the Sylph Arena uses for its training opponents. The
+// battle runs through the existing local battle engine
+// (tutorialBattlePayload + createWorgBattleState + BattlePrepareMsg 157),
+// and is settled by finishWarfieldBattle via the finishTutorialBattle
+// dispatch. Consumes one daily attempt (WarField_MaxCount, default 1).
+function startLocalWarfieldBattle(session, packet) {
+  if (!session || session.socket.destroyed
+    || (session.localTutorialBattle && session.localTutorialBattle.state !== 'finished')) return false;
+  const account = session.account || getAccountById(session.userId);
+  if (!account) return false;
+  const clientId = Number(packet && packet.clientId) || 0;
+  let battlefieldId = 0;
+  try {
+    const request = gameProto.worldmap.WorldBossMsg.decode(packet.body);
+    traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
+    battlefieldId = Math.max(0, Math.floor(Number(request.param1) || 0));
+  } catch (error) {
+    traceGameProtocol('inbound', session, packet.code, packet.clientId, {});
+  }
+  const limits = warfieldLimits(releaseConfig);
+  const state = warfieldState(account);
+  if (warfieldRemaining(state, limits) <= 0) {
+    sendEmbattleNotice(session,
+      'Você já usou sua tentativa diária do Campo de Batalha. Volte amanhã.', clientId);
+    sendPlayerInfo(session, account, clientId);
+    addEvent('warfield-enter-rejected', {
+      userId: Number(account.userId) || 0,
+      battlefieldId,
+      reason: 'no-attempts-left',
+    });
+    return false;
+  }
+  const bot = warfieldBotPick(account.userId, account.grade, state.attemptsUsed);
+  const botTemplate = playerTemplates.find((row) => Number(row.Job) === bot.job
+    && Number(row.Grades) === 1)
+    || playerTemplates.find((row) => Number(row.Job) === bot.job);
+  if (!botTemplate) return false;
+  const bracket = warfieldBracketForGrade(account.grade, battlefieldTemplateRows);
+  const grade = Math.max(1, Math.floor(Number(account.grade) || 1));
+  const node = {
+    Id: 2000000000 + Math.max(1, Number(account.userId)),
+    CampaignId: battlefieldId || 4001,
+    BattleType: 6,
+    Level: grade,
+    HeroGP: Math.max(1, Math.floor(playerBattlePower(account) * 0.9)),
+    MasterType: 41,
+    NodeName_en: bot.name,
+    NodeName_pt: bot.name,
+    Soldiers: '',
+    Heros: `${Number(botTemplate.TemplateId)},${grade}`,
+  };
+  const battleId = `warfield-${Date.now()}-${Math.max(1, Number(account.userId))}`;
+  const payload = tutorialBattlePayload(account, node, battleId, 'warfield', {
+    includeTroops: false,
+  });
+  if (!payload || !Array.isArray(payload.heros) || payload.heros.length < 2) return false;
+  const enemyHero = payload.heros.find((hero) => Number(hero.side) === 2);
+  if (!enemyHero) return false;
+  // Scale the bot to 90% of the player's battle power: challenging but
+  // winnable, like the Sylph Arena training opponents.
+  const powerRatio = 0.9;
+  for (const key of ['maxHp', 'initHp', 'hp', 'phyAttack', 'phyDefence', 'magAttack', 'magDefence']) {
+    enemyHero[key] = Math.max(1, Math.floor((Number(enemyHero[key]) || 0) * powerRatio));
+  }
+  Object.assign(enemyHero, {
+    heroId: Number(enemyHero.livingId) || enemyHero.heroId,
+    userId: 0,
+    type: 1,
+    nickName: bot.name,
+    grade,
+    serverName: REALM_NAME,
+    isShow: false,
+  });
+  const battle = createWorgBattleState({ battleId, node, payload });
+  if (!battle) return false;
+  battle.campaignType = 'warfield';
+  battle.enemyAttackValues = battle.enemyLivingIds.map((livingId) => (Number(livingId) === Number(enemyHero.livingId)
+    ? Math.max(1, Number(enemyHero.phyAttack) || 0, Number(enemyHero.magAttack) || 0,
+      Math.floor(Number(playerBattlePower(account)) / 20))
+    : Math.max(1, Math.floor(Number(playerBattlePower(account)) / 20))));
+  battle.playerHeroId = Number(payload.heros[0].heroId) || LOCAL_BATTLE_PLAYER_HERO_ID;
+  battle.autoFightMode = normalizeAutoFightMode(payload.attackModel);
+  battle.warfieldOpponent = { name: bot.name, job: bot.job, battlefieldId };
+  battle.warfieldBattlefieldId = battlefieldId;
+  session.localTutorialBattle = battle;
+  session.localTutorialTargetNodeId = null;
+  // Consume the attempt now that the battle is actually starting.
+  const nextState = warfieldState(account);
+  nextState.attemptsUsed = nonNegativeInt(nextState.attemptsUsed) + 1;
+  account.gameState = { ...(account.gameState || {}), warfield: nextState };
+  saveAccount(account);
+  session.account = account;
+  sendPlayerInfo(session, account, clientId);
+  sendGamePacket(session, 157, gameProto.battle.BattlePrepareMsg, payload, clientId);
+  addEvent('warfield-started', {
+    userId: Number(account.userId) || 0,
+    battlefieldId,
+    bracketId: bracket ? Number(bracket.Id) : 0,
+    opponentName: bot.name,
+    opponentJob: bot.job,
+    attemptsUsed: nextState.attemptsUsed,
   });
   return true;
 }
@@ -55050,6 +55239,41 @@ function handleGamePacket(session, packet) {
       if (account && !session.localTutorialStarted && !isTutorialCampaignFinished(account)) {
         startLocalTutorial(session, account, packet.clientId);
       }
+      return;
+    }
+    if (packet.code === 8599) { // C_CHECK_WARFIELD_COUNT: Battlefield attempt check.
+      // The Battlefield window asks how many free attempts the player has
+      // left today before it lets them enter. The old fallback always
+      // answered "no free attempts", which is why the Battlefield could
+      // never be entered. Answer from the local Warfield state instead.
+      let battlefieldId = 0;
+      try {
+        const request = gameProto.campaign.CampaignReqMsg.decode(packet.body);
+        traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
+        battlefieldId = Math.max(0, Math.floor(Number(request.paraInt1) || 0));
+      } catch (error) {
+        traceGameProtocol('inbound', session, packet.code, packet.clientId, {});
+      }
+      const account = session.account || getAccountById(session.userId);
+      const remaining = account
+        ? warfieldRemaining(warfieldState(account), warfieldLimits(releaseConfig))
+        : 0;
+      sendGamePacket(session, 4493, gameProto.campaign.CampaignReqMsg, {
+        paraInt1: battlefieldId,
+        paraBool1: remaining > 0,
+      }, packet.clientId);
+      addEvent('warfield-count-checked', {
+        userId: Number(account && account.userId) || 0,
+        battlefieldId,
+        remainingAttempts: remaining,
+      });
+      return;
+    }
+    if (packet.code === 8332) { // C_ENTER_WARFIELD: enter the local Battlefield.
+      // A single local realm has no cross-realm opponents, so the local
+      // Battlefield is fought against a bot opponent scaled to the player
+      // (the same approach as the Sylph Arena). Consumes one daily attempt.
+      startLocalWarfieldBattle(session, packet);
       return;
     }
     if (packet.code === 8334) { // C_WARFIELD_ATTACK: native Guild Battle enemy-player attack request.

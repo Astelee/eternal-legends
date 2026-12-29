@@ -12,6 +12,7 @@ const CAMPAIGN_TYPES_WITH_HERO_ENEMIES = new Set([
   'release-campaign',
   'world-boss',
   'guild-battle-pvp',
+  'warfield',
   'wilds',
   'ui-play',
   'confused-tower',

@@ -2096,16 +2096,26 @@ test('observed native client requests receive their release-protocol replies', {
       'SELECT game_state FROM accounts WHERE user_id = ?',
     ).get(accountId).game_state || '{}');
     unavailableServiceBeforeDb.close();
+    // C_REBATE_DATA (8574) is no longer an unavailable stub: the server
+    // implements the Recharge Gift Pack and answers with the rebate panel
+    // (4461 RebateInfoMsg) for an unknown/expired event id, so it is
+    // asserted on its own instead of in the unavailable-services list.
+    const rechargeRebateId = send(8574, gameProto.rebate.RebateOpMsg, {
+      id: 'local-rebate', packageid: 'local-package', op: 1,
+    });
+    await waitFor(() => received.some((packet) => packet.clientId === rechargeRebateId
+      && packet.code === 4461), child, diagnostics, 'recharge rebate panel response');
+    const rechargeRebate = gameProto.rebate.RebateInfoMsg.decode(received.find((packet) =>
+      packet.clientId === rechargeRebateId && packet.code === 4461).body);
+    assert.equal(String(rechargeRebate.id), '',
+      'an unknown rebate event id returns the empty panel that clears the client view');
+    assert.equal(socket.readyState, WebSocket.OPEN);
     const unavailableServiceRequests = [
       { name: 'phone SMS check', code: 8524, type: null, payload: {}, responseCode: 4420 },
       {
         name: 'questionnaire submission', code: 8534,
         type: gameProto.questionnarie.QuestionDataRspMsg,
         payload: { id: 33, isFirst: 1, infolist: [{ questId: 7, answer: 'private-test-answer' }] },
-      },
-      {
-        name: 'recharge rebate status', code: 8574, type: gameProto.rebate.RebateOpMsg,
-        payload: { id: 'local-rebate', packageid: 'local-package', op: 1 },
       },
       {
         name: 'trial skill purchase', code: 8582, type: gameProto.battle.TrialInfoMsg,
@@ -2624,39 +2634,81 @@ test('observed native client requests receive their release-protocol replies', {
     assert.equal(socket.readyState, WebSocket.OPEN,
       `one-way daily activity request ${leedAddClientId} leaves the game session connected`);
 
-    const unavailableWarfieldBeforeDb = new DatabaseSync(databasePath, { readOnly: true });
-    const unavailableWarfieldBefore = JSON.parse(unavailableWarfieldBeforeDb.prepare(
+    const localWarfieldBeforeDb = new DatabaseSync(databasePath, { readOnly: true });
+    const localWarfieldBefore = JSON.parse(localWarfieldBeforeDb.prepare(
       'SELECT game_state FROM accounts WHERE user_id = ?',
     ).get(accountId).game_state || '{}');
-    unavailableWarfieldBeforeDb.close();
-    const unavailableWarfieldId = send(8332, gameProto.worldmap.WorldBossMsg, { param1: 1 });
+    localWarfieldBeforeDb.close();
+    const localWarfieldId = send(8332, gameProto.worldmap.WorldBossMsg, { param1: 4001 });
+    await waitFor(() => received.some((packet) => packet.clientId === localWarfieldId
+      && packet.code === 157), child, diagnostics, 'local Warfield battle preparation');
+    const localWarfieldPrepare = gameProto.battle.BattlePrepareMsg.decode(received.find((packet) =>
+      packet.clientId === localWarfieldId && packet.code === 157).body);
+    assert.ok(localWarfieldPrepare.battleId, 'the local Warfield battle has an id');
+    assert.ok(localWarfieldPrepare.heros.some((hero) => Number(hero.side) === 2),
+      'the local Warfield battle includes the bot opponent hero');
     await waitFor(async () => {
       const eventDb = new DatabaseSync(databasePath, { readOnly: true });
-      const events = eventDb.prepare("SELECT details_json FROM events WHERE name = 'local-service-ignored'")
+      const events = eventDb.prepare("SELECT details_json FROM events WHERE name = 'warfield-started'")
         .all().map((row) => JSON.parse(row.details_json));
       eventDb.close();
-      return events.some((event) => event.code === 8332
-        && event.reason === 'shared-warfield-unavailable'
-        && event.param1 === 1);
-    }, child, diagnostics, 'typed Warfield entry fallback');
-    await waitFor(() => received.some((packet) => packet.clientId === unavailableWarfieldId
-      && packet.code === 111), child, diagnostics, 'Warfield fallback notice');
-    const unavailableWarfieldNotice = received.find((packet) => packet.clientId === unavailableWarfieldId
-      && packet.code === 111);
-    assert.ok(unavailableWarfieldNotice, 'the unsupported Warfield entry gets a visible local-service notice');
-    assert.match(gameProto.chat.ChatChannelMsg.decode(unavailableWarfieldNotice.body).encodeMsg,
-      /not available in the local realm/i);
-    const unavailableWarfieldAfterDb = new DatabaseSync(databasePath, { readOnly: true });
-    const unavailableWarfieldAfter = JSON.parse(unavailableWarfieldAfterDb.prepare(
+      return events.some((event) => Number(event.userId) === Number(accountId)
+        && Number(event.battlefieldId) === 4001);
+    }, child, diagnostics, 'local Warfield started event');
+    const localWarfieldAfterDb = new DatabaseSync(databasePath, { readOnly: true });
+    const localWarfieldAfter = JSON.parse(localWarfieldAfterDb.prepare(
       'SELECT game_state FROM accounts WHERE user_id = ?',
     ).get(accountId).game_state || '{}');
-    const unavailableWarfieldUnhandled = Number(unavailableWarfieldAfterDb.prepare(`SELECT COUNT(*) AS count
+    const localWarfieldUnhandled = Number(localWarfieldAfterDb.prepare(`SELECT COUNT(*) AS count
       FROM events WHERE name = 'protocol-unhandled' AND json_extract(details_json, '$.code') = 8332`).get().count);
-    unavailableWarfieldAfterDb.close();
-    assert.deepEqual(unavailableWarfieldAfter, unavailableWarfieldBefore,
-      'the unavailable shared Warfield operation leaves account state unchanged');
-    assert.equal(unavailableWarfieldUnhandled, 0, 'the request is explicitly routed, not unhandled');
-    assert.equal(socket.readyState, WebSocket.OPEN, 'the Warfield fallback keeps the game socket open');
+    localWarfieldAfterDb.close();
+    assert.equal(Number(localWarfieldAfter.warfield && localWarfieldAfter.warfield.attemptsUsed), 1,
+      'entering the local Warfield consumes the daily attempt');
+    assert.equal(received.filter((packet) => packet.clientId === localWarfieldId
+      && packet.code === 111).length, 0,
+    'entering the local Warfield sends no unavailable-service notice');
+    assert.equal(localWarfieldUnhandled, 0, 'the request is explicitly routed, not unhandled');
+    const localWarfieldLoadId = send(10007, gameProto.battle.LoadOverMsg, {
+      battleId: localWarfieldPrepare.battleId,
+    });
+    await waitFor(() => received.some((packet) => packet.clientId === localWarfieldLoadId
+      && packet.code === 156), child, diagnostics, 'local Warfield battle load completion');
+    send(10508, gameProto.battle.BattleReqMsg, {
+      battleId: localWarfieldPrepare.battleId, otherObj: 0,
+    });
+    const localWarfieldReportMatches = (packet) => packet.code === 4103
+      && String(gameProto.battle.BattleReportMsg.decode(packet.body).battleId)
+        === String(localWarfieldPrepare.battleId);
+    await waitFor(() => received.some(localWarfieldReportMatches), child, diagnostics,
+      'local Warfield fast-forward settlement', 15000);
+    const localWarfieldReport = gameProto.battle.BattleReportMsg.decode(
+      received.find(localWarfieldReportMatches).body,
+    );
+    assert.ok([1, 2].includes(Number(localWarfieldReport.battleResult)),
+      'the local Warfield battle settles with a win or a loss');
+    const localWarfieldFinishDb = new DatabaseSync(databasePath, { readOnly: true });
+    const localWarfieldFinish = JSON.parse(localWarfieldFinishDb.prepare(
+      'SELECT game_state FROM accounts WHERE user_id = ?',
+    ).get(accountId).game_state || '{}');
+    localWarfieldFinishDb.close();
+    // The events table is capped (retention pruning) and a single read can
+    // race the WAL visibility of the just-written row, so poll for the
+    // settlement event the same way the started event is awaited above.
+    await waitFor(async () => {
+      const eventDb = new DatabaseSync(databasePath, { readOnly: true });
+      const events = eventDb.prepare("SELECT details_json FROM events WHERE name = 'warfield-finished'")
+        .all().map((row) => JSON.parse(row.details_json));
+      eventDb.close();
+      return events.some((event) => Number(event.userId) === Number(accountId)
+        && Number(event.result) === Number(localWarfieldReport.battleResult));
+    }, child, diagnostics, 'local Warfield finished event');
+    assert.equal(Number(localWarfieldFinish.warfield && localWarfieldFinish.warfield.wins)
+      + Number(localWarfieldFinish.warfield && localWarfieldFinish.warfield.losses), 1,
+    'the local Warfield settlement records one finished battle');
+    assert.ok(Number(localWarfieldFinish.warfield && localWarfieldFinish.warfield.honor) > 0,
+      'the local Warfield settlement grants honor');
+    assert.equal(socket.readyState, WebSocket.OPEN,
+      'the local Warfield battle keeps the game socket open');
 
     const unavailableWarOrderId = send(8337, null);
     await waitFor(() => received.some((packet) => packet.clientId === unavailableWarOrderId
@@ -2677,7 +2729,7 @@ test('observed native client requests receive their release-protocol replies', {
     const unavailableWarOrderUnhandled = Number(unavailableWarOrderAfterDb.prepare(`SELECT COUNT(*) AS count
       FROM events WHERE name = 'protocol-unhandled' AND json_extract(details_json, '$.code') = 8337`).get().count);
     unavailableWarOrderAfterDb.close();
-    assert.deepEqual(unavailableWarOrderAfter, unavailableWarfieldAfter,
+    assert.deepEqual(unavailableWarOrderAfter, localWarfieldFinish,
       'the unavailable shared Warfield report list leaves character state unchanged');
     assert.equal(JSON.parse(unavailableWarOrderEvent.details_json).reason,
       'shared-warfield-report-list-unavailable');
@@ -2829,7 +2881,7 @@ test('observed native client requests receive their release-protocol replies', {
     const unavailableGuildSpeakUnhandled = Number(unavailableGuildSpeakAfterDb.prepare(`SELECT COUNT(*) AS count
       FROM events WHERE name = 'protocol-unhandled' AND json_extract(details_json, '$.code') = 8335`).get().count);
     unavailableGuildSpeakAfterDb.close();
-    assert.deepEqual(unavailableGuildSpeakAfter, unavailableWarfieldAfter,
+    assert.deepEqual(unavailableGuildSpeakAfter, localWarfieldFinish,
       'unsupported Guild chat leaves account state unchanged');
     assert.equal(JSON.stringify(unavailableGuildSpeakEvent).includes('Local protocol audit fixture'), false,
       'Guild chat text is not copied into the audit event');
@@ -3150,27 +3202,32 @@ test('observed native client requests receive their release-protocol replies', {
       'SELECT game_state FROM accounts WHERE user_id = ?',
     ).get(accountId).game_state || '{}');
     warfieldCountBeforeDb.close();
+    // The earlier local Warfield battle in this test consumed the daily
+    // attempt, so the count check now answers from the real state: no
+    // free attempt remains today.
     const warfieldCountClientId = send(8599, gameProto.campaign.CampaignReqMsg, { paraInt1: 1201 });
     await waitFor(() => received.some((packet) => packet.clientId === warfieldCountClientId && packet.code === 4493),
-      child, diagnostics, 'native Warfield depleted-attempt response');
+      child, diagnostics, 'local Warfield depleted-attempt response');
     const warfieldCountResponse = gameProto.campaign.CampaignReqMsg.decode(received.find((packet) =>
       packet.clientId === warfieldCountClientId && packet.code === 4493).body);
     assert.equal(Number(warfieldCountResponse.paraInt1), 1201);
     assert.equal(Boolean(warfieldCountResponse.paraBool1), false,
-      'unsupported local Warfield reports no available free attempt');
+      'the local Warfield reports no available free attempt after the daily battle');
     const warfieldCountAfterDb = new DatabaseSync(databasePath, { readOnly: true });
     const warfieldCountAfter = JSON.parse(warfieldCountAfterDb.prepare(
       'SELECT game_state FROM accounts WHERE user_id = ?',
     ).get(accountId).game_state || '{}');
     const warfieldCountEventRow = warfieldCountAfterDb.prepare(`SELECT details_json FROM events
-      WHERE name = 'local-service-ignored' AND json_extract(details_json, '$.code') = 8599
-      ORDER BY id DESC LIMIT 1`).get();
+      WHERE name = 'warfield-count-checked' AND json_extract(details_json, '$.userId') = ?
+      ORDER BY id DESC LIMIT 1`).get(accountId);
     const warfieldCountUnhandled = Number(warfieldCountAfterDb.prepare(`SELECT COUNT(*) AS count FROM events
       WHERE name = 'protocol-unhandled' AND json_extract(details_json, '$.code') = 8599`).get().count);
     warfieldCountAfterDb.close();
     assert.deepEqual(warfieldCountAfter, warfieldCountBefore,
       'Warfield attempt query does not spend resources or change progress');
-    assert.equal(JSON.parse(warfieldCountEventRow.details_json).responseCode, 4493);
+    assert.ok(warfieldCountEventRow, 'the Warfield attempt query logs its count check');
+    assert.equal(Number(JSON.parse(warfieldCountEventRow.details_json).remainingAttempts), 0,
+      'the count check records zero remaining attempts after the daily battle');
     assert.equal(warfieldCountUnhandled, 0);
     assert.equal(received.some((packet) => packet.clientId === warfieldCountClientId && packet.code === 111), false,
       'the native confirmation response replaces the generic notice');
