@@ -199,3 +199,152 @@ test('cancelling an unsettled campaign Blitz refunds its reserved stamina', () =
   assert.equal(player.gameState.campaignSweep.status, 'cancelled');
   assert.equal(cancelCampaignBlitz(player).ok, false);
 });
+
+function keyedAccount(weary = 100, keys = 0) {
+  const player = account(weary);
+  player.gameState.inventory = keys > 0 ? [{
+    id: 1, templateId: 208005, count: keys, bagType: 1, objectId: 0, pos: 0, bind: true,
+  }] : [];
+  return player;
+}
+
+function keyCount(player) {
+  return (player.gameState.inventory || [])
+    .filter((item) => Number(item.templateId) === 208005)
+    .reduce((sum, item) => sum + Number(item.count || 0), 0);
+}
+
+function itemCount(player, templateId) {
+  return (player.gameState.inventory || [])
+    .filter((item) => Number(item.templateId) === templateId)
+    .reduce((sum, item) => sum + Number(item.count || 0), 0);
+}
+
+test('Mystery Box Blitz spends one Skeleton Key per run and can pay out the whole drop pool', () => {
+  const player = keyedAccount(100, 5);
+  const draws = [0.1, 0.9, 0.1, 0.2];
+  let next = 0;
+  const started = startCampaignBlitz(player, {
+    campaign,
+    campaignId: 1001,
+    count: 3,
+    completed: true,
+    itemTemplates,
+    useMysteryBox: true,
+    random: () => draws[next++] ?? 0.99,
+    now: 1000,
+  });
+  assert.equal(started.ok, true);
+  assert.equal(started.sweep.staminaSpent, 60);
+  assert.equal(player.gameState.weary, 40);
+  assert.equal(keyCount(player), 2, 'one Skeleton Key is spent per run');
+  assert.deepEqual(started.sweep.mysteryBox, {
+    used: true,
+    keyItemId: 208005,
+    keysSpent: 3,
+    allItemsChance: 0.5,
+  });
+  // Draws: run 1 key roll 0.1 (jackpot), run 2 key roll 0.9 (miss) + pool
+  // pick 0.1 (first pool item), run 3 key roll 0.2 (jackpot).
+  assert.deepEqual(started.sweep.results[0].items, [
+    { templateId: 208005, count: 1 },
+    { templateId: 2040105, count: 1 },
+  ]);
+  assert.equal(started.sweep.results[0].mysteryBoxAllItems, true);
+  assert.deepEqual(started.sweep.results[1].items, [{ templateId: 208005, count: 1 }]);
+  assert.equal(started.sweep.results[1].mysteryBoxAllItems, undefined);
+  assert.deepEqual(started.sweep.results[2].items, [
+    { templateId: 208005, count: 1 },
+    { templateId: 2040105, count: 1 },
+  ]);
+  assert.equal(started.sweep.results[2].mysteryBoxAllItems, true);
+
+  const result = completeCampaignBlitz(player, { itemTemplates, bagCapacity: 10, now: 4000 });
+  assert.equal(result.ok, true);
+  assert.equal(itemCount(player, 208005), 5, '2 unspent keys + 3 granted');
+  assert.equal(itemCount(player, 2040105), 2, 'one per jackpot run');
+  const response = campaignBlitzResponse(result.sweep, CAMPAIGN_BLITZ_STATUS.COMPLETE);
+  assert.deepEqual(response.dropItems, [
+    { templateId: 208005, count: 3 },
+    { templateId: 2040105, count: 2 },
+  ]);
+});
+
+test('Mystery Box Blitz at the 50% boundary misses and keeps the single-item reward', () => {
+  const player = keyedAccount(100, 2);
+  const started = startCampaignBlitz(player, {
+    campaign,
+    campaignId: 1001,
+    count: 2,
+    completed: true,
+    itemTemplates,
+    useMysteryBox: true,
+    random: () => 0.5,
+    now: 1000,
+  });
+  assert.equal(started.ok, true);
+  assert.equal(keyCount(player), 0, 'the keys are still spent on a missed roll');
+  assert.equal(started.sweep.results[0].items.length, 1);
+  assert.equal(started.sweep.results[0].items[0].templateId, 2040105);
+  assert.equal(started.sweep.results[0].mysteryBoxAllItems, undefined);
+  assert.equal(started.sweep.results[1].items.length, 1);
+});
+
+test('Mystery Box Blitz is rejected without enough Skeleton Keys and spends nothing', () => {
+  const player = keyedAccount(100, 1);
+  const rejected = startCampaignBlitz(player, {
+    campaign,
+    campaignId: 1001,
+    count: 2,
+    completed: true,
+    itemTemplates,
+    useMysteryBox: true,
+    now: 1000,
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.reason, 'insufficient-mystery-box-keys');
+  assert.equal(rejected.status, CAMPAIGN_BLITZ_STATUS.INVALID);
+  assert.equal(player.gameState.weary, 100);
+  assert.equal(keyCount(player), 1);
+  assert.equal(player.gameState.campaignSweep, undefined);
+});
+
+test('a Blitz without the Mystery Box never spends Skeleton Keys', () => {
+  const player = keyedAccount(100, 5);
+  const started = startCampaignBlitz(player, {
+    campaign,
+    campaignId: 1001,
+    count: 2,
+    completed: true,
+    itemTemplates,
+    random: () => 0,
+    now: 1000,
+  });
+  assert.equal(started.ok, true);
+  assert.equal(keyCount(player), 5);
+  assert.equal(started.sweep.mysteryBox, undefined);
+  assert.equal(started.sweep.results[0].items.length, 1);
+});
+
+test('cancelling a Mystery Box Blitz refunds its Skeleton Keys with the stamina', () => {
+  const player = keyedAccount(100, 3);
+  startCampaignBlitz(player, {
+    campaign,
+    campaignId: 1001,
+    count: 2,
+    completed: true,
+    itemTemplates,
+    useMysteryBox: true,
+    random: () => 0.99,
+    now: 1000,
+  });
+  assert.equal(keyCount(player), 1);
+  assert.equal(player.gameState.weary, 60);
+  const cancelled = cancelCampaignBlitz(player, { maxStamina: 200 });
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.staminaRefund, 40);
+  assert.equal(cancelled.keysRefund, 2);
+  assert.equal(player.gameState.weary, 100);
+  assert.equal(keyCount(player), 3);
+  assert.equal(player.gameState.campaignSweep.status, 'cancelled');
+});

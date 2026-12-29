@@ -147,6 +147,10 @@ test('native campaign Blitz spends stamina, returns rewards, and handles duplica
     const row = database.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
     const gameState = JSON.parse(row.game_state || '{}');
     gameState.weary = 100;
+    // The login sends PlayerInfo, which runs ensureStarterKit: a grade-5
+    // character with no troops would get the starter kit and weary reset to
+    // 200, so mark the kit as already granted to keep the seeded stamina.
+    gameState.starterKitGranted = true;
     gameState.tutorialCompletedAt = Date.now();
     gameState.completedCampaignIds = [1103];
     gameState.gp = 0;
@@ -674,6 +678,159 @@ test('Blitz unlocks the next campaign live and the reward screen appears only on
       'the second delivered reward is stamped on the sweep');
     assert.equal(updated.inventory.reduce((sum, item) => sum + Number(item.count || 0), 0), 2,
       'each of the two Blitzes granted its reward exactly once');
+    database.close();
+    database = null;
+
+    assert.deepEqual(packetErrors, []);
+  } finally {
+    database?.close();
+    if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
+    child.kill();
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 2500);
+      child.once('exit', () => { clearTimeout(timer); resolve(); });
+    });
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('Mystery Box Blitz spends Skeleton Keys and can pay out the whole campaign pool', {
+  timeout: 90000,
+}, async (t) => {
+  const tempRoot = createTestWorkspace(t, 'campaign-blitz-mystery-box');
+  const dataDir = path.join(tempRoot, 'data');
+  const logDir = path.join(tempRoot, 'logs');
+  const port = await freePort();
+  const adminPort = await freePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const received = [];
+  const packetErrors = [];
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(port),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+    },
+    stdio: ['ignore', 'ignore', 'ignore'],
+  });
+  let socket;
+  let database;
+
+  try {
+    await waitForHealth(baseUrl, child);
+    const registration = await registerAndLogin(baseUrl, 'campaign-blitz-mystery-box');
+    assert.equal(registration.status, 200);
+    const { account } = await registration.json();
+
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'));
+    const row = database.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    // Seed 250 stamina: the 2-run Blitz spends 40 (leaving 210), and a
+    // later 10-run request still needs 200 stamina, so it passes the
+    // stamina check and is rejected for the keys instead — that is the
+    // rejection this test proves.
+    gameState.weary = 250;
+    gameState.tutorialCompletedAt = Date.now();
+    gameState.completedCampaignIds = [1103];
+    // The login sends PlayerInfo, which runs ensureStarterKit: a grade-5
+    // character with no troops would get the starter kit and weary reset to
+    // 200, so mark the kit as already granted to keep the seeded stamina.
+    gameState.starterKitGranted = true;
+    // Five Skeleton Keys (templateId 208005): the Mystery Box spends one
+    // per Blitz run, so a 2-run Blitz must leave three.
+    gameState.inventory = [{
+      id: 1, templateId: 208005, count: 5, bagType: 1, objectId: 0, pos: 0, bind: true,
+    }];
+    database.prepare('UPDATE accounts SET grade = 5, game_state = ? WHERE user_id = ?')
+      .run(JSON.stringify(gameState), account.userId);
+    database.close();
+    database = null;
+
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws/game`);
+    socket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    const serverRxKey = DEFAULT_KEY.slice();
+    socket.addEventListener('message', (event) => {
+      try {
+        const packet = decryptPacket(Buffer.from(event.data), serverRxKey);
+        assert.equal(packet.readUInt16BE(0), 29099);
+        assert.equal(packet.readUInt16BE(4), calculateChecksum(packet));
+        received.push({ code: packet.readUInt16BE(6), clientId: packet.readInt32BE(8), body: packet.subarray(20), bodyLength: packet.length });
+      } catch (error) {
+        packetErrors.push(error);
+      }
+    });
+
+    let clientTxKey = DEFAULT_KEY.slice();
+    const clientId = 43;
+    const send = (code, proto, payload) => {
+      socket.send(encodeGamePacket(code, clientId, Buffer.from(proto.encode(payload).finish()), clientTxKey));
+    };
+    send(20001, gameProto.player.LoginReqMsg, { playerId: account.userId, ekeys: DEFAULT_KEY });
+    clientTxKey = DEFAULT_KEY.slice();
+    await waitForPackets(received, (packets) => packets.some((packet) => packet.code === 3), child, 'gateway login');
+
+    // The bundled Blitz panel sends the Mystery Box checkbox as
+    // openSecretBox on the Mopup request.
+    const sendSweep = (opType, count = 0, campaignId = 1103, openSecretBox = false) => send(
+      8528, gameProto.campaign.CampaignSweepReq,
+      {
+        sweepType: 1, opType, campaignId, count, enterType: 1, openSecretBox,
+      },
+    );
+    const readSweepResponses = (from) => received.slice(from)
+      .filter((packet) => packet.code === 4425)
+      .map((packet) => gameProto.campaign.CampaignSweepRsp.decode(packet.body));
+
+    let from = received.length;
+    sendSweep(1, 2, 1103, true);
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 1),
+      child, 'Mystery Box Blitz start');
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 10),
+      child, 'Mystery Box Blitz settlement');
+
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+    let updated = JSON.parse(database.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
+      .get(account.userId).game_state);
+    const keyTotal = (updated.inventory || [])
+      .filter((item) => Number(item.templateId) === 208005)
+      .reduce((sum, item) => sum + Number(item.count || 0), 0);
+    const inventoryTotal = (updated.inventory || [])
+      .reduce((sum, item) => sum + Number(item.count || 0), 0);
+    assert.equal(updated.weary, 210, 'two runs reserve 40 stamina');
+    assert.equal(updated.campaignSweep.status, 'complete');
+    assert.equal(updated.campaignSweep.mysteryBox.used, true);
+    assert.equal(updated.campaignSweep.mysteryBox.keysSpent, 2);
+    assert.equal(updated.campaignSweep.mysteryBox.allItemsChance, 0.5);
+    // Three unspent keys plus 0-2 keys won back as rewards; every run
+    // grants 1-4 items (campaign 1103 has a 4-item pool), so the bag holds
+    // 5-11 items in total. The exact jackpot count is random by design and
+    // is covered by the seeded unit tests.
+    assert.ok(keyTotal >= 3 && keyTotal <= 5, `expected 3-5 Skeleton Keys, got ${keyTotal}`);
+    assert.ok(inventoryTotal >= 5 && inventoryTotal <= 11,
+      `expected 5-11 items in the bag, got ${inventoryTotal}`);
+    database.close();
+    database = null;
+
+    // Ten more key runs need ten keys; the player has at most five, so the
+    // request must be rejected before any stamina or key is spent.
+    from = received.length;
+    sendSweep(1, 10, 1103, true);
+    await waitForPackets(received, (packets) => readSweepResponses(from).some((entry) => entry.status === 2),
+      child, 'Mystery Box Blitz without enough keys is rejected');
+    database = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+    updated = JSON.parse(database.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
+      .get(account.userId).game_state);
+    assert.equal(updated.weary, 210, 'the rejected request spends no stamina');
+    assert.equal(updated.campaignSweep.status, 'complete',
+      'the rejected request does not replace the finished sweep');
     database.close();
     database = null;
 

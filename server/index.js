@@ -33611,6 +33611,11 @@ function handleCampaignBlitzPacket(session, packet) {
       secondsPerRun: CAMPAIGN_BLITZ_SECONDS_PER_RUN,
       settlementDelayMs: CAMPAIGN_BLITZ_SETTLEMENT_DELAY_MS,
       maxCount: CAMPAIGN_BLITZ_MAX_RUNS,
+      // The bundled Blitz panel sends the Mystery Box ("usar chave")
+      // checkbox as openSecretBox; the Silver Box flag stays ignored, as
+      // before. startCampaignBlitz spends one Skeleton Key per run and
+      // rolls the all-items chance per run.
+      useMysteryBox: Boolean(request.openSecretBox),
     });
     if (!started.ok) {
       addEvent('campaign-blitz-rejected', {
