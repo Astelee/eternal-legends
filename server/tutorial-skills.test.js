@@ -4,12 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds } = require('./tutorial-skills');
+const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds, tutorialSecondSkill } = require('./tutorial-skills');
 
 const hero = { SkillScript: [10711, 10811, 10911] };
 const skills = new Map([
   [10711, { PreTemplateId: '' }],
-  [10811, { PreTemplateId: 10711 }],
+  [10811, { PreTemplateId: 10711, Index: 7 }],
   [10911, { PreTemplateId: 10811 }],
 ]);
 
@@ -80,4 +80,31 @@ test('restores the intro skill for completed older characters unless they reset 
   assert.equal(hasPersistedTutorialSkillUnlock({
     gameState: { tutorialBlessingGranted: true, tutorialCompletedAt: 1795791305179, skillResetApplied: true },
   }), false);
+});
+
+test('second tutorial skill resolves to the rank-1 area skill at panel index 7 for every class', () => {
+  const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
+  const heroFile = fs.readdirSync(configDir)
+    .find((filename) => filename.startsWith('t_s_herotemplate-') && filename.endsWith('.json'));
+  const skillFile = fs.readdirSync(configDir)
+    .find((filename) => filename.startsWith('t_s_skilltemplate-') && filename.endsWith('.json'));
+  const heroes = JSON.parse(fs.readFileSync(path.join(configDir, heroFile), 'utf8')).t_s_herotemplate;
+  const templates = JSON.parse(fs.readFileSync(path.join(configDir, skillFile), 'utf8')).t_s_skilltemplate;
+  const bundledSkills = new Map(templates.map((row) => [Number(row.TemplateId), row]));
+  const expected = { 1: 10811, 2: 20811, 3: 30811 };
+  for (const job of [1, 2, 3]) {
+    const hero = heroes.find((row) => Number(row.Job) === job && Number(row.Grades) === 1);
+    assert.ok(hero, `class ${job} starter template is present`);
+    // No blessing yet: no second skill to sync to the panel.
+    assert.equal(tutorialSecondSkill(hero, bundledSkills, false), null);
+    // Blessed: the panel sync is the rank-1 second skill at index 7.
+    assert.deepEqual(tutorialSecondSkill(hero, bundledSkills, true), {
+      templateId: expected[job], index: 7,
+    });
+    // A full reset removed it: nothing to sync.
+    assert.equal(tutorialSecondSkill(hero, bundledSkills, true, true), null);
+  }
+  // The synthetic Knight fixture from the top of this file.
+  assert.deepEqual(tutorialSecondSkill(hero, skills, true), { templateId: 10811, index: 7 });
+  assert.equal(tutorialSecondSkill(hero, skills, false), null);
 });

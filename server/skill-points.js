@@ -17,6 +17,16 @@ const SKILL_POINTS_PER_AWARD = 2;
 // with five ranks (105 spendable points). The grade-award schedule would
 // otherwise reach 110, leaving five points after every class skill is maxed.
 const SKILL_POINT_MAX_TOTAL = 105;
+// The live 4.2.1.0 client awards ONE point per award grade and has no cap:
+// grades 2,4,...,80 then 85,90,...,155 — 55 points at grade 160. The
+// legacy 4.1.12.0 bundle awarded two per grade (capped at 105), which is
+// what totalSkillPointsAtGrade still mirrors. Accounts created before this
+// fix keep the legacy award (their unspent points are never taken away);
+// accounts created after it carry `skillPointsV2` and use the live
+// client's award, so a new character arrives at the city (grade 6,
+// total 3) with exactly 1 point left after the two tutorial ranks
+// (1 point each: Raio Elétrico at creation, Chuva de Fogo at the blessing).
+const SKILL_POINTS_PER_AWARD_V2 = 1;
 
 function totalSkillPointsAtGrade(value) {
   const grade = Math.max(0, Math.min(160, Math.floor(Number(value) || 0)));
@@ -28,6 +38,22 @@ function totalSkillPointsAtGrade(value) {
     }
   }
   return Math.min(SKILL_POINT_MAX_TOTAL, points);
+}
+
+function totalSkillPointsAtGradeV2(value) {
+  const grade = Math.max(0, Math.min(160, Math.floor(Number(value) || 0)));
+  let points = 0;
+  for (let nextGrade = 1; nextGrade <= grade; nextGrade += 1) {
+    const interval = nextGrade <= 80 ? 2 : (nextGrade < 160 ? 5 : 0);
+    if (interval > 0 && nextGrade % interval === 0) points += SKILL_POINTS_PER_AWARD_V2;
+  }
+  return points;
+}
+
+function totalSkillPointsForAccount(account) {
+  const gameState = account && account.gameState;
+  if (gameState && gameState.skillPointsV2) return totalSkillPointsAtGradeV2(account && account.grade);
+  return totalSkillPointsAtGrade(account && account.grade);
 }
 
 function storedSkillTree(account) {
@@ -54,7 +80,7 @@ function skillPointCost(account, skillTemplates) {
 
 function remainingSkillPoints(account, skillTemplates) {
   return Math.max(0,
-    totalSkillPointsAtGrade(account && account.grade) - skillPointCost(account, skillTemplates));
+    totalSkillPointsForAccount(account) - skillPointCost(account, skillTemplates));
 }
 
 function skillTreeSkillIds(account) {
@@ -319,7 +345,7 @@ function skillUpgradeResult(account, request, skillTemplates, knownSkillIds = []
   // A client activation is gated on at least one available point and spends
   // exactly one. Rank numbers are cumulative, but free tutorial ranks must
   // not be charged again when the player buys their next rank.
-  gameState.skillPointsSpent = totalSkillPointsAtGrade(account.grade) - pointsBefore + 1;
+  gameState.skillPointsSpent = totalSkillPointsForAccount(account) - pointsBefore + 1;
   account.gameState = gameState;
   return {
     ok: true,
@@ -342,6 +368,8 @@ module.exports = {
   SKILL_POINT_MAX_TOTAL,
   DEFAULT_SKILL_RESET_GOLD_PER_GRADE,
   totalSkillPointsAtGrade,
+  totalSkillPointsAtGradeV2,
+  totalSkillPointsForAccount,
   skillPointCost,
   remainingSkillPoints,
   skillTreeSkillIds,

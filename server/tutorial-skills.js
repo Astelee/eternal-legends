@@ -40,4 +40,27 @@ function tutorialHeroSkillIds(
   return available.length ? available : configured.slice(0, 1);
 }
 
-module.exports = { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds };
+// The second tutorial skill (Chuva de Fogo for the Mage, Tiro Múltiplo
+// for the Archer, Sopapo Supremo for the Knight) and the Index the
+// bundled client files it under in its skill panel. The client's panel
+// builds its list exactly once per session, at the first hero info
+// (initAllSkill, guarded by checkFirst), so a skill granted mid-session
+// by Dinah's blessing never appears there as learned: the panel keeps
+// showing "Aprender" and the click sends the rank-1 template itself,
+// which the server rejects as `skill-rank-not-next`. The server must
+// therefore push the grant to the client as a skill-upgrade ack
+// (code 60, U_C_HERO_SKILL_UPGRADE, type 0) so the panel's ack handler
+// marks the rank learned. Returns null when there is no second tutorial
+// skill (no blessing, or a full reset removed it).
+function tutorialSecondSkill(hero, skillTemplates, blessingGranted = false, skillResetApplied = false) {
+  const skills = tutorialHeroSkillIds(hero, new Set(), skillTemplates, blessingGranted, skillResetApplied);
+  if (skills.length < 2) return null;
+  const templateId = Number(skills[1]);
+  const template = skillTemplates.get(templateId);
+  if (!template) return null;
+  const index = Number(template.Index);
+  if (!Number.isInteger(index) || index < 0) return null;
+  return { templateId, index };
+}
+
+module.exports = { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds, tutorialSecondSkill };

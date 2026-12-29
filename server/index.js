@@ -495,7 +495,7 @@ const {
   rollTutorialBattleCrit,
   resolveTutorialBattleCrit,
 } = require('./tutorial-combat');
-const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds } = require('./tutorial-skills');
+const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds, tutorialSecondSkill } = require('./tutorial-skills');
 const {
   PASSIVE_STAT_KEYS,
   applyPassiveSkillStatBonuses,
@@ -568,6 +568,7 @@ const {
   SKILL_FAST_KEY_RESPONSE_CODE,
   DEFAULT_SKILL_RESET_GOLD_PER_GRADE,
   totalSkillPointsAtGrade,
+  totalSkillPointsForAccount,
   remainingSkillPoints,
   mergeHeroSkillIds,
   skillFastKeyForLoadout,
@@ -2355,7 +2356,15 @@ const LEGACY_PASS_TRACKED_DAILY_TASK_TYPES = new Set([20, 35, 38, 58, 60]);
 // These are the basic grade-1 buildings supported by the shipped client.
 // `buildingId` is the per-player instance ID expected by BuildingInfoListMsg;
 // `templateId` and `sonType` come from t_s_buildingtemplate.
-const STARTING_BUILDING_SON_TYPES = [901, 101, 301, 402, 501, 1201];
+// The original Wartune starts a city with only three: the Town Hall
+// (901), the Cabin (1201) and the Barracks (402, where troops are
+// recruited). The Academy (501), Treasury (301) and Gold Refinery (101)
+// are NOT pre-built — the player builds them later through the normal
+// build flow (createBuildingImmediately), which only needs a Town Hall
+// at grade 1 and the bundled prerequisite (90101) they already satisfy.
+// Only new characters are affected: startingBuildingState returns the
+// saved list untouched for anyone who already has buildings.
+const STARTING_BUILDING_SON_TYPES = [901, 1201, 402];
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -2859,7 +2868,9 @@ function ensureRealmAccount(globalAccount) {
   const result = db.prepare(`INSERT INTO accounts
     (global_account_id, username, nick_name, has_character, created_at)
     VALUES (?, ?, ?, 0, ?)`).run(globalAccountId, globalAccount.userName, globalAccount.userName, now);
-  return getAccountById(Number(result.lastInsertRowid));
+  account = getAccountById(Number(result.lastInsertRowid));
+  markNewAccountSkillEconomy(account);
+  return account;
 }
 
 function migrateRealmAccountCredentials() {
@@ -10082,8 +10093,25 @@ function getOrCreateAccount(value) {
   const result = db.prepare(`INSERT INTO accounts (username, nick_name, sex, job, head_id, created_at)
     VALUES (?, ?, 1, 1, 1, ?)`).run(username, username, now);
   const account = getAccountById(Number(result.lastInsertRowid));
+  markNewAccountSkillEconomy(account);
   ensurePlayerStamina(account);
   return account;
+}
+
+// New accounts use the live client's skill-point award (1 point per award
+// grade, no cap) and are charged 1 point for the first class skill born
+// learned (Raio Elétrico / basic). Accounts created before this fix keep
+// the legacy 2-per-award schedule — their unspent points are never taken
+// away. This runs at account creation (every path), so it also covers the
+// web/API registration, which never goes through the in-game role
+// creation. The in-game role creation sets the same values again
+// (idempotent) for characters created there.
+function markNewAccountSkillEconomy(account) {
+  if (!account) return;
+  if (!account.gameState || typeof account.gameState !== 'object') account.gameState = {};
+  account.gameState.skillPointsV2 = true;
+  if (!Number.isInteger(account.gameState.skillPointsSpent)) account.gameState.skillPointsSpent = 1;
+  saveAccount(account);
 }
 
 function createAccountWithoutCharacter(username, globalAccountId) {
@@ -10091,7 +10119,9 @@ function createAccountWithoutCharacter(username, globalAccountId) {
   const result = db.prepare(`INSERT INTO accounts
     (global_account_id, username, nick_name, has_character, created_at)
     VALUES (?, ?, ?, 0, ?)`).run(Number(globalAccountId), username, username, now);
-  return getAccountById(Number(result.lastInsertRowid));
+  const account = getAccountById(Number(result.lastInsertRowid));
+  markNewAccountSkillEconomy(account);
+  return account;
 }
 
 function addEvent(name, details = {}) {
@@ -10645,15 +10675,18 @@ function serveStatic(req, res, url) {
           const autoEnterPatchPath = require.resolve('./auto-enter-client-patch');
           delete require.cache[autoEnterPatchPath];
           const { patchAutoEnterClientBundle } = require(autoEnterPatchPath);
+          const channelLogoutPatchPath = require.resolve('./channel-logout-client-patch');
+          delete require.cache[channelLogoutPatchPath];
+          const { patchChannelLogoutClientBundle } = require(channelLogoutPatchPath);
           const campaignRoomSelectionPatchPath = require.resolve('./campaign-room-selection-client-patch');
           delete require.cache[campaignRoomSelectionPatchPath];
           const { patchCampaignRoomSelectionClientBundle } = require(campaignRoomSelectionPatchPath);
           const coreStatPatchPath = require.resolve('./core-stat-derived-client-patch');
           delete require.cache[coreStatPatchPath];
           const { patchCoreStatDerivedClientBundle } = require(coreStatPatchPath);
-          const gameBoxAndLogoBundle = patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
+          const gameBoxAndLogoBundle = patchChannelLogoutClientBundle(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGameBoxScheduleBundle(fashionReadyBundle),
-          )));
+          ))));
           const roomSelectionBundle = patchCampaignRoomSelectionClientBundle(gameBoxAndLogoBundle);
           const patched = Buffer.from(patchCoreStatDerivedClientBundle(roomSelectionBundle));
           const farmPanelPatchPath = require.resolve('./farm-panel-client-patch');
@@ -10811,6 +10844,9 @@ function serveStatic(req, res, url) {
           const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
           delete require.cache[switchAccountPatchPath];
           const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
+          const channelLogoutPatchPath = require.resolve('./channel-logout-client-patch');
+          delete require.cache[channelLogoutPatchPath];
+          const { patchChannelLogoutClientBundle } = require(channelLogoutPatchPath);
           const localClient = patchAutoEnterClientBundle(patchTutorialClientBundle(source.toString('utf8')));
           const rechargeClient = patchFirstRechargeClientBundle(localClient);
           const campaignClient = patchCampaignBlitzClientBundle(rechargeClient);
@@ -10852,9 +10888,9 @@ function serveStatic(req, res, url) {
           const multiplayerBlitzClient = patchWarfieldClientBundle(patchAutoFightClientBundle(patchMountSpeedClientBundle(
             patchMultiplayerCampaignBlitzClientBundle(lostTowerClient),
           )));
-          patched = Buffer.from(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
+          patched = Buffer.from(patchChannelLogoutClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGuardArenaClientBundle(multiplayerBlitzClient),
-          )));
+          ))));
         }
         catch (patchError) {
           console.error('Could not apply the local tutorial handoff patch:', patchError.message);
@@ -20227,10 +20263,49 @@ function flushTutorialDialoguesForScene(session, account, clientId) {
   return sent;
 }
 
+// Marks Dinah's blessing (the free second class skill) and, for accounts
+// on the corrected skill-point economy, charges it 1 point — exactly once,
+// when the blessing is first granted. A full skill reset stays
+// authoritative: it never re-grants the blessing or the charge.
+function grantTutorialBlessing(gameState) {
+  if (!gameState || typeof gameState !== 'object') return;
+  if (gameState.skillResetApplied) return;
+  if (gameState.tutorialBlessingGranted) return;
+  gameState.tutorialBlessingGranted = true;
+  if (gameState.skillPointsV2) {
+    gameState.skillPointsSpent = Math.max(0, Number(gameState.skillPointsSpent) || 0) + 1;
+  }
+}
+
 function sendTutorialSkillUnlock(session, account, clientId) {
   const heroInfo = heroInfoPayload(account);
   if (!heroInfo) return false;
   sendGamePacket(session, 113, gameProto.army.SimpleHeroInfoMsg, heroInfo, clientId);
+  // The fresh hero info updates the client's skill script, but its skill
+  // panel was built once at login and never rebuilds mid-session — so the
+  // panel would keep showing the second skill as unlearned ("Aprender")
+  // and the click would send the rank-1 template the server must reject.
+  // Push the grant as a skill-upgrade ack (code 60, type 0) so the panel's
+  // ack handler marks the rank learned and the button becomes "Melhorar".
+  // Never downgrade a rank the player already upgraded: skip the sync
+  // when the skill tree already holds an entry for that Index.
+  const secondSkill = tutorialSecondSkill(
+    playerTemplateForAccount(account),
+    skillTemplates,
+    true,
+    Boolean(account.gameState && account.gameState.skillResetApplied),
+  );
+  if (secondSkill) {
+    const tree = account.gameState && account.gameState.skillTree;
+    if (!tree || !tree[String(secondSkill.index)]) {
+      sendGamePacket(session, SKILL_POINT_UPGRADE_RESPONSE_CODE, gameProto.army.UpdatedSkillMsg, {
+        templateId: secondSkill.templateId,
+        index: secondSkill.index,
+        resetResult: false,
+        type: 0,
+      }, clientId);
+    }
+  }
   addEvent('tutorial-skill-unlocked', {
     userId: account.userId,
     skillIds: heroSkillIdsForAccount(account),
@@ -26905,7 +26980,8 @@ function tutorialBattleAttack(
     completedNodeIds: completedCampaignNodeIds(account),
     blessingGranted: Boolean(account.gameState && account.gameState.tutorialBlessingGranted),
   })) {
-    const gameState = { ...(account.gameState || {}), tutorialBlessingGranted: true };
+    const gameState = { ...(account.gameState || {}) };
+    grantTutorialBlessing(gameState);
     account.gameState = gameState;
     saveAccount(account);
     battle.awaitingBlessingSkillInput = true;
@@ -27377,7 +27453,9 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
     completedNodeIds: completedCampaignNodeIds(account),
     blessingGranted: Boolean(account.gameState && account.gameState.tutorialBlessingGranted),
   })) {
-    account.gameState = { ...(account.gameState || {}), tutorialBlessingGranted: true };
+    const blessedState = { ...(account.gameState || {}) };
+    grantTutorialBlessing(blessedState);
+    account.gameState = blessedState;
     saveAccount(account);
     session.account = account;
     dinahBlessingGrantedAtBattleStart = true;
@@ -45757,7 +45835,7 @@ function finishLocalTutorialCampaign(session, account, clientId, source) {
   // second class skill. Some client paths can leave the tutorial without
   // saving the earlier battle-triggered flag, so promote it here as well.
   // A deliberate full skill reset remains authoritative.
-  if (!gameState.skillResetApplied) gameState.tutorialBlessingGranted = true;
+  if (!gameState.skillResetApplied) grantTutorialBlessing(gameState);
   gameState.tutorialCompletedAt = Date.now();
   account.gameState = gameState;
   saveAccount(account);
@@ -46274,6 +46352,17 @@ function handleLoginPacket(session, packet) {
         account.job = Number(selectedHero.Job);
         account.sex = Number(selectedHero.Sexs);
         account.grade = 1;
+        // New characters use the live client's skill-point award (1 point
+        // per award grade, no cap) instead of the legacy 2-per-award
+        // schedule. The first class skill (Raio Elétrico / basic) is born
+        // learned and costs 1 point, so a new character has 0 points at
+        // grade 1 and exactly 1 left at the city (grade 6, total 3) once
+        // Dinah's blessing charges the second skill (see
+        // grantTutorialBlessing). Existing characters keep the legacy
+        // award — their unspent points are never taken away.
+        if (!account.gameState || typeof account.gameState !== 'object') account.gameState = {};
+        account.gameState.skillPointsV2 = true;
+        account.gameState.skillPointsSpent = 1;
         const selectedCamp = Number(req.camp);
         if (Number.isInteger(selectedCamp) && selectedCamp >= 1 && selectedCamp <= 3) {
           account.camp = selectedCamp;
@@ -53830,7 +53919,7 @@ function handleGamePacket(session, packet) {
         skillPointsBefore: pointsBefore,
         skillPointsAfter: remainingSkillPoints(account, skillTemplates),
         skillPointsRefunded: response.resetResult
-          ? Math.max(0, totalSkillPointsAtGrade(account.grade) - pointsBefore)
+          ? Math.max(0, totalSkillPointsForAccount(account) - pointsBefore)
           : 0,
         clearedSkillIds,
       });

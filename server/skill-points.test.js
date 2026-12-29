@@ -11,6 +11,8 @@ const {
   SKILL_POINT_RESET_RESPONSE_CODE,
   skillPointResetCost,
   totalSkillPointsAtGrade,
+  totalSkillPointsAtGradeV2,
+  totalSkillPointsForAccount,
   remainingSkillPoints,
   mergeHeroSkillIds,
   defaultSkillFastKey,
@@ -485,4 +487,70 @@ test('skill request and update packets match the bundled protobuf wire schemas',
   }).finish());
   assert.equal(heroInfo.skillPoint, 6);
   assert.equal(heroInfo.skillScript, '10711,10811');
+});
+
+test('new accounts use the live client award: one point per award grade, no cap', () => {
+  // Mirrors the live 4.2.1.0 calcSkillPoint (1 per award): grades 2,4,...,80
+  // (40 awards) then 85,90,...,155 (15 awards) — 55 points at grade 160.
+  assert.equal(totalSkillPointsAtGradeV2(1), 0);
+  assert.equal(totalSkillPointsAtGradeV2(6), 3);
+  assert.equal(totalSkillPointsAtGradeV2(80), 40);
+  assert.equal(totalSkillPointsAtGradeV2(85), 41);
+  assert.equal(totalSkillPointsAtGradeV2(155), 55);
+  assert.equal(totalSkillPointsAtGradeV2(160), 55);
+  // The legacy schedule is unchanged for accounts created before the fix.
+  assert.equal(totalSkillPointsAtGrade(6), 6);
+  assert.equal(totalSkillPointsAtGrade(160), 105);
+});
+
+test('a new character arrives at the city with exactly one skill point left', () => {
+  // Grade 6, both tutorial ranks charged (Raio at creation, Chuva at the
+  // blessing): total 3 - spent 2 = 1. This is the original Wartune rule
+  // Diego reported (photos: "Pontos de Habilidade: 1/3" then "0/3").
+  const fresh = knightAccount(6, {
+    skillPointsV2: true, skillPointsSpent: 2, tutorialBlessingGranted: true,
+  });
+  assert.equal(totalSkillPointsForAccount(fresh), 3);
+  assert.equal(remainingSkillPoints(fresh, skillTemplates), 1);
+  // Before the blessing (grade 6, only Raio charged): 3 - 1 = 2.
+  const beforeBlessing = knightAccount(6, { skillPointsV2: true, skillPointsSpent: 1 });
+  assert.equal(remainingSkillPoints(beforeBlessing, skillTemplates), 2);
+  // At grade 1 a new character has no points yet (total 0, Raio charged).
+  const newborn = knightAccount(1, { skillPointsV2: true, skillPointsSpent: 1 });
+  assert.equal(remainingSkillPoints(newborn, skillTemplates), 0);
+});
+
+test('existing accounts keep the legacy award and lose no points', () => {
+  // Dex-style: grade 160, no skillPointsV2 flag, empty tree, no ledger.
+  const veteran = { job: 1, grade: 160, gameState: {} };
+  assert.equal(totalSkillPointsForAccount(veteran), 105);
+  assert.equal(remainingSkillPoints(veteran, skillTemplates), 105);
+  // Teste5-style: grade 6, legacy award, 4 points already spent.
+  const tester = knightAccount(6, { skillPointsSpent: 4, tutorialBlessingGranted: true });
+  assert.equal(totalSkillPointsForAccount(tester), 6);
+  assert.equal(remainingSkillPoints(tester, skillTemplates), 2);
+});
+
+test('a new Mage can upgrade Chuva de Fogo to rank 2 once its level gate opens', () => {
+  const mage = { job: 3, grade: 10, gameState: { skillPointsV2: true, skillPointsSpent: 2, tutorialBlessingGranted: true } };
+  const tutorialSkills = [30711, 30811];
+  // Grade 10: total 5 - spent 2 = 3 points. Chuva de Fogo rank 2 (30821)
+  // needs grade 10 and the rank-1 tutorial skill as its prerequisite.
+  assert.equal(remainingSkillPoints(mage, skillTemplates), 3);
+  const upgrade = skillUpgradeResult(mage, {
+    skillTempId: 30821, type: 0, subType: 0,
+  }, skillTemplates, tutorialSkills);
+  assert.equal(upgrade.ok, true);
+  assert.equal(upgrade.pointsBefore, 3);
+  assert.equal(upgrade.pointsAfter, 2);
+  assert.equal(upgrade.response.templateId, 30821);
+  assert.equal(upgrade.response.index, 7);
+  // And the rank-1 "learn" click the stale panel used to send is still
+  // rejected as skill-rank-not-next — the panel sync (code 60) is what
+  // makes the button say "Melhorar" instead.
+  const staleLearn = skillUpgradeResult(mage, {
+    skillTempId: 30811, type: 0, subType: 0,
+  }, skillTemplates, tutorialSkills);
+  assert.equal(staleLearn.ok, false);
+  assert.equal(staleLearn.reason, 'skill-rank-not-next');
 });
