@@ -489,6 +489,9 @@ const {
   takeQueuedTutorialHeroSkill,
   startingHeroRage,
   clampHeroRage,
+  tutorialBattleCritChance,
+  tutorialBattleCritMultiplier,
+  rollTutorialBattleCrit,
 } = require('./tutorial-combat');
 const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds } = require('./tutorial-skills');
 const {
@@ -1191,7 +1194,12 @@ const TUTORIAL_BATTLE_FIRST_TURN_DELAY_MS = configuredBattleDelay(
   'WARTUNE_TUTORIAL_BATTLE_FIRST_TURN_DELAY_MS', 1200,
 );
 const TUTORIAL_BATTLE_TURN_DELAY_MS = configuredBattleDelay(
-  'WARTUNE_TUTORIAL_BATTLE_TURN_DELAY_MS', 2200,
+  // 2200 ms made every round feel sluggish (each actor waits the full delay
+  // plus the client animation). 1200 ms keeps the attack animations readable
+  // while making fights noticeably more fluid; the first-turn delay was
+  // already 1200 ms and Wilds battles already run at 900 ms. Override with
+  // WARTUNE_TUTORIAL_BATTLE_TURN_DELAY_MS if a different pace is needed.
+  'WARTUNE_TUTORIAL_BATTLE_TURN_DELAY_MS', 1200,
 );
 const WILDS_BATTLE_FIRST_TURN_DELAY_MS = configuredBattleDelay(
   'WARTUNE_WILDS_BATTLE_FIRST_TURN_DELAY_MS', 500,
@@ -10548,9 +10556,12 @@ function serveStatic(req, res, url) {
           const mountSpeedClientPatchPath = require.resolve('./mount-speed-client-patch');
           delete require.cache[mountSpeedClientPatchPath];
           const { patchMountSpeedClientBundle } = require(mountSpeedClientPatchPath);
-          const activeBundle = Buffer.from(patchMountSpeedClientBundle(
+          const autoFightClientPatchPath = require.resolve('./auto-fight-client-patch');
+          delete require.cache[autoFightClientPatchPath];
+          const { patchAutoFightClientBundle } = require(autoFightClientPatchPath);
+          const activeBundle = Buffer.from(patchAutoFightClientBundle(patchMountSpeedClientBundle(
             patchMultiplayerCampaignBlitzClientBundle(persistentBundle.toString('utf8')),
-          ));
+          )));
           headers['Content-Length'] = activeBundle.length;
           res.writeHead(200, headers);
           return res.end(activeBundle);
@@ -10650,6 +10661,9 @@ function serveStatic(req, res, url) {
           const mountSpeedClientPatchPath = require.resolve('./mount-speed-client-patch');
           delete require.cache[mountSpeedClientPatchPath];
           const { patchMountSpeedClientBundle } = require(mountSpeedClientPatchPath);
+          const autoFightClientPatchPath = require.resolve('./auto-fight-client-patch');
+          delete require.cache[autoFightClientPatchPath];
+          const { patchAutoFightClientBundle } = require(autoFightClientPatchPath);
           const guardArenaClientPatchPath = require.resolve('./guard-arena-client-patch');
           delete require.cache[guardArenaClientPatchPath];
           const { patchGuardArenaClientBundle } = require(guardArenaClientPatchPath);
@@ -10697,9 +10711,9 @@ function serveStatic(req, res, url) {
           const persistentFixClient = applyPersistentClientFixes(bagJobClient, 'legacy');
           const bagRenderClient = patchBagRenderClientBundle(persistentFixClient);
           const lostTowerClient = patchLostTowerClientBundle(bagRenderClient);
-          const multiplayerBlitzClient = patchMountSpeedClientBundle(
+          const multiplayerBlitzClient = patchAutoFightClientBundle(patchMountSpeedClientBundle(
             patchMultiplayerCampaignBlitzClientBundle(lostTowerClient),
-          );
+          ));
           patched = Buffer.from(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGuardArenaClientBundle(multiplayerBlitzClient),
           )));
@@ -24832,15 +24846,26 @@ function awaitTutorialBattleHeroAction(session, account, battle, clientId, reaso
     const normalAttackSkillId = Number(playerTemplateForAccount(activeAccount)?.DefaultSkill) || 0;
     battle.awaitingPlayerAction = false;
     battle.awaitingBlessingSkillInput = false;
+    // If the player already tapped a skill and it is queued (their tap
+    // arrived while an action was resolving), use THEIR skill instead of
+    // the default attack — the idle timer must not override a request that
+    // is already in flight. Fall back to the default attack if the queued
+    // skill cannot fire (cooldown/rage).
+    const queuedSkillId = takeQueuedTutorialHeroSkill(battle);
+    const idleSkillId = queuedSkillId > 0 ? queuedSkillId : normalAttackSkillId;
     addEvent('tutorial-battle-idle-auto-action', {
       userId: activeAccount.userId,
       battleId: battle.battleId,
       nodeId: battle.nodeId,
       round: battle.round,
-      skillId: normalAttackSkillId,
+      skillId: idleSkillId,
+      queuedSkillId,
       reason,
     });
-    tutorialBattleAttack(session, activeAccount, battle, 'hero', clientId, normalAttackSkillId);
+    if (!tutorialBattleAttack(session, activeAccount, battle, 'hero', clientId, idleSkillId)
+      && queuedSkillId > 0) {
+      tutorialBattleAttack(session, activeAccount, battle, 'hero', clientId, normalAttackSkillId);
+    }
   });
   return true;
 }
@@ -25498,6 +25523,49 @@ function advanceBattleTalentSealOrder(account, battle, skillId) {
   return nextOrder;
 }
 
+// Critical-hit stats for a single attack. The hero's ForceHit/Tenacity come
+// from the full hero sheet (cached on the battle so it is computed once per
+// fight); enemies and troops read their template ForceHit, and the defender's
+// Tenacity comes from the first damaging target (the hero's Physique when
+// the hero is the target, the pawn template's Physique for enemy targets —
+// pawn templates carry no Physique, so enemy Tenacity is effectively 0).
+// Anything unresolvable falls back to 0, which yields the base crit chance.
+function tutorialBattleCritStatsForAttack(account, battle, attackerType, attackerTemplate, targets) {
+  let forceHit = 0;
+  let tenacity = 0;
+  if (attackerType === 'hero') {
+    if (!battle.heroCritStats) {
+      const hero = heroInfoPayload(account) || {};
+      battle.heroCritStats = {
+        forceHit: Math.max(0, Number(hero.totalForceHit) || 0),
+        tenacity: Math.max(0, Number(hero.totalTenacity) || 0),
+      };
+    }
+    forceHit = Number(battle.heroCritStats.forceHit) || 0;
+  } else {
+    forceHit = Math.max(0, Number(attackerTemplate && attackerTemplate.ForceHit) || 0);
+  }
+  const firstTarget = Array.isArray(targets)
+    ? targets.find((target) => target && !target.isHeal) || null : null;
+  if (firstTarget) {
+    if (Number(firstTarget.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID) {
+      if (!battle.heroCritStats) {
+        const hero = heroInfoPayload(account) || {};
+        battle.heroCritStats = {
+          forceHit: Math.max(0, Number(hero.totalForceHit) || 0),
+          tenacity: Math.max(0, Number(hero.totalTenacity) || 0),
+        };
+      }
+      tenacity = Number(battle.heroCritStats.tenacity) || 0;
+    } else if (Number(firstTarget.index) >= 0) {
+      const templateId = Number((battle.enemyTemplateIds || [])[Number(firstTarget.index)]) || 0;
+      const template = templateId > 0 ? pawnTemplates.get(templateId) : null;
+      tenacity = Math.max(0, Number(template && template.Physique) || 0);
+    }
+  }
+  return { forceHit, tenacity };
+}
+
 function tutorialBattleAttack(
   session, account, battle, attackerType, clientId, requestedSkillId = 0, requestedKind = 'skill',
   onActionAccepted = null,
@@ -25514,6 +25582,12 @@ function tutorialBattleAttack(
   const isGuardAwakening = isGuard && requestedKind === 'guard-awakening';
   const requestedSkill = Number(requestedSkillId) || 0;
   const autoFightMode = normalizeAutoFightMode(battle.autoFightMode);
+  // An explicit player skill tap reaches here with an onActionAccepted
+  // callback (the C_HERO_ORDER handler sends the HeroOrderMsg through it).
+  // Auto/AFK/idle attacks never pass one. Explicit requests must never be
+  // silently swapped for another skill and must get a rejection response
+  // instead, so the player sees why the tapped skill did not fire.
+  const isExplicitPlayerRequest = typeof onActionAccepted === 'function';
   const isEnemy = !isHero && !isTroop && !isGuard && !isSylph;
   const sylphArenaBattle = battle.campaignType === 'sylph-arena';
   const sylphArenaAllyIndex = sylphArenaBattle && isHero
@@ -25775,7 +25849,12 @@ function tutorialBattleAttack(
   const skillCooldownUntil = Math.max(0, Number(battle.skillCooldowns
     && battle.skillCooldowns[cooldownKey]) || 0);
   if (skillCooldownUntil > Date.now()) {
-    const fallback = autoFightEnabled || isSylph
+    // An explicit player tap on a skill that is still on cooldown is
+    // rejected, never silently swapped for an auto skill: the player tapped
+    // THIS skill and must see that it is on cooldown instead of watching
+    // another one fire. Automatic (AFK/idle) actions keep the fallback so
+    // the turn still resolves.
+    const fallback = !isExplicitPlayerRequest && (autoFightEnabled || isSylph)
       ? selectAutoFightAction({
         mode: autoFightMode,
         skillIds: automaticSkillIds,
@@ -25791,7 +25870,16 @@ function tutorialBattleAttack(
         },
       })
       : 0;
-    if (!fallback) return false;
+    if (!fallback) {
+      if (isExplicitPlayerRequest) {
+        battle.lastSkillRejection = {
+          reason: 'cooldown',
+          skillId: Number(requestedSkill) || 0,
+          at: Date.now(),
+        };
+      }
+      return false;
+    }
     skillId = fallback;
   }
   const selectedSkill = skillTemplates.get(skillId) || skillTemplates.get(Number(attackerTemplate.DefaultSkill));
@@ -25861,7 +25949,19 @@ function tutorialBattleAttack(
   }
   // Match the native skill bar: do not send an order for a rage skill while
   // the player's current rage is below its bundled consumption cost.
-  if (!rage.canUse) return false;
+  // Record the reason for explicit player requests so the order handler can
+  // send a rejection response instead of leaving the player guessing while
+  // a basic attack fires 5 s later.
+  if (!rage.canUse) {
+    if (isExplicitPlayerRequest) {
+      battle.lastSkillRejection = {
+        reason: 'rage',
+        skillId: Number(skillId) || Number(requestedSkill) || 0,
+        at: Date.now(),
+      };
+    }
+    return false;
+  }
 
   const heroEquipment = isHero ? equippedEquipmentStats(account) : null;
   const heroPassives = isHero ? heroPassiveStatBonuses(account, attackerTemplate) : null;
@@ -25993,7 +26093,7 @@ function tutorialBattleAttack(
       ? Math.max(1, ...(((isEnemy ? battle.allyMaxHp : battle.enemyMaxHp) || [])
         .map((hp) => Number(hp) || 1)))
       : Number(battle.heroMaxHp) || Number(battle.heroHp) || 1;
-  const baseDamage = sylphArenaBattle || isEnemy
+  let baseDamage = sylphArenaBattle || isEnemy
     ? Math.min(rawDamage, Math.max(1, Math.floor(enemyDamageReferenceHp / enemyDamageCapDivisor)))
     : rawDamage;
   const marriageSkillTargetsSelf = isMarriageSkill
@@ -26101,6 +26201,33 @@ function tutorialBattleAttack(
       livingId: Number(battle.enemyLivingIds[index]) || 0,
       isEnemy: true,
     }));
+  // Critical hit: rolled once per attack from the attacker's ForceHit vs the
+  // first damaging target's Tenacity. A crit multiplies the damage (×1.5 by
+  // default) and is flagged on the damage results so the client renders it
+  // (extraData low bit = the client's "havoc" crit flag). Heals, morphs and
+  // rune percent damage never crit.
+  const hasDamagingTarget = !isSylphHeal && !isUnMorphRequest
+    && targets.some((target) => target && !target.isHeal);
+  const critStats = hasDamagingTarget
+    ? tutorialBattleCritStatsForAttack(account, battle, attackerType, attackerTemplate, targets)
+    : { forceHit: 0, tenacity: 0 };
+  const critRoll = hasDamagingTarget
+    ? rollTutorialBattleCrit(critStats.forceHit, critStats.tenacity)
+    : { isCrit: false, chance: 0 };
+  const isCrit = Boolean(critRoll.isCrit);
+  if (isCrit) {
+    baseDamage = Math.max(1, Math.floor(baseDamage * tutorialBattleCritMultiplier()));
+    addEvent('tutorial-battle-critical-hit', {
+      userId: Number(account.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      nodeId: Number(battle.nodeId) || 0,
+      round: Number(battle.round) || 0,
+      skillId: Number(skillId) || 0,
+      chance: Number(critRoll.chance) || 0,
+      forceHit: Number(critStats.forceHit) || 0,
+      tenacity: Number(critStats.tenacity) || 0,
+    });
+  }
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -26218,6 +26345,9 @@ function tutorialBattleAttack(
       order: targetOrder,
       index: 0,
       isHarmful: !isHealingTarget,
+      // Only damaging hits crit. The client reads extraData bit 0 as its
+      // "havoc" crit flag (red flash + crit-styled number).
+      isCrit: Boolean(isCrit && !isHealingTarget),
     });
   }
   for (const result of damageResults) {
@@ -26404,7 +26534,7 @@ function tutorialBattleAttack(
       isHarmful: result.isHarmful,
       damageValue: result.damageValue,
       leftValue: result.leftValue,
-      extraData: 0,
+      extraData: result.isCrit ? 1 : 0,
       parry: false,
       dropInfos: [],
       order: result.order,
@@ -56905,6 +57035,14 @@ function handleGamePacket(session, packet) {
         if (battle.actionPending || battle.nextAttacker !== 'hero'
           || (!battle.awaitingPlayerAction && !battle.awaitingBlessingSkillInput)) {
           if (queueTutorialHeroSkill(battle, requestedSkillId)) {
+            // Acknowledge the tap so the client shows the skill as queued
+            // (which skill is waiting) instead of swallowing it silently
+            // until the hero's turn comes around.
+            sendHeroBattleSkillOrderResponse(session, battle, packet.clientId, {
+              heroIndexId: Number(battle.playerHeroId) || LOCAL_BATTLE_PLAYER_HERO_ID,
+              skillId: requestedSkillId,
+              result: 0,
+            });
             addEvent('tutorial-battle-action-queued', {
               userId: account.userId,
               battleId: battle.battleId,
@@ -56935,6 +57073,23 @@ function handleGamePacket(session, packet) {
               });
             })
           && battle.state === 'active' && !battle.finishing) {
+          // Tell the client the tapped skill failed (cooldown/rage) instead
+          // of leaving it silent until a basic attack fires 5 s later.
+          // The rejection reason is recorded by tutorialBattleAttack.
+          const rejection = battle.lastSkillRejection || {};
+          sendHeroBattleSkillOrderResponse(session, battle, packet.clientId, {
+            heroIndexId: Number(battle.playerHeroId) || LOCAL_BATTLE_PLAYER_HERO_ID,
+            skillId: requestedSkillId,
+            result: 1,
+          });
+          addEvent('tutorial-battle-action-rejected', {
+            userId: account.userId,
+            battleId: battle.battleId,
+            nodeId: battle.nodeId,
+            skillId: requestedSkillId,
+            reason: String(rejection.reason || 'skill-unavailable'),
+          });
+          battle.lastSkillRejection = null;
           battle.awaitingBlessingSkillInput = awaitingBlessingSkillInput;
           awaitTutorialBattleHeroAction(session, account, battle, packet.clientId,
             'requested-skill-rejected');
