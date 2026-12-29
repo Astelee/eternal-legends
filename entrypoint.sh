@@ -42,17 +42,6 @@ LOG_DIR="$APP_DIR/logs"
 REALM_CONFIG="$SERVER_DIR/realms.local.json"
 NODE_BIN="$(command -v node)"
 
-# Heap do Node: o padrão do container é pequeno (o reino media ~150 MB de
-# heap e trabalhava a 98%, o que aumenta o GC e pode pausar o event loop —
-# timers de turno e pacotes — deixando as lutas lagadas). 256 MB dá folga
-# ao heap dentro do limite de 0,5 GB do Railway Free. Ajuste com
-# NODE_HEAP_MB; se NODE_OPTIONS já trouxer um max-old-space-size, ele é
-# respeitado e nada é sobrescrito.
-NODE_HEAP_MB="${NODE_HEAP_MB:-256}"
-if [[ "${NODE_OPTIONS:-}" != *"max-old-space-size"* ]]; then
-  export NODE_OPTIONS="--max-old-space-size=${NODE_HEAP_MB} ${NODE_OPTIONS:-}"
-fi
-
 mkdir -p "$LOG_DIR" "$DATA_DIR"
 
 gen_token() { head -c 32 /dev/urandom | base64 | tr -d '=' | tr '+/' '-_'; }
