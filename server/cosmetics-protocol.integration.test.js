@@ -579,3 +579,194 @@ test('fashion wear preserves clothing, engulf consumes selected items but retain
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('fashion change refreshes the Cloud City actor immediately, without a relog', {
+  timeout: 30000,
+}, async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-cosmetics-scene-'));
+  const logDir = path.join(dataDir, 'logs');
+  const databasePath = path.join(dataDir, 'game.sqlite');
+  const [gamePort, adminPort] = await Promise.all([freePort(), freePort()]);
+  const gameBase = `http://127.0.0.1:${gamePort}`;
+  const adminBase = `http://127.0.0.1:${adminPort}`;
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(gamePort),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  const received = [];
+  const packetErrors = [];
+  const diagnostics = () => `${output}\nreceived codes: ${received.map((packet) => packet.code).join(',')}`
+    + `\npacket errors: ${packetErrors.map((error) => error.message).join('; ')}`;
+  let socket;
+
+  try {
+    await waitFor(async () => {
+      try { return (await fetch(`${gameBase}/health`)).ok; } catch { return false; }
+    }, child, diagnostics, 'isolated cosmetics scene server health');
+
+    const login = await registerAndLogin(gameBase, `cosmetics-scene-${Date.now()}`);
+    assert.equal(login.status, 200);
+    const { account, token } = await login.json();
+    const saveUrl = `${gameBase}/api/game/save`;
+    socket = new WebSocket(`ws://127.0.0.1:${gamePort}/ws/game`);
+    socket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    const rxKey = DEFAULT_KEY.slice();
+    socket.addEventListener('message', (event) => {
+      try {
+        const packet = transformPacket(Buffer.from(event.data), rxKey, false);
+        assert.equal(packet.readUInt16BE(0), 29099);
+        assert.equal(packet.readUInt16BE(2), packet.length);
+        assert.equal(packet.readUInt16BE(4), checksum(packet));
+        received.push({
+          code: packet.readUInt16BE(6),
+          clientId: packet.readInt32BE(8),
+          body: packet.subarray(20),
+        });
+      } catch (error) {
+        packetErrors.push(error);
+      }
+    });
+
+    let txKey = DEFAULT_KEY.slice();
+    const send = (code, messageType, payload, clientId) => {
+      const body = messageType ? Buffer.from(messageType.encode(payload).finish()) : Buffer.alloc(0);
+      socket.send(encodePacket(code, clientId, body, txKey));
+    };
+    send(20001, gameProto.player.LoginReqMsg, { playerId: account.userId, ekeys: DEFAULT_KEY }, 61);
+    txKey = DEFAULT_KEY.slice();
+    await waitFor(() => received.some((packet) => packet.code === 3), child, diagnostics, 'game login');
+
+    // A second wing, so the swap-back is a real outfit change, not an unequip.
+    const SECOND_WING = 1090201;
+    for (const templateId of [...FASHION_IDS, SECOND_WING]) {
+      const grant = await fetch(`${adminBase}/api/admin/grants`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ accountId: account.userId, characterId: account.userId, item: { templateId, count: 1 } }),
+      });
+      assert.equal(grant.status, 200, await grant.text());
+    }
+    const mailedState = (await (await fetch(saveUrl, { headers: { authorization: `Bearer ${token}` } })).json()).state;
+    const fashionMailIds = (mailedState.mailbox || []).filter((mail) => (
+      (mail.attachments || []).some((attachment) => [...FASHION_IDS, SECOND_WING].includes(Number(attachment.templateId)))
+    )).map((mail) => Number(mail.id));
+    assert.ok(fashionMailIds.length >= FASHION_IDS.length + 1, 'admin grant delivers fashion items through game mail');
+    send(5022, gameProto.mail.MailMsg, { reqType: 0, mailsIdArray: fashionMailIds }, 64);
+    await waitFor(() => received.some((packet) => packet.clientId === 64 && packet.code === 114),
+      child, diagnostics, 'claim fashion items from mail');
+
+    // Cloud City unlocks at level 10.
+    const gradeResponse = await fetch(`${gameBase}/api/profile`, {
+      method: 'PATCH',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ grade: 27 }),
+    });
+    assert.equal(gradeResponse.status, 200, await gradeResponse.text());
+
+    const entryStart = received.length;
+    send(8688, gameProto.simple.PropertyMsg, { param1: 10000 }, 80);
+    await waitFor(() => received.slice(entryStart).some((packet) => packet.code === 4595),
+      child, diagnostics, 'cloud city entry scene');
+    const entryScene = gameProto.room.RoomEnterMsg.decode(
+      received.slice(entryStart).find((packet) => packet.code === 4595).body,
+    );
+    assert.equal(String(entryScene.player[0].wing || ''), '',
+      'no fashion is worn yet, so the city actor starts with the default outfit');
+
+    const exchange = (wingAvata, clientId) => {
+      send(9582, gameProto.simple.FashionInfoMsg, {
+        wingAvata,
+        hatAvata: FASHION_IDS[1],
+        armAvata: FASHION_IDS[2],
+        clothAvata: FASHION_IDS[3],
+        status: '1,1,1,1',
+        isHidenHatAvat: false,
+        isHidenClothAvata: false,
+        isHidenArmAvata: false,
+        isHidenWingAvata: false,
+        flag: 1,
+      }, clientId);
+    };
+
+    // (a)(b)(c) Exchange to the first wing while standing in Cloud City: the
+    // server must record it AND push the scene refresh on the same socket,
+    // with no new login in between.
+    const exchangeAStart = received.length;
+    exchange(FASHION_IDS[0], 81);
+    await waitFor(() => received.slice(exchangeAStart).some((packet) => packet.code === 301)
+      && received.slice(exchangeAStart).some((packet) => packet.code === 113)
+      && received.slice(exchangeAStart).some((packet) => packet.code === 4597),
+    child, diagnostics, 'fashion exchange pushes the cloud city appearance refresh');
+    const updateA = received.slice(exchangeAStart);
+    const heroA = gameProto.army.SimpleHeroInfoMsg.decode(
+      updateA.find((packet) => packet.code === 113).body,
+    );
+    assert.equal(String(heroA.wing), '/wing_elf_song', 'hero info carries the new wing asset');
+    const sceneA = gameProto.room.RoomEnterMsg.decode(
+      updateA.find((packet) => packet.code === 4597).body,
+    );
+    assert.ok(sceneA.userIds.map(Number).includes(Number(account.userId)),
+      'the scene refresh names the character whose outfit changed');
+    assert.equal(String(sceneA.player[0].wing), String(heroA.wing),
+      'the city actor wears the new wing immediately, matching the hero record');
+    assert.equal(String(sceneA.player[0].fashionCloth), String(heroA.fashionCloth),
+      'the city actor wears the new clothing immediately');
+    assert.equal(String(sceneA.player[0].fashionArm), String(heroA.fashionArm),
+      'the city actor wears the new weapon immediately');
+    const savedAfterA = (await (await fetch(saveUrl, { headers: { authorization: `Bearer ${token}` } })).json()).state;
+    assert.deepEqual(savedAfterA.fashionAppearance, {
+      wingAvata: FASHION_IDS[0],
+      hatAvata: FASHION_IDS[1],
+      armAvata: FASHION_IDS[2],
+      clothAvata: FASHION_IDS[3],
+    }, 'the server records the new outfit');
+
+    // (d) Swap to the second wing: the city actor must follow immediately,
+    // still on the same socket, with no relog.
+    const refreshCountBeforeB = received.filter((packet) => packet.code === 4597).length;
+    const exchangeBStart = received.length;
+    exchange(SECOND_WING, 82);
+    await waitFor(() => received.filter((packet) => packet.code === 4597).length > refreshCountBeforeB
+      && received.slice(exchangeBStart).some((packet) => packet.code === 113),
+    child, diagnostics, 'second fashion exchange pushes a new cloud city appearance refresh');
+    const updateB = received.slice(exchangeBStart);
+    const heroB = gameProto.army.SimpleHeroInfoMsg.decode(
+      updateB.find((packet) => packet.code === 113).body,
+    );
+    assert.equal(String(heroB.wing), '/wing_angle_big01', 'hero info carries the second wing asset');
+    assert.notEqual(String(heroB.wing), String(heroA.wing), 'the two wings are distinct outfits');
+    const sceneB = gameProto.room.RoomEnterMsg.decode(
+      updateB.filter((packet) => packet.code === 4597).map((packet) => packet.body).at(-1),
+    );
+    assert.equal(String(sceneB.player[0].wing), String(heroB.wing),
+      'the city actor switches to the second wing immediately');
+    const savedAfterB = (await (await fetch(saveUrl, { headers: { authorization: `Bearer ${token}` } })).json()).state;
+    assert.equal(Number(savedAfterB.fashionAppearance.wingAvata), SECOND_WING,
+      'the server records the swapped outfit');
+    assert.equal(socket.readyState, WebSocket.OPEN,
+      'both outfit changes update the world on the same session, with no relog');
+    assert.deepEqual(packetErrors, []);
+  } finally {
+    if (socket && socket.readyState === WebSocket.OPEN) socket.close();
+    if (child.exitCode === null) {
+      child.kill();
+      await new Promise((resolve) => child.once('exit', resolve));
+    }
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

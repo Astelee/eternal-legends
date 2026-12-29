@@ -60465,6 +60465,11 @@ function handleGamePacket(session, packet) {
       saveAccount(account);
       sendOfficialHotEventProgress(session, account, hotEventProgressChanged, packet.clientId);
       session.account = account;
+      // Engulfing a new style auto-equips it (see tryEngulfFashionItem), so
+      // the outfit changes here too. Refresh the scene actor like the
+      // fashion exchange does, or the world keeps showing the old outfit
+      // until a relog.
+      if (result.fashionAppearance) refreshMountAppearanceInActiveScenes(session, account, packet.clientId);
       sendGamePacket(session, 4487, gameProto.store.StoreRspMsg, {
         composeResult: true,
         composeTemplateId: result.templateId,
@@ -60532,6 +60537,11 @@ function handleGamePacket(session, packet) {
       saveAccount(account);
       sendOfficialHotEventProgress(session, account, hotEventProgressChanged, packet.clientId);
       session.account = account;
+      // "Engolir Todas" auto-equips one newly unlocked style per empty slot,
+      // so the outfit can change here too. Refresh the scene actor like the
+      // fashion exchange does, or the world keeps showing the old outfit
+      // until a relog.
+      if (result.fashionAppearance) refreshMountAppearanceInActiveScenes(session, account, packet.clientId);
       sendBagUpdate(session, account, packet.clientId);
       sendFashionAppearance(session, account, packet.clientId);
       sendGamePacket(session, 4542, gameProto.fashion.FashionMsg,
@@ -60734,6 +60744,13 @@ function handleGamePacket(session, packet) {
       };
       saveAccount(account);
       session.account = account;
+      // The Roupas panel reads its model from FashionInfoMsg (301), but the
+      // character standing in the world is drawn from the scene player
+      // payload (Cloud City 4597 / other maps RoomEnterMsg 21), which is only
+      // rebuilt on map entry. Without this refresh the saved outfit only
+      // appears after a relog. Reuse the same scene refresh the mount and
+      // guard handlers use so the world actor updates in place.
+      const appearanceRefresh = refreshMountAppearanceInActiveScenes(session, account, packet.clientId);
       sendFashionAppearance(session, account, packet.clientId);
       const fashionBook = fashionBookPayload(account, itemTemplates, skillTemplates);
       sendGamePacket(session, 4542, gameProto.fashion.FashionMsg, fashionBook, packet.clientId);
@@ -60745,6 +60762,8 @@ function handleGamePacket(session, packet) {
         appearance: result.appearance,
         visibility,
         newlyUnlockedTemplateIds: appearanceState.newlyUnlockedTemplateIds,
+        cloudCityRecipients: Number(appearanceRefresh && appearanceRefresh.cloudCityRecipientCount) || 0,
+        mapRecipients: Number(appearanceRefresh && appearanceRefresh.mapRecipientCount) || 0,
       });
       return;
     }
