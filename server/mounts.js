@@ -733,7 +733,24 @@ function refineMount(account, request, options = {}) {
   const thresholdRow = rowsFor(options.refineRows, 37)
     .find((row) => Number(row.Grades) === starLevel + 1);
   const threshold = Math.max(1, int(thresholdRow && thresholdRow.Data, 1));
-  const blessing = int(mountEntry.blessing) + 1;
+  // The shipped refine note promises each attempt adds a Blessing point "or
+  // bonus Blessing point with chances" (mountRefiningWnd.help.helpContent).
+  // Before this fix every attempt granted exactly +1: the bonus roll did not
+  // exist anywhere in code or data (the Types=37 rows only carry the
+  // per-grade thresholds 2/4/8/16/32), so a player never saw a bonus jump.
+  // The bonus is a documented calibrated value, tunable by env
+  // (WARTUNE_MOUNT_REFINE_BONUS_CHANCE, default 0.25;
+  // WARTUNE_MOUNT_REFINE_BONUS_POINTS, default 2 extra points, so a bonus
+  // attempt grants +3 total). Tests inject `random` / overrides.
+  const random = typeof options.random === 'function' ? options.random : Math.random;
+  const bonusChance = Math.max(0, Math.min(1, Number(options.bonusChance
+    ?? mountRefineEnvNumber('WARTUNE_MOUNT_REFINE_BONUS_CHANCE', 0.25)) || 0));
+  const bonusPoints = Math.max(0, Math.floor(Number(options.bonusPoints
+    ?? mountRefineEnvNumber('WARTUNE_MOUNT_REFINE_BONUS_POINTS', 2)) || 0));
+  const roll = Math.max(0, Math.min(0.999999999, Number(random()) || 0));
+  const bonusBlessing = bonusPoints > 0 && roll < bonusChance;
+  const blessingGained = 1 + (bonusBlessing ? bonusPoints : 0);
+  const blessing = int(mountEntry.blessing) + blessingGained;
   const starUp = blessing >= threshold;
   const nextEntry = {
     ...mountEntry,
@@ -758,9 +775,16 @@ function refineMount(account, request, options = {}) {
     itemId: costItemId,
     starLevel: nextEntry.starLevel,
     blessing: nextEntry.blessing,
+    blessingGained,
+    bonusBlessing,
     starUp,
     mountSoulScore: nextState.mountSoulScore,
   };
+}
+
+function mountRefineEnvNumber(name, fallback) {
+  const raw = Number(process.env[name]);
+  return Number.isFinite(raw) ? raw : fallback;
 }
 
 module.exports = {

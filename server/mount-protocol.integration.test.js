@@ -94,6 +94,8 @@ test('mount packets train attributes, refine owned mounts, and push live state w
       WARTUNE_HOST: '127.0.0.1',
       WARTUNE_PORT: String(gamePort),
       WARTUNE_ADMIN_PORT: String(adminPort),
+      // Pin the base +1 refine path: the bonus blessing roll would make exact blessing assertions flaky.
+      WARTUNE_MOUNT_REFINE_BONUS_CHANCE: '0',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -417,6 +419,8 @@ test('a grade-7 player retroactively receives Normal mounts 2-7 and training acr
       WARTUNE_HOST: '127.0.0.1',
       WARTUNE_PORT: String(gamePort),
       WARTUNE_ADMIN_PORT: String(adminPort),
+      // Pin the base +1 refine path: the bonus blessing roll would make exact blessing assertions flaky.
+      WARTUNE_MOUNT_REFINE_BONUS_CHANCE: '0',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

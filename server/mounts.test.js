@@ -44,7 +44,7 @@ const playerGradeRows = new Map(upgradeRows.filter((row) => Number(row.Types) ==
 const refineRows = upgradeRows.filter((row) => Number(row.Types) === 37);
 const refinableMount = mountTemplates.find((row) => Number(row.StarItem) > 0 && Number(row.Power) > 0);
 
-function accountFor({ grade = 30, templateId = DEFAULT_MOUNT_TEMPLATE_ID, inventory = [], training = {} } = {}) {
+function accountFor({ grade = 30, templateId = DEFAULT_MOUNT_TEMPLATE_ID, inventory = [], training = {}, starLevel = 0, blessing = 0 } = {}) {
   return {
     userId: 12,
     grade,
@@ -62,8 +62,8 @@ function accountFor({ grade = 30, templateId = DEFAULT_MOUNT_TEMPLATE_ID, invent
         isExist: true,
         activeDate: '2026-10-29 00:00:00',
         expairDate: '2000-01-01 00:00:00',
-        starLevel: 0,
-        blessing: 0,
+        starLevel,
+        blessing,
       }] : [],
       mountTraining: training,
     },
@@ -309,20 +309,25 @@ test('refining uses one duplicate mount card per click and follows the shipped s
     templateId: refinableMount.TemplateId,
     inventory: [{ templateId: refinableMount.StarItem, count: 2 }],
   });
+  // random () => 0.99 never rolls the bonus blessing, so the base +1 path is exact.
   const first = refineMount(account, { param1: refinableMount.TemplateId, param2: 0 }, {
     mountTemplates,
     refineRows,
+    random: () => 0.99,
   });
   assert.equal(first.ok, true);
   assert.equal(first.cost, 1);
   assert.equal(first.itemId, Number(refinableMount.StarItem));
   assert.equal(first.starUp, false);
   assert.equal(first.blessing, 1);
+  assert.equal(first.blessingGained, 1);
+  assert.equal(first.bonusBlessing, false);
   assert.equal(account.gameState.inventory[0].count, 1);
 
   const second = refineMount(account, { param1: refinableMount.TemplateId, param2: 0 }, {
     mountTemplates,
     refineRows,
+    random: () => 0.99,
   });
   assert.equal(second.ok, true);
   assert.equal(second.starUp, true);
@@ -330,6 +335,71 @@ test('refining uses one duplicate mount card per click and follows the shipped s
   assert.equal(second.blessing, 0);
   assert.equal(second.mountSoulScore, Number(refinableMount.SoulScore) + Number(refinableMount.StarSoulScore));
   assert.equal(account.gameState.inventory.length, 0);
+});
+
+test('refining can grant bonus blessing: a lucky attempt adds +3 and can star up early', () => {
+  const account = accountFor({
+    templateId: refinableMount.TemplateId,
+    inventory: [{ templateId: refinableMount.StarItem, count: 2 }],
+  });
+  // random () => 0.0 always rolls the bonus (chance 0.25): +1 base + 2 bonus.
+  const lucky = refineMount(account, { param1: refinableMount.TemplateId, param2: 0 }, {
+    mountTemplates,
+    refineRows,
+    random: () => 0.0,
+  });
+  assert.equal(lucky.ok, true);
+  assert.equal(lucky.bonusBlessing, true);
+  assert.equal(lucky.blessingGained, 3);
+  // 3 blessing already clears the grade 0->1 threshold (2), so the star goes up at once
+  // and the blessing point resets to 0 for the next grade.
+  assert.equal(lucky.starUp, true);
+  assert.equal(lucky.starLevel, 1);
+  assert.equal(lucky.blessing, 0);
+  assert.equal(account.gameState.inventory[0].count, 1);
+});
+
+test('bonus blessing at the threshold edge stars the mount up from blessing 7/8', () => {
+  const account = accountFor({
+    templateId: refinableMount.TemplateId,
+    inventory: [{ templateId: 208051, count: 100 }],
+    starLevel: 2,
+    blessing: 7,
+  });
+  const lucky = refineMount(account, { param1: refinableMount.TemplateId, param2: 1 }, {
+    mountTemplates,
+    refineRows,
+    random: () => 0.0,
+  });
+  assert.equal(lucky.ok, true);
+  assert.equal(lucky.bonusBlessing, true);
+  assert.equal(lucky.blessingGained, 3);
+  assert.equal(lucky.starUp, true);
+  assert.equal(lucky.starLevel, 3);
+  assert.equal(lucky.blessing, 0);
+});
+
+test('bonus blessing honours the env overrides: chance 0 never grants a bonus', () => {
+  const account = accountFor({
+    templateId: refinableMount.TemplateId,
+    inventory: [{ templateId: refinableMount.StarItem, count: 1 }],
+  });
+  const previous = process.env.WARTUNE_MOUNT_REFINE_BONUS_CHANCE;
+  process.env.WARTUNE_MOUNT_REFINE_BONUS_CHANCE = '0';
+  try {
+    const result = refineMount(account, { param1: refinableMount.TemplateId, param2: 0 }, {
+      mountTemplates,
+      refineRows,
+      random: () => 0.0,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.bonusBlessing, false);
+    assert.equal(result.blessingGained, 1);
+    assert.equal(result.blessing, 1);
+  } finally {
+    if (previous === undefined) delete process.env.WARTUNE_MOUNT_REFINE_BONUS_CHANCE;
+    else process.env.WARTUNE_MOUNT_REFINE_BONUS_CHANCE = previous;
+  }
 });
 
 test('Mount Essence mode costs ceil(mount Power / 5) and does not consume on failure', () => {

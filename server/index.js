@@ -61566,6 +61566,8 @@ function handleGamePacket(session, packet) {
         consumed: result.cost,
         starLevel: result.starLevel,
         blessing: result.blessing,
+        blessingGained: result.blessingGained,
+        bonusBlessing: result.bonusBlessing,
         starUp: result.starUp,
         mountInfoRecipientCount,
         armyRecipientCount: appearanceRefresh.armyRecipientCount,
