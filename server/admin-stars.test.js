@@ -54,6 +54,7 @@ test('admin star summary lists stars with max grades, points and free slots', ()
   const summary = adminStarSummary(account(), options);
   assert.equal(summary.starpoint, 1000);
   assert.equal(summary.capacities.player, 12);
+  assert.equal(summary.capacities.thane, 5);
   assert.equal(summary.freePlayerSlots, 11);
   assert.equal(summary.stars.length, 2);
   assert.equal(summary.stars[0].name, 'Cruelty');

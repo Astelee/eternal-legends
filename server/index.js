@@ -64615,11 +64615,7 @@ async function handleApi(req, res, url) {
         ok: true,
         account: { accountId: account.userId, userName: account.userName },
         character: adminCharacterSummary(account),
-        ...adminStarSummary(account, {
-          templateFor: (templateId) => starTemplates.get(Number(templateId)),
-          upgradeRowsForType: (type) => starUpgradeRowsByType.get(Number(type)) || [],
-          starBagBonus: starBagBonusSlots(account),
-        }),
+        ...adminStarSummary(account, starSystemOptions(account)),
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/stars') {
@@ -64642,11 +64638,7 @@ async function handleApi(req, res, url) {
       if (characterId !== account.userId || !account.hasCharacter) {
         return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
       }
-      const starOptions = {
-        templateFor: (templateId) => starTemplates.get(Number(templateId)),
-        upgradeRowsForType: (type) => starUpgradeRowsByType.get(Number(type)) || [],
-        starBagBonus: starBagBonusSlots(account),
-      };
+      const starOptions = starSystemOptions(account);
       const action = String(body.action || '');
       let result;
       if (action === 'grant-points') {
