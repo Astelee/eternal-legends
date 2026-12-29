@@ -9782,12 +9782,17 @@ function startingBuildingState(account) {
   return research.buildings;
 }
 
-// Starter kit for new characters: they spawn with no troops, no decent
-// weapon and too little gold for the first campaign. Granted once, the first
-// time a genuinely new character loads (login or city). Existing characters
-// are only marked, so they never receive it later.
-const STARTER_KIT_TROOP_TEMPLATE_ID = 10101; // Lancer (Cottage level 1 cap: 900)
-const STARTER_KIT_TROOP_COUNT = 900;
+// Starter kit for new characters: they spawn with no decent weapon and too
+// little gold for the first campaign. Granted once, the first time a
+// genuinely new character loads (login or city). Existing characters are
+// only marked, so they never receive it later.
+//
+// No troops: the original Wartune tutorial has none — the hero fights alone
+// (with Dinah in phase 2) and the first troops only arrive when the player
+// recruits Lancers in the city (quest 52 "Preparação"). The old kit's 900
+// Lancers killed everything before the hero could act, which broke the
+// tutorial's skill/blessing/crit beats and left the player unable to
+// advance the tutorial with them.
 const STARTER_KIT_GOLD = 500000;
 const STARTER_KIT_STAMINA = 200; // Client shows 200 as the max for a new character; server default is 120.
 const STARTER_KIT_WEAPONS = {
@@ -9835,13 +9840,8 @@ function ensureStarterKit(account) {
   if (!grant.ok) return false;
 
   // applyAdminGrant assigns a fresh gameState object; re-read it before
-  // adding the troops so nothing is lost.
+  // adding the stamina so nothing is lost.
   const state = account.gameState || {};
-  state.armyPawns = [{ site: 0, templateId: STARTER_KIT_TROOP_TEMPLATE_ID, count: STARTER_KIT_TROOP_COUNT }];
-  // Keep population accounting consistent: 900 Lancers occupy 900 population
-  // (1 each), exactly the Cottage level 1 cap.
-  state.curPopulation = Math.max(0, Math.floor(Number(state.curPopulation ?? state.population) || 0))
-    + STARTER_KIT_TROOP_COUNT;
   // Start with a full energy bar: the server default is 120, but the client
   // shows 200 as the max for a new character, so it would start at 120/200.
   state.weary = STARTER_KIT_STAMINA;
@@ -9850,7 +9850,6 @@ function ensureStarterKit(account) {
   addEvent('starter-kit-granted', {
     userId: Number(account.userId) || 0,
     job: Number(account.job) || 0,
-    troops: STARTER_KIT_TROOP_COUNT,
     gold: STARTER_KIT_GOLD,
     weaponTemplateId,
   });
@@ -20811,7 +20810,13 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     && heroRowCode !== troopRowCode;
   const preferredHeroRow = hasSavedTroopFormation
     ? heroRowCode === 2 ? frontSupportPositions : backSupportPositions : null;
-  const includeTroops = !sylphExpeditionBattle && options.includeTroops !== false;
+  // The original tutorial has no troops: the hero (+ Dinah in phase 2)
+  // fights alone, and the first troops only arrive when the player recruits
+  // Lancers in the city (quest 52 "Preparação"). Keep troops out of tutorial
+  // battles even if the account somehow owns some (e.g. a character that
+  // received the old starter kit with 900 Lancers).
+  const includeTroops = campaignType !== 'tutorial'
+    && !sylphExpeditionBattle && options.includeTroops !== false;
   const battleTroopEntries = (includeTroops
     ? armyTroopPayload(account, pawnTemplates, false) : []).filter((pawn) => {
     const templateId = Number(pawn && pawn.tempateId) || 0;
@@ -21029,7 +21034,12 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     const template = pawnTemplates.get(templateId);
     if (!template || !count) continue;
     enemyTemplateIds.add(templateId);
-    const hp = Math.max(1, Number(template.Live) || 1) * count;
+    // The original tutorial monsters are weak: one hero attack kills each.
+    // Keep the configured stack counts (quest progress counts by count), but
+    // give every tutorial enemy stack 1 HP so any single hit kills it. This
+    // is tutorial-only; other campaign types keep the release stats.
+    const hp = campaignType === 'tutorial'
+      ? 1 : Math.max(1, Number(template.Live) || 1) * count;
     const position = selectSupportPosition(occupiedEnemySupportPositions);
     if (!position) continue;
     const skillId = Number(template.DefaultSkill) || 0;
