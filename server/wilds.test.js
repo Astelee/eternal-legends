@@ -8,6 +8,7 @@ const {
   WILDS_MAP_ID,
   WILDS_UNLOCK_GRADE,
   buildWildsGridResponse,
+  wildsAllInfoRecords,
   wildsCastlePositions,
   wildsPlayerCastlePositions,
   worldGridKey,
@@ -28,15 +29,41 @@ function loadTable(name) {
 const mapRows = loadTable('t_s_map').filter((row) => Number(row.Id) === WILDS_MAP_ID);
 const positionRows = loadTable('t_s_mapphysicposition');
 
-test('Wilds stays hidden below its shipped level-15 gate', () => {
+test('Wilds cities stay visible below the level-15 gate, but mines and mobs do not', () => {
+  // The level-1 "attack a city" quests (100/411) need a city on the map
+  // before the Wilds unlocks at grade 15, so Type 1 cities are served to
+  // low-level players; mines, bosses and mobs stay gated until grade 15.
   const response = buildWildsGridResponse({
     mapId: WILDS_MAP_ID,
-    reqGrid: '16_8,16_16',
+    reqGrid: '15_8,16_16',
     grade: WILDS_UNLOCK_GRADE - 1,
     mapRows,
     positionRows,
   });
-  assert.deepEqual(response, { reqGrid: '16_8,16_16', wildLand: [], baseCastle: [] });
+  assert.deepEqual(response.wildLand, []);
+  assert.deepEqual(
+    response.baseCastle.map((entry) => Number(entry.id)).sort((a, b) => a - b),
+    [101, 102],
+  );
+  assert.equal(response.reqGrid, '15_8,16_16');
+});
+
+test('wilds all-info serves only cities below the level-15 gate', () => {
+  const records = wildsAllInfoRecords({
+    mapId: WILDS_MAP_ID,
+    grade: 5,
+    mapRows,
+    positionRows,
+    mapMineRows: [],
+    accounts: [],
+    account: { userId: 1 },
+  });
+  assert.deepEqual(
+    records.map((entry) => Number(entry.id)).sort((a, b) => a - b),
+    [101, 102, 103, 104],
+    'below grade 15 the all-info list is the four static cities, nothing else',
+  );
+  assert.ok(records.every((entry) => Number(entry.type) === 1));
 });
 
 test('map-5 grid requests return static entities at their resolved collision-safe cells', () => {
@@ -171,47 +198,77 @@ test('wilds response payload matches bundled PhysicListUpdateMsg', () => {
   assert.ok(decoded.wildLand.length > 0);
 });
 
-test('bot city is served as an attackable Type 1 wilds city', () => {
-  // Mirrors the bot city row injected at server startup (server/index.js):
-  // a level-appropriate NPC city so a lone player can complete the
-  // "attack a city" quest (condition type 8).
-  const botCity = {
-    ID: 105,
-    Type: 1,
-    SonType: 101,
-    Grade: 96,
-    Heroes: '24999,3',
-    Soldiers: '',
-    PhysicId: 850600,
-    Name_en: 'Bot City',
-    Name_pt: 'Cidade Bot',
-    Property1: 300000,
-    Property2: 1000000,
-    RefreshCoordinateRange: '',
-    RefreshMinute: 0,
-    RefreshNum: 1,
-  };
-  const rows = [...positionRows, botCity];
+test('bot cities are served as attackable Type 1 wilds cities below the level-15 gate', () => {
+  // Mirrors the bot city rows injected at server startup (server/index.js):
+  // two low-grade NPC cities near the spawn so a lone player can complete
+  // the "attack a city" quests (condition type 8: quest 100 once, quest 411
+  // twice). Grade 10 stays well below the Wilds map's MaxLevel 80 (the old
+  // Grade-96 bot city is the leading suspect for the Dec 27 globe freeze),
+  // and the guards are weak enough for a level-5 player to beat.
+  const botCities = [
+    {
+      ID: 105,
+      Type: 1,
+      SonType: 101,
+      Grade: 10,
+      Heroes: '1021,3',
+      Soldiers: '',
+      PhysicId: 850370,
+      Name_en: 'Bot City',
+      Name_pt: 'Cidade Bot',
+      Property1: 300000,
+      Property2: 1000000,
+      RefreshCoordinateRange: '',
+      RefreshMinute: 0,
+      RefreshNum: 1,
+    },
+    {
+      ID: 106,
+      Type: 1,
+      SonType: 101,
+      Grade: 10,
+      Heroes: '1022,3',
+      Soldiers: '',
+      PhysicId: 750470,
+      Name_en: 'Bot City 2',
+      Name_pt: 'Cidade Bot 2',
+      Property1: 300000,
+      Property2: 1000000,
+      RefreshCoordinateRange: '',
+      RefreshMinute: 0,
+      RefreshNum: 1,
+    },
+  ];
+  const rows = [...positionRows, ...botCities];
   const positions = wildsCastlePositions({ mapId: WILDS_MAP_ID, mapRows, positionRows: rows });
-  const position = positions.get(105);
-  assert.ok(position && Number.isInteger(position.posX) && Number.isInteger(position.posY),
-    'bot city must resolve to a collision-safe wilds cell');
-  // The grid key follows from the resolved cell, so the city is served
-  // wherever collision resolution placed it.
-  const gridKey = `${Math.floor(position.posX * 20 / 1000)}_${Math.floor(position.posY * 20 / 1000)}`;
+  // The grid key follows from the resolved cell, so the cities are served
+  // wherever collision resolution placed them.
+  const gridKeys = botCities.map((city) => {
+    const position = positions.get(Number(city.ID));
+    assert.ok(position && Number.isInteger(position.posX) && Number.isInteger(position.posY),
+      `bot city ${city.ID} must resolve to a collision-safe wilds cell`);
+    return `${Math.floor(position.posX * 20 / 1000)}_${Math.floor(position.posY * 20 / 1000)}`;
+  }).join(',');
+  // A level-5 player (below the Wilds unlock grade 15) must see both cities:
+  // quest 100 is available from level 1.
   const response = buildWildsGridResponse({
     mapId: WILDS_MAP_ID,
-    reqGrid: gridKey,
-    grade: 96,
+    reqGrid: gridKeys,
+    grade: 5,
     mapRows,
     positionRows: rows,
   });
-  const served = response.baseCastle.find((entry) => Number(entry.id) === 105);
-  assert.ok(served, 'bot city should be served as a baseCastle');
-  assert.equal(served.type, 1);
-  assert.equal(served.grade, 96);
-  assert.equal(served.castleName, 'Bot City');
-  assert.equal(served.posX, position.posX);
-  assert.equal(served.posY, position.posY);
-  assert.ok(String(botCity.Heroes || '').trim(), 'bot city must have a hero formation to be attackable');
+  assert.deepEqual(response.wildLand, [],
+    'mines, bosses and mobs stay hidden below the level-15 gate');
+  for (const city of botCities) {
+    const position = positions.get(Number(city.ID));
+    const served = response.baseCastle.find((entry) => Number(entry.id) === Number(city.ID));
+    assert.ok(served, `bot city ${city.ID} should be served as a baseCastle`);
+    assert.equal(served.type, 1);
+    assert.equal(served.grade, 10);
+    assert.equal(served.castleName, city.Name_en);
+    assert.equal(served.posX, position.posX);
+    assert.equal(served.posY, position.posY);
+    assert.ok(String(city.Heroes || '').trim(), 'bot city must have a hero formation to be attackable');
+  }
 });

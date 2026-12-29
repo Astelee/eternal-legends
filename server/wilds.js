@@ -677,7 +677,11 @@ function buildWildsMineDetail({ positionRow, position, mineRow, occupations = []
 
 function wildsAllInfoRecords({ mapId, grade, mapRows, positionRows, mapMineRows, accounts, account }) {
   const numericMapId = Math.floor(Number(mapId) || 0);
-  if (numericMapId !== WILDS_MAP_ID || Number(grade) < WILDS_UNLOCK_GRADE) return [];
+  if (numericMapId !== WILDS_MAP_ID) return [];
+  // Below the Wilds unlock grade (15) only cities (Type 1) are sent: the
+  // level-1 "attack a city" quests (100/411) need an attackable city, while
+  // mines, bosses and mobs stay gated until grade 15.
+  const belowWildsUnlock = Number(grade) < WILDS_UNLOCK_GRADE;
   const map = (mapRows || []).find((row) => Number(row.Id) === numericMapId);
   if (!map) return [];
   const occupations = wildsMineOccupations(accounts);
@@ -688,6 +692,7 @@ function wildsAllInfoRecords({ mapId, grade, mapRows, positionRows, mapMineRows,
   const records = [];
   for (const row of positionRows || []) {
     if (![1, 2, 3, 7, 8].includes(Number(row.Type))) continue;
+    if (belowWildsUnlock && Number(row.Type) !== 1) continue;
     const position = wildsPositionForRow(row, numericMapId, mapRows, positionRows, castlePositions);
     if (!position) continue;
     const record = wildLandRecord(row, { id: Number(row.ID), ...position }, numericMapId, {
@@ -719,7 +724,11 @@ function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
   mapMineRows = [], accounts = [], account = null }) {
   const response = { reqGrid: String(reqGrid || ''), wildLand: [], baseCastle: [] };
   const numericMapId = Math.floor(Number(mapId) || 0);
-  if (numericMapId !== WILDS_MAP_ID || Number(grade) < WILDS_UNLOCK_GRADE) return response;
+  if (numericMapId !== WILDS_MAP_ID) return response;
+  // Below the Wilds unlock grade (15) only cities (Type 1) are sent: the
+  // level-1 "attack a city" quests (100/411) need an attackable city, while
+  // mines, bosses and mobs stay gated until grade 15.
+  const belowWildsUnlock = Number(grade) < WILDS_UNLOCK_GRADE;
   const map = (mapRows || []).find((row) => Number(row.Id) === numericMapId);
   if (!map) return response;
 
@@ -740,6 +749,7 @@ function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
   });
   for (const row of positionRows || []) {
     const type = Number(row.Type);
+    if (belowWildsUnlock && type !== 1) continue;
     let positions = [];
     if (type >= 4 && type <= 6) {
       positions = generated.get(Number(row.ID)) || [];

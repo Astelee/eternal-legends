@@ -1996,24 +1996,30 @@ const wildsMineCatalog = expandWildsMineSites(
 );
 const wildsPositionRows = wildsMineCatalog.positionRows;
 const wildsMineRows = wildsMineCatalog.mapMineRows;
-// Bot city for the single-player realm: the "Pilhar uma Cidade Hostil"
-// quest needs the player to attack a city once, but there are no other
-// players and the static cities are far from the spawn. This NPC city sits
-// near the existing cities (pos 850,600), uses a level-appropriate guard
-// formation (Resource Recovery Officer, Grades 99, x3), and is attackable
-// like any Type 1 wilds city. Winning against it records quest type 8.
-// TEMPORARILY DISABLED (Dec 27 ~15:49): Diego reports the Wilds world-map
-// (globe) view freezes, and asked to remove the bot city to test whether
-// it is the cause. Re-enable once the freeze is isolated.
-if (false && !wildsPositionRows.some((row) => Number(row.ID) === 105)) {
-  wildsPositionRows.push({
+// Bot cities for the single-player realm: the "Pilhar uma Cidade Hostil"
+// quest needs the player to attack a city once (and quest 411 twice), but
+// there are no other players and the static cities are far from the spawn
+// and far too strong for a level-1 quest. These two NPC cities sit near the
+// spawn (northeast and southwest of the Town, ~70-90 tiles away), use
+// level-appropriate guard formations a level-5 player can beat
+// (Karfa/Karlan, Grades 10, x3), and are attackable like any Type 1 wilds
+// city. Winning against one records quest type 8.
+// Grade is kept well below the Wilds map's MaxLevel 80: the previous bot
+// city (Grade 96, above the map's MaxLevel) is the leading suspect for the
+// Dec 27 globe freeze, so these stay at Grade 10.
+// Positions were chosen against the server's castle placement
+// (wildsCastlePositions): castles must clear each other by 72 tiles, so
+// (850,370) resolves to ~(856,363) and (750,470) stays put, both within
+// ~90 tiles of the Town.
+const BOT_CITY_ROWS = [
+  {
     ID: 105,
     Type: 1,
     SonType: 101,
-    Grade: 96,
-    Heroes: '24999,3',
+    Grade: 10,
+    Heroes: '1021,3',
     Soldiers: '',
-    PhysicId: 850600,
+    PhysicId: 850370,
     Name_de: 'Bot-Stadt',
     Name_en: 'Bot City',
     Name_es: 'Ciudad Bot',
@@ -2032,7 +2038,39 @@ if (false && !wildsPositionRows.some((row) => Number(row.ID) === 105)) {
     RefreshCoordinateRange: '',
     RefreshMinute: 0,
     RefreshNum: 1,
-  });
+  },
+  {
+    ID: 106,
+    Type: 1,
+    SonType: 101,
+    Grade: 10,
+    Heroes: '1022,3',
+    Soldiers: '',
+    PhysicId: 750470,
+    Name_de: 'Bot-Stadt 2',
+    Name_en: 'Bot City 2',
+    Name_es: 'Ciudad Bot 2',
+    Name_fr: 'Ville Bot 2',
+    Name_id: 'Kota Bot 2',
+    Name_nl: 'Botstad 2',
+    Name_pl: 'Miasto Bot 2',
+    Name_pt: 'Cidade Bot 2',
+    Name_ru: 'Город ботов 2',
+    Name_th: 'เมืองบอท 2',
+    Name_tr: 'Bot Şehri 2',
+    Name_zhcn: '机器人城 2',
+    Name_zhtw: '機器人城 2',
+    Property1: 300000,
+    Property2: '1000000',
+    RefreshCoordinateRange: '',
+    RefreshMinute: 0,
+    RefreshNum: 1,
+  },
+];
+for (const botCityRow of BOT_CITY_ROWS) {
+  if (!wildsPositionRows.some((row) => Number(row.ID) === Number(botCityRow.ID))) {
+    wildsPositionRows.push(botCityRow);
+  }
 }
 const wildsMineUpperLimit = String(loadReleaseConfigTable('t_s_config')
   .find((row) => String(row.ConfigName) === 'Mine_UpperLimit')?.ConfigValue || '');

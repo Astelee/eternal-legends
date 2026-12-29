@@ -1928,7 +1928,14 @@ test('observed native client requests receive their release-protocol replies', {
         name: 'outer-city node data', code: 9588, type: gameProto.worldmap.MapPhysicAttackMsg,
         payload: { op: 1 }, responseCode: 436,
         responseType: gameProto.army.OutCityAllInfoMsg,
-        check: (message) => assert.equal(message.allInfo.length, 0),
+        check: (message) => {
+          // Below the Wilds unlock grade (15) the all-info list serves only
+          // the attackable cities (4 static + 2 bot cities) so the level-1
+          // "attack a city" quests (100/411) can complete; mines, bosses
+          // and mobs stay gated until grade 15.
+          assert.equal(message.allInfo.length, 6);
+          assert.ok(message.allInfo.every((entry) => Number(entry.type) === 1));
+        },
       },
       {
         name: 'discount mall state', code: 9628, type: gameProto.active.DiscountMallRequestMsg,
