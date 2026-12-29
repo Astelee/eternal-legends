@@ -8,6 +8,9 @@ const {
   advanceTutorialRoutePastReachedNodes,
   shouldClaimReclaimCityQuest,
   shouldClaimReclaimCityFromTaskArrival,
+  shouldClaimReclaimCityAfterBattle,
+  shouldRefreshTutorialPortalNodeList,
+  isDinahWrongDirectionMove,
   isTutorialCampaignReadyToFinish,
   shouldFinishTutorialCampaign,
   isTutorialCampaignFinished,
@@ -91,6 +94,21 @@ test('clicking Reclaim the City resolves the bundled stale Dinah arrival as the 
   assert.equal(shouldClaimReclaimCityFromTaskArrival({ ...request, activeQuestIds: new Set([51]) }), false);
   assert.equal(shouldClaimReclaimCityFromTaskArrival({ ...request, activeMapId: 10001 }), false);
   assert.equal(shouldClaimReclaimCityFromTaskArrival({ ...request, nodeId: 1000201 }), false);
+});
+
+test('the city handoff also claims Reclaim the City on the first map sync after the Tauren', () => {
+  const request = {
+    activeMapId: 10002,
+    activeQuestIds: new Set([50]),
+    completedNodeIds: new Set([1000205]),
+  };
+  assert.equal(shouldClaimReclaimCityAfterBattle(request), true);
+  assert.equal(shouldClaimReclaimCityAfterBattle({
+    ...request,
+    completedNodeIds: new Set([1000203]),
+  }), false);
+  assert.equal(shouldClaimReclaimCityAfterBattle({ ...request, activeQuestIds: new Set([45]) }), false);
+  assert.equal(shouldClaimReclaimCityAfterBattle({ ...request, activeMapId: 10001 }), false);
 });
 
 test('rejects wrong callbacks, incomplete Bears, and stale-map callbacks', () => {
@@ -218,4 +236,65 @@ test('a position on another map never counts as reaching a node', () => {
   });
   assert.deepEqual(result.reachedNodeIds, []);
   assert.equal(result.nextNodeId, 1000107);
+});
+
+test('the portal node list refreshes once the phase-1 Bear is dead', () => {
+  assert.equal(shouldRefreshTutorialPortalNodeList({
+    activeMapId: 10001,
+    completedNodeIds: new Set([1000103, 1000104, 1000106]),
+    refreshSent: false,
+  }), true);
+  assert.equal(shouldRefreshTutorialPortalNodeList({
+    activeMapId: 10001,
+    completedNodeIds: new Set([1000103, 1000104, 1000106]),
+    refreshSent: true,
+  }), false);
+  assert.equal(shouldRefreshTutorialPortalNodeList({
+    activeMapId: 10001,
+    completedNodeIds: new Set([1000103, 1000104]),
+    refreshSent: false,
+  }), false);
+  assert.equal(shouldRefreshTutorialPortalNodeList({
+    activeMapId: 10002,
+    completedNodeIds: new Set([1000106]),
+    refreshSent: false,
+  }), false);
+});
+
+test('walking away from the portal after the Bear is the wrong direction', () => {
+  const base = {
+    activeMapId: 10001,
+    completedNodeIds: new Set([1000103, 1000104, 1000106]),
+    targetNodeId: 1000108,
+    previousPosition: { x: 1410, y: 370 },
+    position: { x: 1400, y: 900 },
+    targetPosition: { x: 1251, y: 210 },
+  };
+  assert.equal(isDinahWrongDirectionMove(base), true);
+  // Walking away from Dinah (the target right after the Bear) also counts:
+  // the way forward is Dinah first, then the portal.
+  assert.equal(isDinahWrongDirectionMove({
+    ...base,
+    targetNodeId: 1000107,
+    targetPosition: { x: 1330, y: 310 },
+  }), true);
+  // Walking toward the portal (Dinah, then the portal itself) is fine.
+  assert.equal(isDinahWrongDirectionMove({
+    ...base,
+    previousPosition: { x: 1410, y: 370 },
+    position: { x: 1330, y: 310 },
+  }), false);
+  // A small step away (under 100 px) is not a wrong-direction walk.
+  assert.equal(isDinahWrongDirectionMove({
+    ...base,
+    previousPosition: { x: 1300, y: 300 },
+    position: { x: 1330, y: 310 },
+  }), false);
+  // Before the Bear dies the portal is not the objective yet.
+  assert.equal(isDinahWrongDirectionMove({
+    ...base,
+    completedNodeIds: new Set([1000103, 1000104]),
+  }), false);
+  // On the second map the Mystic Gate line does not apply.
+  assert.equal(isDinahWrongDirectionMove({ ...base, activeMapId: 10002 }), false);
 });

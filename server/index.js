@@ -624,7 +624,7 @@ const {
   makeDamageRageStatus,
   triggerDamageRage,
 } = require('./advanced-talent-battle');
-const { shouldGrantDinahBlessing } = require('./tutorial-blessing');
+const { shouldGrantDinahBlessing, shouldGrantDinahBlessingAtBattleStart } = require('./tutorial-blessing');
 const {
   BOUND_BALENS_ITEM_ID,
   VIP_EXP_ITEM_ID,
@@ -1022,7 +1022,6 @@ const {
 } = require('./troops');
 const { applyPawnSpecialConversion, applyPawnSpecialRequest } = require('./pawn-special-abilities');
 const {
-  tutorialDinahFollowerNode,
   tutorialDinahFollowPayload,
 } = require('./tutorial-companion');
 const {
@@ -1034,6 +1033,8 @@ const {
 const {
   LOCAL_MAINLINE_QUEST_IDS,
   PROTECTED_SIDE_QUEST_IDS,
+  WILDS_CITY_QUEST_IDS,
+  isWildsCityQuestUnlocked,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   recordQuestActionProgress,
@@ -1047,6 +1048,7 @@ const {
   createTutorialDialoguePayload,
   tutorialDialogueSceneState,
   queueTutorialDialogues,
+  TUTORIAL_WRONG_DIRECTION_DIALOGUE_ROW,
 } = require('./tutorial-dialogue');
 const { shouldExposeTutorialCampaignNode } = require('./tutorial-path');
 const {
@@ -1055,6 +1057,9 @@ const {
   advanceTutorialRoutePastReachedNodes,
   shouldClaimReclaimCityQuest,
   shouldClaimReclaimCityFromTaskArrival,
+  shouldClaimReclaimCityAfterBattle,
+  shouldRefreshTutorialPortalNodeList,
+  isDinahWrongDirectionMove,
   isTutorialCampaignReadyToFinish,
   shouldFinishTutorialCampaign,
   isTutorialCampaignFinished,
@@ -1828,6 +1833,10 @@ const advancedTalentGradeRows = new Map(loadReleaseConfigTable('t_s_upgradetempl
   .map((row) => [Number(row.Grades), row]));
 const tutorialDialogueTemplates = new Map(loadReleaseConfigTable('t_s_novicedialogue')
   .map((row) => [Number(row.nameId), row]));
+// Dialogue 27 is NOT in t_s_novicedialogue.json: it is the original
+// Wartune tutorial's wrong-direction line, defined in tutorial-dialogue.js
+// (see TUTORIAL_WRONG_DIRECTION_DIALOGUE_ROW).
+tutorialDialogueTemplates.set(27, TUTORIAL_WRONG_DIRECTION_DIALOGUE_ROW);
 const tutorialMaps = new Map(loadReleaseConfigTable('t_s_map')
   .filter((row) => [10001, 10002].includes(Number(row.Id)))
   .map((row) => [Number(row.Id), row]));
@@ -9312,9 +9321,13 @@ function ensureWildsCityQuest(account) {
   // quest, so the dropped quest could never come back on its own. The
   // cleanup now protects it, but accounts that already lost it need it
   // restored once. Returns the templateId added, or 0.
+  // The Wilds city quests unlock only after "Preparação" (52: recruit the
+  // Lancers). Before that the player has a city but no troops yet, and the
+  // quest must not appear in the tracker next to "Melhorar a Prefeitura".
   if (!account || !(account.gameState && account.gameState.tutorialCompletedAt)) return 0;
   const progress = currentQuestProgress(account);
   const completed = new Set((Array.isArray(progress.completed) ? progress.completed : []).map(Number));
+  if (!isWildsCityQuestUnlocked(progress)) return 0;
   if (completed.has(100)) return 0;
   if ((Array.isArray(progress.active) ? progress.active : [])
     .some((entry) => Number(entry && entry.templateId) === 100)) return 0;
@@ -9373,6 +9386,93 @@ function completeTutorialQuest(account, templateId, source) {
     gp: Number(account.gameState && account.gameState.gp) || 0,
   });
   return rewards;
+}
+
+// Claim Reclaim the City (quest 50) and hand the player to the city. One
+// shared transaction for every trigger that can claim it: the stale Dinah
+// node arrival, the first map sync after the Tauren victory, and the scene
+// report on returning to the map. The claim and the city handoff keep the
+// same ordering as the native U_C_QUEST_FINISH packet.
+function claimReclaimCityQuest(session, account, clientId, source) {
+  if (!session || !account || session.socket.destroyed) return false;
+  const finishResult = finishRequestedQuest(account, { templateId: 50 });
+  if (!finishResult) return false;
+  sendQuestUpdate(session, account, clientId);
+  sendPlayerInfo(session, account, clientId);
+  sendBagUpdate(session, account, clientId);
+  sendCastleYieldUpdate(session, account, clientId);
+  if (shouldSendTutorialQuestFinishAck(session, 50)) {
+    sendGamePacket(session, 52, gameProto.quest.QuestFinishedRspMsg, {
+      templateId: 50,
+    }, clientId);
+  }
+  addEvent('quest-finished', {
+    userId: account.userId,
+    templateId: 50,
+    rewards: finishResult.rewards,
+    source,
+  });
+  addEvent('tutorial-reclaim-city-claimed', {
+    userId: account.userId,
+    templateId: 50,
+    rewards: finishResult.rewards,
+    source,
+  });
+  addEvent('tutorial-reclaim-city-ready-for-finish', {
+    userId: account.userId,
+    templateId: 50,
+    source,
+  });
+  const currentQuest = currentQuestProgress(account);
+  if (isTutorialCampaignReadyToFinish({
+    activeMapId: session.localTutorialMapId,
+    completedNodeIds: completedCampaignNodeIds(account),
+    completedQuestIds: currentQuest.completed,
+  })) {
+    finishLocalTutorialCampaign(session, account, clientId, source);
+  }
+  return true;
+}
+
+// Claim Reclaim the City as soon as the client is back on the map after the
+// Tauren victory — the first position sync (or the scene report) after the
+// fight, not a node arrival. The delivery is a formality (Dinah stands
+// next to the player); waiting for the client to report arrival at her
+// stale node left the player standing with no target for half a minute.
+function maybeClaimReclaimCityAfterBattle(session, account, clientId, source) {
+  if (!session || !account || !session.localTutorialStarted
+    || session.socket.destroyed) return false;
+  const battle = session.localTutorialBattle;
+  if (battle && !['finished', 'abandoned'].includes(String(battle.state || ''))) return false;
+  const progress = currentQuestProgress(account);
+  if (!shouldClaimReclaimCityAfterBattle({
+    activeMapId: session.localTutorialMapId,
+    activeQuestIds: progress.active.map((entry) => Number(entry.templateId)),
+    completedNodeIds: completedCampaignNodeIds(account),
+  })) return false;
+  return claimReclaimCityQuest(session, account, clientId, source);
+}
+
+// The portal ball stays black until the client sees a 127 node list in
+// which the phase-1 Bear is gone (see shouldRefreshTutorialPortalNodeList).
+// Re-send the list on the first map sync after the Bear dies — once per
+// session — so the portal lights up without the player having to relog.
+function maybeRefreshTutorialPortalNodeList(session, account, clientId) {
+  if (!session || !account || session.socket.destroyed) return false;
+  if (!shouldRefreshTutorialPortalNodeList({
+    activeMapId: session.localTutorialMapId,
+    completedNodeIds: completedCampaignNodeIds(account),
+    refreshSent: Boolean(session.localTutorialPortalRefreshSent),
+  })) return false;
+  session.localTutorialPortalRefreshSent = true;
+  sendGamePacket(session, 127, gameProto.campaign.CampaignNodeListMsg, {
+    node: campaignNodesForAccount(account).map(campaignNodePayload),
+  }, clientId);
+  addEvent('tutorial-portal-node-list-refreshed', {
+    userId: account.userId,
+    mapId: Number(session.localTutorialMapId) || 10001,
+  });
+  return true;
 }
 
 function questSiteBytes(progress) {
@@ -9498,6 +9598,15 @@ function questUpdatePayload(account) {
     for (const entry of cityProgress.active) {
       const id = Number(entry && entry.templateId);
       if (!id) { removed += 1; continue; }
+      // The Wilds "attack a city" quests (100, 411) must not sit in the
+      // tracker before "Preparação" (52) is completed — not even when an
+      // earlier build added them there. Drop them until the player has
+      // recruited the Lancers; they are restored by ensureWildsCityQuest
+      // once 52 is done, and can be re-accepted deliberately after that.
+      if (WILDS_CITY_QUEST_IDS.includes(id) && !isWildsCityQuestUnlocked(cityProgress)) {
+        removed += 1;
+        continue;
+      }
       if (id === mainQuestId || LOCAL_MAINLINE_QUEST_ID_SET.has(id)) { kept.push(entry); continue; }
       if (PROTECTED_SIDE_QUEST_ID_SET.has(id)) { kept.push(entry); continue; }
       if (FIRST_CLASS_ADVANCEMENT_QUESTS.includes(id)
@@ -9576,6 +9685,11 @@ function questUpdatePayload(account) {
 function questIsAvailableForAccount(account, template, progress) {
   const id = Number(template.TemplateId);
   if (!id || progress.completed.includes(id)) return false;
+  // The Wilds "attack a city" quests (100, 411) unlock only after
+  // "Preparação" (52: recruit the Lancers) is completed — the player must
+  // have a city AND troops before they appear, not right after the
+  // tutorial. A targeted request for them before that is refused.
+  if (WILDS_CITY_QUEST_IDS.includes(id) && !isWildsCityQuestUnlocked(progress)) return false;
   if (!isQuestLevelEligible(template, account.grade, questConditionTemplates, WILDS_UNLOCK_GRADE)) return false;
   if (progress.active.some((entry) => Number(entry.templateId) === id)) return true;
   const grade = Math.max(1, Number(account.grade) || 1);
@@ -18057,15 +18171,20 @@ function completedCampaignNodeIds(account) {
 function campaignNodesForAccount(
   account,
   mapId = Number(tutorialMap.Id),
-  position = tutorialPositionForAccount(account, mapId),
 ) {
   const completed = completedCampaignNodeIds(account);
   const nodes = tutorialAllCampaignNodes.filter((row) => Number(row.CampaignId) === Number(mapId)
     && shouldExposeTutorialCampaignNode(row, mapId)
     && !completed.has(Number(row.Id)));
-  const dinahTemplate = tutorialAllCampaignNodes.find((row) => Number(row.Id) === 1000107);
-  const dinah = tutorialDinahFollowerNode(account, mapId, dinahTemplate, position);
-  if (dinah) nodes.push(dinah);
+  // Dinah is NOT a map node on the second scene: she reaches the client
+  // only as the native escort follower (4124 NPCFollowMsg, sent on map
+  // entry). She used to be pushed into this list as well, as a stationary
+  // node 3 cells behind the spawn — and the bundled campaign controller
+  // treated her as an arrival target: it reported "arrival at Dinah" about
+  // once a second while she trailed the player, and every report stopped
+  // the auto-path to the Bear, so the walk to the first Bear took a minute
+  // and the player stood stuck while Dinah wandered off on her own. The
+  // 4124 packet alone renders her and makes her follow.
   return nodes;
 }
 
@@ -27221,6 +27340,30 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
     && !['finished', 'abandoned'].includes(String(session.localTutorialBattle.state || ''))) return false;
   const startedAt = Date.now();
   const battleId = `local-${account.userId}-${Number(node.Id)}-${startedAt}`;
+  // Dinah's blessing at battle start (last monster of phase 1, and the
+  // phase-2 Bear as fallback): the bundled client already prompts the
+  // player to use the area skill (30811) in the phase-1 Bear fight, so the
+  // skill must be in the battle payload from the first turn — otherwise
+  // the first tap is silently swapped for a basic attack while the grant
+  // waits for the first attack to resolve. The 113 unlock and Dinah's
+  // dialogue 16 follow after the BattlePrepareMsg below; the mid-fight
+  // attack trigger stays as the fallback when a battle starts without
+  // this grant.
+  let dinahBlessingGrantedAtBattleStart = false;
+  if (campaignType === 'tutorial' && shouldGrantDinahBlessingAtBattleStart({
+    nodeId: Number(node.Id),
+    completedNodeIds: completedCampaignNodeIds(account),
+    blessingGranted: Boolean(account.gameState && account.gameState.tutorialBlessingGranted),
+  })) {
+    account.gameState = { ...(account.gameState || {}), tutorialBlessingGranted: true };
+    saveAccount(account);
+    session.account = account;
+    dinahBlessingGrantedAtBattleStart = true;
+    addEvent('tutorial-dinah-blessing-granted-at-battle-start', {
+      userId: account.userId,
+      nodeId: Number(node.Id),
+    });
+  }
   const payload = tutorialBattlePayload(account, node, battleId, campaignType, options);
   if (!payload) return false;
   if (sylphArenaBattle && !configureSylphArenaBattlePayload(payload, account,
@@ -27585,6 +27728,14 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
     heroMaxHp: session.localTutorialBattle.heroMaxHp,
     heroSp: session.localTutorialBattle.heroSp,
   });
+  if (dinahBlessingGrantedAtBattleStart) {
+    // The hero-info unlock refreshes the skill bar (and the bundled new-skill
+    // reveal) now that the skill is granted; Dinah's blessing line (16) is
+    // queued when the client has not reported the battle scene yet and is
+    // flushed by the 5035 scene-state handler as soon as it reports scene 5.
+    sendTutorialSkillUnlock(session, account, clientId);
+    sendTutorialDialogue(session, account, 16, clientId);
+  }
   return true;
 }
 
@@ -28808,7 +28959,7 @@ function enterTutorialCampaignMap(session, account, mapId, clientId) {
     userIds: [account.userId],
   }, clientId);
   sendGamePacket(session, 127, gameProto.campaign.CampaignNodeListMsg, {
-    node: campaignNodesForAccount(account, nextMapId, session.localTutorialPosition).map(campaignNodePayload),
+    node: campaignNodesForAccount(account, nextMapId).map(campaignNodePayload),
   }, clientId);
   sendCampaignFogSnapshot(session, account, nextMapId, map, clientId);
   const dinahTemplate = tutorialAllCampaignNodes.find((row) => Number(row.Id) === 1000107);
@@ -53694,6 +53845,12 @@ function handleGamePacket(session, packet) {
       }
       if (account && session.localTutorialStarted) {
         flushTutorialDialoguesForScene(session, account, packet.clientId);
+        // Back on the map after the Tauren victory (scene 4): claim
+        // Reclaim the City and hand the player to the city immediately,
+        // in case no position sync arrives while the player stands still.
+        if (Number(request.state) === 4) {
+          maybeClaimReclaimCityAfterBattle(session, account, packet.clientId, 'reclaim-city-after-battle-scene');
+        }
       } else if (account && Number(request.state) === 4 && !isTutorialCampaignFinished(account)
         && !serverStartedCampaign) {
         // The client re-entered the tutorial map scene (state 4) without
@@ -55842,6 +55999,15 @@ function handleGamePacket(session, packet) {
         if (!session.localGuildChamberStarted) {
           flushTutorialDialoguesForScene(session, account, packet.clientId);
         }
+        // First sync back on the map after the Tauren victory: claim
+        // Reclaim the City and hand the player to the city immediately.
+        // Without this the route is exhausted (no 129 target) and the
+        // player stands with nothing happening until the client happens
+        // to report arrival at Dinah's stale node.
+        maybeClaimReclaimCityAfterBattle(session, account, packet.clientId, 'reclaim-city-after-battle-sync');
+        // Light the portal ball: re-send the node list once the Bear is
+        // dead so the client renders the portal active without a relog.
+        maybeRefreshTutorialPortalNodeList(session, account, packet.clientId);
         const moved = !previous || previous.x !== session.localTutorialPosition.x
           || previous.y !== session.localTutorialPosition.y;
         if (moved) {
@@ -55886,6 +56052,29 @@ function handleGamePacket(session, packet) {
           ? Math.hypot(session.localTutorialPosition.x - Number(targetNode.FixX),
             session.localTutorialPosition.y - Number(targetNode.FixY))
           : Infinity;
+        // Walking the wrong way after killing all the phase-1 monsters:
+        // Dinah stops the player with her Mystic Gate line (dialogue 27).
+        // The backward block itself is the bundled client's — the server
+        // only adds the missing line, once (queueTutorialDialogues dedupes
+        // against already-played dialogues).
+        if (session.localTutorialStarted && targetNode
+          && isDinahWrongDirectionMove({
+            activeMapId: session.localTutorialMapId,
+            completedNodeIds: completedCampaignNodeIds(account),
+            targetNodeId: targetId,
+            previousPosition: previous,
+            position: session.localTutorialPosition,
+            targetPosition: { x: Number(targetNode.FixX), y: Number(targetNode.FixY) },
+          })) {
+          const queued = queueTutorialDialogues(session, account, [27]);
+          if (queued.length) flushTutorialDialoguesForScene(session, account, packet.clientId);
+          addEvent('tutorial-dinah-wrong-direction', {
+            userId: account.userId,
+            mapId: Number(session.localTutorialMapId) || 10001,
+            targetNodeId: targetId,
+            dialogues: queued,
+          });
+        }
         if (session.localWorgStarted && targetNode && isWorgCombatNode(targetNode)
           && canFightWorgNode(account.gameState || {}, targetId)
           && Number(session.localTutorialPosition.mapId) === WORG_MAP_ID
@@ -56473,51 +56662,15 @@ function handleGamePacket(session, packet) {
           activeQuestIds: progress.active.map((entry) => Number(entry.templateId)),
         });
       if (taskArrivalClaimsReclaimCity) {
-        const finishResult = finishRequestedQuest(account, { templateId: 50 });
-        if (finishResult) {
-          // This client build routes the task click through a stale Dinah
-          // campaign node instead of sending U_C_QUEST_FINISH. Fulfill the
-          // same claim transaction and ordering as the native finish packet.
-          sendQuestUpdate(session, account, packet.clientId);
-          sendPlayerInfo(session, account, packet.clientId);
-          sendBagUpdate(session, account, packet.clientId);
-          sendCastleYieldUpdate(session, account, packet.clientId);
-          if (shouldSendTutorialQuestFinishAck(session, 50)) {
-            sendGamePacket(session, 52, gameProto.quest.QuestFinishedRspMsg, {
-              templateId: 50,
-            }, packet.clientId);
-          }
-          addEvent('quest-finished', {
-            userId: account.userId,
-            templateId: 50,
-            rewards: finishResult.rewards,
-            source: 'reclaim-city-task-arrival',
-          });
-          addEvent('tutorial-reclaim-city-claimed', {
-            userId: account.userId,
-            templateId: 50,
-            rewards: finishResult.rewards,
-            source: 'reclaim-city-task-arrival',
-          });
-          addEvent('tutorial-reclaim-city-ready-for-finish', {
-            userId: account.userId,
-            templateId: 50,
-            source: 'reclaim-city-task-arrival',
-          });
-          // This client build claims Reclaim the City through the stale Dinah
-          // node and does not reliably send the follow-up campaign-finish
-          // packet. Once the reward and claim acknowledgement are queued,
-          // finish the tutorial on this live connection so the city handoff
-          // does not depend on a refresh or an absent packet.
-          const currentQuest = currentQuestProgress(account);
-          if (isTutorialCampaignReadyToFinish({
-            activeMapId: session.localTutorialMapId,
-            completedNodeIds: completedCampaignNodeIds(account),
-            completedQuestIds: currentQuest.completed,
-          })) {
-            finishLocalTutorialCampaign(session, account, packet.clientId, 'reclaim-city-task-arrival');
-          }
-        }
+        // This client build routes the task click through a stale Dinah
+        // campaign node instead of sending U_C_QUEST_FINISH. Fulfill the
+        // same claim transaction and ordering as the native finish packet.
+        // This client build claims Reclaim the City through the stale Dinah
+        // node and does not reliably send the follow-up campaign-finish
+        // packet. Once the reward and claim acknowledgement are queued,
+        // finish the tutorial on this live connection so the city handoff
+        // does not depend on a refresh or an absent packet.
+        claimReclaimCityQuest(session, account, packet.clientId, 'reclaim-city-task-arrival');
         return;
       }
       const node = tutorialAllCampaignNodes.find((row) => Number(row.Id) === nodeId);
@@ -56539,7 +56692,23 @@ function handleGamePacket(session, packet) {
         // This native packet is emitted by the campaign path controller only
         // after it reaches the node's attack point. Trust it rather than
         // rejecting the encounter due to a stale last route coordinate.
-        if (!shouldExposeTutorialCampaignNode(node, localMapId)) {
+        if (nodeId === 1000107 && localMapId === 10002) {
+          // Dinah follows the player on the second scene (4124 escort
+          // packet), so the bundled campaign controller reports "arrival at
+          // Dinah" about once a second while she trails the player — and
+          // every report stops the current auto-path to the Bear/Tauren.
+          // Re-issue the current target so the walk resumes immediately
+          // instead of stalling until the player taps again. (The Reclaim
+          // the City claim above already returned when it applies, so this
+          // only fires while the player is still walking to a fight.)
+          addEvent('tutorial-dinah-follower-arrival-resumed', {
+            userId: account.userId,
+            mapId: localMapId,
+            nodeId,
+            targetNodeId: Number(session.localTutorialTargetNodeId) || 0,
+          });
+          sendTutorialAutoPathTarget(session, account, localMapId, packet.clientId);
+        } else if (!shouldExposeTutorialCampaignNode(node, localMapId)) {
           // Older clients may still report this trigger after a hot reload.
           // It is deliberately absent from the client node list, so ignore it
           // without stealing control from the player's current route.

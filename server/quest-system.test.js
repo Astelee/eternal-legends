@@ -5,8 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
+  LOCAL_MAINLINE_QUEST_IDS,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
+  isWildsCityQuestUnlocked,
+  WILDS_CITY_QUEST_IDS,
+  WILDS_CITY_QUEST_PREREQUISITE_ID,
   recordQuestActionProgress,
   recordCloudCityNpcQuestProgress,
   recordFormationQuestProgress,
@@ -31,6 +35,22 @@ const heroRuneTemplates = new Map(loadTable('t_s_runetemplate')
 const mountPropertyExpRows = loadTable('t_s_upgradetemplate')
   .filter((row) => Number(row.Types) === 18);
 const cloudCityNodes = loadTable('t_s_mapnode').filter((row) => Number(row.MapId) === 10000);
+
+test('after the tutorial the mainline is city, Preparação, then Worgs — never Hostil', () => {
+  // The video reference (Teste90): Taurens Estúpidos → Melhorar a
+  // Prefeitura (51) → Preparação (52, recruit 200 Lancers) → Eliminação
+  // de Worgs (70, the first campaign). Quest 100 "Pilhar uma Cidade
+  // Hostil" never appears anywhere in this flow.
+  assert.deepEqual(LOCAL_MAINLINE_QUEST_IDS.slice(0, 3), [51, 52, 70]);
+  assert.equal(LOCAL_MAINLINE_QUEST_IDS.includes(100), false);
+  assert.equal(LOCAL_MAINLINE_QUEST_IDS.includes(411), false);
+  let progress = { active: [], completed: [45, 50] };
+  for (const expected of [51, 52, 70]) {
+    const next = nextLocalMainlineQuest(questTemplates, progress);
+    assert.equal(Number(next && next.TemplateId), expected);
+    progress = { active: [], completed: [...progress.completed, expected] };
+  }
+});
 
 test('local mainline advances by shipped prerequisite IDs through the supported city chain', () => {
   assert.equal(Number(nextLocalMainlineQuest(questTemplates, {
@@ -532,4 +552,14 @@ test('Baylon quest conditions clear only after its local campaign completion mar
   account.gameState.completedCampaignIds.push(1002);
   assert.equal(evaluateQuestObjectives(account, 120, questConditions).complete, true);
   assert.equal(evaluateQuestObjectives(account, 130, questConditions).complete, true);
+});
+
+test('Wilds city quests unlock only after Preparação (recruit the Lancers)', () => {
+  assert.deepEqual([...WILDS_CITY_QUEST_IDS], [100, 411]);
+  assert.equal(WILDS_CITY_QUEST_PREREQUISITE_ID, 52);
+  // Fresh out of the tutorial: city quest done, Lancers not yet recruited.
+  assert.equal(isWildsCityQuestUnlocked({ active: [], completed: [45, 50, 51] }), false);
+  assert.equal(isWildsCityQuestUnlocked({ active: [{ templateId: 52 }], completed: [45, 50, 51] }), false);
+  // Preparação completed: the city attacks open.
+  assert.equal(isWildsCityQuestUnlocked({ active: [], completed: [45, 50, 51, 52] }), true);
 });

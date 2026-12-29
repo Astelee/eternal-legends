@@ -129,6 +129,84 @@ function shouldFinishTutorialCampaign({ activeMapId, parameter, completedNodeIds
   });
 }
 
+// After the last fight (Tauren 1000205) the route is exhausted: both map
+// 10002 nodes are completed, so sendTutorialAutoPathTarget has no next node
+// and sends no 129 — Autodirigir has nowhere to go. The only way to the
+// city used to be the client reporting arrival at the stale Dinah node
+// (1000107), which can take half a minute of standing around with nothing
+// happening while the player wanders without a target. Claim Reclaim the
+// City (50) as soon as the client is back on the map after the Tauren
+// victory instead: the delivery is a formality — Dinah is standing right
+// next to the player — and the city handoff must be immediate, not gated
+// on a node arrival that may never come.
+function shouldClaimReclaimCityAfterBattle({ activeMapId, activeQuestIds, completedNodeIds }) {
+  const completed = completedNodeIds instanceof Set
+    ? completedNodeIds
+    : new Set(Array.isArray(completedNodeIds) ? completedNodeIds.map(Number) : []);
+  const active = activeQuestIds instanceof Set
+    ? activeQuestIds
+    : new Set(Array.isArray(activeQuestIds) ? activeQuestIds.map(Number) : []);
+  return Number(activeMapId) === 10002
+    && completed.has(1000205)
+    && active.has(50);
+}
+
+// The portal ball (node 1000108, MasterType 62) at the top of the phase-1
+// map is sent in the 127 node list only on map entry — when the last
+// phase-1 monster (Bear 1000106) is still alive. The client renders it
+// black/inactive until it sees a node list in which the Bear is gone
+// (completed nodes are filtered from the list); the 128 node-state-8 for
+// the Bear alone does not light it. That is why Diego saw the ball black
+// until he relogged (the relog re-sent the 127 without the Bear, and the
+// ball lit up). Re-send the 127 on the first map sync after the Bear dies
+// so the portal lights up immediately, with no relog needed.
+function shouldRefreshTutorialPortalNodeList({ activeMapId, completedNodeIds, refreshSent }) {
+  const completed = completedNodeIds instanceof Set
+    ? completedNodeIds
+    : new Set(Array.isArray(completedNodeIds) ? completedNodeIds.map(Number) : []);
+  return Number(activeMapId) === 10001
+    && completed.has(1000106)
+    && !refreshSent;
+}
+
+// In the original Wartune tutorial, walking the wrong way (back toward the
+// start) after killing all the phase-1 monsters makes Dinah stop the
+// player with: "Tenho uma forte sensação de que não estamos indo na
+// direção certa. Vamos economizar tempo e usar o Portão do Místico para
+// voltar para a vila." The block itself works in our build (the bundled
+// campaign controller refuses the backward route), but the line never
+// appears — the native newbie script that would show it is stalled, and
+// the line is not in t_s_novicedialogue.json, so the server never sent it.
+// Detect the backward walk from the position syncs: on map 10001, once
+// the Bear is dead and the way forward is Dinah or the portal, a sync
+// whose new position is at least 100 px farther from the current target
+// than the previous position is the player walking the wrong way.
+function isDinahWrongDirectionMove({
+  activeMapId,
+  completedNodeIds,
+  targetNodeId,
+  previousPosition,
+  position,
+  targetPosition,
+}) {
+  const completed = completedNodeIds instanceof Set
+    ? completedNodeIds
+    : new Set(Array.isArray(completedNodeIds) ? completedNodeIds.map(Number) : []);
+  if (Number(activeMapId) !== 10001
+    || !completed.has(1000106)
+    || ![1000107, 1000108].includes(Number(targetNodeId))) return false;
+  const px = Number(previousPosition && previousPosition.x);
+  const py = Number(previousPosition && previousPosition.y);
+  const nx = Number(position && position.x);
+  const ny = Number(position && position.y);
+  const tx = Number(targetPosition && targetPosition.x);
+  const ty = Number(targetPosition && targetPosition.y);
+  if (![px, py, nx, ny, tx, ty].every(Number.isFinite)) return false;
+  const prevDistance = Math.hypot(px - tx, py - ty);
+  const newDistance = Math.hypot(nx - tx, ny - ty);
+  return newDistance - prevDistance >= 100;
+}
+
 // The client can report novice-process node 150 immediately after the final
 // battle without emitting C_CAMPAIGN_FINISH. The server accepts that marker
 // only on map 10002 after the boss victory; either validated signal then
@@ -144,6 +222,9 @@ module.exports = {
   advanceTutorialRoutePastReachedNodes,
   shouldClaimReclaimCityQuest,
   shouldClaimReclaimCityFromTaskArrival,
+  shouldClaimReclaimCityAfterBattle,
+  shouldRefreshTutorialPortalNodeList,
+  isDinahWrongDirectionMove,
   isTutorialCampaignReadyToFinish,
   shouldFinishTutorialCampaign,
   isTutorialCampaignFinished,

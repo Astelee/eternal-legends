@@ -10,6 +10,20 @@ const LOCAL_MAINLINE_QUEST_IDS = [51, 52, 70, 80, 81, 82, 101, 120, 130,
 // lone player can use the bot city, and dropping them strands the player
 // with no way to re-accept them (the bulk gate only accepts the main quest).
 const PROTECTED_SIDE_QUEST_IDS = [100, 411];
+// The Wilds "attack a city" quests (100 "Pilhar uma Cidade Hostil" and its
+// sequel 411) ship with NO prerequisite and NeedMinLevel 1, so they used
+// to appear in the tracker the moment the tutorial ended — next to
+// "Melhorar a Prefeitura", before the player even had troops. The correct
+// order is city (51), then "Preparação" (52: recruit 200 Lancers), and only
+// then the Wilds city attacks: the player must have a city AND Lancers
+// first. Gate them behind quest 52 completed.
+const WILDS_CITY_QUEST_IDS = [100, 411];
+const WILDS_CITY_QUEST_PREREQUISITE_ID = 52;
+function isWildsCityQuestUnlocked(progress) {
+  const completed = new Set((Array.isArray(progress && progress.completed)
+    ? progress.completed : []).map(Number));
+  return completed.has(WILDS_CITY_QUEST_PREREQUISITE_ID);
+}
 const QUEST_MAZE_CAMPAIGN_IDS = new Map([[8001, 0], [8101, 1], [8301, 2]]);
 
 function asMap(value) {
@@ -621,6 +635,9 @@ function recordCloudCityNpcQuestProgress(account, conditionRows, node) {
 module.exports = {
   LOCAL_MAINLINE_QUEST_IDS,
   PROTECTED_SIDE_QUEST_IDS,
+  WILDS_CITY_QUEST_IDS,
+  WILDS_CITY_QUEST_PREREQUISITE_ID,
+  isWildsCityQuestUnlocked,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   isCampaignNpcQuestNode,

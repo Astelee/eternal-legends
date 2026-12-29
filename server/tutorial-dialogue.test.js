@@ -11,6 +11,7 @@ const {
   createTutorialDialoguePayload,
   tutorialDialogueSceneState,
   queueTutorialDialogues,
+  TUTORIAL_WRONG_DIRECTION_DIALOGUE_ROW,
 } = require('./tutorial-dialogue');
 
 const dialogueTemplates = new Map(dialogueTable.map((row) => [Number(row.nameId), row]));
@@ -116,4 +117,15 @@ test('queueTutorialDialogues stages unplayed ids once and skips played or queued
   // Nothing to queue without a session or an account.
   assert.deepEqual(queueTutorialDialogues(null, account, [3]), []);
   assert.deepEqual(queueTutorialDialogues(session, null, [3]), []);
+});
+
+test('wrong-direction line (27) is Dinah on the campaign map, in Portuguese', () => {
+  const templates = new Map(dialogueTemplates);
+  templates.set(27, TUTORIAL_WRONG_DIRECTION_DIALOGUE_ROW);
+  const payload = createTutorialDialoguePayload(27, templates);
+  assert.equal(payload.sceneType, 3);
+  assert.equal(payload.info[0].roleName, 'Dinah');
+  assert.match(payload.info[0].text, /forte sensação/);
+  assert.match(payload.info[0].text, /Portão do Místico/);
+  assert.equal(tutorialDialogueSceneState(payload), 4);
 });
