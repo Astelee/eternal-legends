@@ -10,6 +10,7 @@ const newbieScript = fs.readFileSync(path.join(__dirname, '../res/release/xml/ne
 const {
   createTutorialDialoguePayload,
   tutorialDialogueSceneState,
+  queueTutorialDialogues,
 } = require('./tutorial-dialogue');
 
 const dialogueTemplates = new Map(dialogueTable.map((row) => [Number(row.nameId), row]));
@@ -85,4 +86,34 @@ test('dialogue lines without Portuguese text fall back to English', () => {
   assert.equal(payload.info[0].text, 'Halt!');
   assert.equal(payload.info[1].roleName, 'Dinah');
   assert.equal(payload.info[1].text, 'Olá!');
+});
+
+test('Dinah rescue and phase 2 dialogues are map-scene lines the server can deliver', () => {
+  for (const id of [3, 4, 5, 6, 7]) {
+    const payload = createTutorialDialoguePayload(id, dialogueTemplates);
+    assert.equal(payload.sceneType, 3, `dialogue ${id} must be a map-scene line`);
+    assert.equal(tutorialDialogueSceneState(payload), 4, `dialogue ${id} requires scene state 4`);
+    assert.ok(payload.info.length > 0, `dialogue ${id} must have lines`);
+  }
+  assert.match(createTutorialDialoguePayload(3, dialogueTemplates).info[0].text, /Obrigada por me salvar/);
+  const dialogue4 = createTutorialDialoguePayload(4, dialogueTemplates).info.map((line) => line.text).join(' ');
+  assert.match(dialogue4, /Portão do Místico|Místico/);
+  assert.match(createTutorialDialoguePayload(7, dialogueTemplates).info[0].text, /vamos seguindo/);
+});
+
+test('queueTutorialDialogues stages unplayed ids once and skips played or queued ones', () => {
+  const session = {};
+  const account = { gameState: { tutorialDialoguesPlayed: [2, 4] } };
+
+  assert.deepEqual(queueTutorialDialogues(session, account, [3, 4]), [3]);
+  assert.deepEqual(session.pendingTutorialDialogueIds, [3]);
+  // Re-queueing the same ids is a no-op (already pending / already played).
+  assert.deepEqual(queueTutorialDialogues(session, account, [3, 4]), []);
+  assert.deepEqual(session.pendingTutorialDialogueIds, [3]);
+  // Phase 2 intro queues all three the first time.
+  assert.deepEqual(queueTutorialDialogues(session, account, [5, 6, 7]), [5, 6, 7]);
+  assert.deepEqual(session.pendingTutorialDialogueIds, [3, 5, 6, 7]);
+  // Nothing to queue without a session or an account.
+  assert.deepEqual(queueTutorialDialogues(null, account, [3]), []);
+  assert.deepEqual(queueTutorialDialogues(session, null, [3]), []);
 });

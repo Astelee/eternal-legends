@@ -39,7 +39,7 @@ test('resumes the native Bear route when the map dialogue closes after Huntera t
   assert.ok(patched.indexOf('function __localTutorialWalkToBear()') > patched.indexOf('function clientBundle()'));
   assert.ok(patched.indexOf('function __localTutorialWalkToBear()') < patched.indexOf('class ad extends ur'));
   assert.match(patched, /let t=Wk\.mapModel\.getMapNodeByNodeId\(1000104\),b=Wk\.mapModel\.getMapNodeByNodeId\(1000106\);if\(t&&t\.info&&Number\(t\.info\.state\)===8&&!\(b&&b\.info&&Number\(b\.info\.state\)===8\)\)/);
-  assert.match(patched, /currentDieNodeId=e\.nodeId,Number\(this\.mapModel\.mapId\)===10001&&Number\(e\.nodeId\)===1000106&&__localTutorialWalkToBear\(\),y_t\.xjy/);
+  assert.match(patched, /currentDieNodeId=e\.nodeId,Number\(this\.mapModel\.mapId\)===10001&&Number\(e\.nodeId\)===1000106&&__localTutorialWalkToBear\(\),Number\(this\.mapModel\.mapId\)===10001&&Number\(e\.nodeId\)===1000108&&__localTutorialWalkToPortal\(\),y_t\.xjy/);
   assert.match(patched, /Number\(this\.mapId\)===10002&&Number\(e\.nodeId\)===1000107\)continue/);
   assert.match(patched, /Number\(AN\.mapModel\.mapId\)===10002&&Number\(e\.nodeId\)===1000107\)return null/);
   assert.doesNotMatch(patched, /_localTutorialBearDialogueComplete&&Wk\.walkNext\(Number\(e\.nodeId\)\)/);
@@ -52,6 +52,7 @@ test('resumes the native Bear route when the map dialogue closes after Huntera t
   };
   const context = {
     setTimeout: (callback) => callback(),
+    vG: {},
     Wk: { mapModel, walkNext: () => calls.push('walkNext') },
     b6: { Instance: {
       mapView: {
@@ -531,4 +532,43 @@ test('reveals Dinah’s unlocked skill in the active Bear battle when hero info 
 test('fails closed if the pinned client no longer has the expected handler shape', () => {
   assert.throws(() => patchTutorialClientBundle('unrecognized bundle'), /Expected one bundled campaign node-success handler/);
   assert.throws(() => patchTutorialClientBundle(handler), /Expected one bundled game-plot action completion handler/);
+});
+
+test('walks to the portal when the server re-issues its node-success target', () => {
+  const patched = patchTutorialClientBundle(clientSource);
+
+  assert.match(patched, /function __localTutorialWalkToPortal\(\)/);
+  assert.match(patched, /Number\(this\.mapModel\.mapId\)===10001&&Number\(e\.nodeId\)===1000108&&__localTutorialWalkToPortal\(\),y_t\.xjy/);
+  assert.match(patched, /_localTutorialPortalWalkAt&&t-m\._localTutorialPortalWalkAt<3000/);
+  assert.match(patched, /getMapNodeByNodeId\(1000108\)/);
+  assert.match(patched, /Wk\.walkNext\(1000108\)/);
+
+  const calls = [];
+  const mapModel = {
+    mapId: 10001,
+    currentDieNodeId: 1000107,
+    getMapNodeByNodeId: (nodeId) => ({ info: { id: nodeId, state: 1 } }),
+  };
+  const context = {
+    setTimeout: (callback) => callback(),
+    vG: {},
+    Wk: { mapModel, walkNext: (nodeId) => calls.push(['walkNext', nodeId]) },
+    b6: { Instance: {
+      mapView: { getNpcNodeById: () => null, moveCenterPoint: () => {} },
+      controller: { moveArmyByPos: () => false },
+    } },
+    Laya: { Point: class Point { constructor(x, y) { this.x = x; this.y = y; } } },
+    y_t: { xjy: () => {} },
+  };
+  context.globalThis = context;
+  vm.runInNewContext(patched, context);
+  // The 129 handler for the portal sets the target and walks to it.
+  context.LocalAttackNodeHandler.call({ mapModel }, { readBody: () => ({ nodeId: 1000108 }) });
+  assert.equal(mapModel.currentDieNodeId, 1000108);
+  assert.deepEqual(calls, [['walkNext', 1000108]]);
+  // A duplicate 129 inside the 3 s throttle does not re-walk.
+  context.LocalAttackNodeHandler.call({ mapModel }, { readBody: () => ({ nodeId: 1000108 }) });
+  assert.deepEqual(calls, [['walkNext', 1000108]]);
+  // The patch stays idempotent with the portal helper present.
+  assert.equal(patchTutorialClientBundle(patched), patched);
 });

@@ -39,7 +39,34 @@ function tutorialDialogueSceneState(payload) {
   return 0;
 }
 
+// Queue tutorial dialogues for delivery by flushTutorialDialoguesForScene.
+// Skips ids already played (persisted) or already queued, so a repeated
+// arrival or map entry never replays a dialogue. Returns the ids actually
+// queued. The caller flushes when the client is confirmed in the matching
+// scene (the 5124 position sync / 5035 scene packet); queueing here only
+// stages them, it never sends a PlotMsg itself.
+function queueTutorialDialogues(session, account, dialogueIds) {
+  if (!session || !account) return [];
+  const played = Array.isArray(account.gameState && account.gameState.tutorialDialoguesPlayed)
+    ? account.gameState.tutorialDialoguesPlayed.map(Number).filter(Number.isInteger)
+    : [];
+  const pending = Array.isArray(session.pendingTutorialDialogueIds)
+    ? session.pendingTutorialDialogueIds.map(Number).filter(Number.isInteger)
+    : [];
+  const queued = [];
+  const ids = (Array.isArray(dialogueIds) ? dialogueIds : [dialogueIds])
+    .map(Number).filter(Number.isInteger);
+  for (const id of ids) {
+    if (played.includes(id) || pending.includes(id)) continue;
+    pending.push(id);
+    queued.push(id);
+  }
+  session.pendingTutorialDialogueIds = pending;
+  return queued;
+}
+
 module.exports = {
   createTutorialDialoguePayload,
   tutorialDialogueSceneState,
+  queueTutorialDialogues,
 };

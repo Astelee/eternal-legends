@@ -1046,6 +1046,7 @@ const {
 const {
   createTutorialDialoguePayload,
   tutorialDialogueSceneState,
+  queueTutorialDialogues,
 } = require('./tutorial-dialogue');
 const { shouldExposeTutorialCampaignNode } = require('./tutorial-path');
 const {
@@ -26767,6 +26768,13 @@ function tutorialBattleAttack(
     battle.awaitingBlessingSkillInput = true;
     battle.queuedBlessingSkillId = 0;
     sendTutorialSkillUnlock(session, account, clientId);
+    // Dinah's blessing line (16, battle scene) goes with the skill: the
+    // battle scene state is 5 while the fight runs. Only send it when the
+    // client is confirmed in the battle scene; otherwise sendTutorialDialogue
+    // would queue it and it would sit pending forever after the fight.
+    if (Number(session.localTutorialSceneState) === 5) {
+      sendTutorialDialogue(session, account, 16, clientId);
+    }
     addEvent('tutorial-dinah-blessing-triggered', {
       userId: account.userId,
       battleId: battle.battleId,
@@ -28818,6 +28826,23 @@ function enterTutorialCampaignMap(session, account, mapId, clientId) {
   }
   ensureTutorialQuest(account);
   sendQuestUpdate(session, account, clientId);
+  if (nextMapId === 10002 && completedCampaignNodeIds(account).has(1000106)) {
+    // Phase 2 intro: Dinah's lines for the new map (5: the wreckage,
+    // 6: the dropped weapon, 7: "Bem, vamos seguindo.") are sceneType 3
+    // and were never delivered either — the server only ever queued
+    // dialogue 2, and the native script stalls before its a7 nodes.
+    // Queue them here; the next 5124 position sync (the reliable signal
+    // the client has actually loaded the map scene) flushes them via the
+    // 5124 handler, so they are not sent mid-transition and discarded.
+    const queued = queueTutorialDialogues(session, account, [5, 6, 7]);
+    if (queued.length) {
+      addEvent('tutorial-phase2-dialogues-queued', {
+        userId: account.userId,
+        mapId: nextMapId,
+        dialogues: queued,
+      });
+    }
+  }
   sendTutorialAutoPathTarget(session, account, nextMapId, clientId);
   addEvent('tutorial-campaign-map-entered', {
     userId: account.userId,
@@ -56524,7 +56549,34 @@ function handleGamePacket(session, packet) {
           });
         } else if (isTutorialCombatNode(node)) {
           startTutorialBattle(session, account, node, packet.clientId);
-        } else if (Number(session.localTutorialTargetNodeId) === nodeId
+        } else if (nodeId === 1000107
+          && Number(node.CampaignId) === localMapId
+          && localMapId === 10001
+          && completedCampaignNodeIds(account).has(1000106)
+          && Number.isFinite(distance) && distance <= TUTORIAL_NODE_ARRIVAL_RADIUS
+          && !session.localTutorialDinahRescueHandled) {
+          // Dinah rescue: the server is the only sender of tutorial
+          // dialogues, and it only ever queued dialogue 2, so Dinah's
+          // rescue lines (3: "Obrigada por me salvar", 4: "siga-me...
+          // Portão do Místico") never reached the player. The native
+          // newbie script stalls before its a7 dialogue nodes, so the
+          // player stands at Dinah with no instruction and no route.
+          // Deliver 3 and 4 from the server, then re-issue the portal
+          // target. Once per session: the client re-sends this arrive
+          // dozens of times while standing at Dinah.
+          session.localTutorialDinahRescueHandled = true;
+          const queued = queueTutorialDialogues(session, account, [3, 4]);
+          if (queued.length) flushTutorialDialoguesForScene(session, account, packet.clientId);
+          markTutorialNodeVisited(account, nodeId);
+          addEvent('tutorial-dinah-rescue', {
+            userId: account.userId,
+            nodeId,
+            mapId: localMapId,
+            dialogues: queued,
+          });
+          sendTutorialAutoPathTarget(session, account, localMapId, packet.clientId);
+        } else if ((Number(session.localTutorialTargetNodeId) === nodeId
+          || visitedCampaignNodeIds(account).has(nodeId))
           && Number(node.CampaignId) === localMapId
           && (TUTORIAL_ROUTE_BY_MAP.get(localMapId) || []).includes(nodeId)
           && Number.isFinite(distance) && distance <= TUTORIAL_NODE_ARRIVAL_RADIUS

@@ -288,3 +288,164 @@ test('during the tutorial the 112 carries only the current tutorial quest', {
     }
   }
 });
+
+test('Dinah rescue delivers her dialogues and re-issues the portal target', {
+  timeout: 30000,
+}, async () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-dinah-rescue-'));
+  const dataDir = path.join(tempRoot, 'data');
+  const logDir = path.join(tempRoot, 'logs');
+  const databasePath = path.join(dataDir, 'game.sqlite');
+  const port = await freePort();
+  const adminPort = await freePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const received = [];
+  const packetErrors = [];
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(port),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  const diagnostics = () => output;
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  const childExited = new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })));
+  let socket;
+
+  try {
+    await waitForHealth(baseUrl, child, diagnostics);
+    const guestResponse = await registerAndLogin(baseUrl, 'dinah-rescue');
+    assert.equal(guestResponse.status, 200);
+    const { account } = await guestResponse.json();
+
+    // Seed BEFORE the game login: the 20001 handler caches session.account,
+    // so seeding after it would leave the session holding the pre-seed
+    // gameState and the Bear-completed precondition invisible.
+    {
+      const seedDb = new DatabaseSync(databasePath);
+      seedDb.exec('PRAGMA busy_timeout = 5000');
+      const seedState = {
+        weary: 200,
+        gold: 0,
+        gp: 0,
+        inventory: [],
+        completedCampaignNodes: [1000103, 1000104, 1000106],
+        visitedCampaignNodes: [],
+        questProgress: {
+          active: [{ templateId: 40, conditions: [0, 0, 0, 0], addDate: '2026-10-26 00:00:00' }],
+          completed: [10, 20, 30],
+        },
+        campaignPositions: { 10001: { x: 1330, y: 310 } },
+        tutorialDialoguesPlayed: [2],
+      };
+      seedDb.prepare('UPDATE accounts SET game_state = ? WHERE user_id = ?')
+        .run(JSON.stringify(seedState), account.userId);
+      seedDb.close();
+    }
+
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws/game`);
+    socket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    const serverRxKey = DEFAULT_KEY.slice();
+    socket.addEventListener('message', (event) => {
+      try {
+        const packet = decryptPacket(Buffer.from(event.data), serverRxKey);
+        assert.ok(packet.length >= 20, `short protocol packet (${packet.length} bytes)`);
+        assert.equal(packet.readUInt16BE(0), 29099, 'protocol packet has the expected magic');
+        assert.equal(packet.readUInt16BE(2), packet.length, 'protocol packet length matches');
+        assert.equal(packet.readUInt16BE(4), calculateChecksum(packet), 'protocol checksum matches');
+        received.push({
+          code: packet.readUInt16BE(6),
+          clientId: packet.readInt32BE(8),
+          body: packet.subarray(20),
+        });
+      } catch (error) {
+        packetErrors.push(error);
+      }
+    });
+    let clientTxKey = DEFAULT_KEY.slice();
+    const clientId = 17;
+    const send = (code, proto, payload) => {
+      const body = Buffer.from(proto.encode(payload).finish());
+      socket.send(encodeGamePacket(code, clientId, body, clientTxKey));
+    };
+
+    send(20001, gameProto.player.LoginReqMsg, { playerId: account.userId, ekeys: DEFAULT_KEY });
+    clientTxKey = DEFAULT_KEY.slice();
+    await waitForPackets(received, (packets) => packets.some((packet) => packet.code === 3),
+      child, diagnostics, 'gateway player record');
+
+    // The post-Bear state was seeded before login (see above): the first
+    // Bear (1000106) is defeated, quest 30 is done, quest 40 is active,
+    // dialogue 2 was played, and the player stands at Dinah (1330,310) —
+    // the exact state Teste1 was stuck in.
+    send(5127, gameProto.campaign.CampaignReqMsg, {});
+    await waitForPackets(received, (packets) => packets.some((packet) => packet.code === 125
+      && Number(gameProto.room.RoomCreatedMsg.decode(packet.body).room.campaignId) === 10001),
+    child, diagnostics, 'first tutorial map');
+
+    // The player stands at Dinah: report the position, then the native
+    // campaign arrive for her. Before the fix the server only ever queued
+    // dialogue 2, so Dinah's rescue lines never arrived and the route
+    // never advanced past her.
+    const beforeArrive = received.length;
+    send(5124, gameProto.worldmap.PosMoveMsg, {
+      mapId: 10001, armyId: account.userId, routes: [{ x: 1330, y: 310 }], gridStr: '',
+    });
+    send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: 1000107 });
+    await waitForPackets(received, (packets) => {
+      const after = packets.slice(beforeArrive);
+      const plots = after.filter((packet) => packet.code === 138);
+      const portal = after.some((packet) => packet.code === 129
+        && Number(gameProto.campaign.CampaignNodeSuccMsg.decode(packet.body).nodeId) === 1000108);
+      return plots.length >= 2 && portal;
+    }, child, diagnostics, 'Dinah dialogues and portal target');
+    assert.deepEqual(packetErrors, []);
+
+    const plots = received.slice(beforeArrive).filter((packet) => packet.code === 138)
+      .map((packet) => gameProto.gameplot.PlotMsg.decode(packet.body));
+    const dialogueText = plots.flatMap((plot) => plot.info.map((line) => line.text)).join(' ');
+    assert.match(dialogueText, /Obrigada por me salvar/,
+      'Dinah rescue dialogue 3 is delivered on arrival');
+    assert.match(dialogueText, /Portão do Místico/,
+      'Dinah gate dialogue 4 is delivered on arrival');
+    const portalTargets = received.slice(beforeArrive).filter((packet) => packet.code === 129)
+      .map((packet) => Number(gameProto.campaign.CampaignNodeSuccMsg.decode(packet.body).nodeId));
+    assert.ok(portalTargets.includes(1000108),
+      'the portal (1000108) is re-issued as the next auto-path target');
+
+    const after = readAccount(databasePath, account.userId);
+    assert.ok(after.gameState.tutorialDialoguesPlayed.includes(3),
+      'dialogue 3 is persisted as played');
+    assert.ok(after.gameState.tutorialDialoguesPlayed.includes(4),
+      'dialogue 4 is persisted as played');
+    assert.ok((after.gameState.visitedCampaignNodes || []).includes(1000107),
+      'Dinah is marked visited after the rescue');
+  } finally {
+    if (socket && socket.readyState < WebSocket.CLOSING) {
+      try { socket.close(); } catch {}
+    }
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([childExited, new Promise((resolve) => setTimeout(resolve, 2500))]);
+    }
+    if (child.exitCode === null) child.kill('SIGKILL');
+    await childExited;
+    try {
+      fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch (error) {
+      if (!['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(error && error.code)) throw error;
+    }
+  }
+});

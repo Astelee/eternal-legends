@@ -62,6 +62,15 @@ const SKILL_BALANCE_POINT_LISTENERS_REFRESHED = 'addEvent(){this.skillResetBtn.o
 const BEAR_WALK_HELPER_MARKER = 'function __localTutorialWalkToBear(){';
 const BEAR_WALK_HELPER = 'function __localTutorialWalkToBear(){let m=Wk.mapModel;if(!m||Number(m.mapId)!==10001||m._localTutorialBearWalkIssued||m._localTutorialBearHandoffPending)return;m._localTutorialBearWalkIssued=true;m._localTutorialBearHandoffPending=true;setTimeout(()=>{try{let n=m.getMapNodeByNodeId(1000106),v=n&&n.info&&b6.Instance.mapView&&b6.Instance.mapView.getNpcNodeById(n.info.id);m.currentDieNodeId=1000106;if(n)m.selectNode=n;if(!v){Wk.walkNext(1000106);return}let delay=250;if(!m._localTutorialBearCameraFocused&&b6.Instance.mapView.moveCenterPoint){m._localTutorialBearCameraFocused=true;b6.Instance.mapView.moveCenterPoint(new Laya.Point(v.x,v.y),.6,!0);delay=700}setTimeout(()=>{try{if(typeof v.attackFun==="function"){if(!v.attackFun())Wk.walkNext(1000106)}else{let moved=b6.Instance.controller.moveArmyByPos(v.x,v.y,!1,!0);if(!moved)Wk.walkNext(1000106)}}catch(e){try{Wk.walkNext(1000106)}catch{}}},delay)}catch(e){try{Wk.walkNext(1000106)}catch{}}},0)}';
 const RESUME_NATIVE_TUTORIAL_WALK = 'Number(this.mapModel.mapId)===10001&&Number(e.nodeId)===1000106&&__localTutorialWalkToBear(),';
+// The portal (1000108) is a non-combat MasterType 62 node, so there is no
+// attackFun to call: walkNext is the driver and moveArmyByPos to the
+// portal's fixed position (1251,210) is the fallback. Unlike the Bear
+// helper this is throttled (3 s), not one-shot, so a re-sent 129 for the
+// portal — the server re-issues it on every Dinah arrive while the player
+// stands there — can retry the walk instead of being swallowed.
+const PORTAL_WALK_HELPER_MARKER = 'function __localTutorialWalkToPortal(){';
+const PORTAL_WALK_HELPER = 'function __localTutorialWalkToPortal(){let m=Wk.mapModel;if(!m||Number(m.mapId)!==10001)return;let t=Date.now();if(m._localTutorialPortalWalkAt&&t-m._localTutorialPortalWalkAt<3000)return;m._localTutorialPortalWalkAt=t;setTimeout(()=>{try{let n=m.getMapNodeByNodeId(1000108),v=n&&n.info&&b6.Instance.mapView&&b6.Instance.mapView.getNpcNodeById(n.info.id);m.currentDieNodeId=1000108;if(n)m.selectNode=n;if(!v){Wk.walkNext(1000108);return}let delay=250;if(!m._localTutorialPortalCameraFocused&&b6.Instance.mapView.moveCenterPoint){m._localTutorialPortalCameraFocused=true;b6.Instance.mapView.moveCenterPoint(new Laya.Point(v.x,v.y),.6,!0);delay=700}setTimeout(()=>{try{let moved=b6.Instance.controller.moveArmyByPos(v.x,v.y,!1,!0);if(!moved)Wk.walkNext(1000108)}catch(e){try{Wk.walkNext(1000108)}catch{}}},delay)}catch(e){try{Wk.walkNext(1000108)}catch{}}},0)}';
+const RESUME_PORTAL_WALK = 'Number(this.mapModel.mapId)===10001&&Number(e.nodeId)===1000108&&__localTutorialWalkToPortal(),';
 const BEAR_PLOT_ACTION_OVER = 'class ad extends ur{constructor(t){super(),this._pkg=t}prepare(){super.prepare()}update(){1==this._count&&this.updateImp(),this._count++}actionOver(){super.actionOver()}';
 const RESUME_AFTER_BEAR_DIALOGUE = 'class ad extends ur{constructor(t){super(),this._pkg=t}prepare(){super.prepare()}update(){1==this._count&&this.updateImp(),this._count++}actionOver(){super.actionOver();if(Wk.mapModel&&!Wk.mapModel._localTutorialBearDialogueComplete&&Number(Wk.mapModel.mapId)===10001&&(Number(Wk.mapModel.currentDieNodeId)===1000104||Number(Wk.mapModel.currentDieNodeId)===1000106)){let t=Wk.mapModel.getMapNodeByNodeId(1000104),b=Wk.mapModel.getMapNodeByNodeId(1000106);if(t&&t.info&&Number(t.info.state)===8&&!(b&&b.info&&Number(b.info.state)===8)){Wk.mapModel._localTutorialBearDialogueComplete=true;Wk.mapModel.currentDieNodeId=1000106;__localTutorialWalkToBear()}}}';
 const SKILL_INFO_CHECK = 'static checkSkillInfo(t){return t=Number(t),Boolean(n0.Instance.thane.getSkillBySontype(t))}';
@@ -82,6 +91,8 @@ function patchTutorialClientBundle(source) {
     || !contents.includes(BUTTON_VISIBLE);
   if (contents.includes(BEAR_WALK_HELPER_MARKER)
     && contents.includes(RESUME_NATIVE_TUTORIAL_WALK)
+    && contents.includes(PORTAL_WALK_HELPER_MARKER)
+    && contents.includes(RESUME_PORTAL_WALK)
     && contents.includes(RESUME_AFTER_BEAR_DIALOGUE)
     && contents.includes(GENERIC_TUTORIAL_SKILL_INFO_CHECK)
     && contents.includes(REVEAL_BLESSED_SKILL_HANDLER)
@@ -244,8 +255,8 @@ function patchTutorialClientBundle(source) {
   }
   const patched = contents.replace(
     NODE_SUCCESS_TARGET,
-    `${NODE_SUCCESS_TARGET}${RESUME_NATIVE_TUTORIAL_WALK}`,
-  ).replace(BEAR_PLOT_ACTION_OVER, `${BEAR_WALK_HELPER}${RESUME_AFTER_BEAR_DIALOGUE}`)
+    `${NODE_SUCCESS_TARGET}${RESUME_NATIVE_TUTORIAL_WALK}${RESUME_PORTAL_WALK}`,
+  ).replace(BEAR_PLOT_ACTION_OVER, `${BEAR_WALK_HELPER}${PORTAL_WALK_HELPER}${RESUME_AFTER_BEAR_DIALOGUE}`)
     .replace(SKILL_INFO_CHECK, GENERIC_TUTORIAL_SKILL_INFO_CHECK)
     .replace(HERO_INFO_HANDLER, REVEAL_BLESSED_SKILL_HANDLER)
     .replace(FOLLOWER_NODE_CANDIDATE, SKIP_DINAH_FOLLOWER_CANDIDATE)
