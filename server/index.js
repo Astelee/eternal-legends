@@ -25875,6 +25875,19 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         const firstEnemy = (opposingPetHp || []).findIndex((hp) => Number(hp) > 0);
         targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
       }
+    } else if ([16, 17, 20, 32, 43].includes(attackType)
+      && targetIds.length && targetIds.every((id) => enemyIds.has(Number(id)))) {
+      // A beneficial combat buff (Crit Rate / Crit DMG / Damage / Block
+      // Rate) that lands on the damage targets is a self-buff the caster
+      // meant for himself: no sane skill buffs the ENEMY's crit rate or
+      // block rate. The talent skill Foco ("Increases Block Rate by 90%
+      // and Crit Rate by 90%") deals damage, so its damage targets are the
+      // enemies and both +90% buffs landed on the boss — the boss then
+      // crit the hero at the 75% ceiling while the hero never crit. When
+      // the buffer helps its bearer, every default target is an enemy, and
+      // the skill does not explicitly target enemies or allies, aim it at
+      // the caster instead.
+      targetIds = [Number(sourceId)];
     }
     if (isGuardHealingEffect) {
       targetIds = targetIds.filter((id) => livingFriendlyIds.includes(Number(id))
@@ -28143,7 +28156,19 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
     queuedGuardAwakeningSkillId: 0,
     guardAwakeningResumeAttacker: '',
     guardFollowupPending: false,
-    activeSkillBuffers: [],
+    // Passive skill effects (Cosmos DefaultSkills, pet crit/block passives,
+    // talent and skill passives) are computed by tutorialBattlePayload into
+    // payload._passiveSkillStatuses / _passiveSkillShields and displayed in
+    // BattlePrepareMsg, but this path never seeded them into the battle
+    // state — so in tutorial / campaign / dungeon / wilds battles they
+    // were display-only and battleCombatModifiers never saw them (a hero
+    // with +20% Cosmos crit rate and a pet with a +90% crit passive fought
+    // as if neither existed). The worg path (createWorgBattleState) already
+    // seeds them; mirror it here so the same passives reach the roll.
+    activeSkillBuffers: Array.isArray(payload._passiveSkillStatuses)
+      ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
+    activeSkillShields: Array.isArray(payload._passiveSkillShields)
+      ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
     heroGp: Number(node.HeroGP) || 0,
     actionPending: false,
     awaitingBlessingSkillInput: false,

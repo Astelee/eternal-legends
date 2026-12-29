@@ -28,6 +28,8 @@ const {
   emptyCombatModifiers,
   sumStatusModifier,
   critChancePercent,
+  critMaxChancePercent,
+  critMinChancePercent,
   critMultiplier,
   rollCrit,
   blockChancePercent,
@@ -183,8 +185,9 @@ test('(9) hero-template boss attacks and defends with its own template', () => {
     ForceHit: 5000, Parry: 4000, CriticalResistance: 5000, ParryPenetration: 3000,
   });
   assert.deepEqual(fromTemplate, heroBoss);
-  // The boss crits a fresh hero often (ForceHit 5000 vs CR 0 -> capped 35%).
-  assert.equal(critChancePercent(heroBoss, freshHero), 35);
+  // The boss crits a fresh hero often (ForceHit 5000 vs CR 0 -> 38.33%,
+  // under the 75% ceiling).
+  closeTo(critChancePercent(heroBoss, freshHero), 5 + 5000 / 150);
   // The boss blocks a fresh hero often (Parry 4000 -> 26.67%).
   closeTo(blockChancePercent(freshHero, heroBoss), 4000 / 150);
   // And the boss resists a fresh hero's crits (CR 5000 -> floored 2%).
@@ -309,9 +312,9 @@ test('skill modifiers: Crit Rate, Crit DMG, Receiving Crit and Block Rate', () =
   const mods = { ...emptyCombatModifiers(), critRateMod: 10 };
   closeTo(critChancePercent(freshHero, commonPawn, mods), 5 + 100 / 150 + 10);
   // Chance of Receiving Crit Hit (type 31) on the defender adds too.
-  // 5 + 100/150 + 30 = 35.67%, capped at the 35% ceiling.
+  // 5 + 100/150 + 30 = 35.67%, under the 75% ceiling.
   const recv = { ...emptyCombatModifiers(), receiveCritMod: 30 };
-  assert.equal(critChancePercent(freshHero, commonPawn, recv), 35);
+  closeTo(critChancePercent(freshHero, commonPawn, recv), 5 + 100 / 150 + 30);
   // Crit DMG (type 17) scales the multiplier: +30% -> x1.95.
   closeTo(critMultiplier({ ...emptyCombatModifiers(), critDamageMod: 30 }), 1.95);
   const rolls = [0.01, 0.99];
@@ -332,6 +335,60 @@ test('skill modifiers: Crit Rate, Crit DMG, Receiving Crit and Block Rate', () =
   // Negative Crit Rate reduces the crit chance, floored at 2%.
   const critDebuff = { ...emptyCombatModifiers(), critRateMod: -50 };
   assert.equal(critChancePercent(freshHero, commonPawn, critDebuff), 2);
+});
+
+// Foco (+90% Crit Rate) and the 75% ceiling: the talent skill Foco 930005
+// ("Taxa de Crítico +90%") must make a hero crit frequently, not rarely.
+// Under the old 35% ceiling a +90% buff on a hero with a Cosmos Vantagem
+// (ForceHit 3240, +21.67%) only moved the chance from 26.67% to 35% — one
+// crit in three attacks, so a two-hit fight against a weak monster often
+// showed no crit at all. With the 75% ceiling the same buff lands at the
+// cap: three crits in four attacks.
+test('Foco +90% Crit Rate buff crits frequently under the 75% ceiling', () => {
+  // Hero with a grade-10 Cosmos Vantagem (ForceHit 3240): base 26.6%.
+  const vantagemHero = { ...freshHero, forceHit: 3240 };
+  closeTo(critChancePercent(vantagemHero, commonPawn), 5 + 3240 / 150);
+  // With the Foco buff (+90 points): 5 + 21.6 + 90 = 116.6%, capped at 75%.
+  const foco = { ...emptyCombatModifiers(), critRateMod: 90 };
+  assert.equal(critChancePercent(vantagemHero, commonPawn, foco), 75);
+  // A fresh hero with the same buff: 5 + 0.67 + 90 = 95.67%, also capped.
+  assert.equal(critChancePercent(freshHero, commonPawn, foco), 75);
+  // Without the buff the same hero stays at 26.67% — the buff is what
+  // makes the difference, not the base stats.
+  const rolls = Array.from({ length: 100 }, (_, index) => index / 100);
+  let index = 0;
+  let crits = 0;
+  for (let i = 0; i < 100; i += 1) {
+    if (rollCrit(vantagemHero, commonPawn, {
+      randomFn: () => rolls[index++ % 100], modifiers: foco,
+    }).isCrit) crits += 1;
+  }
+  assert.equal(crits, 75);
+});
+
+// The crit ceiling and floor behave as documented, and the ceiling is
+// env-tunable (WARTUNE_BATTLE_CRIT_MAX_CHANCE) like the block ceiling.
+test('crit ceiling and floor behave as documented', () => {
+  assert.equal(critMinChancePercent(), 2);
+  assert.equal(critMaxChancePercent(), 75);
+  // A huge ForceHit is capped, not unbounded.
+  assert.equal(critChancePercent({ ...freshHero, forceHit: 100000 }, commonPawn), 75);
+  // A huge CriticalResistance is floored, not negative.
+  assert.equal(critChancePercent(freshHero, { ...commonPawn, criticalResistance: 100000 }), 2);
+  // critDisabled (Cosmos Vontade Destrutiva) is 0, below the usual floor.
+  const disabled = { ...emptyCombatModifiers(), critDisabled: true, critRateMod: 90 };
+  assert.equal(critChancePercent(freshHero, commonPawn, disabled), 0);
+  // The ceiling can be retuned without a code change.
+  const previous = process.env.WARTUNE_BATTLE_CRIT_MAX_CHANCE;
+  process.env.WARTUNE_BATTLE_CRIT_MAX_CHANCE = '50';
+  try {
+    assert.equal(critMaxChancePercent(), 50);
+    assert.equal(critChancePercent({ ...freshHero, forceHit: 100000 }, commonPawn), 50);
+  } finally {
+    if (previous === undefined) delete process.env.WARTUNE_BATTLE_CRIT_MAX_CHANCE;
+    else process.env.WARTUNE_BATTLE_CRIT_MAX_CHANCE = previous;
+  }
+  assert.equal(critMaxChancePercent(), 75);
 });
 
 // Status summing: AttackValue-based buffers sum valueAdd, Crit DMG sums
@@ -401,7 +458,7 @@ test('simulation: more ForceHit means more crits', () => {
   assert.equal(countCrits(100), 6); // 5.67% -> rolls 0.00-0.05 crit
   assert.equal(countCrits(1500), 15);
   assert.equal(countCrits(3000), 25);
-  assert.equal(countCrits(100000), 35); // capped
+  assert.equal(countCrits(100000), 75); // capped at the 75% ceiling
 });
 
 test('simulation: more CriticalResistance means fewer crits', () => {

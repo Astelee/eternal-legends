@@ -102,7 +102,7 @@ test('rage persisted at battle end is clamped to the 0-100 bar', () => {
   assert.equal(persistedHeroRage({ heroRage: 101 }), 100);
 });
 
-test('critical-hit chance rises with net ForceHit and stays inside 2%-35%', () => {
+test('critical-hit chance rises with net ForceHit and stays inside 2%-75%', () => {
   const closeTo = (actual, expected) => {
     assert.ok(Math.abs(actual - expected) < 1e-9, `expected ${actual} to be close to ${expected}`);
   };
@@ -116,8 +116,8 @@ test('critical-hit chance rises with net ForceHit and stays inside 2%-35%', () =
   // CriticalResistance reduces the net; a huge resistance gap floors at
   // 2%, never 0.
   closeTo(tutorialBattleCritChance(100, 10000), 2);
-  // A huge ForceHit advantage caps at 35%, never near-always.
-  closeTo(tutorialBattleCritChance(100000, 0), 35);
+  // A huge ForceHit advantage caps at 75%, never near-always.
+  closeTo(tutorialBattleCritChance(100000, 0), 75);
   // Negative inputs are treated as 0.
   closeTo(tutorialBattleCritChance(-50, -50), 5);
 });

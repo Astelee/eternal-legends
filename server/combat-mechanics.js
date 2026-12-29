@@ -33,7 +33,8 @@
 // them, so no original crit/block rate formula could be recovered. The rate
 // shape below is a TUNED APPROXIMATION kept compatible with the deployed
 // behaviour (commit 77bc9ff): crit base 5%, +1% per 150 net points, floor
-// 2%, cap 35%, crit multiplier x1.5. Block mirrors it: base 0% (no Parry
+// 2%, cap 75% (raised from 35%: the old cap flattened the +90% Foco buff
+// to one crit in three attacks), crit multiplier x1.5. Block mirrors it: base 0% (no Parry
 // means no block), +1% per 150 effective Parry, floor 0%, cap 35%,
 // blocked damage x0.5. Every constant is env-tunable so the rates can be
 // retuned the moment an original formula is found, without a code change.
@@ -57,12 +58,22 @@ function envNumber(name, fallback) {
 }
 
 // Crit: base 5%, +1% per 150 net points (ForceHit - CriticalResistance),
-// floor 2%, cap 35%, multiplier x1.5 (WARTUNE_BATTLE_CRIT_MULTIPLIER).
-// WARTUNE_BATTLE_CRIT_CHANCE is an outright probability override in [0, 1]
-// (0 = never crit, 1 = always crit) for tests/tuning; it replaces the whole
-// computation when set, exactly as the deployed code did.
+// floor 2%, cap 75% (WARTUNE_BATTLE_CRIT_MAX_CHANCE), multiplier x1.5
+// (WARTUNE_BATTLE_CRIT_MULTIPLIER). WARTUNE_BATTLE_CRIT_CHANCE is an
+// outright probability override in [0, 1] (0 = never crit, 1 = always crit)
+// for tests/tuning; it replaces the whole computation when set, exactly as
+// the deployed code did.
+// The cap was 35% (commit 77bc9ff) and flattened every large crit bonus:
+// a +90% buff (talent skill Foco 930005, "Taxa de Crítico +90%") only
+// lifted a hero from ~27% to the 35% ceiling, so a grade-160 hero with
+// the buff active still crit no more than one attack in three — and a
+// two-hit fight against a weak monster often showed no crit at all. The
+// cap is now 75% so the buff does what it says (a +90% buff on a ~27%
+// hero lands at the 75% ceiling, i.e. three crits in four attacks), while
+// the rate stays bounded and the 2% floor still guarantees a minimum.
 // These are the deployed values from commit 77bc9ff, kept as the tuned
-// approximation until an original formula is found.
+// approximation until an original formula is found, except the cap, which
+// was raised from 35% to 75% for the reason above.
 function critBaseChancePercent() {
   return 5;
 }
@@ -74,7 +85,7 @@ function critMinChancePercent() {
   return 2;
 }
 function critMaxChancePercent() {
-  return 35;
+  return envNumber('WARTUNE_BATTLE_CRIT_MAX_CHANCE', 75);
 }
 function critBaseMultiplier() {
   const raw = Number(process.env.WARTUNE_BATTLE_CRIT_MULTIPLIER);
