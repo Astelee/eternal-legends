@@ -173,6 +173,16 @@ function buildGuardInfo(guard, templates = [], qualityRows = [], equipRows = [],
       equipType: Math.max(0, int(equip && equip.EquipType)),
     };
   });
+  // The fighting power is a derived value: it needs the star rows, the
+  // hero's attributes (playerProperties), the talent rows and the
+  // socketed mighty weapon capacity from the full config. Computing it
+  // from an empty config yields 0 for every guard, and the stored
+  // guard.fighting is never written back (it stays 0 from activation),
+  // so a missing `computed` makes the single-guard packet (4918) carry
+  // fighting 0 — the client then overwrites the roster's correct value
+  // and the panel header shows power 0 until the next full roster.
+  // Every caller that answers a client op must pass
+  // guardComputedProperties(guard, config) here.
   const properties = computed || guardComputedProperties(guard, {});
   return {
     guardId: int(guard.guardId),
@@ -225,7 +235,7 @@ function createActivatedGuardRecord(guardId, config = {}) {
     isFollowing: false,
     equipInfos: [],
   };
-  const info = buildGuardInfo(guard, templates, qualityRows, equipRows, 1);
+  const info = buildGuardInfo(guard, templates, qualityRows, equipRows, 1, guardComputedProperties(guard, config));
   if (!info || info.equipInfos.length !== 8) {
     return { ok: false, reason: 'invalid-guard-equipment-config' };
   }
@@ -451,7 +461,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     guards.push(activation.guard);
     account.gameState = { ...(account.gameState || {}), inventory: payment.inventory, gold: payment.gold,
       guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(activation.guard, config.templates, config.qualityRows, config.equipRows, op), guards,
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(activation.guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(activation.guard, config)), guards,
       materialsSpent: requirements, goldSpent: 0 };
   }
 
@@ -466,7 +476,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
       for (const owned of guards) owned.isFight = int(owned.guardId) === guardId;
     } else guard.isFight = false;
     account.gameState = { ...(account.gameState || {}), guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 5) {
@@ -531,7 +541,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
       ...(payment && payment.ok ? { inventory: payment.inventory, gold: payment.gold } : {}),
       guardMasteryGuards: guards,
     };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 6) {
@@ -546,7 +556,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     account.gameState = { ...gameState, boundBalens: boundBalens - cost, guardMasteryGuards: guards };
     if (gameState.giftToken !== undefined) account.gameState.giftToken = boundBalens - cost;
     return { ok: true, changed: true, op, guardId, goldSpent: 0, boundBalensSpent: cost,
-      guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+      guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 7) {
@@ -556,7 +566,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     }
     guard.skillIndex = skillIndex;
     account.gameState = { ...(account.gameState || {}), guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 8) {
@@ -586,7 +596,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     if (int(guard.skillIndex) === 1 && guard.isActiveSecond) guard.secondKey = key;
     else guard.firstKey = key;
     account.gameState = { ...(account.gameState || {}), guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 9) {
@@ -596,7 +606,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     }
     guard.guardName = name;
     account.gameState = { ...(account.gameState || {}), guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 10) {
@@ -616,13 +626,13 @@ function performGuardMasteryOperation(account, request, config = {}) {
     }
     guard[counter] = current + 1;
     account.gameState = { ...(account.gameState || {}), guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 15) {
     guard.isFollowing = !guard.isFollowing;
     account.gameState = { ...(account.gameState || {}), guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 3) {
@@ -645,7 +655,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     guard.guardStage = nextStage;
     guard.equipInfos = newEquips;
     account.gameState = { ...(account.gameState || {}), guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards };
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards };
   }
 
   if (op === 2) {
@@ -665,7 +675,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     account.gameState = { ...(account.gameState || {}), inventory: payment.inventory,
       gold: payment.gold, guardMasteryGuards: guards };
     return { ok: true, changed: true, op, guardId,
-      guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards,
+      guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards,
       materialsSpent: requirements, goldSpent: payment.goldSpent };
   }
 
@@ -697,7 +707,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     account.gameState = { ...(account.gameState || {}), inventory: payment.inventory,
       gold: payment.gold, guardMasteryGuards: guards };
     return { ok: true, changed: true, op, guardId,
-      guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards,
+      guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards,
       materialsSpent: requirements, goldSpent: payment.goldSpent };
   }
 
@@ -717,7 +727,7 @@ function performGuardMasteryOperation(account, request, config = {}) {
     guard.talentLv = nextLevel;
     account.gameState = { ...(account.gameState || {}), inventory: payment.inventory,
       gold: payment.gold, guardMasteryGuards: guards };
-    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op), guards,
+    return { ok: true, changed: true, op, guardId, guard: buildGuardInfo(guard, config.templates, config.qualityRows, config.equipRows, op, guardComputedProperties(guard, config)), guards,
       materialsSpent: requirements, goldSpent: payment.goldSpent };
   }
 

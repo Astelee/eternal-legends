@@ -474,6 +474,14 @@ const {
   adminRunesSummary,
 } = require('./admin-runes');
 const {
+  adminGuardSummary,
+  adminMaxAllGuards,
+} = require('./admin-guards');
+const {
+  adminMaxAllPowerWeapons,
+  adminPowerWeaponsSummary,
+} = require('./admin-power-weapons');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -67048,6 +67056,233 @@ async function handleApi(req, res, url) {
         character: adminCharacterSummary(account),
         ...result,
         runes: summary.runes,
+      });
+    }
+    // Guards (Guarda) admin: the in-game flows raise one guard one
+    // thing at a time — star-up costs soul fragments plus gold, stage-up
+    // needs the previous stage's conditions, equipment strengthening
+    // costs guard materials plus gold one level at a time, skill ranks
+    // cost Universal Guard Skill Scrolls (2269002) plus gold, talents
+    // cost Battle Dust (2272011) plus gold and the specialization books
+    // (2272001/2272002/2272003) on the crux nodes, and the handbook
+    // advances one level at a time behind the star/stage/talent progress.
+    // Bringing all 7 guards to max that way would take thousands of
+    // fragments, scrolls, dust and books plus billions of gold the player
+    // does not have. These routes use the guard system's own rules
+    // (server/admin-guards.js) and the same admin gate as every other
+    // /api/admin/* route above (loopback or ?adminToken=/Bearer). They
+    // bring every guard to star 5, stage 4 (with the profile-4 equipment
+    // at LimitLv 80), 11 skills at max rank (families 01-06 rank 10,
+    // families 07-11 rank 1), talent 30, handbook 6/4/6 and the second
+    // skill slot open. The guard's name, hotbar keys, equipped guard
+    // and follow toggle are left exactly as the player has them. Nothing
+    // is consumed. The same deploy also fixes the two guard display bugs
+    // Diego reported: the equipped guard now sorts first in the panel
+    // list (server/guard-list-client-patch.js — the client sorted by
+    // activated-then-TemplateId, so the equipped Mage sat 4th), and the
+    // single-guard packet (4918) now carries the real computed fighting
+    // instead of 0 (server/guard-mastery.js buildGuardInfo fell back to
+    // an empty config, so the header showed power 0 until the next full
+    // roster).
+    if (req.method === 'GET' && url.pathname === '/api/admin/guards') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/guards?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminGuardSummary(account, guardMasteryConfig(account)),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/guards') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...guardsBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/guards', guardsBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-all') {
+        result = adminMaxAllGuards(account, guardMasteryConfig(account));
+      } else {
+        return sendJson(res, 400, { error: 'Choose a guard action: max-all.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'guard-max-config-unavailable': 'The guard max levels are unavailable in the bundled config. Nothing was changed.',
+          'guard-activation-failed': 'A guard could not be activated from the bundled config. Nothing was changed.',
+        })[result.reason] || 'The guard change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-guards', {
+        userId: account.userId,
+        action,
+        changed: result.changed.length,
+        alreadyMax: result.alreadyMax.length,
+        activated: result.activated,
+      });
+      const summary = adminGuardSummary(account, guardMasteryConfig(account));
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendGuardMasteryInfo(liveSession, account, 0);
+        sendPlayerInfo(liveSession, account, 0);
+        sendHeroInfo(liveSession, account, 0);
+        broadcastCloudCityPlayerAppearance(account);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        guards: summary.guards,
+      });
+    }
+    // Mighty Weapons (Arma Poderosa) admin: the in-game flows raise one
+    // weapon one star or one level at a time — a star-up costs weapon
+    // shards (901000X) plus Sasso Meteorite (9020002) plus gold, a
+    // level-up costs gold plus Fate Stones (9020001) — reaching star 5 /
+    // level 350 on all four weapons that way would take thousands of
+    // shards and stones plus hundreds of millions of gold the player
+    // does not have. These routes use the weapon system's own rules
+    // (server/admin-power-weapons.js) and the same admin gate as every
+    // other /api/admin/* route above (loopback or ?adminToken=/Bearer).
+    // They bring every weapon to star 5 / level 350 (skill level 5),
+    // bring the forge point pool to the chest threshold (50) so the
+    // forge chest is claimable, and top Mithril (208101) and Adamantite
+    // (208102) up to 200,000 of each in the bag (100 draws per pool).
+    // The forge has no terminal level — it is a repeatable draw whose
+    // only milestone is the chest, so the weapons maxed plus the chest
+    // ready plus the materials stocked is the maxed forge. The Type-6
+    // pool is closed in the bundled config and is left alone. The
+    // equipped/socketed state is untouched and nothing is consumed.
+    if (req.method === 'GET' && url.pathname === '/api/admin/power-weapons') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/power-weapons?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminPowerWeaponsSummary(account, {
+          ...rareWeaponConfig(account),
+          ...rareWeaponDrawConfig(account),
+          skillTemplates,
+        }),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/power-weapons') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...weaponsBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/power-weapons', weaponsBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-all') {
+        result = adminMaxAllPowerWeapons(account, {
+          ...rareWeaponConfig(account),
+          ...rareWeaponDrawConfig(account),
+          skillTemplates,
+        });
+      } else {
+        return sendJson(res, 400, { error: 'Choose a mighty weapon action: max-all.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'power-weapon-config-unavailable': 'The mighty weapon config is unavailable in the bundled data. Nothing was changed.',
+          'power-weapon-max-template-missing': 'A max-star mighty weapon template is missing from the bundled data. Nothing was changed.',
+          'power-weapon-forge-config-unavailable': 'The forge chest config is unavailable in the bundled data. Nothing was changed.',
+          'power-weapon-forge-material-missing': 'A forge material is missing from the bundled item table. Nothing was changed.',
+          'power-weapon-bag-full': 'The bag is full — make room before maxing the mighty weapons. Nothing was changed.',
+        })[result.reason] || 'The mighty weapon change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-power-weapons', {
+        userId: account.userId,
+        action,
+        changed: result.changed.length,
+        alreadyMax: result.alreadyMax.length,
+        grantedCommon: result.granted.common,
+        grantedAdvanced: result.granted.advanced,
+      });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendRareWeaponInfo(liveSession, account, 0);
+        sendRareWeaponDrawInfo(liveSession, account, 0);
+        sendBagUpdate(liveSession, account, 0);
+        sendPlayerInfo(liveSession, account, 0);
+        sendHeroInfo(liveSession, account, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
       });
     }
     // Equipment (Sacred Forge + Refinement) admin: the grants API only

@@ -13,6 +13,7 @@ const { patchCampaignBlitzButtonClientBundle42, patchMopupSetPageClientBundle } 
 const { patchBagGemSocketClientBundle42 } = require('./bag-gem-socket-client-patch');
 const { patchTalentDiagClientBundle42 } = require('./talent-diag-client-patch');
 const { patchTalentRootInitClientBundle42 } = require('./talent-root-init-client-patch');
+const { patchGuardListClientBundle42 } = require('./guard-list-client-patch');
 
 // Reapply user-facing fixes to the upstream bundle on every request. Keep the
 // chain centralized so a newly supported release cannot omit these behaviors.
@@ -31,6 +32,7 @@ function applyPersistentClientFixes(source, protocol) {
     bundleText = patchBagGemSocketClientBundle42(bundleText);
     bundleText = patchTalentDiagClientBundle42(bundleText);
     bundleText = patchTalentRootInitClientBundle42(bundleText);
+    bundleText = patchGuardListClientBundle42(bundleText);
     bundleText = patchBattleProtectionClientBundle42(bundleText);
     return patchArcaneFeastRecipePreview(bundleText);
   }
