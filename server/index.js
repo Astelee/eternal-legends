@@ -450,6 +450,14 @@ const {
   adminMaxIdentifyAllFashion,
 } = require('./admin-fashion');
 const {
+  adminMountSummary,
+  adminMaxRefineAllMounts,
+} = require('./admin-mounts');
+const {
+  adminTalentSummary,
+  adminMaxAllTalents,
+} = require('./admin-talents');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -65026,6 +65034,201 @@ async function handleApi(req, res, url) {
         talentPoint: Number(account.gameState && account.gameState.talentPoint) || 0,
         talentGrade: Number(account.gameState && account.gameState.talentGrade) || 0,
         talents: talentNodesForAdmin(account, skillTemplates),
+      });
+    }
+    // Mount refinement admin: the in-game Refine flow raises one mount
+    // one star at a time, each attempt costing a duplicate mount card or
+    // Mount Essence toward a per-grade Blessing threshold, so bringing
+    // ~480 mounts to 5 stars would take thousands of attempts and cards
+    // the player does not have. These routes use the mount system's own
+    // rules (server/admin-mounts.js) and the same admin gate as every
+    // other /api/admin/* route above (loopback or ?adminToken=/Bearer).
+    // They set every owned, non-expired, refinable mount to star level 5
+    // (blessing 0). Mounts the player does not own, mounts whose template
+    // has StarItem 0 (the 8 Normal mounts and the 4 Mount King mounts)
+    // and expired temporary mounts are reported and left untouched.
+    // Nothing is consumed.
+    if (req.method === 'GET' && url.pathname === '/api/admin/mounts') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/mounts?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminMountSummary(account, { mountTemplates }),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/mounts') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...mountBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/mounts', mountBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-refine-all') {
+        result = adminMaxRefineAllMounts(account, { mountTemplates });
+      } else {
+        return sendJson(res, 400, { error: 'Choose a mount action: max-refine-all.' });
+      }
+      if (!result.ok) {
+        return sendJson(res, 400, { error: 'The mount change could not be applied.', reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-mounts', {
+        userId: account.userId,
+        action,
+        maxed: result.maxed.length,
+        alreadyMax: result.alreadyMax.length,
+      });
+      const summary = adminMountSummary(account, { mountTemplates });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendGamePacket(liveSession, 4427, gameProto.campaign.MountAvatarMsg,
+          mountAvatarListPayload(account), 0);
+        refreshMountInfoInActiveSessions(liveSession, account, 0);
+        sendPlayerInfo(liveSession, account, 0);
+        sendHeroInfo(liveSession, account, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        mounts: summary.mounts,
+        mountSoulScore: summary.mountSoulScore,
+      });
+    }
+    // Talent max-out admin: the in-game flows upgrade one node one rank
+    // at a time for one talent point per rank, and the regular tree has
+    // 840 ranks against 800 points by design — 40 ranks short. These
+    // routes use the talent systems' own rules
+    // (server/admin-talents.js) and the same admin gate as every other
+    // /api/admin/* route above (loopback or ?adminToken=/Bearer). They
+    // set every node of the ACTIVE regular tree to its max rank (grade
+    // 800, point 0 — the 40 ranks beyond the 800-point economy are an
+    // admin concession and are reported) and every advanced node to its
+    // max rank (grade 100, point 0). The second tree is left untouched.
+    // Nothing is consumed.
+    if (req.method === 'GET' && url.pathname === '/api/admin/talents/max-all') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/talents/max-all?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminTalentSummary(account, { skillTemplates }),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/talents/max-all') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...talentBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/talents/max-all', talentBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-all') {
+        result = adminMaxAllTalents(account, { skillTemplates });
+      } else {
+        return sendJson(res, 400, { error: 'Choose a talent action: max-all.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'talent-nodes-missing': 'No talent nodes were found for this character class. Nothing was changed.',
+          'talent-max-rank-missing': 'A talent node has no max rank in the bundled skill table. Nothing was changed.',
+          'talent-rank-grade-too-high': 'A talent rank needs a higher talent grade than the cap. Nothing was changed.',
+          'talent-prerequisite-missing': 'A talent prerequisite is missing from the bundled skill table. Nothing was changed.',
+          'talent-prerequisite-not-satisfied': 'A talent prerequisite is not satisfied by the maxed tree. Nothing was changed.',
+          'advanced-talent-nodes-missing': 'No advanced talent nodes were found for this character class. Nothing was changed.',
+          'advanced-talent-max-rank-missing': 'An advanced talent node has no max rank in the bundled skill table. Nothing was changed.',
+          'advanced-talent-chain-gap': 'An advanced talent chain is missing a rank in the bundled skill table. Nothing was changed.',
+          'advanced-talent-rank-grade-too-high': 'An advanced talent rank needs a higher grade than the cap. Nothing was changed.',
+        })[result.reason] || 'The talent change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-talents-max-all', {
+        userId: account.userId,
+        action,
+        regularMaxed: result.regular.maxed.length,
+        advancedMaxed: result.advanced.maxed.length,
+      });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendTalentInfo(liveSession, account, 0);
+        sendPlayerInfo(liveSession, account, 0);
+        sendHeroInfo(liveSession, account, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
       });
     }
     // Cosmos (Astral) admin: the grants API only knows the bundled item

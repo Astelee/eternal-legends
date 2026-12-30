@@ -196,5 +196,6 @@ module.exports = {
   advancedTalentInfoPayload,
   advancedTalentState,
   performAdvancedTalentOperation,
+  persistAdvancedTalent,
   storedAdvancedTalentSkillIds,
 };
