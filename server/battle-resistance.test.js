@@ -183,3 +183,129 @@ test('Thunderstorm (7034001, Thor sylph skill) is ELECTRIC, not wind — P6/P7 c
   assert.equal(elementFromName('Stormwind'), 15);
   assert.equal(elementFromName('Thunder Bolt'), 14);
 });
+
+// ── Wilds boss passives: the resistance APPLIED in the fight ─────────────
+// (external audit, Dec 2026 — see server/boss-passives-data.test.js).
+// The fight folds each live resistance status into the defender's stats
+// as a percent modifier on the base value (server/index.js
+// battleDefenderCombatStats: Chimera Wind 10,000 -> 20,000, Fire
+// 10,000 -> 0). These tests drive that fold with the REAL hero templates
+// and the REAL buffer table and prove the resistance a hit meets is the
+// BUFFERS' one — the values the boss-passives integration test proves are
+// seeded in the BattlePrepareMsg — not the (old, wrong) descriptions.
+//
+// Scarlett (16370, base 10,000 on every element) under her buffers
+// (Fire +100% / Water -100%): a fire hit is ~99.5% resisted, a water hit
+// passes through untouched, and an electric hit is ~99% resisted — the
+// electric case is the base 10,000 doing the work, NOT the passive, which
+// is why Thor's electric skills hit little in Diego's video even though
+// neither the description nor the buffers give Scarlett electric
+// resistance. The "RES Adapt. +99%" floating all the time is the same
+// base 10,000 on every element. Under the OLD (wrong) description
+// (Electro +100% / Wind -100%) the water hit would have been 99%
+// resisted and the wind hit untouched — the exact opposite of the fight
+// below.
+const fs = require('node:fs');
+const path = require('node:path');
+
+function loadReleaseTable(name) {
+  const dir = path.resolve(__dirname, '..', 'res', 'release', 'config');
+  const file = fs.readdirSync(dir)
+    .find((entry) => entry.startsWith(`${name}-`) && entry.endsWith('.json'));
+  return JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))[name];
+}
+
+const bossHeroTemplates = new Map(
+  loadReleaseTable('t_s_herotemplate').map((row) => [Number(row.TemplateId), row]),
+);
+const bossBufferTemplates = new Map(
+  loadReleaseTable('t_s_skillbuffertemplate').map((row) => [Number(row.Id), row]),
+);
+const bossSkillTemplates = new Map(
+  loadReleaseTable('t_s_skilltemplate').map((row) => [Number(row.TemplateId), row]),
+);
+
+const RESIST_TEMPLATE_KEYS = {
+  fire: 'FireResi', water: 'WaterResi', electric: 'ElectResi', wind: 'WindResi',
+};
+// Combat-stat keys (server/battle-resistance.js ELEMENT_RESIST_KEYS):
+// note 'electric' -> 'electResi', not 'electricResi'.
+const RESIST_STAT_KEYS = {
+  fire: 'fireResi', water: 'waterResi', electric: 'electResi', wind: 'windResi',
+};
+const ATTACK_TYPE_ELEMENT = { 44: 'fire', 45: 'water', 46: 'electric', 47: 'wind' };
+
+// Defender combat stats for a Wilds boss: base resistances from its hero
+// template, folded with its passive skill's buffers exactly as the
+// server's battleDefenderCombatStats does (base x (1 + valuePercent/100)).
+function bossDefenderStats(heroTemplateId) {
+  const hero = bossHeroTemplates.get(heroTemplateId);
+  assert.ok(hero, `hero template ${heroTemplateId} missing`);
+  const stats = {};
+  for (const [element, key] of Object.entries(RESIST_TEMPLATE_KEYS)) {
+    stats[RESIST_STAT_KEYS[element]] = Number(hero[key]) || 0;
+  }
+  const [skillId] = (hero.SkillScript || []).map(Number);
+  const skill = bossSkillTemplates.get(skillId);
+  assert.ok(skill, `passive skill ${skillId} missing for hero ${heroTemplateId}`);
+  for (const bufferId of String(skill.BufferIds || '').split(/[|,;]/).map(Number)) {
+    const buffer = bossBufferTemplates.get(bufferId);
+    assert.ok(buffer, `buffer ${bufferId} missing`);
+    const element = ATTACK_TYPE_ELEMENT[Number(buffer.AttackType)];
+    assert.ok(element, `buffer ${bufferId} has unexpected AttackType ${buffer.AttackType}`);
+    stats[RESIST_STAT_KEYS[element]] *= (1 + Number(buffer.ValuePercent) / 100);
+  }
+  return stats;
+}
+
+test('Wilds boss fight: Scarlett resists fire ~99.5%, lets water through, and resists electric ~99% from base resi', () => {
+  const scarlett = bossDefenderStats(16370);
+  assert.deepEqual(
+    { fire: scarlett.fireResi, water: scarlett.waterResi, elect: scarlett.electResi, wind: scarlett.windResi },
+    { fire: 20000, water: 0, elect: 10000, wind: 10000 },
+    'Scarlett folded stats must be the buffers (Fire +100% / Water -100%), not the old description',
+  );
+  const attacker = { reduceResi: 0 };
+  const fire = applyElementalResistance(1000000, attacker, scarlett, ELEMENT_CODES.fire);
+  assert.ok(fire.damage < 10000 && fire.resisted > 990000,
+    `fire hit on Scarlett: damage ${fire.damage}, resisted ${fire.resisted} (expected ~99.5% resisted)`);
+  assert.ok(fire.resistPercent > 95, `fire resistPercent ${fire.resistPercent} (expected ~99)`);
+  const water = applyElementalResistance(1000000, attacker, scarlett, ELEMENT_CODES.water);
+  assert.equal(water.damage, 1000000, 'water hit on Scarlett must pass through untouched (Water RES -100%)');
+  assert.equal(water.resisted, 0);
+  assert.equal(water.resistPercent, 0);
+  const electric = applyElementalResistance(1000000, attacker, scarlett, ELEMENT_CODES.electric);
+  assert.ok(electric.damage > 5000 && electric.damage < 15000,
+    `electric hit on Scarlett: damage ${electric.damage} (expected ~9,901 — base 10,000 resi, not the passive)`);
+});
+
+test('Wilds boss fight: Borboleta resists water ~99.4% and lets electro through', () => {
+  const borboleta = bossDefenderStats(16360);
+  assert.deepEqual(
+    { fire: borboleta.fireResi, water: borboleta.waterResi, elect: borboleta.electResi, wind: borboleta.windResi },
+    { fire: 8000, water: 16000, elect: 0, wind: 8000 },
+    'Borboleta folded stats must be the buffers (Water +100% / Electro -100%), not the old description',
+  );
+  const attacker = { reduceResi: 0 };
+  const water = applyElementalResistance(1000000, attacker, borboleta, ELEMENT_CODES.water);
+  assert.ok(water.damage < 10000 && water.resisted > 990000,
+    `water hit on Borboleta: damage ${water.damage}, resisted ${water.resisted} (expected ~99.4% resisted)`);
+  const electric = applyElementalResistance(1000000, attacker, borboleta, ELEMENT_CODES.electric);
+  assert.equal(electric.damage, 1000000, 'electro hit on Borboleta must pass through untouched (Electro RES -100%)');
+  assert.equal(electric.resisted, 0);
+});
+
+test('Wilds boss fight: Chimera control — wind ~99.5% resisted, fire untouched', () => {
+  const chimera = bossDefenderStats(16371);
+  assert.deepEqual(
+    { fire: chimera.fireResi, water: chimera.waterResi, elect: chimera.electResi, wind: chimera.windResi },
+    { fire: 0, water: 10000, elect: 10000, wind: 20000 },
+    'Chimera folded stats must be Wind +100% / Fire -100% (the one boss whose description already matched)',
+  );
+  const attacker = { reduceResi: 0 };
+  const wind = applyElementalResistance(1000000, attacker, chimera, ELEMENT_CODES.wind);
+  assert.ok(wind.damage < 10000 && wind.resisted > 990000,
+    `wind hit on Chimera: damage ${wind.damage}, resisted ${wind.resisted} (expected ~99.5% resisted)`);
+  const fire = applyElementalResistance(1000000, attacker, chimera, ELEMENT_CODES.fire);
+  assert.equal(fire.damage, 1000000, 'fire hit on Chimera must pass through untouched (Fire RES -100%)');
+});

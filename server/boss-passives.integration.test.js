@@ -340,6 +340,65 @@ test('Wilds boss passives appear on the boss HP bar: the Chimera carries its Win
   }
 });
 
+// The other three Wilds bosses carry the same kind of resistance aura as
+// the Chimera, from their own SkillScript skills — and their descriptions
+// were rotated one boss forward in the release data (see
+// server/boss-passives-data.test.js: the buffers are right, the
+// descriptions were wrong). Each fight below proves the boss role in the
+// BattlePrepareMsg carries ITS OWN two buffers with curTurn 99, i.e. the
+// aura the client lists on the HP bar and the fight folds into the
+// boss's resistances is the buffer one, not the (old, wrong) description:
+//   Borboleta 416 (grade 120, 48M HP): 23030601 Water +100% / 23030602 Electro -100%
+//   Toby     417 (grade 120, 48M HP): 23030611 Electro +100% / 23030612 Wind -100%
+//   Scarlett 418 (grade 160, 72M HP): 23030621 Fire +100% / 23030622 Water -100%
+async function assertBossPassiveBuffers(t, label, spawnTemplateId, bossMaxHp, expectedBufferIds) {
+  const fixture = await startFixtureServer(t, label, 160);
+  try {
+    const spawn = fixture.grid.wildLand.find((entry) => Number(entry.templateId) === spawnTemplateId);
+    assert.ok(spawn, `the ${label} boss must have a live spawn on the Wilds map`);
+    const fight = await fixture.attackWilds(spawn, `${label} fight`);
+    // The fixture hero is not expected to win against a 48M/72M-HP boss —
+    // the assertion is about the prepare packet, which arrives at battle
+    // start, before any hit lands.
+    const bossRole = (fight.prepare.heros || [])
+      .filter((entry) => Number(entry.side) === 2)
+      .find((entry) => Number(entry.maxHp) === bossMaxHp);
+    assert.ok(bossRole, `the ${label} hero role must be in the BattlePrepareMsg`);
+    const buffers = (bossRole.buffers || []).map((buffer) => ({
+      templateId: Number(buffer.templateId ?? buffer.bufferId),
+      curTurn: Number(buffer.curTurn),
+    }));
+    const byTemplate = new Map(buffers.map((buffer) => [buffer.templateId, buffer]));
+    for (const templateId of expectedBufferIds) {
+      assert.ok(byTemplate.has(templateId),
+        `the ${label} boss must show buffer ${templateId}; got ${JSON.stringify(buffers)}`);
+      assert.equal(byTemplate.get(templateId).curTurn, 99,
+        'a permanent aura shows curTurn 99, the sentinel the client lists on the HP bar');
+    }
+    assert.deepEqual(fixture.packetErrors, [], 'protocol packets decode cleanly');
+  } finally {
+    await fixture.stop();
+  }
+}
+
+test('Wilds boss passives appear on the boss HP bar: Borboleta carries its Water/Electro resistance auras', {
+  timeout: 120000,
+}, async (t) => {
+  await assertBossPassiveBuffers(t, 'boss-passives-borboleta', 416, 48_000_000, [23030601, 23030602]);
+});
+
+test('Wilds boss passives appear on the boss HP bar: Toby carries its Electro/Wind resistance auras', {
+  timeout: 120000,
+}, async (t) => {
+  await assertBossPassiveBuffers(t, 'boss-passives-toby', 417, 48_000_000, [23030611, 23030612]);
+});
+
+test('Wilds boss passives appear on the boss HP bar: Scarlett carries its Fire/Water resistance auras', {
+  timeout: 120000,
+}, async (t) => {
+  await assertBossPassiveBuffers(t, 'boss-passives-scarlett', 418, 72_000_000, [23030621, 23030622]);
+});
+
 // Diego's report (30/12): the Wilds boss must disappear when killed, only
 // reappear when its respawn timer zeroes, and respawn at a random place —
 // and the loot won must be visible, or the player cannot know what he got.
