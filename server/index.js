@@ -1053,6 +1053,7 @@ const {
   selectCampaignNodeDrop,
   selectCampaignNodeDrops,
   selectCampaignBattleDrops,
+  hasCampaignBattleDropCondition,
   selectCampaignCompletionDrops,
   campaignBattleDropPosition,
   splitCampaignBattleDrops,
@@ -1210,7 +1211,7 @@ const {
 } = require('./navigation');
 const { createWorgBattleState, resolveCampaignEnemyTemplate } = require('./worg-battle');
 const { buildBattleEndActions } = require('./battle-end-actions');
-const { campaignTypeHasHeroEnemies, campaignEnemyHeroEntries } = require('./campaign-battle');
+const { campaignTypeHasHeroEnemies, campaignEnemyHeroEntries, chaoticGateBattleNode } = require('./campaign-battle');
 const {
   warfieldLimits,
   warfieldState,
@@ -25914,6 +25915,18 @@ function finishTutorialBattle(session, account, battle, clientId) {
   // and returns to the campaign map when the panel closes.
   const isHallOfHeroesRewardBattle = Boolean(victory && isReleaseCampaignBattle
     && isHallOfHeroesCampaign(releaseContext && releaseContext.campaignId));
+  // Small road mobs with no configured battle drop (Diego, 2026-12-30):
+  // the Elemental Forest mobs (227102/227103/227105/227106 and their
+  // nightmare/hell twins) have no type-4/51 drop condition in release
+  // data, so their roll is always empty — and the chest fallback below
+  // used to invent a random campaign-catalog shard for them, which the
+  // client shows as an empty "Itens" chest. With gains they pay XP only
+  // (gpBonus, computed above and untouched here): no roll, no fallback,
+  // no chest. Bosses (Cylon, Chaotic Gate) and mobs with a configured
+  // drop keep their roll + fallback.
+  const isHallSmallMobWithoutBattleDrops = Boolean(isHallOfHeroesRewardBattle
+    && battleNode && isHallOfHeroesSmallMob(battleNode)
+    && !hasCampaignBattleDropCondition(battle.nodeId, campaignDropConditions));
   let rolledBattleDrops = [];
   if (victory && !isSylphAwakeningChallenge && !isSpireDungeonBattle
     && (isReleaseCampaignBattle || isWorgBattle)) {
@@ -25956,7 +25969,10 @@ function finishTutorialBattle(session, account, battle, clientId) {
       // A "sem ganhos" (no-gains) run pays nothing: the room was entered
       // after the day's Hall of Heroes reward attempt was used
       // (releaseRunPaysRewards, captured before the attempt was consumed).
-      if (releaseRunPaysRewards) {
+      // A small mob with no configured drop pays XP only (see
+      // isHallSmallMobWithoutBattleDrops above): no roll here, and no
+      // chest fallback below, so no chest is ever created for it.
+      if (releaseRunPaysRewards && !isHallSmallMobWithoutBattleDrops) {
         rolledBattleDrops = selectHallOfHeroesBattleDrops(
           battle.nodeId, campaignDropConditions, campaignDropItems, itemTemplates,
         );
@@ -25973,6 +25989,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
     }
   }
   if (isHallOfHeroesRewardBattle && releaseRunPaysRewards
+    && !isHallSmallMobWithoutBattleDrops
     && !campaignBattleClientVisibleDrops(rolledBattleDrops, itemTemplates).length) {
     const fallback = selectHallOfHeroesChestDrops(
       releaseContext,
@@ -32490,7 +32507,15 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
         `${Number(defender.templateId) || 0},${Number(defender.grade) || 1}`).join('|'),
     }
     : node;
-  const payload = tutorialBattlePayload(account, kingTowerBattleNode, battleId,
+  // Chaotic Gate (Diego, 2026-12-30): the Elemental Forest's final
+  // boss ships with all three Els in Heros, so the fight used to open
+  // with all three at once. Only ONE El is drawn per entry (see
+  // chaoticGateBattleNode in server/campaign-battle.js); the drawn El
+  // keeps its shipped template/grade verbatim. Every other node passes
+  // through unchanged, and createWorgBattleState below still gets the
+  // original node (nodeId / HeroGP are identical either way).
+  const battleNode = chaoticGateBattleNode(kingTowerBattleNode);
+  const payload = tutorialBattlePayload(account, battleNode, battleId,
     spireBattle ? 'spire-dungeon' : guardWarBattle ? 'guard-war' : 'release-campaign', {
     includeTroops: captureOptions.includeTroops === undefined
       ? !isHallOfHeroesCampaign(context.campaignId) && !spireBattle && !kingTowerDefenders.length

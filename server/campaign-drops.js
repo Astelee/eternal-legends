@@ -203,6 +203,19 @@ function selectCampaignBattleDrops(nodeId, dropConditions, dropItems, random = M
   return [...combined.values()];
 }
 
+// Whether release data configures any battle drop for this node at all
+// (condition type 4, or 51). The Elemental Forest road mobs have none —
+// no type-4/51 row names 227102/227103/227105/227106 (nor their nightmare
+// / hell twins) — so a battle roll for them is always empty and any chest
+// shown for them is invented by the server-side fallback, not the data.
+function hasCampaignBattleDropCondition(nodeId, dropConditions) {
+  const id = Number(nodeId);
+  return rows(dropConditions).some((row) => (
+    [CAMPAIGN_BATTLE_DROP_CONDITION, 51].includes(Number(row.CondictionType))
+    && values(row.Para2).some((candidate) => Number(candidate) === id)
+  ));
+}
+
 function selectCampaignCompletionDrops(campaignId, dropConditions, dropItems, random = Math.random) {
   const id = Number(campaignId);
   const condition = rows(dropConditions).find((row) => Number(row.CondictionType) === 3
@@ -449,6 +462,7 @@ module.exports = {
   selectCampaignNodeDrop,
   selectCampaignNodeDrops,
   selectCampaignBattleDrops,
+  hasCampaignBattleDropCondition,
   selectCampaignCompletionDrops,
   campaignBattleDropPosition,
   splitCampaignBattleDrops,

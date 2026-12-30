@@ -9,6 +9,7 @@ const {
   selectCampaignNodeDrop,
   selectCampaignNodeDrops,
   selectCampaignBattleDrops,
+  hasCampaignBattleDropCondition,
   campaignBattleDropPosition,
   selectCampaignNodeParamReward,
   grantCampaignDrop,
@@ -365,4 +366,28 @@ test('all shipped campaign treasure chests with an empty outcome still award loo
         `chest ${chest.Id} should not show an empty reward for roll ${roll}`);
     }
   }
+});
+
+test('Elemental Forest road mobs have no configured battle drop (Diego, 2026-12-30)', () => {
+  const dropConditions = loadRows('t_s_dropcondition');
+  // Easy (2271), nightmare (2281) and hell (2341): the four road mobs of
+  // each map ship with NO type-4/51 battle-drop condition, so their roll
+  // is always empty. The Cylon mini-boss next to them DOES have one
+  // (DropId 49013, Pure Energy x20), and the Chaotic Gate does not — its
+  // loot is the chest fallback, which the small-mob fix must not touch.
+  for (const nodeId of [227102, 227103, 227105, 227106,
+    228102, 228103, 228105, 228106, 234102, 234103, 234105, 234106]) {
+    assert.equal(hasCampaignBattleDropCondition(nodeId, dropConditions), false,
+      `Forest road mob ${nodeId} must have no configured battle drop`);
+  }
+  assert.equal(hasCampaignBattleDropCondition(227104, dropConditions), true,
+    'the Cylon (227104) has a configured battle drop');
+  assert.equal(hasCampaignBattleDropCondition(227107, dropConditions), false,
+    'the Chaotic Gate (227107) has no configured battle drop of its own');
+  // The rule is Forest-scoped, not a blanket small-mob rule: most other
+  // Hall small mobs DO have a configured drop and keep their loot.
+  assert.equal(hasCampaignBattleDropCondition(102102, dropConditions), true,
+    'a Worg small mob (102102) keeps its configured battle drop');
+  assert.equal(hasCampaignBattleDropCondition(0, dropConditions), false);
+  assert.equal(hasCampaignBattleDropCondition(227102, []), false);
 });

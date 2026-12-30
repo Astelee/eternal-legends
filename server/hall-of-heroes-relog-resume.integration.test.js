@@ -274,10 +274,18 @@ test('Hall of Heroes boss kill survives a relog: room rejoin and run resume', {
   }
   const boss = await A.fightNode(2091, 209104);
   await sleep(2000);
-  const bossReport = A.received.slice(boss.before)
-    .find((p) => p.code === 4103);
-  assert.ok(bossReport, 'owner receives the BattleReport (4103) for the boss kill');
-  const decodedReport = gameProto.battle.BattleReportMsg.decode(bossReport.body);
+  // Match the report by battleId: the previous fight's BattleReportMsg is
+  // held back BATTLE_REPORT_DELAY_MS after its PrepareOver, so it can land
+  // after boss.before and a bare "first 4103 in the window" would read the
+  // stale report (with the small-mob XP-only fix, that stale report is
+  // empty — the boss's own report is the one carrying loot).
+  const bossReportEntry = A.received.slice(boss.before)
+    .filter((p) => p.code === 4103)
+    .map((p) => ({ packet: p, decoded: gameProto.battle.BattleReportMsg.decode(p.body) }))
+    .find((entry) => String(entry.decoded.battleId || '') === String(boss.battleId));
+  assert.ok(bossReportEntry, 'owner receives the BattleReport (4103) for the boss kill');
+  const bossReport = bossReportEntry.packet;
+  const decodedReport = bossReportEntry.decoded;
   assert.equal(Number(decodedReport.battleResult), 1, 'boss battle is a victory');
   assert.ok(decodedReport.baseItem.length > 0, 'boss battle rolls loot');
   assert.ok(String(decodedReport.signId || '').length > 0, 'boss battle carries a claim signId');
@@ -376,9 +384,18 @@ test('full bag: Hall of Heroes battle loot claim falls back to mail instead of s
   }
   const boss = await client.fightNode(2091, 209104);
   await sleep(2000);
-  const bossReport = client.received.slice(boss.before).find((p) => p.code === 4103);
-  assert.ok(bossReport, 'boss BattleReport (4103) arrives with a full bag');
-  const decodedReport = gameProto.battle.BattleReportMsg.decode(bossReport.body);
+  // Match the report by battleId: the previous fight's BattleReportMsg is
+  // held back BATTLE_REPORT_DELAY_MS after its PrepareOver, so it can land
+  // after boss.before and a bare "first 4103 in the window" would read the
+  // stale report (with the small-mob XP-only fix, that stale report is
+  // empty — the boss's own report is the one carrying loot).
+  const bossReportEntry = client.received.slice(boss.before)
+    .filter((p) => p.code === 4103)
+    .map((p) => ({ packet: p, decoded: gameProto.battle.BattleReportMsg.decode(p.body) }))
+    .find((entry) => String(entry.decoded.battleId || '') === String(boss.battleId));
+  assert.ok(bossReportEntry, 'boss BattleReport (4103) arrives with a full bag');
+  const bossReport = bossReportEntry.packet;
+  const decodedReport = bossReportEntry.decoded;
   assert.ok(decodedReport.baseItem.length > 0, 'boss battle rolls loot');
   const droppedIds = decodedReport.baseItem.map((item) => Number(item.templateId));
 
