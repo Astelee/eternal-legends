@@ -27657,9 +27657,39 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         }];
       }
     }
-    battle.activeSkillBuffers = (battle.activeSkillBuffers || [])
-      .filter((entry) => Number(entry.expiresRound) >= Number(battle.round))
-      .concat(applied);
+    // Stacking follows the buffer table (P13: troop Enhanced Attack buried
+    // the Wilds boss under -25% DMG Dealt — the status list only ever
+    // appended, so every re-application added another -25% and the boss's
+    // damage fell to ~0, stalling the fight). Multiple=1 buffers stack up
+    // to PressCount live copies (Burn 704102: 5); anything else (Multiple
+    // 0 or blank) does NOT stack — a re-application refreshes the live
+    // copy's duration/value instead of adding a duplicate. Without this,
+    // any spammable debuff (troop HighSkills roll every turn) sums without
+    // bound in the damage core, which reads every live copy.
+    const mergedStatuses = (battle.activeSkillBuffers || [])
+      .filter((entry) => Number(entry.expiresRound) >= Number(battle.round));
+    for (const status of applied) {
+      const template = sylphSkillBufferRowsById.get(Number(status.templateId));
+      const stacks = Number(template && template.Multiple) === 1;
+      const cap = Number(template && template.PressCount) || 0;
+      const same = mergedStatuses.filter((entry) => Number(entry.templateId) === Number(status.templateId)
+        && Number(entry.targetId) === Number(status.targetId));
+      if (!stacks) {
+        if (same.length) {
+          for (const entry of same) {
+            entry.expiresRound = Math.max(Number(entry.expiresRound) || 0,
+              Number(status.expiresRound) || 0);
+            if (status.valuePercent !== undefined) entry.valuePercent = status.valuePercent;
+            if (status.damagePerTick !== undefined) entry.damagePerTick = status.damagePerTick;
+          }
+          continue;
+        }
+      } else if (cap > 0 && same.length >= cap) {
+        continue;
+      }
+      mergedStatuses.push(status);
+    }
+    battle.activeSkillBuffers = mergedStatuses;
   }
   return buffers;
 }
