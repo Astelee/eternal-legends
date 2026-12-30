@@ -755,10 +755,16 @@ const {
 } = require('./advanced-talents');
 const {
   consumeDamageTakenTriggers,
+  damageTakenFlatForTarget,
   damageTakenPercentForTarget,
   makeDamageRageStatus,
   triggerDamageRage,
 } = require('./advanced-talent-battle');
+const { targetHasDamageImmunity } = require('./battle-immunities');
+const {
+  resolveSymbiosisRevives,
+  symbiosisCarriersFromRoles,
+} = require('./battle-symbiosis');
 const { shouldGrantDinahBlessing, shouldGrantDinahBlessingAtBattleStart } = require('./tutorial-blessing');
 const {
   BOUND_BALENS_ITEM_ID,
@@ -17278,8 +17284,15 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // They were excluded, so a boss's passives were dropped here even after
   // being seeded — no icon on the HP bar, no combat effect, and nothing
   // to dispel. They ride on valuePercent like Crit DMG (17).
-  const supportedAttackTypes = new Set([14, 15, 16, 17, 20, 31, 32, 33, 34, 38, 39, 43,
-    44, 45, 46, 47, 48, 49]);
+  // 1-4 are the attack/defence percent buffers (1 PATK, 2 PDEF, 3 MATK,
+  // 4 MDEF): Sam's passive 2801436 (+5% PATK/MATK, -5% PDEF/MDEF) and
+  // the guard Instinct/Mastery talents. They were excluded, so the
+  // buffers were dropped and the combat core never saw them.
+  // 69/70 are the damage immunities (69 physical, 70 magical):
+  // 65999/66000 and 2801448/2801458 carry ValuePercent -100. They were
+  // excluded, so an immune target took full damage of that type.
+  const supportedAttackTypes = new Set([1, 2, 3, 4, 14, 15, 16, 17, 20, 31, 32, 33, 34, 38, 39, 43,
+    44, 45, 46, 47, 48, 49, 69, 70]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
     const skill = skillTemplates.get(skillId);
@@ -17380,6 +17393,12 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
         status.remainingTriggers = Number.MAX_SAFE_INTEGER;
       }
       if (attackType === 43) status.valueAdd = (Number(template.AttackValue) || 0) * level;
+      // Damage Taken (15) is AttackValue-based when the buffer is flat:
+      // passive 1000 ("DMG Taken -200", AttackValue -200, ValuePercent 0)
+      // and the 71615/71630/71640 flat reductions. Without this the flat
+      // part was dropped and the status contributed 0 (the percent part
+      // already rides on valuePercent above).
+      if (attackType === 15) status.valueAdd = (Number(template.AttackValue) || 0) * level;
       // Crit Rate (16) and Chance of Receiving Crit Hit (31) are
       // AttackValue-based like Block Rate (43); Crit DMG (17) is
       // ValuePercent-based and already rides on valuePercent.
@@ -26757,7 +26776,7 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
       }
     } else if (([16, 17, 20, 32, 43].includes(attackType)
-      || (attackType === 15 && Number(template.ValuePercent) < 0))
+      || (attackType === 15 && (Number(template.ValuePercent) < 0 || Number(template.AttackValue) < 0)))
       && targetIds.length && targetIds.every((id) => enemyIds.has(Number(id)))) {
       // A beneficial combat buff (Crit Rate / Crit DMG / Damage / Block
       // Rate / DMG-taken reduction) that lands on the damage targets is a
@@ -26888,7 +26907,8 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // the hero (enemies track no awakening meter).
       if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 31, 38, 39, 43, 51, 305, 525].includes(attackType)
         && (Number(template.ValuePercent) || [38, 39, 305].includes(attackType)
-          || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51)
+          || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
+            || attackType === 15)
             && Number(template.AttackValue)))) {
         const validCount = Math.max(1, Number(template.ValidCount) || 1);
         const targetDamage = targets.find((result) => Number(result.livingId) === targetId);
@@ -26898,7 +26918,8 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           targetId,
           attackType,
           valuePercent: Number(template.ValuePercent),
-          ...((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51)
+          ...((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
+            || attackType === 15)
             ? { valueAdd: Number(template.AttackValue) || 0 } : {}),
           expiresRound: Number(battle.round) + validCount - 1,
         };
@@ -27154,6 +27175,19 @@ function battleDefenderCombatStats(account, battle, target) {
       if (!bonus) continue;
       stats[key] = (Number(stats[key]) || 0) * (1 + bonus / 100);
     }
+    // P10 (Sam's passive 2801436, guard Instinct/Mastery talents): the
+    // AttackType 2 (PDEF) / 4 (MDEF) percent buffers ride on the defender
+    // as live statuses. Fold them into Defence/MagicDefence the same way
+    // as the resistance fold above, so a -5% PDEF aura really lowers the
+    // defence the mitigation layer reads. Sam's own defence comes from
+    // the template, so this is the only place his -5% lands. Defence is
+    // clamped at 0: a negative defence would amplify damage, which no
+    // data row intends.
+    for (const [key, attackType] of [['defence', 2], ['magicDefence', 4]]) {
+      const bonus = resiBonus(attackType);
+      if (!bonus) continue;
+      stats[key] = Math.max(0, (Number(stats[key]) || 0) * (1 + bonus / 100));
+    }
   }
   return stats;
 }
@@ -27182,6 +27216,48 @@ function battleCombatModifiers(battle, attackerLivingId, defenderLivingId) {
   modifiers.critDisabled = tutorialBattleActiveStatuses(battle, attackerLivingId, 32)
     .some((status) => status.critDisabled);
   return modifiers;
+}
+
+// Current HP of one battle actor, for the Symbiosis revive check (P10):
+// the same stores the damage loop writes (hero, guard, sylph, enemy and
+// ally stacks). Unknown livingIds read as 0 (not alive).
+function battleActorHp(battle, livingId) {
+  const id = Number(livingId) || 0;
+  if (!battle || id <= 0) return 0;
+  if (id === LOCAL_BATTLE_PLAYER_HERO_ID) return Math.max(0, Number(battle.heroHp) || 0);
+  if (Number(battle.guardActor && battle.guardActor.livingId) === id) {
+    return Math.max(0, Number(battle.guardActor.hp) || 0);
+  }
+  if (Number(battle.sylphActor && battle.sylphActor.livingId) === id) {
+    return Math.max(0, Number(battle.sylphActor.hp) || 0);
+  }
+  const enemyIndex = (battle.enemyLivingIds || []).map(Number).indexOf(id);
+  if (enemyIndex >= 0) return Math.max(0, Number((battle.enemyHp || [])[enemyIndex]) || 0);
+  const allyIndex = (battle.allyLivingIds || []).map(Number).indexOf(id);
+  if (allyIndex >= 0) return Math.max(0, Number((battle.allyHp || [])[allyIndex]) || 0);
+  return 0;
+}
+
+// Write one battle actor's HP, mirroring the damage loop's stores.
+function setBattleActorHp(battle, livingId, hp) {
+  const id = Number(livingId) || 0;
+  const value = Math.max(0, Number(hp) || 0);
+  if (!battle || id <= 0) return false;
+  if (id === LOCAL_BATTLE_PLAYER_HERO_ID) { battle.heroHp = value; return true; }
+  if (Number(battle.guardActor && battle.guardActor.livingId) === id) {
+    battle.guardActor.hp = value;
+    syncGuardExpeditionActorToParty(battle, battle.guardActor);
+    return true;
+  }
+  if (Number(battle.sylphActor && battle.sylphActor.livingId) === id) {
+    battle.sylphActor.hp = value;
+    return true;
+  }
+  const enemyIndex = (battle.enemyLivingIds || []).map(Number).indexOf(id);
+  if (enemyIndex >= 0) { battle.enemyHp[enemyIndex] = value; return true; }
+  const allyIndex = (battle.allyLivingIds || []).map(Number).indexOf(id);
+  if (allyIndex >= 0) { battle.allyHp[allyIndex] = value; return true; }
+  return false;
 }
 
 function tutorialBattleAttack(
@@ -27946,6 +28022,30 @@ function tutorialBattleAttack(
         && firstDefenderCombatStats.criticalResistance) || 0,
     });
   }
+  // Physical vs magical hit, for the immunity layer below: the same
+  // determination the mitigation layer uses per target (sylph magic
+  // skill, or the attacker's magicAttack beating its attack).
+  const attackIsMagic = Boolean(sylphMagicSkill)
+    || (Number(attackerCombatStats && attackerCombatStats.magicAttack) || 0)
+      > (Number(attackerCombatStats && attackerCombatStats.attack) || 0);
+  // P10 (Sam's passive 2801436, guard Instinct/Mastery talents): the
+  // AttackType 1 (PATK) / 3 (MATK) percent buffers ride on the attacker
+  // as live statuses. The enemy's baseAttack comes straight from the
+  // template, not from combat stats, so the fold has to scale baseDamage
+  // here — exactly equivalent to scaling baseAttack while Parameter2 is
+  // 0 (true for Sam's DefaultSkill 10000: Parameter1 100, Parameter2 0).
+  // The hero's own attack stats already include his sheet, and no
+  // player-hero skill carries AT1-4 buffers, so this only moves boss and
+  // guard damage — per the data, not a balance change. Crit already
+  // multiplied baseDamage above; this stacks with it the same way a
+  // damage buff would.
+  if (hasDamagingTarget && attackerCombatStats) {
+    const attackBonus = sumStatusModifier(
+      tutorialBattleActiveStatuses(battle, attackLivingId, attackIsMagic ? 3 : 1), 'valuePercent');
+    if (attackBonus) {
+      baseDamage = Math.max(1, Math.floor(baseDamage * (1 + attackBonus / 100)));
+    }
+  }
   // Element of this attack, for the elemental-resistance layer (see
   // server/battle-resistance.js): a monster's element comes from the pawn
   // template's name ("Water Elemental Dacia"), a hero/guard/sylph skill's
@@ -27954,6 +28054,11 @@ function tutorialBattleAttack(
   const attackElementCode = isEnemy
     ? elementFromPawnTemplate(attackerTemplate)
     : elementFromSkillTemplate(skill);
+  // P10: Symbiosis (skill 65998) tracks carriers that died to THIS
+  // attack. The revive resolves after the loop and the DoT tick, so a
+  // partner killed by the same attack (or its DoT) still counts as
+  // "died in the same turn" and revives nobody.
+  const symbiosisDeaths = [];
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -28032,6 +28137,27 @@ function tutorialBattleAttack(
     let damage = isHealingTarget
       ? Math.max(1, Math.floor(unmodifiedHeal * Math.max(0, 1 + percentModifier / 100)))
       : Math.max(1, Math.floor(runeTargetDamage * Math.max(0, 1 + percentModifier / 100)));
+    // P10: damage immunity (AttackType 69 physical / 70 magical,
+    // ValuePercent -100 — skills 65999/66000, 2801448/2801458). An immune
+    // target takes 0 of the matching type. Placed here, before defence
+    // mitigation: with damage 0 the defender stats stay null, so no
+    // mitigation, block, resistance, trigger or shield runs, and the
+    // damage result still carries 0 (the client shows a 0, not a miss).
+    // Heals and rune percent-of-max-HP damage are never immunized: the
+    // first is not damage, the second bypasses mitigation by design.
+    if (!isHealingTarget && !isRunePercentDamage && damage > 0 && hasDamagingTarget
+      && targetHasDamageImmunity(battle, targetLivingId, attackIsMagic)) {
+      damage = 0;
+    }
+    // P10: flat damage-taken reduction (passive 1000, "DMG Taken -200":
+    // AttackType 15 with AttackValue -200, ValuePercent 0). The percent
+    // part already rode in percentModifier above; the flat part subtracts
+    // from the computed damage, floored at 1 like every other damaging
+    // hit — only an explicit immunity yields 0.
+    if (!isHealingTarget && !isRunePercentDamage && damage > 0) {
+      const flatReduction = damageTakenFlatForTarget({ battle, targetId: target.livingId });
+      if (flatReduction) damage = Math.max(1, damage + flatReduction);
+    }
     // Defence mitigation (balance fix, 2026-12-30): until now the
     // defender's Defence/MagicDefence was never used anywhere in the
     // damage path, so a monster with Attack 100,000 hit a hero with
@@ -28171,6 +28297,10 @@ function tutorialBattleAttack(
     } else if (isEnemy) battle.allyHp[target.index] = leftHp;
     else battle.enemyHp[target.index] = leftHp;
     syncGuardExpeditionActorsFromParty(battle);
+    // P10: Symbiosis death tracking — see the declaration above the loop.
+    if (!isHealingTarget && currentHp > 0 && leftHp === 0) {
+      symbiosisDeaths.push(targetLivingId);
+    }
     if (!isHealingTarget || leftHp > currentHp) damageResults.push({
       livingId: targetLivingId,
       // The client adds -damageValue to the target's HP bar, so healing must
@@ -28226,6 +28356,14 @@ function tutorialBattleAttack(
       Math.max(1, Math.floor(Number(damageOverTime.damagePerTick) || 1)));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
     damageOverTimeHp[damageOverTimeIndex] = hpAfterTick;
+    // P10: a Symbiosis carrier killed by this DoT tick died in the same
+    // attack as the strike, so it counts for the revive decision below.
+    if (hpAfterTick === 0 && hpBeforeTick > 0) {
+      const dotVictimIds = (sylphArenaBattle && !isEnemy)
+        ? battle.allyLivingIds : battle.enemyLivingIds;
+      const dotVictimId = Number((dotVictimIds || [])[damageOverTimeIndex]) || 0;
+      if (dotVictimId > 0) symbiosisDeaths.push(dotVictimId);
+    }
     damageResults.push({
       livingId,
       damageValue: tickDamage,
@@ -28237,6 +28375,49 @@ function tutorialBattleAttack(
       index: 0,
       isHarmful: true,
     });
+  }
+  // Symbiosis (P10, skill 65998): resolve after the loop AND the DoT
+  // tick, so a partner killed by the same attack — strike or DoT —
+  // counts as "died in the same turn". A revived carrier returns at 50%
+  // of its max HP (see server/battle-symbiosis.js); the heal rides in
+  // the same AttackOrderMsg as the strike (negative damageValue), and
+  // the revived twin re-enters the turn queue because enemy turns are
+  // rebuilt from battle.enemyHp. Victory is evaluated after this attack
+  // resolves, so a revive in the same attack prevents it. The block only
+  // runs when something died, and damageResults is already non-empty
+  // then, so sylphBufferTargets below is unaffected.
+  if (symbiosisDeaths.length && Array.isArray(battle.symbiosisCarriers)
+    && battle.symbiosisCarriers.length) {
+    const revives = resolveSymbiosisRevives({
+      carriers: battle.symbiosisCarriers,
+      deaths: symbiosisDeaths,
+      isAlive: (id) => battleActorHp(battle, id) > 0,
+    });
+    for (const revive of revives) {
+      const carrier = battle.symbiosisCarriers.find((entry) => Number(entry.livingId) === Number(revive.livingId));
+      const maxHp = Math.max(1, Number(carrier && carrier.maxHp) || 1);
+      if (battleActorHp(battle, revive.livingId) > 0) continue;
+      if (!setBattleActorHp(battle, revive.livingId, revive.reviveHp)) continue;
+      damageResults.push({
+        livingId: revive.livingId,
+        damageValue: -revive.reviveHp,
+        absorbedValue: 0,
+        leftValue: revive.reviveHp,
+        hpLimit: maxHp,
+        order: damageResults.length,
+        index: 0,
+        isHarmful: false,
+      });
+      addEvent('tutorial-battle-symbiosis-revive', {
+        userId: Number(account.userId) || 0,
+        battleId: String(battle.battleId || ''),
+        nodeId: Number(battle.nodeId) || 0,
+        round: Number(battle.round) || 0,
+        livingId: Number(revive.livingId) || 0,
+        reviveHp: Number(revive.reviveHp) || 0,
+        maxHp,
+      });
+    }
   }
   const sylphBufferTargets = damageResults.length ? damageResults : sylphTargets;
   const marriageBufferIds = isMarriageSkill
@@ -29475,6 +29656,11 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
     // seeds them; mirror it here so the same passives reach the roll.
     activeSkillBuffers: Array.isArray(payload._passiveSkillStatuses)
       ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
+    // Symbiosis (P10, skill 65998): carriers computed from the payload
+    // roles (prepare heros) — the paired bosses revive each other while
+    // a partner lives. Stored as a plain array (the battle state is
+    // JSON-safe); empty for every fight without a carrier.
+    symbiosisCarriers: [...symbiosisCarriersFromRoles(payload.heros || []).values()],
     activeSkillShields: Array.isArray(payload._passiveSkillShields)
       ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
     procPassives: Array.isArray(payload._passiveSkillProcs)

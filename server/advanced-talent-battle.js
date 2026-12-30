@@ -57,6 +57,17 @@ function damageTakenPercentForTarget({ battle, targetId }) {
     .reduce((sum, status) => sum + (Number(status.valuePercent) || 0), 0);
 }
 
+function damageTakenFlatForTarget({ battle, targetId }) {
+  if (!battle || Number(targetId) <= 0) return 0;
+  const round = Math.max(0, Number(battle.round) || 0);
+  return (Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [])
+    .filter((status) => Number(status.targetId) === Number(targetId)
+      && Number(status.attackType) === 15
+      && Number(status.expiresRound) >= round
+      && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0))
+    .reduce((sum, status) => sum + (Number(status.valueAdd) || 0), 0);
+}
+
 function consumeDamageTakenTriggers({ battle, targetId, damage }) {
   if (!battle || Number(targetId) <= 0 || Number(damage) <= 0) return 0;
   const round = Math.max(0, Number(battle.round) || 0);
@@ -77,6 +88,7 @@ function consumeDamageTakenTriggers({ battle, targetId, damage }) {
 
 module.exports = {
   consumeDamageTakenTriggers,
+  damageTakenFlatForTarget,
   damageTakenPercentForTarget,
   makeDamageRageStatus,
   triggerDamageRage,

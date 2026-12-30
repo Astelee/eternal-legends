@@ -112,7 +112,13 @@ function isReleaseCampaignCombatNode(node) {
     // entered a battle (Diego's Forest report, 2026-12-30, problem 1).
     // MasterType 66 exists only in the three Cylon nodes, so this is
     // scoped to them.
-    || ([41, 42, 66].includes(Number(node.MasterType))
+    // MasterType 199 (AI CNNextBossAi) is the "Will" mini-boss of map
+    // 2311 (nodes 231101 Wind Water Will and 231102 Fire Electro Will,
+    // the latter holding Sam's passive): a hero composition with no
+    // soldiers, like MT66. It exists nowhere else in the data, so this
+    // is scoped to those two nodes. Without it the Will nodes are not
+    // combat nodes at all — no battle, no passive, no Blitz sweep.
+    || ([41, 42, 66, 199].includes(Number(node.MasterType))
       && hasReleaseCampaignComposition(node.Heros))
     || sylphAtollNode
     // King Tower boss nodes ship with empty Heros/Soldiers: the defender is
@@ -127,7 +133,10 @@ function isHallOfHeroesSmallMob(node) {
 }
 
 function isHallOfHeroesMiniBossNode(node) {
-  return Boolean(node && [42, 66].includes(Number(node.MasterType))
+  // MasterType 199 is the "Will" mini-boss tier (map 2311); it is not a
+  // Hall map today, but a Hall map using it must gate like the other
+  // mini-bosses (small mobs cleared first).
+  return Boolean(node && [42, 66, 199].includes(Number(node.MasterType))
     && hasReleaseCampaignComposition(node.Heros));
 }
 
@@ -162,7 +171,7 @@ function isHallOfHeroesBossNode(node) {
 
 function isHallOfHeroesCombatNode(node) {
   return Boolean(node && (
-    ([41, 42, 66].includes(Number(node.MasterType)) && isReleaseCampaignCombatNode(node))
+    ([41, 42, 66, 199].includes(Number(node.MasterType)) && isReleaseCampaignCombatNode(node))
     || isHallOfHeroesFinalBossNode(node)
   ));
 }
@@ -321,7 +330,11 @@ function releaseCampaignRoute(nodes, mapId) {
   // never joins the route and can never be fought (Diego's Forest report,
   // 2026-12-30, problem 2). MasterType 66 exists only in the three Cylon
   // nodes, so this is scoped to them.
-  return rows.filter((node) => [41, 42, 66].includes(Number(node.MasterType))
+  // MasterType 199 belongs here too: map 2311's entry node has no Next chain
+  // (its route falls through to this fallback), and without 199 the Will
+  // nodes 231101/231102 never enter the route — Sam's node stays unfightable
+  // even though it is a combat node.
+  return rows.filter((node) => [41, 42, 66, 199].includes(Number(node.MasterType))
     && ![8, 9].includes(Number(node.NodeState))
     && isReleaseCampaignCombatNode(node))
     .sort((left, right) => Number(left.Id) - Number(right.Id));

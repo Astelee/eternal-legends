@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   consumeDamageTakenTriggers,
+  damageTakenFlatForTarget,
   damageTakenPercentForTarget,
   makeDamageRageStatus,
   triggerDamageRage,
@@ -109,4 +110,62 @@ test('Advanced Resurrection expires after its configured rounds and respects the
     battle: capped, targetId: HERO_ID, damage: 1, heroId: HERO_ID, maxRage: 100,
   }), 2);
   assert.equal(capped.heroSp, 100);
+});
+
+test('flat damage-taken reduction (passive 1000, AttackValue -200) sums valueAdd, not valuePercent', () => {
+  const battle = {
+    round: 0,
+    activeSkillBuffers: [{
+      // Buffer 1000: AttackType 15, AttackValue -200, ValuePercent 0.
+      templateId: 1000,
+      sourceId: 2002,
+      targetId: 2002,
+      attackType: 15,
+      valuePercent: 0,
+      valueAdd: -200,
+      expiresRound: Number.MAX_SAFE_INTEGER,
+    }],
+  };
+  assert.equal(damageTakenFlatForTarget({ battle, targetId: 2002 }), -200);
+  assert.equal(damageTakenPercentForTarget({ battle, targetId: 2002 }), 0,
+    'the flat buffer contributes nothing to the percent path');
+  assert.equal(damageTakenFlatForTarget({ battle, targetId: 2003 }), 0);
+});
+
+test('flat and percent damage-taken reductions stack independently', () => {
+  const battle = {
+    round: 0,
+    activeSkillBuffers: [
+      {
+        templateId: 1000, sourceId: 2002, targetId: 2002, attackType: 15,
+        valuePercent: 0, valueAdd: -200, expiresRound: Number.MAX_SAFE_INTEGER,
+      },
+      {
+        templateId: 920001, sourceId: 2002, targetId: 2002, attackType: 15,
+        valuePercent: -110, valueAdd: 0, expiresRound: Number.MAX_SAFE_INTEGER,
+      },
+    ],
+  };
+  assert.equal(damageTakenFlatForTarget({ battle, targetId: 2002 }), -200);
+  assert.equal(damageTakenPercentForTarget({ battle, targetId: 2002 }), -110);
+});
+
+test('flat damage-taken reduction honors expiry and trigger limits', () => {
+  const expired = {
+    round: 2,
+    activeSkillBuffers: [{
+      templateId: 1000, sourceId: 2002, targetId: 2002, attackType: 15,
+      valuePercent: 0, valueAdd: -200, expiresRound: 1,
+    }],
+  };
+  assert.equal(damageTakenFlatForTarget({ battle: expired, targetId: 2002 }), 0);
+  const exhausted = {
+    round: 0,
+    activeSkillBuffers: [{
+      templateId: 1000, sourceId: 2002, targetId: 2002, attackType: 15,
+      valuePercent: 0, valueAdd: -200, expiresRound: Number.MAX_SAFE_INTEGER,
+      remainingTriggers: 0,
+    }],
+  };
+  assert.equal(damageTakenFlatForTarget({ battle: exhausted, targetId: 2002 }), 0);
 });
