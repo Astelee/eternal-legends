@@ -316,6 +316,7 @@ const {
   worldBossRankForUser,
   worldBossGoldForDamage,
   worldBossLastHitTitleRow,
+  worldBossPanelState,
 } = require('./world-boss');
 const {
   acceptBountyTask,
@@ -32872,6 +32873,20 @@ function worldBossSecondsToNextTransition(campaignId, now = new Date()) {
   return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 1000));
 }
 
+// Panel state for the World Boss list (4182, the 8271 response): 0 only
+// while the boss is in its 5-minute attack wait (Diego's rule, 2026-12-30
+// — the entry button only appears during the wait); 3 once the attack is
+// released (open, but the button is hidden by the client patch); 1 before
+// the window, 2 after. The admin status keeps the schedule state
+// (worldBossCampaignState), which is unchanged, and entry (8258) is still
+// accepted for the whole window — only the button is gated.
+function worldBossListState(campaignId, now = new Date()) {
+  const campaign = campaignTemplates.get(Number(campaignId));
+  if (!campaign) return 2;
+  return worldBossPanelState(campaign, now, worldBossWaitSeconds(),
+    worldBossActiveManualOpening(campaignId, now));
+}
+
 // World Boss waiting room (original flow): the player enters a room and waits
 // WorldBossTimeCondition (300s / 5 min) before the fight starts. The local
 // implementation used to drop the player straight into the battle, so they
@@ -32997,6 +33012,21 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
   session.localTutorialPosition = tutorialPositionForAccount(account, Number(campaignId));
   persistTutorialPosition(account, session.localTutorialPosition);
   session.localTutorialTargetNodeId = null;
+  // Fresh 4171 before the scene handoff: the waiting-room timer
+  // ("Restante") is computed client-side from the config StopTime, which
+  // is already past for a manual opening — and stale when the player asked
+  // for 4171 before the opening (Diego entered before the 15-minute
+  // warning) — so it reads 00:00:00 from the start. The client patch
+  // (world-boss-client-patch.js) stashes this leftTime and counts down
+  // from it; sending it here guarantees it is fresh at entry for both
+  // manual and scheduled openings. "Restante" is the remaining window
+  // time (stopAtMs − now for a manual opening, StopTime − now for a
+  // scheduled one) — the value the client has always rendered there; the
+  // attack-release countdown is shown by the chat line below.
+  sendGamePacket(session, 4171, gameProto.campaign.WorldBossInfoLoadMsg, {
+    campaignId: Number(campaignId),
+    leftTime: worldBossSecondsToNextTransition(campaignId, now),
+  }, clientId);
   sendGamePacket(session, 6, gameProto.player.LoginStateMsg, {
     playerId: account.userId, state: 4,
   }, clientId);
@@ -66012,7 +66042,7 @@ function handleGamePacket(session, packet) {
       sendGamePacket(session, 4182, gameProto.campaign.WorldBossStateMsg, {
         worldBossInfo: [5001, 5002, 5003, 5004].map((campaignId) => ({
           campaignId,
-          state: worldBossCampaignState(campaignId),
+          state: worldBossListState(campaignId),
         })),
         multiple: 0,
       }, packet.clientId);

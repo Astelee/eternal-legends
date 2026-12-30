@@ -14,6 +14,10 @@ const { patchBagGemSocketClientBundle42 } = require('./bag-gem-socket-client-pat
 const { patchTalentDiagClientBundle42 } = require('./talent-diag-client-patch');
 const { patchTalentRootInitClientBundle42 } = require('./talent-root-init-client-patch');
 const { patchGuardListClientBundle42 } = require('./guard-list-client-patch');
+const {
+  patchWorldBossClientBundle,
+  patchWorldBossClientBundle42,
+} = require('./world-boss-client-patch');
 
 // Reapply user-facing fixes to the upstream bundle on every request. Keep the
 // chain centralized so a newly supported release cannot omit these behaviors.
@@ -34,9 +38,12 @@ function applyPersistentClientFixes(source, protocol) {
     bundleText = patchTalentRootInitClientBundle42(bundleText);
     bundleText = patchGuardListClientBundle42(bundleText);
     bundleText = patchBattleProtectionClientBundle42(bundleText);
+    bundleText = patchWorldBossClientBundle42(bundleText);
     return patchArcaneFeastRecipePreview(bundleText);
   }
-  if (protocol === 'legacy') return patchBattleProtectionClientBundle(bundleText);
+  if (protocol === 'legacy') {
+    return patchWorldBossClientBundle(patchBattleProtectionClientBundle(bundleText));
+  }
   throw new Error(`Unsupported client protocol for persistent fixes: ${protocol}`);
 }
 

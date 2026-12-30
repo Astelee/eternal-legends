@@ -28,6 +28,7 @@ const {
   worldBossCloseManual,
   worldBossManualOpeningFor,
   worldBossManualOpeningStatus,
+  worldBossPanelState,
 } = require('./world-boss');
 
 const bloodfang = {
@@ -190,4 +191,19 @@ test('manual open: status view carries the unlock and close instants', () => {
   const later = worldBossManualOpeningStatus(openings, bloodfangEvening, at(22, 28), 300);
   assert.equal(later.secondsToAttackUnlock, 60);
   assert.equal(later.secondsToClose, 3360);
+});
+
+test('manual open: panel state is 0 in the wait and 3 once the attack is released', () => {
+  const openings = createWorldBossManualOpenings();
+  worldBossOpenManual(openings, 5003, { now: at(22, 24) });
+  const manual = worldBossManualOpeningFor(openings, 5003, at(22, 24));
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 24), 300, manual), 0,
+    'manual opening, in the wait: the entry button shows');
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 28), 300, manual), 0);
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 29), 300, manual), 3,
+    'manual opening, attack released: open, no button');
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 40), 300, manual), 3);
+  // Once the manual window ends the schedule takes over (after).
+  assert.equal(worldBossPanelState(bloodfangEvening, at(23, 25), 300,
+    worldBossManualOpeningFor(openings, 5003, at(23, 25))), 2);
 });

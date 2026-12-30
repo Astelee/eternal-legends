@@ -22,6 +22,7 @@ const {
   worldBossGoldForDamage,
   worldBossLastHitTitleId,
   worldBossLastHitTitleRow,
+  worldBossPanelState,
 } = require('./world-boss');
 
 const bloodfang = {
@@ -195,4 +196,22 @@ test('world boss announcement texts are in pt-BR and name the boss', () => {
   assert.match(killed, /Dex deu o golpe fatal no Presa Sanguínea/);
   assert.match(killed, /Caçador de Lobos/);
   assert.equal(WORLD_BOSS_CAMPAIGN_IDS.length, 2);
+});
+
+test('world boss panel state: 1 before, 0 in the wait, 3 once the attack is released, 2 after (Diego 2026-12-30)', () => {
+  // Morning window 11:30–12:30, attack released at 11:35 (5-minute wait).
+  assert.equal(worldBossPanelState(bloodfang, at(11, 29)), 1, 'before the window');
+  assert.equal(worldBossPanelState(bloodfang, at(11, 30)), 0, 'opens: in the wait');
+  assert.equal(worldBossPanelState(bloodfang, at(11, 34)), 0, 'one minute before the release');
+  assert.equal(worldBossPanelState(bloodfang, at(11, 35)), 3, 'released: open, no button');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 0)), 3, 'mid-window, released');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 30)), 3, 'last minute of the window');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 31)), 2, 'after the window');
+  // Evening window 21:00–22:00, attack released at 21:05.
+  assert.equal(worldBossPanelState(bloodfangEvening, at(20, 59)), 1);
+  assert.equal(worldBossPanelState(bloodfangEvening, at(21, 4)), 0);
+  assert.equal(worldBossPanelState(bloodfangEvening, at(21, 5)), 3);
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 1)), 2);
+  // A campaign with no schedule reads as after.
+  assert.equal(worldBossPanelState({ CampaignId: 5002 }, at(11, 30)), 2);
 });

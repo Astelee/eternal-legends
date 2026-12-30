@@ -299,6 +299,23 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
   try {
     await client.connect(userId);
 
+    // The panel state (8271 → 4182) at 11:36: the morning boss is open
+    // but the attack is already released (11:35), so it reads state 3 —
+    // open, no entry button (Diego's rule, 2026-12-30) — and the evening
+    // boss has not opened yet today (state 1, before).
+    const stateAt = client.received.length;
+    client.send(8271, gameProto.player.LoginReqMsg, { playerId: userId });
+    await client.waitFor('world boss state (4182)',
+      () => client.findSince(stateAt, 4182), 20000);
+    const statePacket = gameProto.campaign.WorldBossStateMsg
+      .decode(client.findSince(stateAt, 4182).body);
+    const morning = statePacket.worldBossInfo.find((entry) => Number(entry.campaignId) === 5001);
+    const evening = statePacket.worldBossInfo.find((entry) => Number(entry.campaignId) === 5003);
+    assert.ok(morning, 'state packet lists the morning boss');
+    assert.equal(Number(morning.state), 3, 'morning boss: open, attack released (state 3)');
+    assert.ok(evening, 'state packet lists the evening boss');
+    assert.equal(Number(evening.state), 1, 'evening boss: before its window (state 1)');
+
     // The schedule announcements fire on the 30 s ticker: at 11:36 the
     // opening already happened and the attack is released, so both the
     // "abriu" and the "liberado" warnings must arrive on the open chat
@@ -325,6 +342,19 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     const nodes = nodeIds(client, enterAt);
     assert.ok(nodes.includes(500101), `entry node 500101 in the waiting place: ${nodes.join(',')}`);
     assert.ok(nodes.includes(500102), `boss node 500102 in the waiting place: ${nodes.join(',')}`);
+    // Entry sends a fresh 4171 (WorldBossInfoLoadMsg) FIRST — before the
+    // scene handoff — with the window remaining (12:30 − 11:36 = 54 min
+    // at the frozen clock), so the waiting-room timer counts down from
+    // it even when the player asked for 4171 before the opening.
+    const entryPackets = client.received.slice(enterAt);
+    const infoLoad = entryPackets.find((p) => p.code === 4171);
+    assert.ok(infoLoad, 'entry sends a fresh WorldBossInfoLoadMsg (4171)');
+    const info = gameProto.campaign.WorldBossInfoLoadMsg.decode(infoLoad.body);
+    assert.equal(Number(info.campaignId), 5001);
+    assert.equal(Number(info.leftTime), 3240,
+      'the 4171 leftTime is the scheduled window remaining (54 min)');
+    assert.ok(entryPackets.indexOf(infoLoad) < entryPackets.findIndex((p) => p.code === 127),
+      'the fresh 4171 arrives before the node list (127)');
     // No auto-path and no auto-fight: the server must not pull the player
     // into the battle (Diego's report, 2026-12-30).
     await sleep(2500);

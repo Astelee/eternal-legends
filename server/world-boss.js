@@ -406,6 +406,21 @@ function worldBossLastHitTitleRow(campaignId, appellRows) {
   return rows.find((row) => Number(row && row.TemplateId) === titleId) || null;
 }
 
+// Panel state for the World Boss list (4182, the 8271 response): 1 before
+// the window, 0 open AND still in the 5-minute attack wait, 3 open but the
+// attack is already released, 2 after the window. Diego's rule
+// (2026-12-30): the entry button only appears during the wait — after the
+// release the panel shows the boss as open (state 3, rendered by the
+// client patch in world-boss-client-patch.js with the "Abrir" label but
+// without the button) so a late player is not told the boss is "coming
+// soon". Entry itself (8258) is unchanged and still accepted for the
+// whole window; only the button is gated.
+function worldBossPanelState(campaign, now = new Date(), waitSeconds = 300, manual = null) {
+  const state = worldBossScheduleState(campaign, now, manual);
+  if (state !== 'open') return state === 'before' ? 1 : 2;
+  return worldBossSecondsToAttackUnlock(campaign, now, waitSeconds, manual) > 0 ? 0 : 3;
+}
+
 module.exports = {
   WORLD_BOSS_CAMPAIGN_IDS,
   WORLD_BOSS_GOLD_PER_STANDARD_DAMAGE,
@@ -441,4 +456,5 @@ module.exports = {
   worldBossGoldForDamage,
   worldBossLastHitTitleId,
   worldBossLastHitTitleRow,
+  worldBossPanelState,
 };
