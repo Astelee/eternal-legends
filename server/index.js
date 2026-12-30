@@ -436,6 +436,10 @@ const {
   adminSylphSummary,
 } = require('./admin-sylphs');
 const {
+  adminArtifactsSummary,
+  adminGrantMaxedArtifacts,
+} = require('./admin-artifacts');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -65168,6 +65172,104 @@ async function handleApi(req, res, url) {
         ...result,
         pets: summary.pets,
         capacity: summary.capacity,
+      });
+    }
+    // Pet artifact admin: mail attachments only carry templateId/count/
+    // grade/bind, so a mailed artifact always arrives unappraised and the
+    // player would have to appraise it in game (10,000,000 gold per Level
+    // 9 piece, each line rolled randomly). These routes use the artifact
+    // system's own rules (server/admin-artifacts.js) and the same admin
+    // gate as every other /api/admin/* route above (loopback or
+    // ?adminToken=/Bearer). They grant the six Level 9 four-attribute
+    // pet artifacts directly into the player bag, every blessing line at
+    // its property maximum.
+    if (req.method === 'GET' && url.pathname === '/api/admin/artifacts') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/artifacts?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminArtifactsSummary(account, sylphOptions(account)),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/artifacts') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...artifactsBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/artifacts', artifactsBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const artifactOpts = sylphOptions(account);
+      const action = String(body.action || '');
+      let result;
+      if (action === 'grant-maxed') {
+        result = adminGrantMaxedArtifacts(account, artifactOpts);
+      } else {
+        return sendJson(res, 400, { error: 'Choose an artifact action: grant-maxed.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'unknown-artifact-template': 'That artifact is not in the bundled item table.',
+          'artifact-property-missing': 'That artifact has no property data.',
+          'artifact-not-four-attribute-level-9': 'That artifact is not a Level 9 four-attribute artifact.',
+          'artifact-bag-full': 'The character bag has no room for the missing artifacts. Nothing was sent.',
+        })[result.reason] || 'The artifact change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-artifacts', {
+        userId: account.userId,
+        action,
+        granted: result.granted.length,
+        appraised: result.appraised.length,
+        alreadyMaxed: result.alreadyMaxed.length,
+      });
+      const summary = adminArtifactsSummary(account, sylphOptions(account));
+      for (const session of activeGameSessions) {
+        if (Number(session.userId) !== account.userId || session.socket.destroyed) continue;
+        const liveAccount = getAccountById(account.userId);
+        if (!liveAccount) continue;
+        session.account = liveAccount;
+        sendBagUpdate(session, liveAccount);
+        sendPlayerInfo(session, liveAccount);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        artifacts: summary.targets,
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/topup-simulation') {
