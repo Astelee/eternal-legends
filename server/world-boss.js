@@ -51,6 +51,11 @@ const WORLD_BOSS_GOLD_PER_STANDARD_DAMAGE = 100;
 // WorldBoss_WarmRewardLimit = 5,000,000 (Diego's last-hit reward).
 const WORLD_BOSS_LAST_HIT_GOLD_FALLBACK = 5000000;
 const WORLD_BOSS_ANNOUNCE_MINUTES = [15, 10, 5];
+// Manual (admin) openings: how long one may last, in minutes. The default
+// matches the scheduled window (60 minutes).
+const WORLD_BOSS_MANUAL_MIN_DURATION_MINUTES = 5;
+const WORLD_BOSS_MANUAL_MAX_DURATION_MINUTES = 240;
+const WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES = 60;
 
 function nonNegativeInt(value) {
   const parsed = Math.floor(Number(value) || 0);
@@ -84,8 +89,10 @@ function worldBossStopAtMs(campaign, now = new Date()) {
 }
 
 // 'before' | 'open' | 'after' — same clock the live server already uses
-// for the entry check (server local time).
-function worldBossScheduleState(campaign, now = new Date()) {
+// for the entry check (server local time). A manual opening counts as
+// 'open' for its whole window, whatever the schedule says.
+function worldBossScheduleState(campaign, now = new Date(), manual = null) {
+  if (manual) return 'open';
   const openAt = worldBossOpenAtMs(campaign, now);
   const stopAt = worldBossStopAtMs(campaign, now);
   if (openAt === null || stopAt === null) return 'after';
@@ -96,32 +103,42 @@ function worldBossScheduleState(campaign, now = new Date()) {
 }
 
 // Whole minutes until the opening (negative once open). Null when the
-// campaign has no schedule.
-function worldBossMinutesToOpen(campaign, now = new Date()) {
+// campaign has no schedule. A manual opening is already open: 0.
+function worldBossMinutesToOpen(campaign, now = new Date(), manual = null) {
+  if (manual) return 0;
   const openAt = worldBossOpenAtMs(campaign, now);
   if (openAt === null) return null;
   return Math.floor((openAt - now.getTime()) / 60000);
 }
 
 // The instant the attack is released for this opening: opening time plus
-// the configured wait (WorldBossTimeCondition, 300 s = 5 minutes).
-function worldBossAttackUnlockAtMs(campaign, now = new Date(), waitSeconds = 300) {
+// the configured wait (WorldBossTimeCondition, 300 s = 5 minutes). For a
+// manual opening the countdown starts at the admin call, not at the
+// scheduled OpenTime.
+function worldBossAttackUnlockAtMs(campaign, now = new Date(), waitSeconds = 300, manual = null) {
+  if (manual) {
+    return manual.openAtMs + Math.max(0, Math.floor(Number(waitSeconds) || 0)) * 1000;
+  }
   const openAt = worldBossOpenAtMs(campaign, now);
   if (openAt === null) return null;
   return openAt + Math.max(0, Math.floor(Number(waitSeconds) || 0)) * 1000;
 }
 
 // Whole seconds until the attack is released (0 once released).
-function worldBossSecondsToAttackUnlock(campaign, now = new Date(), waitSeconds = 300) {
-  const unlockAt = worldBossAttackUnlockAtMs(campaign, now, waitSeconds);
+function worldBossSecondsToAttackUnlock(campaign, now = new Date(), waitSeconds = 300, manual = null) {
+  const unlockAt = worldBossAttackUnlockAtMs(campaign, now, waitSeconds, manual);
   if (unlockAt === null) return 0;
   return Math.max(0, Math.ceil((unlockAt - now.getTime()) / 1000));
 }
 
 // The opening this instant belongs to, for pool/announcement keys:
 // today's date when the opening is today or still to come, tomorrow's
-// when today's window already ended.
-function worldBossOpeningKey(campaign, now = new Date()) {
+// when today's window already ended. A manual opening gets its own key
+// (campaign + the instant it was opened), so its shared HP pool and its
+// announcement milestones start fresh and never leak into — or from —
+// a scheduled opening.
+function worldBossOpeningKey(campaign, now = new Date(), manual = null) {
+  if (manual) return worldBossManualOpeningKey(Number(campaign && campaign.CampaignId), manual.openAtMs);
   const openAt = worldBossOpenAtMs(campaign, now);
   const stopAt = worldBossStopAtMs(campaign, now);
   const day = new Date(now);
@@ -183,18 +200,24 @@ function createWorldBossAnnouncements() {
 // Which announcements are due right now for the given campaigns. Each
 // milestone fires once per opening; the caller broadcasts the returned
 // texts on the global chat. Pure except for the milestone memory passed in.
+// A manual opening announces like a scheduled one — 'opened' when it
+// starts, 'attack-released' 5 minutes later — under its own opening key,
+// so a second manual opening announces again. The 15/10/5-minute warnings
+// never fire for a manual opening: it is already open.
 function worldBossDueAnnouncements(campaigns, now = new Date(), waitSeconds = 300,
-  milestones = createWorldBossAnnouncements()) {
+  milestones = createWorldBossAnnouncements(), manualOpenings = null) {
   const due = [];
   const rows = Array.isArray(campaigns) ? campaigns : [];
   for (const campaign of rows) {
     const campaignId = Number(campaign && campaign.CampaignId) || 0;
     if (!WORLD_BOSS_CAMPAIGN_IDS.includes(campaignId)) continue;
-    const key = worldBossOpeningKey(campaign, now);
+    const manual = manualOpenings
+      ? worldBossManualOpeningFor(manualOpenings, campaignId, now) : null;
+    const key = worldBossOpeningKey(campaign, now, manual);
     if (!milestones.has(key)) milestones.set(key, new Set());
     const fired = milestones.get(key);
-    const state = worldBossScheduleState(campaign, now);
-    const minutesToOpen = worldBossMinutesToOpen(campaign, now);
+    const state = worldBossScheduleState(campaign, now, manual);
+    const minutesToOpen = worldBossMinutesToOpen(campaign, now, manual);
     if (state === 'before' && minutesToOpen !== null) {
       for (const minutes of WORLD_BOSS_ANNOUNCE_MINUTES) {
         const kind = `opens-in-${minutes}`;
@@ -211,7 +234,7 @@ function worldBossDueAnnouncements(campaigns, now = new Date(), waitSeconds = 30
         fired.add('opened');
         due.push({ campaignId, kind: 'opened', text: worldBossAnnouncementText('opened', campaign) });
       }
-      const secondsToUnlock = worldBossSecondsToAttackUnlock(campaign, now, waitSeconds);
+      const secondsToUnlock = worldBossSecondsToAttackUnlock(campaign, now, waitSeconds, manual);
       if (secondsToUnlock === 0 && !fired.has('attack-released')) {
         fired.add('attack-released');
         due.push({ campaignId, kind: 'attack-released', text: worldBossAnnouncementText('attack-released', campaign) });
@@ -219,6 +242,83 @@ function worldBossDueAnnouncements(campaigns, now = new Date(), waitSeconds = 30
     }
   }
   return due;
+}
+
+// --- Manual openings (admin on-demand) -----------------------------------
+// A manual opening behaves exactly like a scheduled one — same waiting
+// place, same 5-minute server-wide attack countdown, same shared HP pool,
+// same gold per damage and last-hit title — except its window is set by
+// the admin call instead of the campaign's OpenTime/StopTime. The schedule
+// is never touched: the scheduled helpers above ignore a manual opening
+// unless it is passed in, and once the manual window ends the next
+// scheduled opening runs exactly as configured. State lives in memory
+// only, like the pools and milestones: a restart ends a manual opening.
+
+function createWorldBossManualOpenings() {
+  return new Map();
+}
+
+function worldBossManualOpeningKey(campaignId, openAtMs) {
+  return `${Number(campaignId) || 0}:manual:${Math.floor(Number(openAtMs) || 0)}`;
+}
+
+// Open (or replace) a manual opening for a campaign, starting right now.
+// Returns { ok: true, opening } or { ok: false, reason } when the campaign
+// is not a World Boss campaign. The duration is clamped to 5–240 minutes.
+function worldBossOpenManual(openings, campaignId, { now = new Date(), durationMinutes = 60 } = {}) {
+  const id = Number(campaignId) || 0;
+  if (!WORLD_BOSS_CAMPAIGN_IDS.includes(id)) {
+    return { ok: false, reason: 'not-a-world-boss-campaign' };
+  }
+  const duration = Math.min(WORLD_BOSS_MANUAL_MAX_DURATION_MINUTES,
+    Math.max(WORLD_BOSS_MANUAL_MIN_DURATION_MINUTES,
+      Math.floor(Number(durationMinutes) || WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES)));
+  const openAtMs = (now instanceof Date ? now : new Date(now)).getTime();
+  const opening = {
+    campaignId: id,
+    source: 'manual',
+    openAtMs,
+    stopAtMs: openAtMs + duration * 60000,
+    createdAtMs: openAtMs,
+    durationMinutes: duration,
+  };
+  openings.set(id, opening);
+  return { ok: true, opening };
+}
+
+// End a manual opening early. Returns whether one was active.
+function worldBossCloseManual(openings, campaignId) {
+  return Boolean(openings.delete(Number(campaignId) || 0));
+}
+
+// The active manual opening for a campaign right now, or null. Expired
+// openings are pruned so the schedule takes over again on its own.
+function worldBossManualOpeningFor(openings, campaignId, now = new Date()) {
+  const opening = openings.get(Number(campaignId) || 0);
+  if (!opening) return null;
+  const at = (now instanceof Date ? now : new Date(now)).getTime();
+  if (at >= opening.stopAtMs || at < opening.openAtMs) {
+    if (at >= opening.stopAtMs) openings.delete(Number(campaignId) || 0);
+    return null;
+  }
+  return opening;
+}
+
+// The admin status view of a manual opening, or null when none is active.
+function worldBossManualOpeningStatus(openings, campaign, now = new Date(), waitSeconds = 300) {
+  const manual = worldBossManualOpeningFor(openings,
+    Number(campaign && campaign.CampaignId), now);
+  if (!manual) return null;
+  return {
+    campaignId: manual.campaignId,
+    source: 'manual',
+    openAtMs: manual.openAtMs,
+    stopAtMs: manual.stopAtMs,
+    durationMinutes: manual.durationMinutes,
+    attackUnlockAtMs: worldBossAttackUnlockAtMs(campaign, now, waitSeconds, manual),
+    secondsToAttackUnlock: worldBossSecondsToAttackUnlock(campaign, now, waitSeconds, manual),
+    secondsToClose: Math.max(0, Math.ceil((manual.stopAtMs - now.getTime()) / 1000)),
+  };
 }
 
 // --- Shared boss HP pool (one per opening) --------------------------------
@@ -311,6 +411,9 @@ module.exports = {
   WORLD_BOSS_GOLD_PER_STANDARD_DAMAGE,
   WORLD_BOSS_LAST_HIT_GOLD_FALLBACK,
   WORLD_BOSS_ANNOUNCE_MINUTES,
+  WORLD_BOSS_MANUAL_MIN_DURATION_MINUTES,
+  WORLD_BOSS_MANUAL_MAX_DURATION_MINUTES,
+  WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES,
   parseWorldBossTime,
   worldBossOpenAtMs,
   worldBossStopAtMs,
@@ -324,6 +427,12 @@ module.exports = {
   worldBossAnnouncementText,
   createWorldBossAnnouncements,
   worldBossDueAnnouncements,
+  createWorldBossManualOpenings,
+  worldBossManualOpeningKey,
+  worldBossOpenManual,
+  worldBossCloseManual,
+  worldBossManualOpeningFor,
+  worldBossManualOpeningStatus,
   createWorldBossPoolStore,
   worldBossPoolFor,
   worldBossApplyDamage,

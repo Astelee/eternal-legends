@@ -296,6 +296,7 @@ const {
 const {
   WORLD_BOSS_CAMPAIGN_IDS,
   WORLD_BOSS_LAST_HIT_GOLD_FALLBACK,
+  worldBossScheduleState,
   worldBossSecondsToAttackUnlock,
   worldBossOpeningKey,
   worldBossCampaignName,
@@ -303,6 +304,11 @@ const {
   worldBossAnnouncementText,
   createWorldBossAnnouncements,
   worldBossDueAnnouncements,
+  createWorldBossManualOpenings,
+  worldBossOpenManual,
+  worldBossCloseManual,
+  worldBossManualOpeningFor,
+  worldBossManualOpeningStatus,
   createWorldBossPoolStore,
   worldBossPoolFor,
   worldBossApplyDamage,
@@ -25371,7 +25377,9 @@ function finishTutorialBattle(session, account, battle, clientId) {
     const damage = battle.enemyMaxHp.reduce((sum, maxHp, index) => sum
       + Math.max(0, Number(maxHp) - Math.max(0, Number(battle.enemyHp[index]))), 0);
     const campaign = campaignTemplates.get(Number(battle.campaignId));
-    const openingKey = campaign ? worldBossOpeningKey(campaign, new Date()) : '';
+    const openingKey = campaign
+      ? worldBossOpeningKey(campaign, new Date(),
+        worldBossActiveManualOpening(Number(battle.campaignId))) : '';
     const pool = worldBossPoolFor(worldBossPools, Number(battle.campaignId),
       openingKey, worldBossPoolTotalHp(battle));
     const applied = worldBossApplyDamage(pool, account.userId, damage);
@@ -32827,6 +32835,7 @@ function interactWithReleaseCampaignNode(session, account, context, node, client
 }
 
 function worldBossCampaignIsOpen(campaignId, now = new Date()) {
+  if (worldBossActiveManualOpening(campaignId, now)) return true;
   const campaign = campaignTemplates.get(Number(campaignId));
   if (!campaign || !campaign.OpenTime || !campaign.StopTime) return false;
   const serverTime = new Intl.DateTimeFormat('en-GB', {
@@ -32838,6 +32847,7 @@ function worldBossCampaignIsOpen(campaignId, now = new Date()) {
 }
 
 function worldBossCampaignState(campaignId, now = new Date()) {
+  if (worldBossActiveManualOpening(campaignId, now)) return 0;
   const campaign = campaignTemplates.get(Number(campaignId));
   if (!campaign || !campaign.OpenTime || !campaign.StopTime) return 2;
   const serverTime = new Intl.DateTimeFormat('en-GB', {
@@ -32848,6 +32858,8 @@ function worldBossCampaignState(campaignId, now = new Date()) {
 }
 
 function worldBossSecondsToNextTransition(campaignId, now = new Date()) {
+  const manual = worldBossActiveManualOpening(campaignId, now);
+  if (manual) return Math.max(0, Math.ceil((manual.stopAtMs - now.getTime()) / 1000));
   const campaign = campaignTemplates.get(Number(campaignId));
   if (!campaign) return 0;
   const state = worldBossCampaignState(campaignId, now);
@@ -32874,6 +32886,45 @@ function worldBossWaitSeconds() {
 // current opening; personal damage/history still live in gameState.
 const worldBossPools = createWorldBossPoolStore();
 const worldBossAnnouncements = createWorldBossAnnouncements();
+// Manual (admin) openings: the boss opened on demand outside its schedule
+// (POST /api/admin/world-boss/open). In-memory only, like the pools and
+// milestones — a restart ends a manual opening, and the schedule is never
+// touched.
+const worldBossManualOpenings = createWorldBossManualOpenings();
+
+function worldBossActiveManualOpening(campaignId, now = new Date()) {
+  return worldBossManualOpeningFor(worldBossManualOpenings, campaignId, now);
+}
+
+// The admin status view of one boss: scheduled state plus any active
+// manual opening. State is 1 before, 0 open, 2 after (a manual opening
+// counts as open); scheduledState is the schedule alone, for reference.
+function worldBossAdminStatus(campaignId, now = new Date()) {
+  const campaign = campaignTemplates.get(Number(campaignId));
+  if (!campaign) {
+    return {
+      campaignId: Number(campaignId) || 0,
+      name: 'Chefão Mundial',
+      openTime: null,
+      stopTime: null,
+      state: 2,
+      scheduledState: 'after',
+      secondsToNextTransition: 0,
+      manual: null,
+    };
+  }
+  return {
+    campaignId: Number(campaignId),
+    name: worldBossCampaignName(campaign),
+    openTime: String(campaign.OpenTime || ''),
+    stopTime: String(campaign.StopTime || ''),
+    state: worldBossCampaignState(campaignId, now),
+    scheduledState: worldBossScheduleState(campaign, now),
+    secondsToNextTransition: worldBossSecondsToNextTransition(campaignId, now),
+    manual: worldBossManualOpeningStatus(
+      worldBossManualOpenings, campaign, now, worldBossWaitSeconds()),
+  };
+}
 
 function worldBossLastHitGold() {
   return Math.max(0, Math.floor(Number(releaseConfig.get('WorldBoss_WarmRewardLimit'))
@@ -32902,7 +32953,8 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
     || !worldBossCampaignIsOpen(campaignId)
     || (session.localTutorialBattle && session.localTutorialBattle.state !== 'finished')) return false;
   // The boss is already dead for this opening — nothing left to fight.
-  const pool = worldBossPools.get(worldBossOpeningKey(campaign, new Date()));
+  const pool = worldBossPools.get(worldBossOpeningKey(campaign, new Date(),
+    worldBossActiveManualOpening(campaignId)));
   if (pool && pool.killed) {
     sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
       encodeMsg: `O ${worldBossCampaignName(campaign)} já foi derrotado nesta abertura. Volte na próxima!`,
@@ -32928,7 +32980,8 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
   // the old `if (session.worldBossWait) return true` answered nothing
   // and left the client wherever it was.
   const now = new Date();
-  const waitSeconds = worldBossSecondsToAttackUnlock(campaign, now, worldBossWaitSeconds());
+  const waitSeconds = worldBossSecondsToAttackUnlock(campaign, now, worldBossWaitSeconds(),
+    worldBossActiveManualOpening(campaignId, now));
   const roomPlayer = tutorialRoomPlayerPayload(account, Number(campaignId));
   // The waiting place is the boss map itself (map 5001/5003), not a
   // multiplayer room: the same scene handoff the tutorial and release
@@ -33004,7 +33057,8 @@ function startWorldBossBattle(session, account, campaignId, clientId) {
     || !worldBossCampaignIsOpen(campaignId)
     || (session.localTutorialBattle && session.localTutorialBattle.state !== 'finished')) return false;
   // The boss is already dead for this opening — no more attacks.
-  const pool = worldBossPools.get(worldBossOpeningKey(campaign, new Date()));
+  const pool = worldBossPools.get(worldBossOpeningKey(campaign, new Date(),
+    worldBossActiveManualOpening(campaignId)));
   if (pool && pool.killed) {
     sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
       encodeMsg: `O ${worldBossCampaignName(campaign)} já foi derrotado nesta abertura. Volte na próxima!`,
@@ -33069,7 +33123,8 @@ function handleWorldBossMapAction(session, packet) {
       && Number(row.CampaignId) === mapId);
     if (!node || Number(node.BattleType) !== 12 || !String(node.Heros || '').trim()) return false;
   }
-  const secondsLeft = worldBossSecondsToAttackUnlock(campaign, new Date(), worldBossWaitSeconds());
+  const secondsLeft = worldBossSecondsToAttackUnlock(campaign, new Date(), worldBossWaitSeconds(),
+    worldBossActiveManualOpening(mapId));
   if (secondsLeft > 0) {
     sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
       encodeMsg: `O ataque ao ${worldBossCampaignName(campaign)} é liberado em ${formatWorldBossMinutes(secondsLeft)}. Aguarde na sala de espera!`,
@@ -70251,6 +70306,107 @@ async function handleApi(req, res, url) {
         ...result,
       });
     }
+    // World Boss admin: the boss only opens on its fixed schedule
+    // (11:30–12:30 / 21:00–22:00 server time), so testing the entry flow
+    // outside a window was impossible without waiting for the next one.
+    // These routes open (or close) the boss on demand, exactly like a
+    // scheduled opening — same waiting place, same 5-minute server-wide
+    // attack countdown, same shared HP pool, same gold per damage and
+    // last-hit title — except the window is set by the admin call instead
+    // of the campaign's OpenTime/StopTime (server/world-boss.js manual
+    // openings). The schedule is never touched: when the manual window
+    // ends, the next scheduled opening runs exactly as configured. GET
+    // /api/admin/world-boss lists the scheduled + manual state of both
+    // bosses; POST /api/admin/world-boss/open opens one now (GET on the
+    // same path does the same, so it can be opened from a browser link);
+    // POST /api/admin/world-boss/close ends a manual opening early.
+    // Realm-level control, so there is no account/character to check —
+    // the realm proxy matches /api/admin/event-calendar.
+    if (req.method === 'GET' && url.pathname === '/api/admin/world-boss') {
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured realm.' });
+      if (targetRealmId !== REALM_ID) {
+        return proxyAdminRealmRequest(res, targetRealm,
+          `/api/admin/world-boss?realmId=${encodeURIComponent(targetRealmId)}`);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        bosses: WORLD_BOSS_CAMPAIGN_IDS.map((campaignId) => worldBossAdminStatus(campaignId)),
+      });
+    }
+    if ((req.method === 'POST' || req.method === 'GET') && url.pathname === '/api/admin/world-boss/open') {
+      const params = req.method === 'POST'
+        ? await readJson(req)
+        : Object.fromEntries(url.searchParams.entries());
+      const bossId = Number(params.bossId ?? params.campaignId ?? 5003);
+      const durationMinutes = params.durationMinutes === undefined
+        ? 60 : Number(params.durationMinutes);
+      const targetRealmId = String(params.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured realm.' });
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...openBody } = params;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/world-boss/open', openBody);
+      }
+      if (!WORLD_BOSS_CAMPAIGN_IDS.includes(bossId)) {
+        return sendJson(res, 400, {
+          error: 'Choose a World Boss: 5001 (day) or 5003 (night).',
+          bossId,
+        });
+      }
+      const campaign = campaignTemplates.get(bossId);
+      if (!campaign) {
+        return sendJson(res, 404, { error: 'That World Boss campaign is not configured.' });
+      }
+      const result = worldBossOpenManual(worldBossManualOpenings, bossId,
+        { now: new Date(), durationMinutes });
+      if (!result.ok) {
+        return sendJson(res, 400, { error: 'That boss could not be opened.', reason: result.reason });
+      }
+      addEvent('admin-world-boss-open', {
+        campaignId: bossId,
+        durationMinutes: result.opening.durationMinutes,
+        source: 'manual',
+      });
+      const status = worldBossAdminStatus(bossId);
+      return sendJson(res, 200, {
+        ok: true,
+        opened: true,
+        ...status,
+        attackUnlockAt: status.manual
+          ? new Date(status.manual.attackUnlockAtMs).toISOString() : null,
+        closesAt: status.manual ? new Date(status.manual.stopAtMs).toISOString() : null,
+        scheduleUnchanged: true,
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/world-boss/close') {
+      const body = await readJson(req);
+      const bossId = Number(body.bossId ?? body.campaignId ?? 5003);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured realm.' });
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...closeBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/world-boss/close', closeBody);
+      }
+      if (!WORLD_BOSS_CAMPAIGN_IDS.includes(bossId)) {
+        return sendJson(res, 400, {
+          error: 'Choose a World Boss: 5001 (day) or 5003 (night).',
+          bossId,
+        });
+      }
+      const wasActive = Boolean(worldBossManualOpeningFor(
+        worldBossManualOpenings, bossId, new Date()));
+      worldBossCloseManual(worldBossManualOpenings, bossId);
+      addEvent('admin-world-boss-close', { campaignId: bossId, wasActive });
+      return sendJson(res, 200, {
+        ok: true,
+        closed: wasActive,
+        ...worldBossAdminStatus(bossId),
+      });
+    }
     // Equipment (Sacred Forge + Refinement) admin: the grants API only
     // delivers new items through the mail, and a mailed item is always
     // born without Sacred Forge (mouldGrade) and without refinement lines
@@ -71476,7 +71632,7 @@ const worldBossAnnouncementTicker = setInterval(() => {
       .map((campaignId) => campaignTemplates.get(campaignId))
       .filter(Boolean);
     const due = worldBossDueAnnouncements(campaigns, new Date(),
-      worldBossWaitSeconds(), worldBossAnnouncements);
+      worldBossWaitSeconds(), worldBossAnnouncements, worldBossManualOpenings);
     for (const announcement of due) {
       broadcastWorldBossSystemAnnouncement(announcement.text);
     }
