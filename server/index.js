@@ -548,6 +548,7 @@ const {
   BATTLE_MIDDLE_ROW,
   BATTLE_FRONT_ROW,
   BATTLE_FORMATION_POSITIONS,
+  formationBattlePositions,
   isBattleFormationPosition,
 } = require('./battle-formation');
 const {
@@ -21123,18 +21124,19 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   // not one of the six Hero/Guard/Troop formation cells.
   let activeBattleSylphPosition = 0;
   const troopFormation = petState.armyFightPositions || {};
-  const troopRowCode = Number(troopFormation.pawnPos);
-  // The Barracks stores row choices as complementary codes: Front means
-  // hero=3/pawn=2, while Back means hero=2/pawn=3. The battle board's valid
-  // rows are 2/3 (back), 5/6 (middle), and 8/9 (front).
-  const frontTroopRow = troopRowCode === 2 || ![2, 3].includes(troopRowCode);
-  const preferredTroopRow = frontTroopRow ? frontSupportPositions : backSupportPositions;
-  const heroRowCode = Number(troopFormation.heroPos);
+  // The Barracks stores row choices as complementary codes: Frontal means
+  // hero=3/pawn=2, while Traseira means hero=2/pawn=3. formationBattlePositions
+  // maps them onto the battle board's two rear columns (client
+  // rolePointByPos): the middle column (2, 5, 8) is the formation's front
+  // side and the back column (3, 6, 9) is its back side. The old code
+  // treated the board's horizontal rows (2/3 top, 5/6 middle, 8/9 bottom)
+  // as front/back rows, so troops landed on the top/bottom edge ("na
+  // lateral") instead of in front of or behind the hero.
+  const formationPositions = formationBattlePositions(troopFormation);
+  const preferredTroopRow = formationPositions.troopOrder;
   const hasSavedTroopFormation = !guardOnlyBattle && !sylphExpeditionBattle
-    && [2, 3].includes(heroRowCode) && [2, 3].includes(troopRowCode)
-    && heroRowCode !== troopRowCode;
-  const preferredHeroRow = hasSavedTroopFormation
-    ? heroRowCode === 2 ? frontSupportPositions : backSupportPositions : null;
+    && formationPositions.saved;
+  const preferredHeroRow = hasSavedTroopFormation ? formationPositions.heroOrder : null;
   // The original tutorial has no troops: the hero (+ Dinah in phase 2)
   // fights alone, and the first troops only arrive when the player recruits
   // Lancers in the city (quest 52 "Preparação"). Keep troops out of tutorial
@@ -21173,11 +21175,12 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   const occupiedAllySupportPositions = new Set(activeBattleSylph && activeBattleSylphPosition
     ? [activeBattleSylphPosition] : []);
   let battleHeroPosition = isBattleFormationPosition(Number(options.heroPosition))
-    ? Number(options.heroPosition) : backSupportPositions[0];
+    ? Number(options.heroPosition) : formationPositions.heroOrder[0];
   if (!isBattleFormationPosition(Number(options.heroPosition))
     && hasSavedTroopFormation && preferredHeroRow) {
-    const preferredHeroCenter = preferredHeroRow === frontSupportPositions
-      ? frontSupportPositions[0] : backSupportPositions[0];
+    // The hero orders list the column's middle slot first, so the hero
+    // takes the middle of its column and the troops take the outer slots.
+    const preferredHeroCenter = preferredHeroRow[0];
     const candidates = [preferredHeroCenter, ...preferredHeroRow];
     battleHeroPosition = candidates.find((position) =>
       !occupiedAllySupportPositions.has(position)) || preferredHeroCenter;

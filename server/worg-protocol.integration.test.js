@@ -773,16 +773,23 @@ test('native mount initialization and Worg Lair packets use valid local protocol
     assert.equal(battle.mapTempId, 1021);
     assert.ok((battle.soldiers || []).some((soldier) => Number(soldier.side) === 2),
       'the first Worg encounter includes an enemy soldier');
-    const lancer = (battle.soldiers || []).find((soldier) => Number(soldier.side) === 1
+    const lancers = (battle.soldiers || []).filter((soldier) => Number(soldier.side) === 1
       && Number(soldier.tempId) === 10101);
-    assert.ok(lancer, 'the assigned Lancer formation appears on the player side');
-    assert.equal(Number(lancer.maxHp), 16,
-      'the Lancer formation HP applies the released conversion (323 × 10 ÷ 200)');
-    assert.equal(Number(lancer.pos), 8, 'the first troop slot uses the front row');
+    assert.equal(lancers.length, 2, 'the 10 assigned Lancers mirror into two squads');
+    // The 10 Lancers mirror into two squads of 5, so each one applies the
+    // released conversion with its own count (323 × 5 ÷ 200 = 8).
+    assert.ok(lancers.every((lancer) => Number(lancer.maxHp) === 8),
+      'each Lancer squad HP applies the released conversion (323 × 5 ÷ 200)');
+    // Frontal formation (heroPos 3, pawnPos 2): the troops take the front
+    // column's outer slots (top 2, bottom 8) and the hero takes the back
+    // column middle (6) — the panel's Frontal layout, not the old top/bottom
+    // edge. No troop stands on the hero's side.
+    assert.deepEqual(lancers.map((lancer) => Number(lancer.pos)).sort((a, b) => a - b),
+      [2, 8], 'the Frontal troops stand in the front column, top and bottom');
     const battleHero = (battle.heros || []).find((hero) => Number(hero.side) === 1
       && Number(hero.userId) === Number(account.userId));
     assert.ok(battleHero, 'the player hero stays in the battle payload');
-    assert.equal(Number(battleHero.pos), 2, 'the guardian stays in the back row behind front troops');
+    assert.equal(Number(battleHero.pos), 6, 'the hero stands in the back column middle behind the front troops');
 
     const beforeBattleResult = received.length;
     // With AFK off, the server must wait at the hero turn for a manual skill
