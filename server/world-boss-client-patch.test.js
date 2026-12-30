@@ -3,11 +3,13 @@
 // World Boss timer / chat / entry button client patch (Diego's live test,
 // 2026-12-30): the manual opening showed "Restante: 00:00:00" from the
 // start, the global announcements vanished when the chat was opened, and
-// the entry button must only appear during the 5-minute wait. The patch
-// is proven against the real bundles (4.2.1.0, the live one, and the
-// legacy 4.1.12.0): it applies, the patched bundle parses, it is
-// idempotent, it fails closed on an unrecognized bundle, and the patched
-// functions behave correctly when evaluated with fake client objects.
+// the entry button must stay open for the whole 1-hour window while the
+// boss lives (it appears when the 5-minute wait starts and disappears
+// only when the boss dies or the window ends). The patch is proven
+// against the real bundles (4.2.1.0, the live one, and the legacy
+// 4.1.12.0): it applies, the patched bundle parses, it is idempotent, it
+// fails closed on an unrecognized bundle, and the patched functions
+// behave correctly when evaluated with fake client objects.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -60,8 +62,8 @@ test('world boss client patch applies to both bundles, parses, and is idempotent
     'the 4171 handler stashes the server leftTime');
   assert.match(patched42, /this\.updateChatMsgList\(\)\}/,
     'OnShowWind rebuilds the chat list');
-  assert.match(patched42, /3==this\.state\?this\.openStatusTxt\.visible=!0/,
-    'state 3 (open, released) shows the status without the button');
+  assert.match(patched42, /\(0==this\.state\|\|3==this\.state\)&&\(this\.openStatusTxt\.visible=!1/,
+    'states 0 and 3 (open, wait or released with the boss alive) show the entry button');
   assert.match(patched42, /0==this\.state\|\|3==this\.state\?B\.Instance\.GetTranslation\("yishi\.datas\.templates\.stateValue01"\)/,
     'state 3 reads as "Abrir"');
 
@@ -72,8 +74,8 @@ test('world boss client patch applies to both bundles, parses, and is idempotent
     'serving the already patched legacy bundle is idempotent');
   assert.match(patchedLegacy, /__wbLeft=\{left:e\.leftTime,at:/,
     'the legacy 4171 handler stashes the server leftTime');
-  assert.match(patchedLegacy, /3==this\.state\?this\.openStatusTxt\.visible=!0/,
-    'the legacy panel gates the button for state 3 too');
+  assert.match(patchedLegacy, /\(0==this\.state\|\|3==this\.state\)&&\(this\.openStatusTxt\.visible=!1/,
+    'the legacy panel shows the button for state 3 too');
 });
 
 test('world boss client patch fails closed for an unrecognized bundle', () => {
@@ -215,7 +217,10 @@ test('world boss chat: opening the chat rebuilds the message list from history',
   assert.equal(rebuilds, 1, 'opening the chat rebuilds the message list');
 });
 
-// --- Button: state 3 shows the status without the entry button.
+// --- Button: state 3 (open, attack released, boss alive) shows the
+// entry button exactly like state 0 — the button stays open for the
+// whole 1-hour window while the boss lives, and only disappears when
+// the boss dies (server sends state 2) or the window ends.
 
 function makePanelFakes(bundle42) {
   const a = { gray() {}, normal() {} };
@@ -248,7 +253,7 @@ function makePanelItem(state, stateValue) {
   };
 }
 
-test('world boss button: state 0 shows the button, state 3 hides it, state 1/2 keep their labels', () => {
+test('world boss button: state 0 and state 3 show the button, state 1/2 keep their labels', () => {
   const patched = patchWorldBossClientBundle42(fs.readFileSync(BUNDLE_42, 'utf8'));
   const f = makePanelFakes(patched);
   const open = makePanelItem(0, 'yishi.datas.templates.stateValue01');
@@ -259,12 +264,10 @@ test('world boss button: state 0 shows the button, state 3 hides it, state 1/2 k
 
   const released = makePanelItem(3, 'yishi.datas.templates.stateValue01');
   f.updateState.call(released);
-  assert.equal(released.btnChallenge.visible, false,
-    'state 3 (open, attack released): the entry button is hidden');
-  assert.equal(released.effect.visible, false, 'state 3: no glow');
-  assert.equal(released.openStatusTxt.visible, true, 'state 3: the status text shows');
-  assert.equal(released.openStatusTxt.text, 'yishi.datas.templates.stateValue01',
-    'state 3: the status reads "Abrir"');
+  assert.equal(released.btnChallenge.visible, true,
+    'state 3 (open, attack released, boss alive): the entry button shows — late entry works');
+  assert.equal(released.effect.visible, true, 'state 3: the glow shows');
+  assert.equal(released.openStatusTxt.visible, false, 'state 3: no status text');
 
   const before = makePanelItem(1, 'yishi.datas.templates.stateValue02');
   f.updateState.call(before);

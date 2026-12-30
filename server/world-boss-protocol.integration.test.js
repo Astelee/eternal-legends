@@ -296,13 +296,16 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
   const goldBefore = Number(readAccount(server.databasePath, userId).gold || 0);
 
   const client = new Client('world-boss', server.port);
+  let waiter = null;
   try {
     await client.connect(userId);
 
     // The panel state (8271 → 4182) at 11:36: the morning boss is open
     // but the attack is already released (11:35), so it reads state 3 —
-    // open, no entry button (Diego's rule, 2026-12-30) — and the evening
-    // boss has not opened yet today (state 1, before).
+    // open, attack released, boss alive: the entry button shows for the
+    // whole window while the boss lives (Diego's rule, 2026-12-30
+    // ~20:19 -03) — and the evening boss has not opened yet today
+    // (state 1, before).
     const stateAt = client.received.length;
     client.send(8271, gameProto.player.LoginReqMsg, { playerId: userId });
     await client.waitFor('world boss state (4182)',
@@ -312,7 +315,7 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     const morning = statePacket.worldBossInfo.find((entry) => Number(entry.campaignId) === 5001);
     const evening = statePacket.worldBossInfo.find((entry) => Number(entry.campaignId) === 5003);
     assert.ok(morning, 'state packet lists the morning boss');
-    assert.equal(Number(morning.state), 3, 'morning boss: open, attack released (state 3)');
+    assert.equal(Number(morning.state), 3, 'morning boss: open, attack released, boss alive (state 3)');
     assert.ok(evening, 'state packet lists the evening boss');
     assert.equal(Number(evening.state), 1, 'evening boss: before its window (state 1)');
 
@@ -372,6 +375,19 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     await sleep(2000);
     assert.equal(client.count(134, sceneAt), 0,
       'scene-state report (5035 state 4) sends no orphan recovery (134)');
+    // A second player waits in the waiting place without fighting: when
+    // the boss dies he must be thrown out too (Diego's rule, 2026-12-30
+    // ~20:19 -03: "caso matem todos são jogados para fora").
+    const waiterUserId = await seedWorldBossArcher(server.baseUrl, server.databasePath,
+      `world-boss-waiter-${Date.now()}`);
+    waiter = new Client('world-boss-waiter', server.port);
+    await waiter.connect(waiterUserId);
+    const waiterEnterAt = waiter.received.length;
+    waiter.send(8258, gameProto.worldmap.WorldBossMsg, { param1: 5001 });
+    await waiter.waitFor('waiter enters the waiting place (127)',
+      () => nodeIds(waiter, waiterEnterAt).length > 0, 20000);
+    assert.ok(nodeIds(waiter, waiterEnterAt).includes(500102),
+      'the waiter stands in the waiting place with the boss node');
     // The client reports its battle assets loaded (10007) before the first
     // turn fires; without it the battle stays in "loading" forever.
     const startBattle = async (from) => {
@@ -439,7 +455,27 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     const history = (after.worldBossHistory && after.worldBossHistory['5001']) || {};
     assert.ok(Number(history.attempts) >= 1, 'world boss history records the attempts');
     assert.ok(Number(history.damage) > 0, 'world boss history records the damage');
+
+    // The boss is dead: everyone standing in the waiting place is
+    // thrown out — the killer and the waiter alike — and the panel
+    // button disappears (Diego's rule, 2026-12-30 ~20:19 -03). The
+    // ejection is the CampaignExitMsg (22), the same ack the client
+    // gets when it presses the Back button itself.
+    await client.waitFor('killer ejected from the boss map (22)',
+      () => client.count(22) > 0, 20000);
+    await waiter.waitFor('waiter ejected from the boss map (22)',
+      () => waiter.count(22) > 0, 20000);
+    const deadStateAt = client.received.length;
+    client.send(8271, gameProto.player.LoginReqMsg, { playerId: userId });
+    await client.waitFor('world boss state after the kill (4182)',
+      () => client.findSince(deadStateAt, 4182), 20000);
+    const deadState = gameProto.campaign.WorldBossStateMsg
+      .decode(client.findSince(deadStateAt, 4182).body);
+    const deadMorning = deadState.worldBossInfo.find((entry) => Number(entry.campaignId) === 5001);
+    assert.ok(deadMorning, 'state packet lists the morning boss after the kill');
+    assert.equal(Number(deadMorning.state), 2, 'boss dead: the panel reads state 2 (button gone)');
   } finally {
     client.disconnect();
+    if (waiter) waiter.disconnect();
   }
 });

@@ -198,14 +198,14 @@ test('world boss announcement texts are in pt-BR and name the boss', () => {
   assert.equal(WORLD_BOSS_CAMPAIGN_IDS.length, 2);
 });
 
-test('world boss panel state: 1 before, 0 in the wait, 3 once the attack is released, 2 after (Diego 2026-12-30)', () => {
+test('world boss panel state: 1 before, 0 in the wait, 3 once the attack is released, 2 after or when the boss is dead (Diego 2026-12-30)', () => {
   // Morning window 11:30–12:30, attack released at 11:35 (5-minute wait).
   assert.equal(worldBossPanelState(bloodfang, at(11, 29)), 1, 'before the window');
   assert.equal(worldBossPanelState(bloodfang, at(11, 30)), 0, 'opens: in the wait');
   assert.equal(worldBossPanelState(bloodfang, at(11, 34)), 0, 'one minute before the release');
-  assert.equal(worldBossPanelState(bloodfang, at(11, 35)), 3, 'released: open, no button');
-  assert.equal(worldBossPanelState(bloodfang, at(12, 0)), 3, 'mid-window, released');
-  assert.equal(worldBossPanelState(bloodfang, at(12, 30)), 3, 'last minute of the window');
+  assert.equal(worldBossPanelState(bloodfang, at(11, 35)), 3, 'released: open, button shows while the boss lives');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 0)), 3, 'mid-window, released, boss alive');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 30)), 3, 'last minute of the window, boss alive');
   assert.equal(worldBossPanelState(bloodfang, at(12, 31)), 2, 'after the window');
   // Evening window 21:00–22:00, attack released at 21:05.
   assert.equal(worldBossPanelState(bloodfangEvening, at(20, 59)), 1);
@@ -214,4 +214,14 @@ test('world boss panel state: 1 before, 0 in the wait, 3 once the attack is rele
   assert.equal(worldBossPanelState(bloodfangEvening, at(22, 1)), 2);
   // A campaign with no schedule reads as after.
   assert.equal(worldBossPanelState({ CampaignId: 5002 }, at(11, 30)), 2);
+  // Boss dead for this opening: the button disappears (state 2) even
+  // inside the window — in the wait and after the release alike — and a
+  // pool that is not killed changes nothing.
+  const killedPool = { killed: true };
+  assert.equal(worldBossPanelState(bloodfang, at(11, 32), 300, null, killedPool), 2,
+    'boss dead during the wait: no button');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 0), 300, null, killedPool), 2,
+    'boss dead after the release: no button');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 0), 300, null, { killed: false }), 3,
+    'boss alive: state 3 stands');
 });

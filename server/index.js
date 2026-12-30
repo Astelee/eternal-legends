@@ -25486,6 +25486,12 @@ function finishTutorialBattle(session, account, battle, clientId) {
         titleId: titleGranted ? Number(titleGranted.TemplateId) : 0,
         goldEarned: goldGranted,
       });
+      // The boss is dead: everyone still standing in the waiting place is
+      // thrown out (Diego's rule, 2026-12-30 ~20:19 -03) and the panel
+      // button disappears (worldBossPanelState reads pool.killed → 2).
+      // This runs after the last-hit gold/title/report above, so the
+      // killer keeps the rewards.
+      ejectWorldBossMapPlayers(Number(battle.campaignId));
     }
   } else if (victory && !isSylphAwakeningChallenge
     && (isReleaseCampaignBattle || isSpireDungeonBattle) && releaseContext) {
@@ -32873,18 +32879,22 @@ function worldBossSecondsToNextTransition(campaignId, now = new Date()) {
   return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 1000));
 }
 
-// Panel state for the World Boss list (4182, the 8271 response): 0 only
-// while the boss is in its 5-minute attack wait (Diego's rule, 2026-12-30
-// — the entry button only appears during the wait); 3 once the attack is
-// released (open, but the button is hidden by the client patch); 1 before
-// the window, 2 after. The admin status keeps the schedule state
-// (worldBossCampaignState), which is unchanged, and entry (8258) is still
-// accepted for the whole window — only the button is gated.
+// Panel state for the World Boss list (4182, the 8271 response): 0 while
+// the boss is in its 5-minute attack wait, 3 once the attack is released
+// AND the boss is still alive (the entry button shows in both — Diego's
+// rule, 2026-12-30 ~20:19 -03: the button appears when the wait starts
+// and stays open for the whole 1-hour window while the boss lives); 1
+// before the window, 2 after the window OR when the boss is dead for this
+// opening (the button disappears). The admin status keeps the schedule
+// state (worldBossCampaignState), which is unchanged, and entry (8258) is
+// still accepted for the whole window while the boss lives — only the
+// button is gated.
 function worldBossListState(campaignId, now = new Date()) {
   const campaign = campaignTemplates.get(Number(campaignId));
   if (!campaign) return 2;
-  return worldBossPanelState(campaign, now, worldBossWaitSeconds(),
-    worldBossActiveManualOpening(campaignId, now));
+  const manual = worldBossActiveManualOpening(campaignId, now);
+  const pool = worldBossPools.get(worldBossOpeningKey(campaign, now, manual));
+  return worldBossPanelState(campaign, now, worldBossWaitSeconds(), manual, pool);
 }
 
 // World Boss waiting room (original flow): the player enters a room and waits
@@ -32958,6 +32968,57 @@ function clearWorldBossWait(session) {
     session.worldBossWaitTimer = null;
   }
   if (session) session.worldBossWait = null;
+}
+
+// Eject every player standing in a World Boss waiting place when the boss
+// dies (Diego's rule, 2026-12-30 ~20:19 -03: "caso matem todos são
+// jogados para fora e o botão some"). The kill is settled in the
+// battle-result handler below, after the last-hit gold/title/report were
+// sent — the ejection is the last step of the kill. Each ejected session
+// gets the same CampaignExitMsg (22) the client receives when it presses
+// the Back button (5120) itself, so the client closes the boss map and
+// returns to the city; the session map state is cleared the same way.
+// A session caught mid-fight has its battle abandoned and cleared, so it
+// cannot dangle — and cannot block a later entry, since the entry guard
+// refuses any non-'finished' battle. Returns how many players were
+// ejected.
+function ejectWorldBossMapPlayers(campaignId) {
+  const id = Number(campaignId) || 0;
+  let ejected = 0;
+  for (const session of activeGameSessions) {
+    if (!session || !session.socket || session.socket.destroyed
+      || !Number(session.userId)
+      || Number(session.localWorldBossMapId) !== id) continue;
+    const userId = Number(session.userId);
+    const battle = session.localTutorialBattle;
+    if (battle && battle.state === 'active') {
+      battle.state = 'abandoned';
+      battle.actionPending = false;
+      if (battle.turnTimer) {
+        clearTimeout(battle.turnTimer);
+        battle.turnTimer = null;
+      }
+    }
+    clearWorldBossWait(session);
+    session.localWorldBossMapId = null;
+    session.localTutorialMapId = null;
+    session.localTutorialTargetNodeId = null;
+    session.localTutorialBattle = null;
+    sendGamePacket(session, 22, gameProto.campaign.CampaignExitMsg, {
+      result: 1,
+      playerId: userId,
+      armyId: userId,
+      serverName: REALM_NAME,
+      userIds: [userId],
+    }, 0);
+    addEvent('world-boss-ejected', {
+      userId,
+      campaignId: id,
+      source: 'boss-killed',
+    });
+    ejected += 1;
+  }
+  return ejected;
 }
 
 function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {

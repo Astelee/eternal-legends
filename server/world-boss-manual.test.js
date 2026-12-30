@@ -193,7 +193,7 @@ test('manual open: status view carries the unlock and close instants', () => {
   assert.equal(later.secondsToClose, 3360);
 });
 
-test('manual open: panel state is 0 in the wait and 3 once the attack is released', () => {
+test('manual open: panel state is 0 in the wait, 3 once the attack is released, 2 when the boss is dead', () => {
   const openings = createWorldBossManualOpenings();
   worldBossOpenManual(openings, 5003, { now: at(22, 24) });
   const manual = worldBossManualOpeningFor(openings, 5003, at(22, 24));
@@ -201,8 +201,12 @@ test('manual open: panel state is 0 in the wait and 3 once the attack is release
     'manual opening, in the wait: the entry button shows');
   assert.equal(worldBossPanelState(bloodfangEvening, at(22, 28), 300, manual), 0);
   assert.equal(worldBossPanelState(bloodfangEvening, at(22, 29), 300, manual), 3,
-    'manual opening, attack released: open, no button');
+    'manual opening, attack released: open, button stays while the boss lives');
   assert.equal(worldBossPanelState(bloodfangEvening, at(22, 40), 300, manual), 3);
+  // Boss dead for this opening: the button disappears even inside the
+  // manual window.
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 40), 300, manual, { killed: true }), 2,
+    'manual opening, boss dead: no button');
   // Once the manual window ends the schedule takes over (after).
   assert.equal(worldBossPanelState(bloodfangEvening, at(23, 25), 300,
     worldBossManualOpeningFor(openings, 5003, at(23, 25))), 2);

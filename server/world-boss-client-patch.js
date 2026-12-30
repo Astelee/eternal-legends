@@ -39,17 +39,21 @@
 //    (updateChatMsgList() with no argument rebuilds and scrolls to the
 //    bottom).
 //
-// 3. Entry button only during the 5-minute wait (Diego's rule,
-//    2026-12-30: "o botão do chefão só pode aparecer nos últimos 5
-//    minutos que e a espera"). The server now sends a panel state in
-//    the 4182 WorldBossStateMsg (8271 response): 0 while the boss is in
-//    its wait, 3 once the attack is released (open, no button), 1
-//    before, 2 after (worldBossPanelState in server/world-boss.js).
-//    This patch renders state 3 with the "Abrir" label but without
-//    btnChallenge/effect. Entry itself (8258) is unchanged and still
-//    accepted for the whole window — only the button is gated, so a
-//    player who did not enter during the wait has no UI path in after
-//    the release (flagged in the deploy report).
+// 3. Entry button open for the whole window while the boss lives
+// (Diego's rule, 2026-12-30 ~20:19 -03, reconciled with the earlier
+// "button only in the last 5 minutes" rule): the button appears when the
+// 5-minute wait starts (at the opening) and STAYS open for the whole
+// 1-hour window while the boss is alive — a late player can still enter
+// after the release. When the boss dies the server sends state 2
+// (worldBossPanelState reads pool.killed) and the button disappears;
+// the window ending does the same. The server now sends a panel state
+// in the 4182 WorldBossStateMsg (8271 response): 0 while the boss is in
+// its wait, 3 once the attack is released and the boss is still alive,
+// 1 before, 2 after the window or when the boss is dead
+// (worldBossPanelState in server/world-boss.js). This patch renders
+// state 3 with the entry button, exactly like state 0. Entry itself
+// (8258) is unchanged and still accepted for the whole window while the
+// boss lives — only the button is gated.
 //
 // The 4.2 and legacy bundles share updateState/stateValue byte for byte
 // but differ in the timer/chat/load-handler identifiers, so there are
@@ -71,10 +75,13 @@ function replaceOnce(contents, needle, replacement, label) {
 
 // WorldBossItem.updateState tail: state 0 shows the entry button,
 // state 1 shows "Abertura em Breve" + the buy state, state 2 shows
-// "Terminou". State 3 (open, attack released) shows the status text
-// ("Abrir", via the stateValue patch below) but no button and no glow.
+// "Terminou". State 3 (open, attack released, boss alive) shows the
+// entry button exactly like state 0 — the button stays open for the
+// whole 1-hour window while the boss lives (Diego's rule, 2026-12-30
+// ~20:19 -03). When the boss dies the server sends state 2, so the
+// button disappears with it.
 const UPDATE_STATE_TAIL = String.raw`2==this.state?this.openStatusTxt.visible=!0:1==this.state?(this.openStatusTxt.visible=!0,this.updateBuyState()):0==this.state&&(this.openStatusTxt.visible=!1,a.normal(this.typeLoad1.displayObject),this.btnChallenge.visible=!0,this.effect.visible=!0,this.mutTxt.text=this.playerInfo.multiple+"%",this.c3.selectedIndex=this.playerInfo.multiple>100?1:0)}`;
-const UPDATE_STATE_TAIL_PATCHED = String.raw`2==this.state?this.openStatusTxt.visible=!0:1==this.state?(this.openStatusTxt.visible=!0,this.updateBuyState()):3==this.state?this.openStatusTxt.visible=!0:0==this.state&&(this.openStatusTxt.visible=!1,a.normal(this.typeLoad1.displayObject),this.btnChallenge.visible=!0,this.effect.visible=!0,this.mutTxt.text=this.playerInfo.multiple+"%",this.c3.selectedIndex=this.playerInfo.multiple>100?1:0)}`;
+const UPDATE_STATE_TAIL_PATCHED = String.raw`2==this.state?this.openStatusTxt.visible=!0:1==this.state?(this.openStatusTxt.visible=!0,this.updateBuyState()):(0==this.state||3==this.state)&&(this.openStatusTxt.visible=!1,a.normal(this.typeLoad1.displayObject),this.btnChallenge.visible=!0,this.effect.visible=!0,this.mutTxt.text=this.playerInfo.multiple+"%",this.c3.selectedIndex=this.playerInfo.multiple>100?1:0)}`;
 
 // Campaign template stateValue getter: state 3 reads as "Abrir" (the
 // boss is open), the same label as state 0. Without this the status

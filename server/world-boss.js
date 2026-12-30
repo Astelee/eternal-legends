@@ -407,17 +407,23 @@ function worldBossLastHitTitleRow(campaignId, appellRows) {
 }
 
 // Panel state for the World Boss list (4182, the 8271 response): 1 before
-// the window, 0 open AND still in the 5-minute attack wait, 3 open but the
-// attack is already released, 2 after the window. Diego's rule
-// (2026-12-30): the entry button only appears during the wait — after the
-// release the panel shows the boss as open (state 3, rendered by the
-// client patch in world-boss-client-patch.js with the "Abrir" label but
-// without the button) so a late player is not told the boss is "coming
-// soon". Entry itself (8258) is unchanged and still accepted for the
-// whole window; only the button is gated.
-function worldBossPanelState(campaign, now = new Date(), waitSeconds = 300, manual = null) {
+// the window, 0 open AND still in the 5-minute attack wait, 3 open with the
+// attack released AND the boss still alive, 2 after the window OR when the
+// boss is dead for this opening (pool.killed). Diego's rule (2026-12-30
+// ~20:19 -03, reconciled with the earlier "button only in the last 5
+// minutes" rule): the entry button appears when the 5-minute wait starts
+// (at the opening) and STAYS open for the whole 1-hour window while the
+// boss lives — a late player can still enter after the release. When the
+// boss dies everyone inside is ejected (see ejectWorldBossMapPlayers in
+// server/index.js) and the button disappears (state 2, "Terminou"). Entry
+// itself (8258) is unchanged and still accepted for the whole window
+// while the boss lives; only the button is gated. The client patch in
+// world-boss-client-patch.js renders state 3 with the entry button, like
+// state 0.
+function worldBossPanelState(campaign, now = new Date(), waitSeconds = 300, manual = null, pool = null) {
   const state = worldBossScheduleState(campaign, now, manual);
   if (state !== 'open') return state === 'before' ? 1 : 2;
+  if (pool && pool.killed) return 2;
   return worldBossSecondsToAttackUnlock(campaign, now, waitSeconds, manual) > 0 ? 0 : 3;
 }
 
