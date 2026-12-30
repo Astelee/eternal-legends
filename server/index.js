@@ -466,6 +466,10 @@ const {
   adminMaxAstrology,
 } = require('./admin-astrology');
 const {
+  adminBattleProtectionSummary,
+  adminMaxBattleProtection,
+} = require('./admin-battle-protection');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -65438,6 +65442,102 @@ async function handleApi(req, res, url) {
           stargazingResponse(account.gameState, 0, stargazingMapRows, stargazingFormationRows), 0);
         sendPlayerInfo(liveSession, account, 0);
         sendHeroInfo(liveSession, account, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+      });
+    }
+    // Battle Protection (Proteção de Batalha) admin: the in-game flow
+    // opens one grid and sockets one crystal at a time, and the
+    // type-2 grids need Kingdom Marks to open — bringing all seven
+    // grids to the best (level 12) crystal in every socket that way
+    // would take crystals the player does not have. These routes use
+    // the battle-guard system's own rules
+    // (server/admin-battle-protection.js) and the same admin gate as
+    // every other /api/admin/* route above (loopback or
+    // ?adminToken=/Bearer). They open all seven grids and socket the
+    // level-12 crystal in every socket — 3 x ReduceResi 880 in the
+    // type-1 grid and every element at 1050 across the six type-2
+    // grids. Nothing is consumed. The active Sylph's RES reduction,
+    // the other half of the Battle Protection total, is already at its
+    // ceiling because the pets are maxed.
+    if (req.method === 'GET' && url.pathname === '/api/admin/battle-protection') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/battle-protection?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminBattleProtectionSummary(account, sylphOptions(account)),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/battle-protection') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...battleProtectionBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/battle-protection', battleProtectionBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-all') {
+        result = adminMaxBattleProtection(account, sylphOptions(account));
+      } else {
+        return sendJson(res, 400, { error: 'Choose a battle-protection action: max-all.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'battle-protection-crystal-missing': 'A level-12 resistance crystal is missing from the bundled item table. Nothing was changed.',
+          'battle-protection-crystal-invalid': 'A level-12 resistance crystal does not fit its grid. Nothing was changed.',
+          'battle-protection-crystal-duplicate': 'Two crystals of the same element would land in one grid. Nothing was changed.',
+        })[result.reason] || 'The battle-protection change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-battle-protection', {
+        userId: account.userId,
+        action,
+        maxed: result.maxed.length,
+        alreadyMax: result.alreadyMax.length,
+      });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendBattleGuardInfo(liveSession, account);
+        sendPlayerInfo(liveSession, account, 0);
       }
       return sendJson(res, 200, {
         ok: true,

@@ -700,6 +700,7 @@ module.exports = {
   normalizeRuneGemBag,
   nextRuneBagPosition,
   resolveRuneGems,
+  returnRuneGemToInventory,
   runeEnergyConfig,
   runeEnergySnapshot,
   runeGemFeatureOpenLevel,

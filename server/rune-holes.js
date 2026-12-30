@@ -374,6 +374,8 @@ module.exports = {
   playerBagItemCount,
   repairPendingRuneHoleEffects,
   runeGemProperties,
+  runeHoleActivationMap,
   runeHoleBonuses,
   runeHoleInfoSnapshot,
+  validRuneHoleSkills,
 };
