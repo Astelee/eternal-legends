@@ -27343,21 +27343,14 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           // strike skill the base is the strike's damage.
           status.damagePerTick = Math.max(1, Math.floor(
             (Number(targetDamage?.damageValue) || 0) * (Number(template.ValuePercent) || 0) / 100));
-          // God-skill DoTs (Burn 704102 VP40, Blight 744102 VP140)
-          // promise a percent of magic damage per action, not the full
-          // hit: the tick was the whole strike damage (~3.75x the
-          // described 40% for a 200% skill). Corrected narrowly for god
-          // skills (TemplateId 7010000-7070000), mirroring the
-          // marriage-bleed correction in tutorialBattleAttack, which uses
-          // the same shape (baseAttack x percent). The base attack rides
-          // in options from the battle loop; without it the general
-          // ValuePercent rule above stands, so talent and non-god skills
-          // are untouched.
-          if (Number(skillId) >= 7010000 && Number(skillId) < 7070000
-            && Number(template.ValuePercent) > 0 && Number(options.baseAttack) > 0) {
-            status.damagePerTick = Math.max(1,
-              Math.floor(Number(options.baseAttack) * Number(template.ValuePercent) / 100));
-          }
+          // P6: the god-skill baseAttack override that used to sit here
+          // (tick = baseAttack x ValuePercent for TemplateId 7010000–
+          // 7070000) is gone — it made the tick BIGGER than the hit that
+          // applied it whenever the hit was resisted (Scarlett: tick
+          // 162,418 = 40% of baseAttack 406,045 vs the applying hit
+          // 135,395, 78% resisted). The general rule above stands for
+          // every skill: the tick is ValuePercent% of the damage the
+          // strike actually dealt.
         }
         if (attackType === 501) {
           status.remainingTriggers = validCount;
@@ -28286,7 +28279,14 @@ function tutorialBattleAttack(
   const skillDescription = tutorialBattleSkillDescription(skill);
   const isSylphSkill = (isHero || isSylph || Boolean(sylphArenaEnemyDriver))
     && !heroRune && !isMorphRequest && !isUnMorphRequest
-    && (Boolean(battle.isSylphAwakened)
+    && (Boolean(battle.isSylphAwakened
+      // While morphed, only the pet's own skills are sylph skills — the
+      // list the morph bar shows (battle.sylphSkillIds, from the hero's
+      // changeSkillId). The old code treated EVERY skill as a sylph skill
+      // while morphed, so the hero's own basic attack and class skills
+      // used the pet's raw physical attack (20,936) instead of the hero's
+      // sheet attack — the "1010" the video shows on the boss.
+      && (Array.isArray(battle.sylphSkillIds) ? battle.sylphSkillIds : []).includes(skillId))
       || Boolean(sylphPetDriver && (sylphExpeditionDriverActiveSkillIds.includes(skillId)
         || Number(skillTemplates.get(skillId)?.MasterType) === 200)));
   const isMarriageSkill = isMarriageSkillRequest && skillId === requestedSkill;
@@ -30874,6 +30874,14 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
           skillIds: Array.isArray(pet.skillId) ? [...pet.skillId] : [],
           activeSkillIds: Array.isArray(pet.skillId) ? [...pet.skillId] : [],
           learnedSkillIds: Array.isArray(pet.changeSkillId) ? [...pet.changeSkillId] : [],
+          // The pet's learned (change) skills: tutorialBattleAttack reads
+          // `sylphPetDriver.changeSkillId` to recognise a sylph skill, and
+          // the battle actor IS the driver on the pet's own turn. Without
+          // this field the pet's own Thunder Kiss / Judgement / ... never
+          // matched, so they fell back to the pet's raw physical attack
+          // (20,936) instead of its magic attack — the pet's skills hit
+          // less than the hero's basic attack.
+          changeSkillId: Array.isArray(pet.changeSkillId) ? [...pet.changeSkillId] : [],
           // The pet's innate active skills (followSkills, e.g. Thor's
           // 720101 Choque and 721101 Cadeia de Raios) are UseWay 1 and
           // belong in the pet's castable list too — they were never
