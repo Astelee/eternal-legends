@@ -8,6 +8,13 @@ const path = require('node:path');
 const {
   KING_TOWER_CAMPAIGN_IDS,
   KING_TOWER_SHADOW_SOUL_TEMPLATE_ID,
+  KING_TOWER_ROOM_ENTRY,
+  KING_TOWER_FORMATION_POSITIONS,
+  KING_TOWER_CONFIRM_TITLE,
+  KING_TOWER_CONFIRM_BODY,
+  KING_TOWER_CONFIRM_DECLINE_COOLDOWN_MS,
+  KING_TOWER_CONFIRM_RESPAWN_QUIET_MS,
+  KING_TOWER_CONFIRM_PENDING_TTL_MS,
   isKingTowerCampaign,
   kingTowerDifficulty,
   kingTowerPreviousCampaign,
@@ -17,6 +24,7 @@ const {
   kingTowerBossNodes,
   kingTowerBotTrioForDifficulty,
   kingTowerTrioFromCandidates,
+  kingTowerFormationOrder,
   kingTowerBotDefender,
   kingTowerRoomEntryPosition,
   kingTowerState,
@@ -135,6 +143,59 @@ test('Room entrance is the shared scene entry node, not the NPC position', () =>
   }
   assert.equal(kingTowerRoomEntryPosition([], [], 8200), null);
   assert.equal(kingTowerRoomEntryPosition(mapRows, [], 8200), null);
+  // The room-entrance constant is the same spot the boss NPC is presented at.
+  assert.deepEqual({ ...KING_TOWER_ROOM_ENTRY }, { x: 1169, y: 1051 });
+});
+
+test('Trio formation: Warrior front-center, Archer and Mage at the back ends', () => {
+  // Board positions (enemy side, rolePointByPos): front-center 4,
+  // back-top 3, back-bottom 9 — 1 in front in the center, 2 behind, one
+  // at each end. The shipped default ([5, 6, 2]) clusters the trio in
+  // the middle column instead.
+  assert.deepEqual([...KING_TOWER_FORMATION_POSITIONS], [4, 3, 9]);
+  for (const difficulty of [1, 2, 3, 4]) {
+    const trio = kingTowerBotTrioForDifficulty(bossRows, difficulty);
+    // Weakest first in the raw trio: Mage, Archer, Warrior.
+    assert.deepEqual(trio.map((defender) => defender.job), [3, 2, 1]);
+    const ordered = kingTowerFormationOrder(trio);
+    assert.equal(ordered.length, 3);
+    // The Warrior (Job 1, the tank — also the strongest bot in every
+    // trio) takes the front-center slot; the Archer and the Mage take
+    // the back ends, in Job order.
+    assert.deepEqual(ordered.map((defender) => defender.job), [1, 2, 3]);
+    assert.equal(ordered[0], trio[2]);
+    assert.equal(ordered[1], trio[1]);
+    assert.equal(ordered[2], trio[0]);
+    // All three defenders are kept, and the input is not mutated.
+    assert.deepEqual([...ordered].sort((a, b) => a.strength - b.strength), trio);
+    assert.deepEqual(trio.map((defender) => defender.job), [3, 2, 1]);
+  }
+  // Without a Warrior the strongest defender takes the front-center slot;
+  // the back ends keep Job order, strongest first on a Job tie.
+  const noWarrior = kingTowerFormationOrder([
+    { job: 3, strength: 100 },
+    { job: 2, strength: 300 },
+    { job: 3, strength: 200 },
+  ]);
+  assert.deepEqual(noWarrior.map((defender) => defender.strength), [300, 200, 100]);
+  // Real-player trios order the same way (Warrior front, rest by Job).
+  const players = kingTowerFormationOrder([
+    { kind: 'player', job: 2, strength: 5000 },
+    { kind: 'player', job: 1, strength: 4000 },
+    { kind: 'player', job: 3, strength: 6000 },
+  ]);
+  assert.deepEqual(players.map((defender) => defender.job), [1, 2, 3]);
+  assert.deepEqual(kingTowerFormationOrder([]), []);
+  assert.deepEqual(kingTowerFormationOrder(null), []);
+});
+
+test('Challenge confirmation dialogue matches the original greeting', () => {
+  assert.equal(KING_TOWER_CONFIRM_TITLE, 'Torre dos Reis');
+  assert.equal(KING_TOWER_CONFIRM_BODY,
+    'Aventureiro destemido! Bem-vindo à Torre dos Reis. Já cuidou de todos os preparativos?');
+  assert.ok(KING_TOWER_CONFIRM_DECLINE_COOLDOWN_MS > 0);
+  assert.ok(KING_TOWER_CONFIRM_RESPAWN_QUIET_MS > 0);
+  assert.ok(KING_TOWER_CONFIRM_PENDING_TTL_MS > KING_TOWER_CONFIRM_DECLINE_COOLDOWN_MS);
 });
 
 test('Real players take trio slots; bots fill the rest', () => {

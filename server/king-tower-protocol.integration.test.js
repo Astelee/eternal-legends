@@ -1,13 +1,19 @@
 'use strict';
 
 // King Tower (Torre dos Reis) end-to-end: enter Easy, see exactly one boss
-// NPC (the 5 stacked floors are the reported bug), fight the floor-1 bot
-// TRIO (3 defenders, one of each class, at once), win the Shadow Soul
-// reward straight to the bag (one chest per floor, no chest on the ground),
-// respawn at the room entrance after the floor, and see floor 2 unlock.
-// Also covers the difficulty gate (Normal needs Easy cleared first) and the
+// NPC (the 5 stacked floors are the reported bug) standing at the room
+// entrance, reach it and get the challenge confirmation dialog (no fight
+// starts on arrival), confirm and fight the floor-1 bot TRIO (3 defenders,
+// one of each class, at once, in formation: Warrior front-center, Archer
+// and Mage at the back ends), win the Shadow Soul reward straight to the
+// bag (one chest per floor, no chest on the ground), respawn at the room
+// entrance after the floor, and see floor 2 unlock.
+// Also covers the difficulty gate (Normal needs Easy cleared first), the
 // "sem ganhos" (no-gains) run: a fresh entry after the day's reward attempt
-// is used clears floors but pays no reward.
+// is used clears floors but pays no reward, the decline path (Cancel opens
+// no fight and the dialog stays quiet briefly), and the room pull (a second
+// player standing in the same tower room is pulled into the fight when the
+// first player confirms).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -239,6 +245,53 @@ function nodeIds(packets) {
     .map((node) => Number(node.nodeId));
 }
 
+function nodePayloads(packets) {
+  return packets.filter((packet) => packet.code === 127)
+    .flatMap((packet) => gameProto.campaign.CampaignNodeListMsg.decode(packet.body).node);
+}
+
+// Reach a tower floor's NPC and confirm its challenge dialog. No fight
+// starts on arrival: the server first sends the CampaignConfirmMsg (5033,
+// type 0, "Aventureiro destemido!...") and only the player's Confirm
+// (5033, paraBool1=true) starts the battle. Returns the decoded
+// BattlePrepareMsg (157) of the confirmed fight.
+async function confirmAndStartFloor(client, userId, nodeId, before) {
+  // Walk to the room entrance, where the boss NPC stands.
+  client.send(5124, gameProto.worldmap.PosMoveMsg, {
+    mapId: 8200,
+    armyId: userId,
+    routes: [{ x: 1169, y: 1051 }],
+    userId: [userId],
+    serverName: 'Local Realm',
+  });
+  await sleep(5000);
+  if (!client.received.slice(before).some((packet) => packet.code === 5033)) {
+    client.send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: nodeId });
+  }
+  await client.waitFor(`floor ${nodeId} challenge dialog (5033)`, (packets) => packets.slice(before)
+    .some((packet) => packet.code === 5033));
+  const dialog = gameProto.campaign.CampaignConfirmMsg.decode(
+    client.findSince(before, 5033).body,
+  );
+  assert.equal(String(dialog.title), 'Torre dos Reis');
+  assert.match(String(dialog.body || ''), /Aventureiro destemido! Bem-vindo à Torre dos Reis/);
+  assert.equal(Number(dialog.type), 0, 'type 0 opens the bundled confirmation dialog');
+  assert.equal(Number(dialog.mapId), 8200);
+  assert.equal(Number(dialog.nodeId), nodeId);
+  assert.ok(!client.received.slice(before).some((packet) => packet.code === 157),
+    'no fight starts on arrival — only the confirmation dialog');
+  client.send(5033, gameProto.campaign.CampaignReqMsg, {
+    paraInt1: 8200,
+    paraInt2: nodeId,
+    paraBool1: true,
+  });
+  await client.waitFor(`floor ${nodeId} battle start (157)`, (packets) => packets.slice(before)
+    .some((packet) => packet.code === 157));
+  return gameProto.battle.BattlePrepareMsg.decode(
+    client.findSince(before, 157).body,
+  );
+}
+
 // Packet 129 (CampaignNodeSuccMsg) is both the auto-path target (nodeId =
 // the node to walk to) and the auto-path CLEAR (nodeId = 0). Only a
 // nonzero nodeId chains the next fight; the clear is what we want after a
@@ -303,6 +356,17 @@ test('King Tower Easy: one visible floor, bot trio battle, reward straight to th
   assert.equal(Number(entryInfo.maxIndex), 0);
   assert.equal(Number(entryInfo.rewardCount), 0);
 
+  // The boss NPC stands at the room entrance (1169,1051), where the player
+  // spawns — the shipped raw nodes sit at 1589,669, ~570 units away, so
+  // the player used to respawn at the entrance with no NPC in sight.
+  const entryPayloads = nodePayloads(client.received.slice(mark));
+  const floor1Node = entryPayloads.find((node) => Number(node.nodeId) === 820002);
+  assert.ok(floor1Node, 'floor 1 node is in the node list');
+  assert.equal(Number(floor1Node.fixX), 1169, 'floor 1 NPC stands at the room entrance');
+  assert.equal(Number(floor1Node.fixY), 1051, 'floor 1 NPC stands at the room entrance');
+  assert.equal(Number(floor1Node.posX), 58, 'floor 1 NPC is at the room-entrance grid cell');
+  assert.equal(Number(floor1Node.posY), 52, 'floor 1 NPC is at the room-entrance grid cell');
+
   // The Easy trio, weakest first: Mage (OrderId 12), Archer (OrderId 11),
   // Warrior (OrderId 10) — one of each class, all fighting at once.
   const EASY_TRIO = [
@@ -313,27 +377,21 @@ test('King Tower Easy: one visible floor, bot trio battle, reward straight to th
 
   const fightFloor = async (nodeId, expectedTrio, { expectReward = true } = {}) => {
     const before = client.received.length;
-    client.send(5124, gameProto.worldmap.PosMoveMsg, {
-      mapId: 8200,
-      armyId: userId,
-      routes: [{ x: 1589, y: 669 }],
-      userId: [userId],
-      serverName: 'Local Realm',
-    });
-    await sleep(5000);
-    if (!client.received.slice(before).some((packet) => packet.code === 157)) {
-      client.send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: nodeId });
-    }
-    await client.waitFor(`floor ${nodeId} battle start (157)`, (packets) => packets.slice(before)
-      .some((packet) => packet.code === 157));
-    const prepare = gameProto.battle.BattlePrepareMsg.decode(
-      client.findSince(before, 157).body,
-    );
+    // Reaching the NPC opens the challenge confirmation; only the player's
+    // Confirm starts the fight.
+    const prepare = await confirmAndStartFloor(client, userId, nodeId, before);
     assert.equal(Number(prepare.battleType), 290, 'King Tower battle type');
     assert.equal(Number(prepare.mapTempId), 8200);
     // The whole trio fights at once: 3 side-2 heroes, one of each class.
     const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
     assert.equal(enemies.length, 3, 'three defenders fight at once');
+    // Trio formation: 1 in front in the center (position 4), 2 behind, one
+    // at each end (positions 3 and 9) — Warrior front-center, Archer and
+    // Mage at the back ends.
+    assert.deepEqual(enemies.map((hero) => Number(hero.pos)), [4, 3, 9],
+      'trio formation: Warrior front-center, Archer and Mage at the back ends');
+    assert.deepEqual(enemies.map((hero) => Number(hero.job)), [1, 2, 3],
+      'Warrior takes the front-center slot, Archer and Mage the back ends');
     const byJob = new Map(enemies.map((hero) => [Number(hero.job), hero]));
     assert.deepEqual([...byJob.keys()].sort(), [1, 2, 3], 'one of each class');
     for (const expected of expectedTrio) {
@@ -492,26 +550,14 @@ test('King Tower Easy: a "sem ganhos" run clears floors but pays no reward', { t
 
   // Floor 1 in the no-gains run: the trio still fights, the floor still
   // clears and floor 2 still unlocks — but no loot is rolled and no
-  // Shadow Souls reach the bag.
+  // Shadow Souls reach the bag. The challenge confirmation still gates
+  // the fight.
   const before = client.received.length;
-  client.send(5124, gameProto.worldmap.PosMoveMsg, {
-    mapId: 8200,
-    armyId: userId,
-    routes: [{ x: 1589, y: 669 }],
-    userId: [userId],
-    serverName: 'Local Realm',
-  });
-  await sleep(5000);
-  if (!client.received.slice(before).some((packet) => packet.code === 157)) {
-    client.send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: 820002 });
-  }
-  await client.waitFor('floor 820002 battle start (157)', (packets) => packets.slice(before)
-    .some((packet) => packet.code === 157));
-  const prepare = gameProto.battle.BattlePrepareMsg.decode(
-    client.findSince(before, 157).body,
-  );
+  const prepare = await confirmAndStartFloor(client, userId, 820002, before);
   const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
   assert.equal(enemies.length, 3, 'the trio still fights in a no-gains run');
+  assert.deepEqual(enemies.map((hero) => Number(hero.pos)), [4, 3, 9],
+    'trio formation holds in a no-gains run');
   client.send(10020, gameProto.battle.AttackModeMsg, {
     battleId: prepare.battleId,
     armyId: userId,
@@ -579,24 +625,123 @@ test('King Tower floor: a maxed fashion starts at its initial rage with the rais
     .some((packet) => packet.code === 127));
 
   const before = client.received.length;
-  client.send(5124, gameProto.worldmap.PosMoveMsg, {
-    mapId: 8200,
-    armyId: userId,
-    routes: [{ x: 1589, y: 669 }],
-    userId: [userId],
-    serverName: 'Local Realm',
-  });
-  await sleep(5000);
-  if (!client.received.slice(before).some((packet) => packet.code === 157)) {
-    client.send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: 820002 });
-  }
-  await client.waitFor('floor 1 battle start (157)', (packets) => packets.slice(before)
-    .some((packet) => packet.code === 157));
-  const prepare = gameProto.battle.BattlePrepareMsg.decode(
-    client.findSince(before, 157).body,
-  );
+  // The challenge confirmation still gates the fight (and the trio still
+  // fights in the corrected formation).
+  const prepare = await confirmAndStartFloor(client, userId, 820002, before);
+  const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
+  assert.deepEqual(enemies.map((hero) => Number(hero.pos)), [4, 3, 9],
+    'trio formation: Warrior front-center, Archer and Mage at the back ends');
   const hero = (prepare.heros || []).find((entry) => Number(entry.side) === 1);
   assert.ok(hero, 'the player hero is in the battle payload');
   assert.equal(Number(hero.sp), 110, 'starts at the fashion initial rage (+110), not 0');
   assert.equal(Number(hero.spMax), 210, 'cap is base 100 + initial rage 110');
+});
+
+test('King Tower: Cancel closes the dialog with no fight and no immediate re-prompt', { timeout: 240000 }, async (t) => {
+  const { baseUrl, port, databasePath } = await startServer(t, 'king-tower-decline');
+  const userId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-decline-${Date.now()}`);
+  const client = new Client('king-tower-decline', port);
+  await client.connect(userId);
+  t.after(() => client.disconnect());
+
+  let mark = client.received.length;
+  client.send(5038, gameProto.campaign.CampaignReqMsg, { paraInt1: 8200 });
+  await client.waitFor('map preload (5038)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 5038));
+  client.send(5039, gameProto.campaign.CampaignReqMsg, { paraInt2: 8200 });
+  await client.waitFor('tower entry node list (127)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 127));
+
+  // Reach the NPC: the challenge dialog opens, no fight starts.
+  const before = client.received.length;
+  client.send(5124, gameProto.worldmap.PosMoveMsg, {
+    mapId: 8200,
+    armyId: userId,
+    routes: [{ x: 1169, y: 1051 }],
+    userId: [userId],
+    serverName: 'Local Realm',
+  });
+  await client.waitFor('challenge dialog (5033)', (packets) => packets.slice(before)
+    .some((packet) => packet.code === 5033));
+  assert.ok(!client.received.slice(before).some((packet) => packet.code === 157),
+    'no fight starts on arrival');
+  // Cancel.
+  client.send(5033, gameProto.campaign.CampaignReqMsg, {
+    paraInt1: 8200,
+    paraInt2: 820002,
+    paraBool1: false,
+  });
+  await sleep(2000);
+  assert.ok(!client.received.slice(before).some((packet) => packet.code === 157),
+    'Cancel starts no fight');
+  // Standing at the NPC and tapping it again right away must not pop the
+  // dialog again (decline cooldown).
+  const dialogsBefore = client.received.filter((packet) => packet.code === 5033).length;
+  client.send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: 820002 });
+  await sleep(2000);
+  assert.equal(client.received.filter((packet) => packet.code === 5033).length, dialogsBefore,
+    'no second dialog within the decline cooldown');
+  assert.ok(!client.received.slice(before).some((packet) => packet.code === 157),
+    'still no fight after the declined re-arrival');
+});
+
+test('King Tower: confirming pulls every other player in the room into the fight', { timeout: 240000 }, async (t) => {
+  const { baseUrl, port, databasePath } = await startServer(t, 'king-tower-room-pull');
+  const stamp = Date.now();
+  const userId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-pull-a-${stamp}`);
+  const otherUserId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-pull-b-${stamp}`);
+  const client = new Client('king-tower-pull-a', port);
+  const other = new Client('king-tower-pull-b', port);
+  await client.connect(userId);
+  await other.connect(otherUserId);
+  t.after(() => { client.disconnect(); other.disconnect(); });
+
+  // Both players enter the Easy room.
+  for (const [player, playerId] of [[client, userId], [other, otherUserId]]) {
+    const mark = player.received.length;
+    player.send(5038, gameProto.campaign.CampaignReqMsg, { paraInt1: 8200 });
+    await player.waitFor('map preload (5038)', (packets) => packets.slice(mark)
+      .some((packet) => packet.code === 5038));
+    player.send(5039, gameProto.campaign.CampaignReqMsg, { paraInt2: 8200 });
+    await player.waitFor('tower entry node list (127)', (packets) => packets.slice(mark)
+      .some((packet) => packet.code === 127));
+    // Walk to the room entrance, where the boss NPC stands.
+    player.send(5124, gameProto.worldmap.PosMoveMsg, {
+      mapId: 8200,
+      armyId: playerId,
+      routes: [{ x: 1169, y: 1051 }],
+      userId: [playerId],
+      serverName: 'Local Realm',
+    });
+    await player.waitFor('challenge dialog (5033)', (packets) => packets.slice(mark)
+      .some((packet) => packet.code === 5033));
+  }
+
+  // Only the first player confirms. Both must enter the fight together.
+  const before = client.received.length;
+  const otherBefore = other.received.length;
+  client.send(5033, gameProto.campaign.CampaignReqMsg, {
+    paraInt1: 8200,
+    paraInt2: 820002,
+    paraBool1: true,
+  });
+  await client.waitFor('confirmer battle start (157)', (packets) => packets.slice(before)
+    .some((packet) => packet.code === 157));
+  await other.waitFor('pulled player battle start (157)', (packets) => packets.slice(otherBefore)
+    .some((packet) => packet.code === 157));
+  for (const [player, playerBefore, label] of [
+    [client, before, 'confirmer'],
+    [other, otherBefore, 'pulled player'],
+  ]) {
+    const prepare = gameProto.battle.BattlePrepareMsg.decode(
+      player.findSince(playerBefore, 157).body,
+    );
+    assert.equal(Number(prepare.battleType), 290, `${label}: King Tower battle type`);
+    const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
+    assert.equal(enemies.length, 3, `${label}: the trio fights the pulled player too`);
+    assert.deepEqual(enemies.map((hero) => Number(hero.pos)), [4, 3, 9],
+      `${label}: trio formation: Warrior front-center, Archer and Mage at the back ends`);
+    const hero = (prepare.heros || []).find((entry) => Number(entry.side) === 1);
+    assert.ok(hero, `${label}: the player's own hero is in the battle payload`);
+  }
 });

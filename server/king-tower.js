@@ -35,6 +35,32 @@
 // - After a floor the character returns to the room entrance (the MasterType
 //   40 node of the shared scene, MapFileId 8201: 1169,1051) instead of
 //   staying on top of the NPC, so the next fight never starts by itself.
+//   The boss NPC itself stands AT the room entrance too (the shipped boss
+//   nodes sit at 1589,669, ~570 units from where the player spawns, so after
+//   a floor the player respawned at the entrance with no NPC in sight):
+//   the server presents the boss nodes at the entrance, so the node list,
+//   the arrival radius and the respawn all agree on one spot.
+// - The trio's battle formation is 1 in front-center and 2 behind, one at
+//   each end: front-center is board position 4, back-top 3, back-bottom 9
+//   (enemy side: front column 1/4/7, back column 3/6/9 per the client's
+//   rolePointByPos). The Warrior (Job 1, the tank — also the strongest bot
+//   in every trio) takes the front-center slot; the Archer and the Mage
+//   take the back ends. The shipped default (bossPositions [5, 6, 2])
+//   clusters all three in the middle column instead.
+// - No tower fight starts on arrival: reaching the NPC shows the challenge
+//   confirmation ("Aventureiro destemido! Bem-vindo à Torre dos Reis. Já
+//   cuidou de todos os preparativos?", Cancelar/Confirmar) and the battle
+//   only starts after the player confirms (CampaignConfirmMsg type 0,
+//   answered by U_C_CAMPAIGN_CONFIRM / 5033). Arrival, auto-path and
+//   mob-chase (C_NODE_LOCKSTATE) paths all route through the dialog, so a
+//   re-trigger after a battle can never chain the next floor by itself.
+//   A decline is remembered for a few seconds so the dialog does not pop
+//   up again while the player is still standing at the NPC; a dialog left
+//   unanswered for a minute is stale and may be shown again.
+// - The confirmation applies to whoever talks to the NPC. After it, the
+//   fight starts and every other player standing in the same tower room
+//   is pulled into the fight together (each fights the same trio with
+//   their own hero; the engine has no shared-battle instance).
 // - The client reads U_C_KING_INFO = 4900 (KingTowerInfoMsg: enterCount,
 //   currentIndex, maxIndex, campaignId, currentStep, rewardCount) and shows
 //   the clear toast "You have cleared Tower of Kings ({0}) Level {1} — You
@@ -65,6 +91,25 @@ const KING_TOWER_FLOORS = 5;
 const KING_TOWER_BATTLE_TYPE = 290;
 // One rewarded entry per difficulty per UTC day (the client's maxKingCount).
 const KING_TOWER_MAX_REWARD_ATTEMPTS_PER_DAY = 1;
+// The room entrance: the MasterType 40 entry node of the shared tower scene
+// (all four tower maps share MapFileId 8201; every difficulty's own entry
+// node is at 1169,1051). The boss NPC is presented here too.
+const KING_TOWER_ROOM_ENTRY = Object.freeze({ x: 1169, y: 1051 });
+// Trio battle formation (enemy side, board positions): front-center 4,
+// back-top 3, back-bottom 9.
+const KING_TOWER_FORMATION_POSITIONS = Object.freeze([4, 3, 9]);
+// The challenge confirmation shown when the player reaches the NPC. The
+// text is the original game's tower greeting (Diego's reference print).
+const KING_TOWER_CONFIRM_TITLE = 'Torre dos Reis';
+const KING_TOWER_CONFIRM_BODY = 'Aventureiro destemido! Bem-vindo à Torre dos Reis. Já cuidou de todos os preparativos?';
+// After declining, the dialog does not pop up again for this long.
+const KING_TOWER_CONFIRM_DECLINE_COOLDOWN_MS = 5000;
+// Right after a floor the client re-reports its arrival at the NPC; the
+// dialog stays quiet for this long after a respawn so the victory does not
+// immediately open the next challenge — the player taps the NPC when ready.
+const KING_TOWER_CONFIRM_RESPAWN_QUIET_MS = 3000;
+// A confirmation left unanswered for this long is stale and may be shown again.
+const KING_TOWER_CONFIRM_PENDING_TTL_MS = 60000;
 
 function isKingTowerCampaign(campaignId) {
   return KING_TOWER_CAMPAIGN_IDS.includes(Number(campaignId));
@@ -139,6 +184,27 @@ function kingTowerTrioFromCandidates(realDefenders, botTrio) {
     trio.push(bot);
   }
   return trio.sort((left, right) => left.strength - right.strength);
+}
+
+// Reorder a resolved trio into battle-formation order: [front-center,
+// back-top, back-bottom], matching KING_TOWER_FORMATION_POSITIONS
+// ([4, 3, 9]). The front-center slot is the tank: the Warrior (Job 1)
+// when the trio has one — in every bot trio the Warrior is also the
+// strongest — otherwise the strongest defender. The back ends are the
+// other two in Job order (Archer 2 before Mage 3), strongest first on a
+// tie. Returns a new array; the input is not mutated.
+function kingTowerFormationOrder(defenders) {
+  const trio = (Array.isArray(defenders) ? defenders : []).filter(Boolean).slice(0, 3);
+  if (trio.length < 2) return trio;
+  const strengthOf = (defender) => Number(defender && defender.strength) || 0;
+  const frontIndex = trio.findIndex((defender) => Number(defender && defender.job) === 1);
+  const front = frontIndex >= 0
+    ? trio[frontIndex]
+    : trio.reduce((best, defender) => (strengthOf(defender) > strengthOf(best) ? defender : best), trio[0]);
+  const rest = trio.filter((defender) => defender !== front)
+    .sort((left, right) => Number(left.job || 0) - Number(right.job || 0)
+      || strengthOf(right) - strengthOf(left));
+  return [front, ...rest];
 }
 
 // Normalize one t_s_kingtowerboss row into a defender the battle builder can
@@ -322,6 +388,13 @@ module.exports = {
   KING_TOWER_FLOORS,
   KING_TOWER_BATTLE_TYPE,
   KING_TOWER_MAX_REWARD_ATTEMPTS_PER_DAY,
+  KING_TOWER_ROOM_ENTRY,
+  KING_TOWER_FORMATION_POSITIONS,
+  KING_TOWER_CONFIRM_TITLE,
+  KING_TOWER_CONFIRM_BODY,
+  KING_TOWER_CONFIRM_DECLINE_COOLDOWN_MS,
+  KING_TOWER_CONFIRM_RESPAWN_QUIET_MS,
+  KING_TOWER_CONFIRM_PENDING_TTL_MS,
   isKingTowerCampaign,
   kingTowerDifficulty,
   kingTowerPreviousCampaign,
@@ -332,6 +405,7 @@ module.exports = {
   kingTowerBossNodes,
   kingTowerBotTrioForDifficulty,
   kingTowerTrioFromCandidates,
+  kingTowerFormationOrder,
   kingTowerBotDefender,
   kingTowerRoomEntryPosition,
   utcDayString,

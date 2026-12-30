@@ -889,6 +889,13 @@ const {
   KING_TOWER_SHADOW_SOUL_TEMPLATE_ID,
   KING_TOWER_DEFENDER_MIN_GRADE,
   KING_TOWER_BATTLE_TYPE,
+  KING_TOWER_ROOM_ENTRY,
+  KING_TOWER_FORMATION_POSITIONS,
+  KING_TOWER_CONFIRM_TITLE,
+  KING_TOWER_CONFIRM_BODY,
+  KING_TOWER_CONFIRM_DECLINE_COOLDOWN_MS,
+  KING_TOWER_CONFIRM_RESPAWN_QUIET_MS,
+  KING_TOWER_CONFIRM_PENDING_TTL_MS,
   isKingTowerCampaign,
   kingTowerDifficulty,
   kingTowerPreviousCampaign,
@@ -898,6 +905,7 @@ const {
   kingTowerFloor,
   kingTowerBotTrioForDifficulty,
   kingTowerTrioFromCandidates,
+  kingTowerFormationOrder,
   kingTowerRoomEntryPosition,
   kingTowerRecordEntry,
   kingTowerIsNoGainsRun,
@@ -18687,7 +18695,19 @@ function releaseCampaignContext(campaignId, requestedMapId = 0) {
     || Number(row.MasterType) === 62
     || isReleaseCampaignFloorSequence(campaignNodes, Number(row.CampaignId)));
   if (!nodes.length) return null;
-  return { campaignId: id, campaign, map, mapId, mapIds, maps, nodes };
+  // King Tower: the boss NPC stands at the room entrance (the shared
+  // scene's entry node, 1169,1051), not deep in the room at 1589,669 — the
+  // shipped boss nodes sit ~570 units from where the player spawns, so
+  // after a floor the player respawned at the entrance with no NPC in
+  // sight. Present the boss nodes at the entrance so the node list the
+  // client renders, the arrival radius and the respawn all agree on one
+  // spot. The raw data is untouched; only this context's copies move.
+  const displayNodes = isKingTowerCampaign(id)
+    ? nodes.map((node) => (isKingTowerBossNode(node)
+      ? { ...node, FixX: KING_TOWER_ROOM_ENTRY.x, FixY: KING_TOWER_ROOM_ENTRY.y }
+      : node))
+    : nodes;
+  return { campaignId: id, campaign, map, mapId, mapIds, maps, nodes: displayNodes };
 }
 
 function worgCampaignNodesForAccount(account) {
@@ -19016,6 +19036,10 @@ function respawnReleaseCampaignPlayerAtEntry(session, account, pending, clientId
     headId: Number(account.headId) || 0,
   }, clientId);
   session.localReleaseCampaignRespawnPending = null;
+  // King Tower: remember the respawn so the challenge dialog stays quiet
+  // for a few seconds — the client re-reports its arrival right after the
+  // victory and the dialog must not pop up on top of it.
+  if (isKingTowerCampaign(context.campaignId)) session.localKingTowerRespawnedAt = Date.now();
   const nextNodeId = nextReleaseCampaignTarget(
     account.gameState || {}, context.campaignId, context.nodes,
   );
@@ -21481,6 +21505,13 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     || campaignType === 'spire-dungeon') ? worgEnemyHeroEntries(node) : [];
   const spireHeroPositions = spireDungeonBattleHeroPositions(node);
   const encounterBossPositions = encounterBosses.map((_, index) => {
+    // An explicit formation (King Tower trio: front-center 4, back-top 3,
+    // back-bottom 9) wins over the spire/default slots. Board positions
+    // are 1-9; the player's 3x2 formation set does not cover the front
+    // column, so validate against the whole board here.
+    const explicit = Array.isArray(options.enemyHeroPositions)
+      ? Number(options.enemyHeroPositions[index]) : 0;
+    if (Number.isInteger(explicit) && explicit >= 1 && explicit <= 9) return explicit;
     const position = Number(spireHeroPositions[index]) || 0;
     return isBattleFormationPosition(position)
       ? position : bossPositions[index];
@@ -29616,8 +29647,9 @@ function resolveKingTowerDefenders(account, campaignId) {
   }
   realDefenders.sort((left, right) => right.strength - left.strength);
   const trio = kingTowerTrioFromCandidates(realDefenders.slice(0, 3), botTrio);
+  // Battle formation order: front-center (Warrior/tank), back-top, back-bottom.
   const defenders = [];
-  for (const defender of trio) {
+  for (const defender of kingTowerFormationOrder(trio)) {
     if (defender.kind === 'player') {
       defenders.push(defender);
       continue;
@@ -29697,6 +29729,16 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
     || (session.localTutorialBattle
       && !['finished', 'abandoned'].includes(String(session.localTutorialBattle.state || '')))) return false;
 
+  // King Tower: the fight only starts after the player confirms the NPC's
+  // challenge dialog (requestKingTowerFight / claimKingTowerConfirm). The
+  // dialog is the single gate: arrival, auto-path and mob-chase paths all
+  // route through it, so a bare start here is a re-trigger (post-battle
+  // auto-arrive, chase re-acquire) and must not chain the next floor by
+  // itself. The flag is single-use and cleared below.
+  const isKingTowerFight = isKingTowerCampaign(context.campaignId) && isKingTowerBossNode(node);
+  if (isKingTowerFight && Number(session.localKingTowerConfirmedNodeId) !== Number(node.Id)) return false;
+  if (isKingTowerFight) session.localKingTowerConfirmedNodeId = null;
+
   const spireBattle = isSpireDungeon(context.campaignId)
     && Number(context.mapId) === Number(context.campaignId);
   const spireWaves = spireBattle ? releaseCampaignRoute(context.nodes, context.mapId) : [];
@@ -29729,7 +29771,13 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
     ...captureOptions,
     ...(spireBattle ? { battleType: 25, mapTempId: context.mapId, currentWave: 1, needAnimation: true } : {}),
     ...(kingTowerDefenders.length
-      ? { battleType: KING_TOWER_BATTLE_TYPE, mapTempId: context.mapId } : {}),
+      ? {
+        battleType: KING_TOWER_BATTLE_TYPE,
+        mapTempId: context.mapId,
+        // Trio formation: front-center 4, back-top 3, back-bottom 9
+        // (Warrior front, Archer and Mage at the back ends).
+        enemyHeroPositions: KING_TOWER_FORMATION_POSITIONS,
+      } : {}),
   });
   if (!payload || (guardWarBattle && !(payload.guards || []).some((guard) =>
     Number(guard.side) === 1))) return false;
@@ -29840,6 +29888,172 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
   return true;
 }
 
+// King Tower challenge confirmation: reaching the NPC shows the dialog
+// ("Aventureiro destemido! Bem-vindo à Torre dos Reis. Já cuidou de todos
+// os preparativos?", Cancelar/Confirmar) instead of starting the fight.
+// The battle only starts after the player confirms (claimKingTowerConfirm).
+// This is the single gate for tower fights: arrival (5125/5124), auto-path
+// and mob-chase (8196) all route through it, so a re-trigger after a
+// battle can never chain the next floor by itself.
+function requestKingTowerFight(session, account, context, node, clientId) {
+  if (!session || !account || !context || !node || session.socket.destroyed) return false;
+  if (!canFightReleaseCampaignNode(account && account.gameState || {},
+    context.campaignId, node, context.nodes)) {
+    addEvent('king-tower-boss-locked-arrival', {
+      userId: Number(account && account.userId) || 0,
+      campaignId: Number(context.campaignId),
+      mapId: Number(node && node.CampaignId),
+      nodeId: Number(node && node.Id),
+      floor: kingTowerFloor(node),
+    });
+    return false;
+  }
+  const pending = session.localKingTowerConfirmPending;
+  const pendingFresh = pending && Number(pending.nodeId) === Number(node.Id)
+    && Number(pending.campaignId) === Number(context.campaignId)
+    && Date.now() - Number(pending.sentAt || 0) < KING_TOWER_CONFIRM_PENDING_TTL_MS;
+  if (pendingFresh) return false; // the dialog is already open for this floor
+  const declinedAt = Number(session.localKingTowerConfirmDeclinedAt) || 0;
+  if (declinedAt && Date.now() - declinedAt < KING_TOWER_CONFIRM_DECLINE_COOLDOWN_MS) return false;
+  const respawnedAt = Number(session.localKingTowerRespawnedAt) || 0;
+  if (respawnedAt && Date.now() - respawnedAt < KING_TOWER_CONFIRM_RESPAWN_QUIET_MS) return false;
+  session.localKingTowerConfirmPending = {
+    campaignId: Number(context.campaignId),
+    mapId: Number(context.mapId),
+    nodeId: Number(node.Id),
+    floor: kingTowerFloor(node),
+    sentAt: Date.now(),
+  };
+  // Type 0 opens the bundled confirmation dialog; the native accept
+  // callback answers with U_C_CAMPAIGN_CONFIRM (5033, paraBool1).
+  sendGamePacket(session, 5033, gameProto.campaign.CampaignConfirmMsg, {
+    title: KING_TOWER_CONFIRM_TITLE,
+    body: KING_TOWER_CONFIRM_BODY,
+    mapId: Number(context.mapId),
+    nodeId: Number(node.Id),
+    itemTempId: 0,
+    itemCount: 0,
+    type: 0,
+  }, clientId);
+  addEvent('king-tower-confirm-requested', {
+    userId: Number(account.userId) || 0,
+    campaignId: Number(context.campaignId),
+    mapId: Number(context.mapId),
+    nodeId: Number(node.Id),
+    floor: kingTowerFloor(node),
+  });
+  return true;
+}
+
+// Answer to the King Tower challenge dialog (U_C_CAMPAIGN_CONFIRM / 5033).
+// On Confirm the fight starts for the confirmer and every other player
+// standing in the same tower room is pulled into the fight together. On
+// Cancel nothing starts; the decline is remembered briefly so the dialog
+// does not pop up again while the player is still standing at the NPC.
+function claimKingTowerConfirm(session, account, request, clientId) {
+  const pending = session && session.localKingTowerConfirmPending;
+  if (!pending) return false;
+  const mapId = Number(request && request.paraInt1) || 0;
+  const nodeId = Number(request && request.paraInt2) || 0;
+  if (Number(pending.mapId) !== mapId || Number(pending.nodeId) !== nodeId) return false;
+  const campaignId = Number(pending.campaignId) || 0;
+  const floor = Number(pending.floor) || 0;
+  session.localKingTowerConfirmPending = null;
+  if (!request.paraBool1) {
+    session.localKingTowerConfirmDeclinedAt = Date.now();
+    addEvent('king-tower-confirm-declined', {
+      userId: Number(account && account.userId) || 0,
+      campaignId,
+      mapId,
+      nodeId,
+      floor,
+    });
+    return true;
+  }
+  const context = releaseCampaignContext(campaignId, mapId);
+  const node = context && context.nodes.find((row) => Number(row.Id) === nodeId);
+  if (!account || !context || !node) {
+    addEvent('king-tower-confirm-start-rejected', {
+      userId: Number(account && account.userId) || 0,
+      campaignId,
+      mapId,
+      nodeId,
+      floor,
+      reason: 'no-context-or-node',
+    });
+    return true;
+  }
+  session.localKingTowerConfirmedNodeId = nodeId;
+  const started = startReleaseCampaignBattle(session, account, context, node, clientId);
+  if (!started) {
+    session.localKingTowerConfirmedNodeId = null;
+    addEvent('king-tower-confirm-start-rejected', {
+      userId: Number(account && account.userId) || 0,
+      campaignId,
+      mapId,
+      nodeId,
+      floor,
+      reason: 'battle-start-refused',
+    });
+    return true;
+  }
+  const pulledUserIds = pullKingTowerRoomPlayers(session, account, context, node);
+  addEvent('king-tower-confirm-accepted', {
+    userId: Number(account.userId) || 0,
+    campaignId,
+    mapId,
+    nodeId,
+    floor,
+    pulledUserIds,
+  });
+  return true;
+}
+
+// Pull every other player standing in the same tower room into the fight
+// the confirmer just started: same campaign, same map, in the scene and
+// not already fighting. Each fights the same trio with their own hero and
+// earns their own floor reward on victory (the engine has no shared-battle
+// instance). Players who cannot fight this floor (previous floor not
+// cleared) are left in the room.
+function pullKingTowerRoomPlayers(session, account, context, node) {
+  const campaignId = Number(context && context.campaignId) || 0;
+  const mapId = Number(context && context.mapId) || 0;
+  const pulled = [];
+  for (const other of [...activeGameSessions]) {
+    if (other === session || !other || !other.socket || other.socket.destroyed) continue;
+    const otherAccount = other.account || getAccountById(other.userId);
+    if (!otherAccount) continue;
+    if (!other.localReleaseCampaign
+      || Number(other.localReleaseCampaign.campaignId) !== campaignId
+      || Number(other.localTutorialMapId) !== mapId) continue;
+    if (activeReleaseCampaignBattle(other, campaignId)) continue;
+    if (!canFightReleaseCampaignNode(otherAccount.gameState || {}, campaignId, node, context.nodes)) continue;
+    // The pulled player's own challenge dialog for this floor is now
+    // moot — they are already in the fight — so it must not linger and
+    // start a second fight if they tap Confirm after the battle.
+    if (other.localKingTowerConfirmPending
+      && Number(other.localKingTowerConfirmPending.nodeId) === Number(node.Id)) {
+      other.localKingTowerConfirmPending = null;
+    }
+    other.localKingTowerConfirmedNodeId = Number(node.Id);
+    const started = startReleaseCampaignBattle(other, otherAccount, context, node, 0);
+    if (!started) {
+      other.localKingTowerConfirmedNodeId = null;
+      continue;
+    }
+    pulled.push(Number(otherAccount.userId) || 0);
+    addEvent('king-tower-room-player-pulled', {
+      userId: Number(otherAccount.userId) || 0,
+      campaignId,
+      mapId,
+      nodeId: Number(node.Id),
+      floor: kingTowerFloor(node),
+      byUserId: Number(account && account.userId) || 0,
+    });
+  }
+  return pulled;
+}
+
 function interactWithReleaseCampaignNode(session, account, context, node, clientId) {
   const isHallCampaign = Boolean(context && isHallOfHeroesCampaign(context.campaignId));
   const isRequiredBoss = isHallCampaign && isHallOfHeroesFinalBossNode(node);
@@ -29862,20 +30076,11 @@ function interactWithReleaseCampaignNode(session, account, context, node, client
   // King Tower boss floors (MasterType 61/42) used to fall through to the
   // chest branch: the data ships no drops for them, so the player got
   // "This chest has no available reward right now." instead of a battle.
-  // They are combat nodes now (see release-campaign.js).
+  // They are combat nodes now (see release-campaign.js) — but reaching
+  // the NPC only opens the challenge confirmation; the fight starts
+  // after the player confirms (claimKingTowerConfirm).
   if (context && isKingTowerCampaign(context.campaignId) && isKingTowerBossNode(node)) {
-    if (!canFightReleaseCampaignNode(account && account.gameState || {},
-      context.campaignId, node, context.nodes)) {
-      addEvent('king-tower-boss-locked-arrival', {
-        userId: Number(account && account.userId) || 0,
-        campaignId: Number(context.campaignId),
-        mapId: Number(node && node.CampaignId),
-        nodeId: Number(node && node.Id),
-        floor: kingTowerFloor(node),
-      });
-      return false;
-    }
-    return startReleaseCampaignBattle(session, account, context, node, clientId);
+    return requestKingTowerFight(session, account, context, node, clientId);
   }
   return openReleaseCampaignChest(session, account, node, clientId);
 }
@@ -57352,8 +57557,25 @@ function handleGamePacket(session, packet) {
       // the player. Treat that as the combat engagement signal for an eligible
       // release-campaign target, instead of waiting for another player route
       // point to drift inside the node radius. That route-point wait was causing
-      // chase to re-path repeatedly before the battle opened.
+      // chase to re-path repeatedly before the battle opened. King Tower
+      // bosses are the exception: the mob AI re-acquiring the player after a
+      // floor (or while standing at the NPC) would chain the next fight by
+      // itself, so the chase only opens the challenge confirmation.
       if (releaseContext && account) {
+        if (isKingTowerCampaign(releaseContext.campaignId) && isKingTowerBossNode(node)) {
+          const requested = requestKingTowerFight(
+            session, account, releaseContext, node, packet.clientId,
+          );
+          addEvent('king-tower-chase-confirm-requested', {
+            userId: Number(account.userId) || 0,
+            campaignId: Number(releaseContext.campaignId),
+            mapId,
+            nodeId,
+            requested,
+          });
+          if (requested) return;
+          return;
+        }
         const started = startReleaseCampaignBattle(
           session, account, releaseContext, node, packet.clientId,
         );
@@ -57883,7 +58105,13 @@ function handleGamePacket(session, packet) {
             source: 'auto-path-position',
           });
           const context = releaseCampaignContext(session.localReleaseCampaign.campaignId, localMapId);
-          startReleaseCampaignBattle(session, account, context, targetNode, packet.clientId);
+          // King Tower: reaching the NPC only opens the challenge
+          // confirmation; the fight starts after the player confirms.
+          if (isKingTowerCampaign(context.campaignId) && isKingTowerBossNode(targetNode)) {
+            requestKingTowerFight(session, account, context, targetNode, packet.clientId);
+          } else {
+            startReleaseCampaignBattle(session, account, context, targetNode, packet.clientId);
+          }
         } else if (session.localTutorialStarted && targetNode && isTutorialCombatNode(targetNode)
           && Number(session.localTutorialPosition.mapId) === localMapId
           && targetDistance <= TUTORIAL_NODE_ARRIVAL_RADIUS) {
@@ -57922,6 +58150,7 @@ function handleGamePacket(session, packet) {
       const request = gameProto.campaign.CampaignReqMsg.decode(packet.body);
       traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
       const account = session.account || getAccountById(session.userId);
+      if (account && claimKingTowerConfirm(session, account, request, packet.clientId)) return;
       if (account && claimWorgTreasureChest(session, account, request, packet.clientId)) return;
       if (account && claimInnerTempleSilverChest(session, account, request, packet.clientId)) return;
       if (account && claimTempleMysteryBoxRequest(session, account, request, packet.clientId)) return;
@@ -58021,6 +58250,19 @@ function handleGamePacket(session, packet) {
         const context = releaseCampaignContext(session.localReleaseCampaign.campaignId, mapId);
         const node = context && context.nodes.find((row) => Number(row.Id) === nodeId);
         if (!account || !context || !node || Number(node.CampaignId) !== mapId) return;
+        // A floor was just cleared and the respawn at the room entrance is
+        // still pending: the client re-reports its arrival at the node
+        // before its first position sync. Snap the character to the
+        // entrance first and let the player tap the NPC when ready —
+        // without this the stale arrive would open the next challenge
+        // (or the fight) on top of the victory panel.
+        const pendingRespawn = session.localReleaseCampaignRespawnPending;
+        if (pendingRespawn
+          && Number(pendingRespawn.campaignId) === Number(context.campaignId)
+          && Number(pendingRespawn.mapId) === mapId
+          && respawnReleaseCampaignPlayerAtEntry(session, account, pendingRespawn, packet.clientId)) {
+          return;
+        }
         persistTutorialPosition(account, session.localTutorialPosition);
         const position = session.localTutorialPosition;
         const distance = position && Number(position.mapId) === mapId
@@ -58116,7 +58358,13 @@ function handleGamePacket(session, packet) {
         } else if (distance <= campaignNodeActionRadius(node)
           && canFightReleaseCampaignNode(account.gameState || {},
           context.campaignId, node, context.nodes)) {
-          startReleaseCampaignBattle(session, account, context, node, packet.clientId);
+          // King Tower: reaching the NPC only opens the challenge
+          // confirmation; the fight starts after the player confirms.
+          if (isKingTowerCampaign(context.campaignId) && isKingTowerBossNode(node)) {
+            requestKingTowerFight(session, account, context, node, packet.clientId);
+          } else {
+            startReleaseCampaignBattle(session, account, context, node, packet.clientId);
+          }
         } else if (isHallOfHeroesCampaign(context.campaignId)
           && isHallOfHeroesBossNode(node)
           && !canFightReleaseCampaignNode(account.gameState || {},
@@ -58131,7 +58379,11 @@ function handleGamePacket(session, packet) {
           && canFightReleaseCampaignNode(account.gameState || {},
             context.campaignId, node, context.nodes)) {
           sendReleaseCampaignAutoPathTarget(session, account, context, packet.clientId, nodeId);
-        } else {
+        } else if (!isKingTowerCampaign(context.campaignId)) {
+          // King Tower: never auto-path the player back into the NPC. The
+          // player walks to the NPC when ready and the challenge dialog
+          // gates the fight; an auto-path target here would chain the
+          // next floor the moment the victory panel closes.
           sendReleaseCampaignAutoPathTarget(session, account, context, packet.clientId);
         }
         return;
