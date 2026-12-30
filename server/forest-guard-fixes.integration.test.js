@@ -21,6 +21,16 @@
 // design (a hero duel), so there is no allied stack in this fight. The
 // troop HP fix (Live x count, no /200) is covered by the unit tests in
 // server/battle-defence.test.js.
+//
+// Formation split (Diego, 2026-12-30 — C3): the guard stands only
+// directly in front of or behind the hero, and single-target attacks
+// pick a random living target in the nearest occupied column — so only
+// whoever stands in FRONT is hit. The guard-defence assertions (the
+// guard takes mitigated, varying damage) therefore run in the panel's
+// Frontal formation (hero 6, guard 5: the guard tanks), and the
+// hero-hit / block / resistance assertions run in the Traseira
+// formation (hero 5, guard 6: the hero tanks). One fight cannot prove
+// both — the one behind the front line is correctly never hit.
 // Run: node --test server/forest-guard-fixes.integration.test.js
 
 const test = require('node:test');
@@ -237,6 +247,18 @@ function seedMaxedHero(dataDir, userId, job, extras = {}) {
       dayKey: campaignAttemptDayKey(), campaignCount: 5, campaignMaxcount: 5, counterVersion: 2,
     };
     gameState.fashionGrade = 200;
+    // Multiplayer formation (Diego, 2026-12-30 — C3): the guard stands
+    // only directly in front of or behind the hero. Single-target
+    // attacks pick a random living target in the nearest occupied
+    // column, so a guard BEHIND the hero (default Traseira: hero 5,
+    // guard 6) is never hit and the guard-defence assertions below
+    // cannot observe anything. The caller picks the formation: Frontal
+    // (heroPos 3, pawnPos 2) puts the hero at the back (6) and the
+    // guard in front of him (5), so the guard tanks; Traseira
+    // (heroPos 2, pawnPos 3) puts the hero in front (5) and the guard
+    // behind him (6), so the hero tanks.
+    gameState.armyFightPositions = extras.formation === 'traseira'
+      ? { heroPos: 2, pawnPos: 3 } : { heroPos: 3, pawnPos: 2 };
     gameState.starItems = STAR_TEMPLATE_IDS.map((templateId, index) => ({
       id: index + 1, templateId, userId, objectId: 0, pos: index, exist: true, bagType: 2, grade: 20, gp: 0, isLock: false,
     }));
@@ -536,13 +558,14 @@ async function fightElementalForestEasy(client, dataDir, userId, options = {}) {
   return summary;
 }
 
-async function seedForestHero(t, job) {
+async function seedForestHero(t, job, formation = 'frontal') {
   const { baseUrl, port, dataDir } = await startServer(t, 'elemental-forest-guard-fixes');
   const login = await registerAndLogin(baseUrl, `ef-fix-${Date.now().toString(36)}`);
   assert.equal(login.status, 200);
   const { account } = await login.json();
   const userId = account.userId;
   seedMaxedHero(dataDir, userId, job, {
+    formation,
     guardMasteryGuards: [{
       guardId: 4, guardStar: 5, guardStage: 4, talentLv: 30, isFight: true,
       guardName: 'MagaDex', equipInfos: [],
@@ -560,14 +583,19 @@ async function seedForestHero(t, job) {
   return { baseUrl, port, dataDir, userId };
 }
 
-test('Forest fix: guard fights with skills, takes mitigated varying damage, hero is hit and sees numbers (Archer, HoH 9013 node 227102)', { timeout: 180_000 }, async (t) => {
-  const { port, dataDir, userId } = await seedForestHero(t, 2);
+test('Forest fix: guard in front tanks, takes mitigated varying damage (Archer, HoH 9013 node 227102, Frontal)', { timeout: 180_000 }, async (t) => {
+  const { port, dataDir, userId } = await seedForestHero(t, 2, 'frontal');
   const client = new Client('ef-fix', port);
   await client.connect(userId);
   try {
     const summary = await fightElementalForestEasy(client, dataDir, userId);
     assert.ok(summary.fight.victory, 'the fight is won');
     assert.ok(summary.allyGuards.length === 1, 'guard must be in the fight');
+    // C3 (Diego, 2026-12-30): Frontal puts the hero at the back (6)
+    // and the guard directly in front of him (5) — never on a lateral
+    // cell. The hero behind the front line is correctly never hit.
+    assert.equal(summary.guardReport.heroPos, 6, 'Frontal hero must stand at 6');
+    assert.equal(summary.guardReport.guardPos, 5, 'Frontal guard must stand in front at 5');
     // (1a) The guard must act and use real skills, not only the default
     // attack 10030100. Its skills have long cooldowns, so most turns are
     // the default attack — but at least one real skill must fire.
@@ -590,6 +618,39 @@ test('Forest fix: guard fights with skills, takes mitigated varying damage, hero
     const spValues = summary.guardReport.spValues;
     assert.ok(spValues.length > 0 && Math.max(...spValues) > 0,
       `guard rage must grow in battle (sp: ${spValues.join(',')})`);
+    // (7) PrepareOver sends the Victory calcType and the BattleReportMsg
+    // is held back so the victory pose plays before the result panel.
+    assert.ok(summary.fight.resultRaw.calcTypes.includes(3),
+      `PrepareOver must send the Victory calcType 3 (saw: ${summary.fight.resultRaw.calcTypes.join(',')})`);
+    assert.ok(summary.fight.reportDelayMs >= 800,
+      `BattleReportMsg must trail PrepareOver by ~1200ms (gap ${summary.fight.reportDelayMs}ms)`);
+    // A with-gains run pays loot.
+    assert.ok(summary.fight.reportBaseItems.length > 0,
+      'a with-gains run must pay loot in the BattleReportMsg');
+    console.error(`[elemental-forest] FIX-CHECK victory=${summary.fight.victory} orders=${summary.fight.orders}`);
+  } finally {
+    client.disconnect();
+  }
+});
+
+test('Forest fix: hero in front is hit, blocks and resists (Archer, HoH 9013 node 227102, Traseira)', { timeout: 180_000 }, async (t) => {
+  const { port, dataDir, userId } = await seedForestHero(t, 2, 'traseira');
+  const client = new Client('ef-fix-hero-front', port);
+  await client.connect(userId);
+  try {
+    const summary = await fightElementalForestEasy(client, dataDir, userId);
+    assert.ok(summary.fight.victory, 'the fight is won');
+    assert.ok(summary.allyGuards.length === 1, 'guard must be in the fight');
+    // C3 (Diego, 2026-12-30): Traseira puts the hero in front (5) and
+    // the guard directly behind him (6). The guard still acts and deals
+    // damage from behind, but single-target attacks hit the hero.
+    assert.equal(summary.guardReport.heroPos, 5, 'Traseira hero must stand at 5');
+    assert.equal(summary.guardReport.guardPos, 6, 'Traseira guard must stand behind at 6');
+    const guardSkillIds = summary.guardReport.skillIdsUsed;
+    assert.ok(guardSkillIds.some((id) => id !== 10030100),
+      `guard must use a real skill (used: ${guardSkillIds.join(',')})`);
+    assert.ok(summary.guardReport.guardDealtTotal > 1_000_000,
+      `guard must deal real damage (dealt ${summary.guardReport.guardDealtTotal})`);
     // (3) + (5) The hero must receive visible damage entries — including
     // blocked/mitigated hits (damageValue >= 1, parry entries exist).
     assert.ok(summary.fight.heroTakenHits > 0,

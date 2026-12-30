@@ -660,7 +660,13 @@ const {
   BATTLE_FORMATION_POSITIONS,
   formationBattlePositions,
   isBattleFormationPosition,
+  guardPositionBesideHero,
 } = require('./battle-formation');
+const {
+  isMultiplayerCampaignCapacity,
+  isSoloMultiplayerRoom,
+  applySoloMultiplayerBonusToHero,
+} = require('./multiplayer-solo-bonus');
 const {
   resolveSylphOnActPassives,
   resolveSylphWhenActiveAuras,
@@ -21829,10 +21835,31 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   };
   const guardPayload = guardsForBattle.map((guard, index) => {
     const requestedGuardPosition = index === 0 ? Number(options.guardPosition) : 0;
-    const position = guardOnlyBattle ? guardPositions[index]
-      : isBattleFormationPosition(requestedGuardPosition) ? requestedGuardPosition
-      : selectSupportPosition(occupiedAllySupportPositions,
+    // Multiplayer formation (Diego, 2026-12-30): in a multiplayer fight
+    // the guard stands only directly in front of or directly behind the
+    // hero — same row, adjacent column (guardPositionBesideHero). The
+    // old fallback (selectSupportPosition over the back row, then the
+    // middle, then the rest) could drop the guard on a top/bottom edge
+    // cell away from the hero ("na lateral"). Guard-only battles
+    // (guard expedition/arena/war) have no hero to stand beside, so they
+    // keep their own formation; a saved capture profile that already
+    // complies (hero 5/guard 6, hero 2/guard 3) is unchanged by this.
+    let position;
+    if (guardOnlyBattle) {
+      position = guardPositions[index];
+    } else if (options.multiplayerFormation && index === 0
+      && guardPositionBesideHero(battleHeroPosition)) {
+      position = guardPositionBesideHero(battleHeroPosition);
+      if (occupiedAllySupportPositions.has(position)) {
+        position = selectSupportPosition(occupiedAllySupportPositions,
+          hasSavedTroopFormation && preferredHeroRow ? preferredHeroRow : backSupportPositions);
+      }
+    } else if (isBattleFormationPosition(requestedGuardPosition)) {
+      position = requestedGuardPosition;
+    } else {
+      position = selectSupportPosition(occupiedAllySupportPositions,
         hasSavedTroopFormation && preferredHeroRow ? preferredHeroRow : backSupportPositions);
+    }
     if (position) occupiedAllySupportPositions.add(position);
     // Guard starting rage / EX meter: callers that carry a value over
     // from the previous fight of the same run (startReleaseCampaignBattle)
@@ -22319,6 +22346,20 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     enemyArmyCounts: guardArenaBattle
       ? opponentGuardPayload.map(() => 1) : enemyArmyCounts,
   };
+  // Solo multiplayer bonus (Diego, 2026-12-30 — C1): entering a
+  // multiplayer that needs more than 1 player ALONE grants +50% attack
+  // and HP, only inside the MP. It is applied here, to this fight's
+  // payload hero only, before passive seeding (so HP-scaled passives
+  // see the boosted HP) — never to the account, never to fightCapacity
+  // (the visible power), and it dies with the fight. See
+  // server/multiplayer-solo-bonus.js for the scope and the AFK/rank
+  // reasoning. The caller (startReleaseCampaignBattle) decides whether
+  // the bonus applies; this builder only honours the flag.
+  if (options.soloMultiplayerBonus && !sylphExpeditionBattle && !guardOnlyBattle) {
+    const playerHero = (payload.heros || [])
+      .find((role) => Number(role.side) === 1);
+    if (playerHero) applySoloMultiplayerBonusToHero(playerHero);
+  }
   const passiveSkillStatuses = [];
   const passiveSkillShields = [];
   const passiveSkillProcs = [];
@@ -32499,6 +32540,25 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
   const kingTowerDefenders = isKingTowerCampaign(context.campaignId)
     && isKingTowerBossNode(node)
     ? resolveKingTowerDefenders(account, context.campaignId) : [];
+  // Multiplayer rules (Diego, 2026-12-30 — C1/C2/C3): whether this
+  // release campaign "needs more than 1" comes from the official data
+  // (t_s_campaign Capacity > 1), not from the Hall series alone. Hall
+  // already excluded troops; non-Hall multiplayer campaigns (Infernal
+  // Forest 9213, Abandoned Ring, Demon Dragon Lair, ...) did not, so
+  // the player's troops fought in the MP (print 4657_32_wmyz.jpg).
+  const campaignCapacity = Math.max(1,
+    Number(context.campaign && context.campaign.Capacity) || 1);
+  const isMultiplayerReleaseBattle = isMultiplayerCampaignCapacity(campaignCapacity);
+  // Solo bonus (C1): the room is the campaign+map scene (same predicate
+  // as the King Tower pull below). Alone at battle start, a plain
+  // multiplayer fight grants +50% attack/HP for that fight only. Spire
+  // waves, King Tower (the room is pulled into the fight together) and
+  // Guard War (no hero role) are excluded.
+  const roomPlayerCount = isMultiplayerReleaseBattle
+    ? countReleaseCampaignRoomPlayers(session, context.campaignId, context.mapId) : 1;
+  const soloMultiplayerBonus = isMultiplayerReleaseBattle
+    && !spireBattle && !kingTowerDefenders.length && !guardWarBattle
+    && isSoloMultiplayerRoom(roomPlayerCount);
   const kingTowerBattleNode = kingTowerDefenders.length
     ? {
       ...node,
@@ -32518,11 +32578,13 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
   const payload = tutorialBattlePayload(account, battleNode, battleId,
     spireBattle ? 'spire-dungeon' : guardWarBattle ? 'guard-war' : 'release-campaign', {
     includeTroops: captureOptions.includeTroops === undefined
-      ? !isHallOfHeroesCampaign(context.campaignId) && !spireBattle && !kingTowerDefenders.length
+      ? !isMultiplayerReleaseBattle && !spireBattle && !kingTowerDefenders.length
       : captureOptions.includeTroops,
     battleCapity: Math.max(1, Number(captureOptions.battleCapity)
       || Number(context.campaign && context.campaign.Capacity) || 1),
     ...captureOptions,
+    soloMultiplayerBonus,
+    multiplayerFormation: isMultiplayerReleaseBattle,
     // Pet rage + guard rage / EX meter (Diego, 2026-12-30 ~17:49): the
     // multiplayer (worg) path builds its battle from this payload via
     // createWorgBattleState, which copies the guard's sp/upaniValue and
@@ -32664,6 +32726,8 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
     battleId,
     enemyCount: sessionBattle.enemyHp.length,
     enemyTemplateIds: [...new Set(sessionBattle.enemyTemplateIds)],
+    ...(soloMultiplayerBonus
+      ? { soloMultiplayerBonus: true, roomPlayerCount } : {}),
     ...(spireBattle ? { battleType: 25, currentWave: 1, waveCount: spireWaves.length } : {}),
   });
   return true;
@@ -32788,6 +32852,24 @@ function claimKingTowerConfirm(session, account, request, clientId) {
     pulledUserIds,
   });
   return true;
+}
+
+// Players sharing one multiplayer room: live sessions in the same
+// release campaign and map (same predicate as the King Tower pull).
+// Counts distinct players, including the session itself. Used for the
+// solo multiplayer bonus (C1): a fight started with nobody else in the
+// room is a solo entry into a multiplayer that needs more than 1.
+function countReleaseCampaignRoomPlayers(session, campaignId, mapId) {
+  const playerIds = new Set();
+  for (const other of [...activeGameSessions]) {
+    if (!other || !other.socket || other.socket.destroyed) continue;
+    if (!other.localReleaseCampaign
+      || Number(other.localReleaseCampaign.campaignId) !== Number(campaignId)
+      || Number(other.localTutorialMapId) !== Number(mapId)) continue;
+    playerIds.add(Number(other.userId) || 0);
+  }
+  if (session && Number(session.userId)) playerIds.add(Number(session.userId));
+  return Math.max(1, playerIds.size);
 }
 
 // Pull every other player standing in the same tower room into the fight
@@ -33205,7 +33287,16 @@ function startWorldBossBattle(session, account, campaignId, clientId) {
   if (!node) return false;
 
   const battleId = `local-world-boss-${account.userId}-${campaignId}-${Date.now()}`;
-  const payload = tutorialBattlePayload(account, node, battleId, 'world-boss');
+  // Multiplayer rules (Diego, 2026-12-30 — C2/C3): the World Boss is a
+  // multiplayer fight — players (hero + pet) and guard only, so it
+  // fields no troops, and the guard stands directly in front of or
+  // behind the hero. NO solo bonus here: the boss pays 1 gold per 100
+  // damage, so +50% attack would mint gold, and the boss is entered
+  // alone by design — "solo" means nothing there.
+  const payload = tutorialBattlePayload(account, node, battleId, 'world-boss', {
+    includeTroops: false,
+    multiplayerFormation: true,
+  });
   if (!payload) return false;
   const battle = createWorgBattleState({ battleId, node, payload });
   if (!battle) return false;

@@ -53,6 +53,29 @@ function isBattleFormationPosition(position) {
   return BATTLE_FORMATION_POSITIONS.includes(Number(position));
 }
 
+// Multiplayer guard formation (Diego, 2026-12-30): in a multiplayer
+// fight the guard stands only directly in front of or directly behind
+// the hero — same row, adjacent column. The player's side uses only the
+// middle column (2/5/8) and the back column (3/6/9), so the paired slot
+// is the other column's cell in the same row: hero 5 <-> guard 6
+// (behind), hero 6 <-> guard 5 (in front), hero 2 <-> guard 3, hero 3
+// <-> guard 2, hero 8 <-> guard 9, hero 9 <-> guard 8. The true front
+// column (1/4/7) is never a player cell, so "in front" for a hero
+// already in the middle column is the back column behind him, and vice
+// versa. A hero outside the six formation cells has no beside slot.
+const GUARD_BESIDE_HERO_POSITIONS = Object.freeze({
+  2: 3, 3: 2, 5: 6, 6: 5, 8: 9, 9: 8,
+});
+
+function guardPositionBesideHero(heroPosition) {
+  return GUARD_BESIDE_HERO_POSITIONS[Number(heroPosition)] || 0;
+}
+
+function isGuardPositionBesideHero(heroPosition, guardPosition) {
+  return guardPositionBesideHero(heroPosition) === Number(guardPosition)
+    && Number(guardPosition) > 0;
+}
+
 function battleFormationRow(position) {
   const value = Number(position);
   if (BATTLE_BACK_ROW.includes(value)) return 'back';
@@ -75,4 +98,7 @@ module.exports = {
   formationBattlePositions,
   isBattleFormationPosition,
   battleFormationRow,
+  GUARD_BESIDE_HERO_POSITIONS,
+  guardPositionBesideHero,
+  isGuardPositionBesideHero,
 };

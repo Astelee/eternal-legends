@@ -16,6 +16,9 @@ const {
   formationBattlePositions,
   battleFormationRow,
   isBattleFormationPosition,
+  GUARD_BESIDE_HERO_POSITIONS,
+  guardPositionBesideHero,
+  isGuardPositionBesideHero,
 } = require('./battle-formation');
 
 test('battle formation uses the six actual 3x2 slots', () => {
@@ -80,4 +83,40 @@ test('formation orders only use legal formation positions', () => {
     assert.equal(new Set(order).size, 3);
     assert.ok(order.every((position) => isBattleFormationPosition(position)));
   }
+});
+
+test('multiplayer guard stands only directly in front of or behind the hero (C3)', () => {
+  // Same row, adjacent column: the hero's column is the middle (2/5/8)
+  // or the back (3/6/9), so "in front" for a back-column hero is the
+  // middle column, and "behind" for a middle-column hero is the back
+  // column. The true front column (1/4/7) is never a player cell.
+  assert.deepEqual(GUARD_BESIDE_HERO_POSITIONS, {
+    2: 3, 3: 2, 5: 6, 6: 5, 8: 9, 9: 8,
+  });
+  assert.equal(guardPositionBesideHero(5), 6);
+  assert.equal(guardPositionBesideHero(6), 5);
+  assert.equal(guardPositionBesideHero(2), 3);
+  assert.equal(guardPositionBesideHero(3), 2);
+  assert.equal(guardPositionBesideHero(8), 9);
+  assert.equal(guardPositionBesideHero(9), 8);
+  // No beside slot outside the six formation cells.
+  assert.equal(guardPositionBesideHero(1), 0);
+  assert.equal(guardPositionBesideHero(4), 0);
+  assert.equal(guardPositionBesideHero(7), 0);
+  assert.equal(guardPositionBesideHero(0), 0);
+  assert.equal(guardPositionBesideHero(undefined), 0);
+});
+
+test('beside-hero check accepts only the paired slot', () => {
+  assert.equal(isGuardPositionBesideHero(5, 6), true);
+  assert.equal(isGuardPositionBesideHero(6, 5), true);
+  assert.equal(isGuardPositionBesideHero(2, 3), true);
+  assert.equal(isGuardPositionBesideHero(3, 2), true);
+  // Same column, top/bottom edge, or the hero's own cell: not beside.
+  assert.equal(isGuardPositionBesideHero(5, 2), false);
+  assert.equal(isGuardPositionBesideHero(5, 8), false);
+  assert.equal(isGuardPositionBesideHero(5, 3), false);
+  assert.equal(isGuardPositionBesideHero(5, 5), false);
+  assert.equal(isGuardPositionBesideHero(6, 9), false);
+  assert.equal(isGuardPositionBesideHero(6, 3), false);
 });
