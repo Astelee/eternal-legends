@@ -32651,8 +32651,17 @@ function sendCampaignBlitzResultsOneByOne(session, sweep, clientId) {
   const userId = Number(session.userId || session.account && session.account.userId) || 0;
   const existing = campaignBlitzResultDeliveryTimers.get(userId);
   if (existing) {
-    if (existing.session && existing.session.socket && existing.session.socket.destroyed
-      && session.socket && !session.socket.destroyed) {
+    // A job owned by a different session object is stale: the client
+    // reconnected (new session) and the old socket has not been reaped
+    // yet, so the old job would keep pushing the reward to a dead socket
+    // while the login force-redelivery below early-returns and the
+    // current session never sees status 10. Drop the stale job so the
+    // current session gets the result. A job owned by this same session
+    // is still delivering and is left alone.
+    const existingSocketDead = existing.session && existing.session.socket
+      && existing.session.socket.destroyed;
+    const requestingSocketAlive = session.socket && !session.socket.destroyed;
+    if ((existingSocketDead && requestingSocketAlive) || existing.session !== session) {
       clearTimeout(existing.timer);
       campaignBlitzResultDeliveryTimers.delete(userId);
     } else if (Number(existing.createdAt) === Number(sweep.createdAt)) {
@@ -32868,10 +32877,10 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
     });
   }
   if (settled.duplicate && !forceRedeliver && settled.sweep.resultDeliveredAt) {
-    // The reward sequence already reached this session once. Stay silent
-    // instead of re-sending it: the bundled client re-sends GetResult
-    // whenever the reward panel opens or refreshes, and every re-sent
-    // status-10 would re-open the panel a few seconds later. Login
+    // The reward sequence already reached this session once. Normally stay
+    // silent instead of re-sending it: the bundled client re-sends
+    // GetResult whenever the reward panel opens or refreshes, and every
+    // re-sent status-10 would re-open the panel a few seconds later. Login
     // re-delivery (forceRedeliver) is exempt: after a reconnect the client
     // may genuinely have missed the result.
     //
@@ -32886,7 +32895,37 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
     // 250 ms auto-settlement, and with real-world latency it lands after
     // the settlement, so the duplicate guard answered EMPTY and killed the
     // button. Silence leaves the already-shown reward panel untouched.
-    return settled;
+    //
+    // One exception: a GetResult poll on a sweep that was delivered but
+    // never acknowledged gets exactly ONE re-delivery, and only once the
+    // poll arrives after a short grace period. The bundled client keeps
+    // polling GetResult while its model still has mopupEnd=false (its
+    // countdown re-arms on every tick while the Blitz is not ended), so
+    // if the first status-10 push never reached the live session — a
+    // reconnect whose old socket had not been reaped yet, a push lost in
+    // a network transition — silence leaves the window stuck on
+    // "Em Blitz..." forever: the client polls, the server stays silent,
+    // mopupEnd never becomes true and Confirmar never enables. The
+    // single re-delivery (stamped below) unblocks that client. The grace
+    // period keeps the normal case silent: the reward panel polls
+    // GetResult as soon as it opens (right after the first status 10),
+    // and that poll must not re-send the reward, or the panel would open
+    // a second time. A stuck client is still polling seconds later, so
+    // it crosses the grace period and gets its one re-delivery; every
+    // later poll stays silent, so the 4871ad5 loop cannot come back.
+    const redeliveryGraceMs = 3000;
+    if (!settled.sweep.resultAcknowledgedAt && !settled.sweep.resultRedeliveredAt
+      && Date.now() - Number(settled.sweep.resultDeliveredAt || 0) >= redeliveryGraceMs) {
+      settled.sweep.resultRedeliveredAt = Date.now();
+      if (account && account.gameState && account.gameState.campaignSweep
+        && Number(account.gameState.campaignSweep.createdAt) === Number(settled.sweep.createdAt)) {
+        account.gameState.campaignSweep.resultRedeliveredAt = settled.sweep.resultRedeliveredAt;
+        saveAccount(account);
+      }
+      // Fall through to sendCampaignBlitzResultsOneByOne below.
+    } else {
+      return settled;
+    }
   }
   sendCampaignBlitzResultsOneByOne(session, settled.sweep, clientId);
   return settled;
