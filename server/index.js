@@ -440,6 +440,10 @@ const {
   adminGrantMaxedArtifacts,
 } = require('./admin-artifacts');
 const {
+  adminEquipmentSummary,
+  adminMaxForgeRefine,
+} = require('./admin-equipment');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -65305,6 +65309,109 @@ async function handleApi(req, res, url) {
         character: adminCharacterSummary(account),
         ...result,
         artifacts: summary.targets,
+      });
+    }
+    // Equipment (Sacred Forge + Refinement) admin: the grants API only
+    // delivers new items through the mail, and a mailed item is always
+    // born without Sacred Forge (mouldGrade) and without refinement lines
+    // (randomSkill_*), so it cannot touch an equipped item. The in-game
+    // Blacksmith flow only runs from an authenticated game session and
+    // its refinement roll is uniformly random, so rolling forty lines to
+    // exactly grade 160 with the right attribute on each is out of reach.
+    // These routes use the blacksmith system's own rules
+    // (server/admin-equipment.js) and the same admin gate as every other
+    // /api/admin/* route above (loopback or ?adminToken=/Bearer). They
+    // bring the ten equipped pieces of the Transcendent Fire Wolf set to
+    // Sacred Forge 160 and every refinement line to grade 160 — Armor on
+    // the five red pieces, Magic Defence on the five green pieces.
+    if (req.method === 'GET' && url.pathname === '/api/admin/equipment') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/equipment?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminEquipmentSummary(account, sylphOptions(account)),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/equipment') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...equipmentBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/equipment', equipmentBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const equipmentOpts = sylphOptions(account);
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-forge-refine') {
+        result = adminMaxForgeRefine(account, equipmentOpts);
+      } else {
+        return sendJson(res, 400, { error: 'Choose an equipment action: max-forge-refine.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'unknown-equipment-template': 'That equipment piece is not in the bundled item table.',
+          'equipment-not-gear': 'That item is not equipment.',
+          'equipment-not-job-change': 'That equipment piece cannot reach Sacred Forge 160.',
+          'equipment-cannot-reach-max': 'That equipment piece cannot reach Sacred Forge 160 or five refinement lines.',
+          'refinement-line-missing': 'A grade-160 refinement line is missing from the bundled skill table.',
+          'equipment-target-missing': 'One of the ten equipment pieces is not equipped on this character. Nothing was changed.',
+        })[result.reason] || 'The equipment change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-equipment', {
+        userId: account.userId,
+        action,
+        maxed: result.maxed.length,
+        alreadyMax: result.alreadyMax.length,
+      });
+      const summary = adminEquipmentSummary(account, sylphOptions(account));
+      for (const session of activeGameSessions) {
+        if (Number(session.userId) !== account.userId || session.socket.destroyed) continue;
+        const liveAccount = getAccountById(account.userId);
+        if (!liveAccount) continue;
+        session.account = liveAccount;
+        sendBagUpdate(session, liveAccount);
+        sendPlayerInfo(session, liveAccount);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        equipment: summary.targets,
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/topup-simulation') {
