@@ -416,10 +416,19 @@ function fashionEngulfEffects(account, upgradeRows, skillPropertyRows, skillBuff
     }
   }
 
-  const initialRage = templateIds.reduce((value, templateId) => (
-    value || Math.max(0, Math.floor(Number(buffers.get(templateId)
-      && buffers.get(templateId).AttackValue) || 0))
-  ), 0);
+  // Initial rage comes only from buffers of AttackType 23 ("Initial
+  // Rage"). The grade's template list also carries flat-stat properties
+  // (40802xxx) that are not buffers at all, and a buffer of another
+  // AttackType must never be mistaken for initial rage. The highest
+  // value across the grade's templates wins — today the fashion grants
+  // exactly one Initial Rage buffer per grade (grade 200: 40801200,
+  // +110). Any other source that grants initial rage feeds the same
+  // max where the battle payload is built.
+  const initialRage = templateIds.reduce((value, templateId) => {
+    const buffer = buffers.get(templateId);
+    if (!buffer || Number(buffer.AttackType) !== 23) return value;
+    return Math.max(value, Math.max(0, Math.floor(Number(buffer.AttackValue) || 0)));
+  }, 0);
 
   return { grade, initialRage, percentStats, flatStats };
 }

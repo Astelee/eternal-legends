@@ -70,6 +70,19 @@ test('release clothing Engulf levels are shared and use their shipped stat and s
   assert.equal(levelOne.initialRage, 0);
   assert.deepEqual(levelOne.percentStats, {});
   assert.deepEqual(levelOne.flatStats, {});
+
+  // Grade 200 (maxed fashion): the "Initial Rage +110" buffer
+  // (40801200, AttackType 23) is the initial rage, and only an
+  // AttackType 23 buffer counts — the grade's other template
+  // (40802200, flat stats) must not leak into it.
+  const levelTwoHundred = fashionEngulfEffects(
+    { gameState: { fashionGrade: 200 } },
+    fashionUpgradeRows,
+    fashionSkillPropertyRows,
+    fashionSkillBufferRows,
+  );
+  assert.equal(levelTwoHundred.grade, 200);
+  assert.equal(levelTwoHundred.initialRage, 110);
 });
 
 test('fashion collection is a full catalog: owned first, then the styles not owned yet', () => {

@@ -11,6 +11,7 @@ const {
   queueTutorialHeroSkill,
   takeQueuedTutorialHeroSkill,
   persistedHeroRage,
+  heroMaxRage,
   startingHeroRage,
   clampHeroRage,
   isRageAccumulatingCampaignType,
@@ -92,7 +93,7 @@ test('rage left over from the previous battle carries into the next one', () => 
   assert.equal(startingHeroRage({ heroRage: 'not a number' }, 0), 0);
 });
 
-test('rage persisted at battle end is clamped to the 0-100 bar', () => {
+test('rage persisted at battle end is clamped to the hero bar (base 100, or the raised cap)', () => {
   assert.equal(clampHeroRage(37), 37);
   assert.equal(clampHeroRage(0), 0);
   assert.equal(clampHeroRage(100), 100);
@@ -102,6 +103,22 @@ test('rage persisted at battle end is clamped to the 0-100 bar', () => {
   assert.equal(persistedHeroRage({ heroRage: 63 }), 63);
   assert.equal(persistedHeroRage({}), 0);
   assert.equal(persistedHeroRage({ heroRage: 101 }), 100);
+  // With the raised cap (maxed fashion, +110) the same helpers clamp to
+  // 210 instead of the base 100.
+  assert.equal(clampHeroRage(250, 210), 210);
+  assert.equal(clampHeroRage(150, 210), 150);
+  assert.equal(persistedHeroRage({ heroRage: 200 }, 210), 200);
+  assert.equal(persistedHeroRage({ heroRage: 250 }, 210), 210);
+});
+
+test('max rage is the base 100 plus the initial-rage bonus (Diego rule 2026-12-30, corrected)', () => {
+  assert.equal(heroMaxRage(0), 100, 'no bonus: base cap');
+  assert.equal(heroMaxRage(undefined), 100);
+  assert.equal(heroMaxRage(-5), 100);
+  assert.equal(heroMaxRage(30), 130, 'a +30 initial rage raises the cap to 130');
+  assert.equal(heroMaxRage(110), 210, 'maxed fashion (+110): cap 210');
+  // A bigger initial rage from another source raises the cap the same way.
+  assert.equal(heroMaxRage(150), 250);
 });
 
 test('rage accumulates only in World Boss, Battlefield, Labyrinth and the tutorial (Diego rule 2026-12-30)', () => {
@@ -147,12 +164,22 @@ test('rage accumulates only in World Boss, Battlefield, Labyrinth and the tutori
       `${campaignType || '(none)'}/${campaignId} must start at 0`);
   }
   // Dex's exact case: a full stored bar plus the grade-200 fashion
-  // "Initial Rage +110" fills the bar in an accumulating battle, and
-  // the policy — not the helper — is what zeroes it everywhere else.
+  // "Initial Rage +110". With the base cap the helpers still clamp to
+  // 100 (backward compatible default); with the raised cap (210) the
+  // accumulating battle starts at the higher of the initial rage and the
+  // stored rage, and a non-accumulating battle starts at the initial
+  // rage 110 — never at 0, never at the stored rage (that part is the
+  // payload builder's job, pinned by the protocol test).
   assert.equal(startingHeroRage({ heroRage: 100 }, 110), 100,
-    'accumulating battle still starts full for Dex');
+    'accumulating battle still starts full for Dex at the base cap');
+  assert.equal(startingHeroRage({ heroRage: 100 }, 110, 210), 110,
+    'with the raised cap the initial rage wins over a lower stored bar');
+  assert.equal(startingHeroRage({ heroRage: 200 }, 110, 210), 200,
+    'with the raised cap a higher stored bar wins in an accumulating battle');
+  assert.equal(startingHeroRage({ heroRage: 250 }, 110, 210), 210,
+    'with the raised cap the start clamps to 210');
   assert.equal(rageAccumulatesInBattle('release-campaign', 1106), false,
-    'the same Dex starts a campaign battle at 0');
+    'the same Dex starts a campaign battle at the initial rage, not the stored rage');
 });
 
 test('critical-hit chance rises with net ForceHit and stays inside 2%-75%', () => {

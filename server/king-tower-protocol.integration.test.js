@@ -553,3 +553,50 @@ test('King Tower Easy: a "sem ganhos" run clears floors but pays no reward', { t
     db.close();
   }
 });
+
+test('King Tower floor: a maxed fashion starts at its initial rage with the raised cap', { timeout: 240000 }, async (t) => {
+  // Diego's correction (2026-12-30): the fashion "Initial Rage +110" is
+  // correct and must apply — the a409b66 fix wrongly zeroed it. With a
+  // maxed fashion (grade 200) the hero starts a fight at 110/210 (base
+  // cap 100 + 110), not at 0 and not full at 100/100. The stored bar
+  // (heroRage 100) must NOT leak into this non-accumulating release
+  // campaign floor: the start is the initial rage, not the stored rage.
+  const { baseUrl, port, databasePath } = await startServer(t, 'king-tower-rage-cap');
+  const userId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-rage-${Date.now()}`, {
+    fashionGrade: 200,
+    heroRage: 100,
+  });
+  const client = new Client('king-tower-rage-cap', port);
+  await client.connect(userId);
+  t.after(() => client.disconnect());
+
+  let mark = client.received.length;
+  client.send(5038, gameProto.campaign.CampaignReqMsg, { paraInt1: 8200 });
+  await client.waitFor('map preload (5038)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 5038));
+  client.send(5039, gameProto.campaign.CampaignReqMsg, { paraInt2: 8200 });
+  await client.waitFor('tower entry node list (127)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 127));
+
+  const before = client.received.length;
+  client.send(5124, gameProto.worldmap.PosMoveMsg, {
+    mapId: 8200,
+    armyId: userId,
+    routes: [{ x: 1589, y: 669 }],
+    userId: [userId],
+    serverName: 'Local Realm',
+  });
+  await sleep(5000);
+  if (!client.received.slice(before).some((packet) => packet.code === 157)) {
+    client.send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: 820002 });
+  }
+  await client.waitFor('floor 1 battle start (157)', (packets) => packets.slice(before)
+    .some((packet) => packet.code === 157));
+  const prepare = gameProto.battle.BattlePrepareMsg.decode(
+    client.findSince(before, 157).body,
+  );
+  const hero = (prepare.heros || []).find((entry) => Number(entry.side) === 1);
+  assert.ok(hero, 'the player hero is in the battle payload');
+  assert.equal(Number(hero.sp), 110, 'starts at the fashion initial rage (+110), not 0');
+  assert.equal(Number(hero.spMax), 210, 'cap is base 100 + initial rage 110');
+});

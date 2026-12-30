@@ -66,37 +66,60 @@ function takeQueuedTutorialHeroSkill(battle) {
 }
 
 // Rage left over from the previous battle, persisted in gameState.heroRage.
-// Clamped to [0, MAX_TUTORIAL_RAGE]; a missing or corrupt value reads as 0.
+// Clamped to [0, maxRage]; a missing or corrupt value reads as 0.
 // It is only written back by battles where rage accumulates (see
 // rageAccumulatesInBattle below); other battles clear it.
-function persistedHeroRage(gameState) {
-  return Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(gameState && gameState.heroRage) || 0)));
+function persistedHeroRage(gameState, maxRage = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(gameState && gameState.heroRage) || 0)));
 }
 
-// Starting rage for a battle where rage accumulates: the fashion-granted
-// initial rage, or the rage carried over from the previous battle,
-// whichever is higher. A new character with no fashion starts at 0.
-// Battles where rage does NOT accumulate start at 0 instead (see
-// rageAccumulatesInBattle) — they never call this helper.
-function startingHeroRage(gameState, initialRage) {
-  return Math.min(MAX_TUTORIAL_RAGE, Math.max(
+// Max rage (the bar's cap) for a hero: the base 100 plus the initial-rage
+// bonus. The fashion "Initial Rage +N" (AttackType 23, e.g. +110 at
+// fashion grade 200) raises BOTH the starting rage and the cap, so a
+// maxed fashion starts at 110/210 instead of looking full at 100/100.
+// Diego's rule (2026-12-30, corrected): the fashion initial rage is
+// correct and must apply; only the carry-over between fights is
+// restricted. `initialRage` is the hero's initial-rage bonus — the
+// highest value across its sources (today only the fashion grants one
+// server-side; if another source is added it feeds the same max here).
+function heroMaxRage(initialRage) {
+  return MAX_TUTORIAL_RAGE + Math.max(0, Math.floor(Number(initialRage) || 0));
+}
+
+// Starting rage for a battle: the hero's initial rage (fashion etc.) in
+// every battle — or, where rage accumulates, the rage carried over from
+// the previous battle, whichever is higher. Clamped to the hero's max
+// rage. A new character with no fashion starts at 0.
+function startingHeroRage(gameState, initialRage, maxRage = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  return Math.min(max, Math.max(
     Math.floor(Number(initialRage) || 0),
-    persistedHeroRage(gameState),
+    persistedHeroRage(gameState, max),
   ));
 }
 
 // Rage to persist when a battle ends (victory or defeat).
-function clampHeroRage(value) {
-  return Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(value) || 0)));
+function clampHeroRage(value, maxRage = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
 }
 
 // Rage (fury / Awakening energy) accumulation policy — Diego's rule
-// (2026-12-30): rage starts at 0 in every battle and only accumulates
-// (carries over between fights) in THREE places: the World Boss
+// (2026-12-30, corrected): the hero starts every battle at its initial
+// rage (the fashion "Initial Rage +N", or the highest value across its
+// sources — today only the fashion grants one server-side), and the bar's
+// cap rises with it: base 100 + initial rage, so a maxed fashion
+// (grade 200, +110) starts at 110/210 instead of looking full at
+// 100/100. Only the CARRY-OVER between fights is restricted: rage
+// persists (accumulates) only in THREE places — the World Boss
 // (campaignType 'world-boss'), the Battlefield (campaignType 'warfield')
 // and the Labyrinth (a release campaign whose id is in
 // LABYRINTH_CAMPAIGN_IDS: 8001 Forgotten Catacombs, 8101 Tormented
-// Necropolis, 8301 Purgatory Crypt).
+// Necropolis, 8301 Purgatory Crypt). Anywhere else the leftover rage is
+// discarded at the end of the fight, so rage built in a campaign, Wilds
+// or Sylph fight cannot leak into the next fight — not even into a World
+// Boss entry.
 //
 // The tutorial keeps carry-over too, even though it is not one of the
 // three: its scripted fights bank rage in one fight to afford the area
@@ -107,12 +130,11 @@ function clampHeroRage(value) {
 // rage the player earned inside the tutorial itself; it never makes a
 // maxed character start a fight with a full bar.
 //
-// Why the fashion bonus alone filled the bar: a maxed fashion grade
-// (200) grants "Initial Rage +110", clamped to the 100 maximum — so Dex
-// started every fight at 100 even with no carry-over at all. That is why
-// the rule zeroes the starting rage outright instead of only dropping
-// the carry-over: in a non-accumulating battle neither the fashion
-// initial rage nor the stored rage applies.
+// Why the bar looked full before: the cap stayed at the base 100 while
+// the initial rage was 110, so 110 clamped to 100 and the bar showed
+// 100/100. The a409b66 fix zeroed the starting rage outright — Diego
+// corrected that (2026-12-30): the fashion initial rage is correct and
+// must apply; the cap is what has to rise (100 + 110 = 210).
 const RAGE_ACCUMULATING_CAMPAIGN_TYPES = new Set(['world-boss', 'warfield', 'tutorial']);
 function isRageAccumulatingCampaignType(campaignType) {
   return RAGE_ACCUMULATING_CAMPAIGN_TYPES.has(String(campaignType || ''));
@@ -129,6 +151,7 @@ module.exports = {
   queueTutorialHeroSkill,
   takeQueuedTutorialHeroSkill,
   persistedHeroRage,
+  heroMaxRage,
   startingHeroRage,
   clampHeroRage,
   isRageAccumulatingCampaignType,

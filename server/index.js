@@ -539,6 +539,7 @@ const {
   queueTutorialHeroSkill,
   takeQueuedTutorialHeroSkill,
   startingHeroRage,
+  heroMaxRage,
   clampHeroRage,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
@@ -21629,21 +21630,25 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       hp: heroHp,
       initHp2: 0,
       hp2: 0,
-      // Diego's rule (2026-12-30): rage starts at 0 in every battle and
-      // only accumulates in the World Boss, the Battlefield and the
-      // Labyrinth (plus the tutorial, whose scripted fights bank it — see
-      // server/tutorial-combat.js). The fashion "Initial Rage +110"
-      // alone filled the bar, so in a non-accumulating battle neither the
-      // fashion bonus nor the stored rage applies: the bar starts empty
-      // and is built during the fight itself.
+      // Diego's rule (2026-12-30, corrected): the fashion "Initial Rage
+      // +110" is correct and applies in every battle — the bar starts at
+      // the initial rage, and the cap rises with it (base 100 + 110 = 210
+      // with maxed fashion), so 110/210 never looks full. Only the
+      // carry-over between fights is restricted: in a non-accumulating
+      // battle the bar starts at the initial rage (not at the stored
+      // rage, not at 0); in an accumulating battle (World Boss,
+      // Battlefield, Labyrinth, tutorial) it starts at the higher of the
+      // initial rage and the stored rage. See server/tutorial-combat.js.
       sp: rageAccumulatesInBattle(campaignType, Number(node && node.CampaignId) || 0)
-        ? startingHeroRage(account.gameState, fashionEffects.initialRage)
-        : 0,
+        ? startingHeroRage(account.gameState, fashionEffects.initialRage,
+          heroMaxRage(fashionEffects.initialRage))
+        : Math.min(heroMaxRage(fashionEffects.initialRage),
+          Math.max(0, Math.floor(Number(fashionEffects.initialRage) || 0))),
       awake: 0,
       // The shipped battle model clamps updateSp() to this field. Omitting it
       // leaves the client-side maximum at its default zero, so valid spAdded
       // deltas arrive over the wire but the visible rage bar never advances.
-      spMax: MAX_TUTORIAL_RAGE,
+      spMax: heroMaxRage(fashionEffects.initialRage),
       slotAvata: equippedAvatar(account, 101) || String(hero.ArmPath || ''),
       clothAvate: equippedAvatar(account, 104) || String(hero.ClothPath || ''),
       cloakPath: String(hero.CloakPath || ''),
@@ -24030,18 +24035,22 @@ function finishTutorialBattle(session, account, battle, clientId) {
     clearTimeout(battle.turnTimer);
     battle.turnTimer = null;
   }
-  // Diego's rule (2026-12-30): rage only carries over between fights in
-  // the World Boss, the Battlefield and the Labyrinth (plus the tutorial,
-  // whose scripted fights bank it). Anywhere else the leftover rage is
-  // discarded, so rage built in a campaign, Wilds or Sylph fight cannot
-  // leak into the next fight — not even into a World Boss entry.
+  // Diego's rule (2026-12-30, corrected): rage only carries over
+  // between fights in the World Boss, the Battlefield and the Labyrinth
+  // (plus the tutorial, whose scripted fights bank it). Anywhere else
+  // the leftover rage is discarded, so rage built in a campaign, Wilds
+  // or Sylph fight cannot leak into the next fight — not even into a
+  // World Boss entry. The discard is about the carry-over only: the
+  // fashion initial rage still applies at the start of the next fight
+  // (see the payload builder). The persist clamps to the hero's max
+  // rage for this battle (base 100 + initial-rage bonus).
   account.gameState = {
     ...(account.gameState || {}),
     heroRage: rageAccumulatesInBattle(
       battle.campaignType,
       Number(battle.campaignId)
         || Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId) || 0)
-      ? clampHeroRage(battle.heroSp)
+      ? clampHeroRage(battle.heroSp, battle.heroMaxRage || MAX_TUTORIAL_RAGE)
       : 0,
   };
   saveAccount(account);
@@ -26986,7 +26995,7 @@ function tutorialBattleAttack(
       : updateTutorialRage(battle.heroSp, {
       ...skill,
       Cost: rageFreeStatus ? 0 : adjustedSkillRageCost(skill.Cost, talentEffectTotals),
-    }, MAX_TUTORIAL_RAGE)
+    }, battle.heroMaxRage || MAX_TUTORIAL_RAGE)
     : isGuard
       ? (() => {
         const current = Math.max(0, Number(guardActor.sp) || 0);
@@ -27008,7 +27017,7 @@ function tutorialBattleAttack(
       : { rage: 0, spAdded: 0, canUse: true };
   if (heroRune && skillSonType === 9001) {
     const current = Math.max(0, Number(battle.heroSp) || 0);
-    const restored = Math.min(MAX_TUTORIAL_RAGE, current + 50);
+    const restored = Math.min(battle.heroMaxRage || MAX_TUTORIAL_RAGE, current + 50);
     rage = { ...rage, rage: restored, spAdded: restored - current, canUse: true };
   }
   // Match the native skill bar: do not send an order for a rage skill while
@@ -27489,7 +27498,7 @@ function tutorialBattleAttack(
         targetId: result.livingId,
         damage: result.damageValue,
         heroId: LOCAL_BATTLE_PLAYER_HERO_ID,
-        maxRage: MAX_TUTORIAL_RAGE,
+        maxRage: battle.heroMaxRage || MAX_TUTORIAL_RAGE,
       });
     }
   }
@@ -27585,7 +27594,7 @@ function tutorialBattleAttack(
     }, sylphBufferTargets, battle, livingId, skillId, {
       applyTalentState: true,
       damageResults,
-      maxRage: MAX_TUTORIAL_RAGE,
+      maxRage: battle.heroMaxRage || MAX_TUTORIAL_RAGE,
       rageState: rage,
       respectRandom: true,
       useTemplateTargets: true,
@@ -28587,6 +28596,10 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
       ? Math.max(1, ...allyCombatants.map((actor) => Number(actor.maxHp) || 1))
       : sylphArenaBattle ? 1 : Number(payload.heros[0].maxHp) || 1,
     heroSp: sylphArenaBattle ? 0 : Math.max(0, Number(payload.heros[0].sp) || 0),
+    // The hero's rage cap for this battle, from the payload's spMax
+    // (base 100 + initial-rage bonus — 210 for a maxed fashion). Every
+    // hero-rage clamp in the fight uses this instead of the base 100.
+    heroMaxRage: Math.max(0, Number(payload.heros && payload.heros[0] && payload.heros[0].spMax) || MAX_TUTORIAL_RAGE),
     awaken: Math.max(0, Number(payload.heros[0].awake) || 0),
     isSylphAwakened: false,
     sylphSkillIds: [...new Set((payload.heros[0].changeSkillId
