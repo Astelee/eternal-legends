@@ -1844,7 +1844,9 @@ const mountUpgradeRows = loadReleaseConfigTable('t_s_upgradetemplate');
 const petQualityUpgradeRows = mountUpgradeRows
   .filter((row) => [27, 29, 107, 108].includes(Number(row.Types)));
 const petResolveUpgradeRows = mountUpgradeRows
-  .filter((row) => Number(row.Types) === 25);
+  // The Mahra refund uses the Types-27 rows (the client's
+  // UPGRADE_TYPE_SOUL_STONE); Types 25 is a different upgrade table.
+  .filter((row) => Number(row.Types) === 27);
 const petPromotionRows = loadReleaseConfigTable('t_s_petpromotion');
 const sylphConfigRows = petEquipConfigRows;
 const petSkillPointCost = Number(sylphConfigRows
@@ -36476,6 +36478,14 @@ function handlePlayerPetOperation(session, packet) {
       itemPos: Number(request.itemPos) || 0,
       reason: result.reason,
     });
+    // A rejected resolve used to fail silently: the client got result 0
+    // and showed nothing, so the keep-selection dialog just reappeared.
+    // Tell the player why, so they can free space and try again.
+    if (result.reason === 'sylph-resolve-bag-full') {
+      sendCampaignRewardToast(session,
+        'Mochila e baú de Silfo cheios! Libere espaço para devolver os equipamentos dos Silfos resolvidos.',
+        packet.clientId);
+    }
     return;
   }
   if (result.inventoryChanged) sendBagUpdate(session, account, packet.clientId);

@@ -1696,26 +1696,72 @@ function sacrificeSylph(account, pet, pets, inventory, state, options = {}) {
   };
 }
 
+// How many NEW main-bag positions adding `amount` of `templateId` needs,
+// after filling the existing partial stacks of that item.
+function countNewMainBagSlots(inventory, templateId, amount, options = {}) {
+  const itemId = positive(templateId);
+  let remaining = positive(amount);
+  if (!itemId || !remaining) return 0;
+  const template = itemTemplates(options).get(itemId);
+  if (!template) return 0;
+  const maxStack = Math.max(1, positive(template.MaxCount, 9999));
+  for (const entry of (Array.isArray(inventory) ? inventory : [])) {
+    if (integer(entry.templateId) !== itemId
+      || integer(entry.bagType, 1) !== 1 || integer(entry.objectId) !== 0) continue;
+    remaining -= Math.min(remaining, Math.max(0, maxStack - positive(entry.count)));
+    if (!remaining) return 0;
+  }
+  return Math.ceil(remaining / maxStack);
+}
+
+// Sylph gear bag (27): where unequipped pet gear lives. The Equipar tab
+// reads it, so gear parked here stays usable for the kept Sylphs.
+const SYLPH_GEAR_BAG_TYPE = 27;
+
 function resolvePetEquipmentToPlayerBag(inventory, petIds, options = {}) {
   const selectedIds = new Set(petIds);
   const next = (Array.isArray(inventory) ? inventory : []).map((entry) => ({ ...entry }));
   const equipped = next.filter((entry) => integer(entry && entry.bagType, 1) === 28
     && selectedIds.has(integer(entry && entry.objectId)));
-  if (!equipped.length) return next;
+  if (!equipped.length) return { inventory: next, parkedInGearBag: 0 };
 
   const capacity = Math.max(1, positive(options.playerBagCapacity, 100));
+  const reserve = Math.max(0, positive(options.reserveMainBagSlots, 0));
   const occupied = new Set(next.filter((entry) => integer(entry && entry.bagType, 1) === 1
     && integer(entry && entry.objectId) === 0).map((entry) => integer(entry && entry.pos, -1)));
+  // Keep `reserve` main-bag positions free for the resolve refunds below.
+  // Gear that does not fit there parks in the Sylph gear bag (27) instead
+  // of failing the whole resolve: a full main bag used to reject the
+  // keep-selection with 'sylph-resolve-bag-full' and the client showed
+  // nothing, so the dialog just reappeared.
+  const gearBagCapacity = Math.max(1, positive(options.petBagCapacity, 100));
+  const gearOccupied = new Set(next.filter((entry) => integer(entry && entry.bagType, 1) === SYLPH_GEAR_BAG_TYPE
+    && integer(entry && entry.objectId) === 0).map((entry) => integer(entry && entry.pos, -1)));
+  const mainBagRoom = Math.max(0, capacity - occupied.size - reserve);
+  let placedInMainBag = 0;
+  let parkedInGearBag = 0;
   for (const entry of equipped) {
-    let position = 0;
-    while (position < capacity && occupied.has(position)) position += 1;
-    if (position >= capacity) return null;
-    occupied.add(position);
-    entry.pos = position;
-    entry.bagType = 1;
+    if (placedInMainBag < mainBagRoom) {
+      let position = 0;
+      while (position < capacity && occupied.has(position)) position += 1;
+      if (position >= capacity) return null;
+      occupied.add(position);
+      entry.pos = position;
+      entry.bagType = 1;
+      entry.objectId = 0;
+      placedInMainBag += 1;
+      continue;
+    }
+    let gearPosition = 0;
+    while (gearPosition < gearBagCapacity && gearOccupied.has(gearPosition)) gearPosition += 1;
+    if (gearPosition >= gearBagCapacity) return null;
+    gearOccupied.add(gearPosition);
+    entry.pos = gearPosition;
+    entry.bagType = SYLPH_GEAR_BAG_TYPE;
     entry.objectId = 0;
+    parkedInGearBag += 1;
   }
-  return next;
+  return { inventory: next, parkedInGearBag };
 }
 
 function resolveSylphs(account, request, pets, inventory, state, options = {}) {
@@ -1755,8 +1801,11 @@ function resolveSylphs(account, request, pets, inventory, state, options = {}) {
     }
   }
 
+  // The Mahra refund comes from the Types-27 rows (the client's
+  // UPGRADE_TYPE_SOUL_STONE), not Types 25: the keep-selection dialog
+  // shows the Types-27 total, so the server must refund the same amount.
   const upgradeRows = Array.isArray(options.petResolveUpgradeRows)
-    ? options.petResolveUpgradeRows.filter((row) => integer(row && row.Types) === 25) : [];
+    ? options.petResolveUpgradeRows.filter((row) => integer(row && row.Types) === 27) : [];
   let corneaCount = 0;
   let soulStoneCount = 0;
   for (const entry of selectedPets) {
@@ -1782,8 +1831,18 @@ function resolveSylphs(account, request, pets, inventory, state, options = {}) {
     soulStoneCount += petSoulStones;
   }
 
-  const returnedInventory = resolvePetEquipmentToPlayerBag(inventory, requestedIds, options);
-  if (!returnedInventory) return { ok: false, reason: 'sylph-resolve-bag-full', opType };
+  // Reserve the main-bag positions the refunds need, so the equipment
+  // return leaves them free instead of filling the bag and failing the
+  // refund adds below.
+  const refundSlots = countNewMainBagSlots(inventory, SYLPH_ENCHANT_ITEM_ID, corneaCount, options)
+    + (soulStoneCount > 0
+      ? countNewMainBagSlots(inventory, SYLPH_RESOLVE_SOUL_STONE_ITEM_ID, soulStoneCount, options) : 0);
+  const returned = resolvePetEquipmentToPlayerBag(inventory, requestedIds, {
+    ...options,
+    reserveMainBagSlots: refundSlots,
+  });
+  if (!returned) return { ok: false, reason: 'sylph-resolve-bag-full', opType };
+  const returnedInventory = returned.inventory;
   let nextInventory = addInventoryTemplateItems(
     returnedInventory, SYLPH_ENCHANT_ITEM_ID, corneaCount, options,
   );
@@ -1824,6 +1883,7 @@ function resolveSylphs(account, request, pets, inventory, state, options = {}) {
     corneaCount,
     soulStoneCount,
     rewards,
+    parkedInGearBag: returned.parkedInGearBag,
   };
 }
 
