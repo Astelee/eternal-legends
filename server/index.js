@@ -880,6 +880,26 @@ const {
   completeReleaseCampaignNode,
 } = require('./release-campaign');
 const {
+  KING_TOWER_SHADOW_SOUL_TEMPLATE_ID,
+  KING_TOWER_DEFENDER_MIN_GRADE,
+  KING_TOWER_BATTLE_TYPE,
+  isKingTowerCampaign,
+  kingTowerDifficulty,
+  kingTowerPreviousCampaign,
+  kingTowerDifficultyName,
+  kingTowerRewardDropId,
+  isKingTowerBossNode,
+  kingTowerFloor,
+  kingTowerBotTrioForDifficulty,
+  kingTowerDefenderForFloor,
+  kingTowerTrioFromCandidates,
+  kingTowerRecordEntry,
+  kingTowerRecordFloorClear,
+  kingTowerIsFloorRewarded,
+  kingTowerRecordFloorReward,
+  kingTowerInfoForClient,
+} = require('./king-tower');
+const {
   isSpireDungeon,
   configureSpireBattlePayload,
   spireDungeonHeroPositions,
@@ -906,6 +926,7 @@ const {
 const {
   CAMPAIGN_GOLD_ITEM_ID,
   CAMPAIGN_RUNE_GEM_SHARD_ITEM_ID,
+  selectDropItemsById,
   selectCampaignNodeDrop,
   selectCampaignNodeDrops,
   selectCampaignBattleDrops,
@@ -1960,6 +1981,7 @@ if (!cloudCityWalkableCells.has('225_150')) {
   throw new Error('Cloud City default spawn is not walkable in the bundled map');
 }
 const campaignDataRows = loadReleaseConfigTable('t_s_campaigndata');
+const kingTowerBossRows = loadReleaseConfigTable('t_s_kingtowerboss');
 function thinSylphAtollEnemySpawns(nodes) {
   const mapIds = new Set([20001, 20002, 20003, 20004]);
   const groups = new Map();
@@ -24081,6 +24103,10 @@ function finishTutorialBattle(session, account, battle, clientId) {
   let campaignRankChanged = false;
   let seasonPassTasks = [];
   let beginnerGuideCampaignTaskCompleted = false;
+  // King Tower floor cleared by this battle (0 when this was not a tower
+  // floor victory) and the Shadow Souls rolled for it.
+  let kingTowerClearedFloor = 0;
+  let kingTowerClearedSouls = 0;
   if (battle.guardActor) {
     // Condition 103 is the shipped "Guard in battle" quest. Only advance it
     // after a real local battle reaches its result handler with a guard actor.
@@ -24607,11 +24633,31 @@ function finishTutorialBattle(session, account, battle, clientId) {
       : completeReleaseCampaignNode(
         account.gameState || {}, releaseContext.campaignId, node, releaseContext.nodes,
         (mazeIndex >= 0 || isReleaseCampaignFloorSequence(releaseContext.nodes,
-          releaseContext.mapId) || isHallOfHeroesCampaign(releaseContext.campaignId))
+          releaseContext.mapId) || isHallOfHeroesCampaign(releaseContext.campaignId)
+          || isKingTowerCampaign(releaseContext.campaignId))
           ? { terminalMasterTypes: [41, 42] } : undefined,
       );
     if (progression.ok) {
       account.gameState = progression.gameState;
+      // King Tower: record the highest floor cleared in this difficulty.
+      // The final floor (MasterType 42) ends the campaign via the
+      // terminalMasterTypes above, so the run completes on floor 5.
+      if (isKingTowerCampaign(releaseContext.campaignId) && isKingTowerBossNode(node)) {
+        const floor = kingTowerFloor(node);
+        const cleared = kingTowerRecordFloorClear(account.gameState || {},
+          releaseContext.campaignId, floor);
+        account.gameState = cleared.gameState;
+        kingTowerClearedFloor = floor;
+        addEvent('king-tower-floor-cleared', {
+          userId: Number(account.userId) || 0,
+          campaignId: Number(releaseContext.campaignId),
+          mapId: Number(releaseContext.mapId),
+          nodeId: Number(battle.nodeId),
+          floor,
+          maxFloor: cleared.maxFloor,
+          campaignComplete: Boolean(progression.campaignComplete),
+        });
+      }
       if (Number(releaseContext.campaignId) === SYLPH_ATOLL_CAMPAIGN_ID) {
         const counters = account.gameState.achievementCounters
           && typeof account.gameState.achievementCounters === 'object'
@@ -24839,7 +24885,11 @@ function finishTutorialBattle(session, account, battle, clientId) {
             });
           }
         }
-        if (!releaseCampaignRespawnPending) {
+        // King Tower floors share one position: an auto-path target would
+        // walk the player into the next floor's battle the moment the
+        // victory panel closes. Let the player tap the NPC when ready.
+        if (!releaseCampaignRespawnPending
+          && !isKingTowerCampaign(releaseContext.campaignId)) {
           sendReleaseCampaignAutoPathTarget(session, account, releaseContext, clientId);
         }
       }
@@ -24993,6 +25043,22 @@ function finishTutorialBattle(session, account, battle, clientId) {
       rolledBattleDrops = selectLabyrinthBattleDrops(
         campaignId, battle.nodeId, campaignDropConditions, campaignDropItems,
       );
+    } else if (isKingTowerCampaign(campaignId)) {
+      // One reward per floor per difficulty per UTC day, from the shipped
+      // difficulty DropId (2131002/3/4/5: gold, stones, Shadow Souls).
+      // The floor is only marked rewarded when the loot is actually
+      // claimed (see handleCampaignBattleDropTake), so a disconnect before
+      // claiming never loses the reward: clearing the floor again re-rolls it.
+      const floor = kingTowerFloor(battleNode);
+      if (floor > 0 && kingTowerClearedFloor === floor
+        && !kingTowerIsFloorRewarded(account.gameState || {}, campaignId, floor)) {
+        rolledBattleDrops = selectDropItemsById(
+          kingTowerRewardDropId(kingTowerDifficulty(campaignId)), campaignDropItems,
+        ) || [];
+        kingTowerClearedSouls = rolledBattleDrops
+          .filter((drop) => Number(drop.itemId) === KING_TOWER_SHADOW_SOUL_TEMPLATE_ID)
+          .reduce((total, drop) => total + Math.max(0, Number(drop.count) || 0), 0);
+      }
     } else if (isHallOfHeroesRewardBattle) {
       rolledBattleDrops = selectHallOfHeroesBattleDrops(
         battle.nodeId, campaignDropConditions, campaignDropItems, itemTemplates,
@@ -25155,6 +25221,13 @@ function finishTutorialBattle(session, account, battle, clientId) {
       posX: Number(battleNode && battleNode.FixX) || 0,
       posY: Number(battleNode && battleNode.FixY) || 0,
       drops: battleDrops.map((drop) => ({ ...drop })),
+      // King Tower floor reward: the claim handler marks this floor as
+      // rewarded for the day once the Shadow Souls are actually collected.
+      ...(kingTowerClearedFloor > 0 && isKingTowerCampaign(battleNode && battleNode.CampaignId)
+        ? {
+          kingTowerCampaignId: Number(battleNode.CampaignId),
+          kingTowerFloor: kingTowerClearedFloor,
+        } : {}),
     });
   }
   sendGamePacket(session, 4103, gameProto.battle.BattleReportMsg, {
@@ -25174,6 +25247,15 @@ function finishTutorialBattle(session, account, battle, clientId) {
     // Re-send as a server push after the result packet so the Atoll display
     // refreshes when the client returns from its battle result panel.
     sendCampaignRewardAttemptCount(session, account, SYLPH_ATOLL_CAMPAIGN_ID, 0);
+  }
+  if (victory && isReleaseCampaignBattle && releaseContext
+    && isKingTowerCampaign(releaseContext.campaignId) && kingTowerClearedFloor > 0) {
+    // The client shows the "You have cleared Tower of Kings (Easy) Level N
+    // — You obtained Shadow Soul xM" toast when rewardCount > 0.
+    sendKingTowerInfo(session, account, releaseContext.campaignId, clientId, {
+      currentIndex: kingTowerClearedFloor,
+      rewardCount: kingTowerClearedSouls,
+    });
   }
   const mazeIndex = isReleaseCampaignBattle && releaseContext
     ? mazeIndexForCampaignId(releaseContext.campaignId) : -1;
@@ -25377,6 +25459,25 @@ function handleCampaignBattleDropTake(session, packet) {
   const selectedKeys = new Set(selectedDrops.map((drop) => `${drop.itemId}:${drop.isBind ? 1 : 0}`));
   pending.drops = pending.drops.filter((drop) => !selectedKeys.has(`${drop.itemId}:${drop.isBind ? 1 : 0}`));
   if (!pending.drops.length) pendingBySignId.delete(signId);
+  // King Tower: the floor's daily reward is only spent once the Shadow
+  // Souls are actually collected, so a disconnect before claiming never
+  // loses the reward.
+  if (Number(pending.kingTowerFloor) > 0 && Number(pending.kingTowerCampaignId) > 0
+    && selectedDrops.some((drop) => Number(drop.itemId) === KING_TOWER_SHADOW_SOUL_TEMPLATE_ID)) {
+    const souls = selectedDrops
+      .filter((drop) => Number(drop.itemId) === KING_TOWER_SHADOW_SOUL_TEMPLATE_ID)
+      .reduce((total, drop) => total + Math.max(0, Number(drop.count) || 0), 0);
+    const recorded = kingTowerRecordFloorReward(rewardAccount.gameState || {},
+      pending.kingTowerCampaignId, pending.kingTowerFloor, souls);
+    rewardAccount.gameState = recorded.gameState;
+    addEvent('king-tower-floor-reward-claimed', {
+      userId: Number(account.userId) || 0,
+      campaignId: Number(pending.kingTowerCampaignId),
+      floor: Number(pending.kingTowerFloor),
+      souls,
+      alreadyRewarded: recorded.alreadyRewarded,
+    });
+  }
   saveAccount(rewardAccount);
   session.account = rewardAccount;
   if (selectedDrops.some((drop) => Number(drop.itemId) === CAMPAIGN_GOLD_ITEM_ID)) {
@@ -29311,6 +29412,96 @@ function advanceSpireDungeonWave(session, account, battle, context, clientId) {
   return true;
 }
 
+// King Tower defender for one floor. Bots come from t_s_kingtowerboss (the
+// 3 rows of the floor's difficulty trio); once at least one other player
+// qualifies (grade >= 70, the bots' minimum grade), the strongest players
+// take the trio slots instead, weakest defender on floors 1-2, strongest on
+// floor 5. A real-player defender fights with their real hero snapshot.
+function resolveKingTowerDefender(account, campaignId, node) {
+  const difficulty = kingTowerDifficulty(campaignId);
+  const floor = kingTowerFloor(node);
+  const botTrio = kingTowerBotTrioForDifficulty(kingTowerBossRows, difficulty);
+  const snapshots = wildsAccountsSnapshot(account);
+  const realDefenders = [];
+  for (const snapshot of snapshots) {
+    if (Number(snapshot.userId) === Number(account.userId)) continue;
+    if (Number(snapshot.grade) < KING_TOWER_DEFENDER_MIN_GRADE) continue;
+    const defenderAccount = getAccountById(Number(snapshot.userId));
+    if (!defenderAccount) continue;
+    let power = 0;
+    try { power = playerBattlePower(defenderAccount); } catch { power = 0; }
+    if (power <= 0) continue;
+    const combatSnapshot = localGuildBattleCombatSnapshot(defenderAccount);
+    if (!combatSnapshot || !combatSnapshot.hero) continue;
+    realDefenders.push({
+      kind: 'player',
+      name: String(defenderAccount.nickName || snapshot.nickName || ''),
+      userId: Number(defenderAccount.userId),
+      job: Number(defenderAccount.job) || 0,
+      grade: Number(defenderAccount.grade) || 0,
+      strength: power,
+      templateId: Number(combatSnapshot.hero.tempId) || 0,
+      hero: combatSnapshot.hero,
+    });
+  }
+  realDefenders.sort((left, right) => right.strength - left.strength);
+  const trio = kingTowerTrioFromCandidates(realDefenders.slice(0, 3), botTrio);
+  const defender = kingTowerDefenderForFloor(trio, floor);
+  if (!defender) return null;
+  if (defender.kind === 'player') return defender;
+  // Bot defender: the base class template of its job (Warrior/Archer/Mage)
+  // is the battle shell; the row's totals are applied on top of it below.
+  const baseTemplate = playerTemplates.find((row) => Number(row.Job) === Number(defender.job)
+    && String(row.TemplateName_en || '').length > 0)
+    || playerTemplates.find((row) => Number(row.Job) === Number(defender.job));
+  if (!baseTemplate) return null;
+  return {
+    ...defender,
+    templateId: Number(baseTemplate.TemplateId) || 0,
+    defaultSkillId: Number(baseTemplate.DefaultSkill) || 0,
+  };
+}
+
+// Apply the resolved defender to the battle payload's side-2 hero. The
+// payload is built from a synthetic node (the shipped boss nodes carry no
+// Heros/Soldiers), so the template shell has grade-1 stats until this runs.
+// heroId/livingId/pos are left untouched: they belong to the payload.
+function applyKingTowerDefenderToPayload(payload, defender) {
+  if (!payload || !defender) return false;
+  const enemy = (payload.heros || []).find((entry) => Number(entry.side) === 2);
+  if (!enemy) return false;
+  enemy.nickName = defender.name;
+  enemy.userId = defender.userId;
+  enemy.grade = defender.grade;
+  enemy.type = 1;
+  enemy.isShow = false;
+  if (defender.kind === 'player' && defender.hero) {
+    const hero = defender.hero;
+    for (const field of ['tempId', 'maxHp', 'initHp', 'hp', 'spMax', 'slotAvata',
+      'clothAvate', 'cloakPath', 'hairPath', 'wingAvata', 'hatAvata',
+      'fashionArmAvata', 'fashionClothAvata', 'hide', 'job', 'phyAttack',
+      'phyDefence', 'magAttack', 'magDefence', 'forceHit', 'parry', 'strength',
+      'tenacity', 'skillId', 'changeSkillId', 'headId']) {
+      if (hero[field] !== undefined) enemy[field] = hero[field];
+    }
+    enemy.live = Number(enemy.maxHp) || 1;
+  } else {
+    enemy.maxHp = enemy.initHp = enemy.hp = Math.max(1, Number(defender.live) || 1);
+    enemy.live = enemy.maxHp;
+    enemy.phyAttack = Number(defender.phyAttack) || 0;
+    enemy.phyDefence = Number(defender.phyDefence) || 0;
+    enemy.magAttack = Number(defender.magAttack) || 0;
+    enemy.magDefence = Number(defender.magDefence) || 0;
+    enemy.forceHit = Number(defender.forceHit) || 0;
+    enemy.parry = Number(defender.parry) || 0;
+    enemy.skillId = [Number(defender.defaultSkillId) || 0].filter((id) => id > 0);
+    for (const [field, value] of Object.entries(defender.avatar || {})) {
+      if (value) enemy[field] = value;
+    }
+  }
+  return true;
+}
+
 function startReleaseCampaignBattle(session, account, context, node, clientId) {
   if (!session || !account || !context || !session.localReleaseCampaign || !node
     || Number(session.localReleaseCampaign.campaignId) !== Number(context.campaignId)
@@ -29326,18 +29517,34 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
   const battleId = `local-${account.userId}-${Number(node.Id)}-${Date.now()}`;
   const captureOptions = officialCaptureReleaseBattleOptions(context, node);
   const guardWarBattle = captureOptions.guardWar === true;
-  const payload = tutorialBattlePayload(account, node, battleId,
+  // King Tower boss nodes ship with no Heros/Soldiers, so the battle is
+  // built from a synthetic node carrying the resolved defender. The tower
+  // is a hero duel: no troops (same as Hall of Heroes).
+  const kingTowerDefender = isKingTowerCampaign(context.campaignId)
+    && isKingTowerBossNode(node)
+    ? resolveKingTowerDefender(account, context.campaignId, node) : null;
+  const kingTowerBattleNode = kingTowerDefender
+    ? {
+      ...node,
+      BattleType: KING_TOWER_BATTLE_TYPE,
+      Heros: `${Number(kingTowerDefender.templateId) || 0},${Number(kingTowerDefender.grade) || 1}`,
+    }
+    : node;
+  const payload = tutorialBattlePayload(account, kingTowerBattleNode, battleId,
     spireBattle ? 'spire-dungeon' : guardWarBattle ? 'guard-war' : 'release-campaign', {
     includeTroops: captureOptions.includeTroops === undefined
-      ? !isHallOfHeroesCampaign(context.campaignId) && !spireBattle
+      ? !isHallOfHeroesCampaign(context.campaignId) && !spireBattle && !kingTowerDefender
       : captureOptions.includeTroops,
     battleCapity: Math.max(1, Number(captureOptions.battleCapity)
       || Number(context.campaign && context.campaign.Capacity) || 1),
     ...captureOptions,
     ...(spireBattle ? { battleType: 25, mapTempId: context.mapId, currentWave: 1, needAnimation: true } : {}),
+    ...(kingTowerDefender
+      ? { battleType: KING_TOWER_BATTLE_TYPE, mapTempId: context.mapId } : {}),
   });
   if (!payload || (guardWarBattle && !(payload.guards || []).some((guard) =>
     Number(guard.side) === 1))) return false;
+  if (kingTowerDefender && !applyKingTowerDefenderToPayload(payload, kingTowerDefender)) return false;
   if (guardWarBattle && !configureGuardWarBattlePayload(payload)) return false;
   let spireNextLivingId = 0;
   if (spireBattle) {
@@ -29457,6 +29664,24 @@ function interactWithReleaseCampaignNode(session, account, context, node, client
         campaignId: Number(context.campaignId),
         mapId: Number(node && node.CampaignId),
         nodeId: Number(node && node.Id),
+      });
+      return false;
+    }
+    return startReleaseCampaignBattle(session, account, context, node, clientId);
+  }
+  // King Tower boss floors (MasterType 61/42) used to fall through to the
+  // chest branch: the data ships no drops for them, so the player got
+  // "This chest has no available reward right now." instead of a battle.
+  // They are combat nodes now (see release-campaign.js).
+  if (context && isKingTowerCampaign(context.campaignId) && isKingTowerBossNode(node)) {
+    if (!canFightReleaseCampaignNode(account && account.gameState || {},
+      context.campaignId, node, context.nodes)) {
+      addEvent('king-tower-boss-locked-arrival', {
+        userId: Number(account && account.userId) || 0,
+        campaignId: Number(context.campaignId),
+        mapId: Number(node && node.CampaignId),
+        nodeId: Number(node && node.Id),
+        floor: kingTowerFloor(node),
       });
       return false;
     }
@@ -31001,6 +31226,13 @@ function enterReleaseCampaign(session, account, campaignId, clientId, options = 
   const previousCampaignCleared = isSpireDungeon(context.campaignId)
     || preCampaignId <= 0
     || campaignRankEntries(account).some((entry) => Number(entry.campaignId) === preCampaignId);
+  // King Tower difficulties chain only by name in the data (PreCampaignId
+  // is 0 for all four): Easy is open, Normal needs Easy cleared, Hard
+  // needs Normal, Hero needs Hard.
+  const kingTowerPrevCampaignId = isKingTowerCampaign(context.campaignId)
+    ? kingTowerPreviousCampaign(context.campaignId) : 0;
+  const kingTowerPreviousCleared = kingTowerPrevCampaignId <= 0
+    || campaignRankEntries(account).some((entry) => Number(entry.campaignId) === kingTowerPrevCampaignId);
   const stamina = ensurePlayerStamina(account);
   const previousRun = releaseCampaignState(account.gameState || {}, context.campaignId).activeRun;
   // A relog (or a dropped socket) inside a live multiplayer room preserves
@@ -31039,11 +31271,13 @@ function enterReleaseCampaign(session, account, campaignId, clientId, options = 
       staminaCost: ORIGIN_SANCTUARY_CAMPAIGN_IDS.has(Number(context.campaignId)) ? 0 : undefined,
       runId: `release-campaign-${context.campaignId}-${account.userId}-${Date.now()}`,
       now: Date.now(),
-      previousCampaignCleared,
+      previousCampaignCleared: previousCampaignCleared && kingTowerPreviousCleared,
     });
   if (!started.ok) {
     const reasonText = started.reason === 'previous-campaign-incomplete'
-      ? `Complete campaign ${preCampaignId} first.`
+      ? kingTowerPrevCampaignId > 0 && !kingTowerPreviousCleared
+        ? `Clear Tower of Kings (${kingTowerDifficultyName(kingTowerDifficulty(kingTowerPrevCampaignId))}) first.`
+        : `Complete campaign ${preCampaignId} first.`
       : started.reason === 'level-too-low'
         ? `${isSpireDungeon(context.campaignId) ? 'This Spire difficulty' : 'This campaign'} requires level ${Number(context.campaign.MinLevel || context.map.MinLevel) || 1}.`
         : started.reason === 'not-enough-stamina'
@@ -31110,6 +31344,16 @@ function enterReleaseCampaign(session, account, campaignId, clientId, options = 
   }
   if (Number(context.campaignId) === SYLPH_ATOLL_CAMPAIGN_ID) {
     sendCampaignRewardAttemptCount(session, account, context.campaignId, clientId);
+  }
+  if (isKingTowerCampaign(context.campaignId)) {
+    // A fresh entry counts toward today's entries; a relog resume does not.
+    if (!resuming) {
+      const recorded = kingTowerRecordEntry(account.gameState || {}, context.campaignId);
+      account.gameState = recorded.gameState;
+      saveAccount(account);
+      session.account = account;
+    }
+    sendKingTowerInfo(session, account, context.campaignId, clientId);
   }
   if (Number(context.campaignId) === DEMON_DRAGON_LAIR_CAMPAIGN_ID) {
     const passProgress = updateSeasonPassGameState(account.gameState || {}, 67, 1, Date.now());
@@ -31344,6 +31588,17 @@ function sendMazeTowerInfo(session, account, index, clientId) {
   const response = mazeInfoForAccount(account, index, campaignTemplates);
   if (!response) return false;
   sendGamePacket(session, 4205, gameProto.campaign.TowerInfoMsg, response, clientId);
+  return true;
+}
+
+// King Tower panel state (U_C_KING_INFO = 4900). Sent on entry and after a
+// floor clear; the client shows the "You have cleared Tower of Kings
+// ({difficulty}) Level {floor} — You obtained Shadow Soul x{n}" toast when
+// rewardCount > 0.
+function sendKingTowerInfo(session, account, campaignId, clientId, overrides = {}) {
+  if (!session || !account || session.socket.destroyed) return false;
+  const response = kingTowerInfoForClient(account.gameState || {}, campaignId, overrides);
+  sendGamePacket(session, 4900, gameProto.campaign.KingTowerInfoMsg, response, clientId);
   return true;
 }
 

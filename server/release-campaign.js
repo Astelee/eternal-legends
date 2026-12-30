@@ -1,6 +1,11 @@
 'use strict';
 
 const { isHallOfHeroesCampaign } = require('./multiplayer-campaign-attempts');
+const {
+  isKingTowerCampaign,
+  isKingTowerBossNode,
+  kingTowerBossNodes,
+} = require('./king-tower');
 
 // Release-data-driven fallback for shipped campaign maps that do not yet have
 // a bespoke campaign module. It reuses the native campaign map and battle
@@ -99,7 +104,11 @@ function isReleaseCampaignCombatNode(node) {
   return Boolean(node && (hasReleaseCampaignComposition(node.Soldiers)
     || ([41, 42].includes(Number(node.MasterType))
       && hasReleaseCampaignComposition(node.Heros))
-    || sylphAtollNode));
+    || sylphAtollNode
+    // King Tower boss nodes ship with empty Heros/Soldiers: the defender is
+    // resolved from t_s_kingtowerboss (bots) or the server's top players, so
+    // the node is a combat node even with no composition in the data.
+    || isKingTowerBossNode(node)));
 }
 
 function isHallOfHeroesSmallMob(node) {
@@ -232,6 +241,12 @@ function releaseCampaignRoute(nodes, mapId) {
       && isReleaseCampaignCombatNode(node))
       .sort((left, right) => Number(left.Id) - Number(right.Id));
   }
+  if (isKingTowerCampaign(mapId)) {
+    // The tower's 5 boss floors are one route ordered by floor (Param2).
+    // PreNodeIds/NextNodeIds do not chain them (every floor's Param1 is 1),
+    // so the generic entry-following walk below finds nothing.
+    return kingTowerBossNodes(rows, mapId);
+  }
   const byId = new Map(rows.map((node) => [Number(node.Id), node]));
   const entry = rows.find((node) => Number(node.MasterType) === 40)
     || rows.find((node) => nextIds(node, 'PreNodeIds').includes(0))
@@ -350,8 +365,10 @@ function visibleReleaseCampaignNodeIds(gameState, campaignId, nodes) {
   const rows = (Array.isArray(nodes) ? nodes : [])
     .filter((node) => Number(node.CampaignId) === Number(run.mapId));
   const unlocked = releaseCampaignUnlockedNodeIds(run, rows);
-  const floorSequence = isReleaseCampaignFloorSequence(rows, run.mapId)
-    ? releaseCampaignRoute(rows, run.mapId) : [];
+  const floorSequence = isKingTowerCampaign(run.mapId)
+    ? kingTowerBossNodes(rows, run.mapId)
+    : isReleaseCampaignFloorSequence(rows, run.mapId)
+      ? releaseCampaignRoute(rows, run.mapId) : [];
   const nextFloor = floorSequence.find((node) => !run.clearedNodeIds.includes(Number(node.Id)));
   const nextFloorNodeId = Number(nextFloor && nextFloor.Id) || 0;
   const floorNodeIds = new Set(floorSequence.map((node) => Number(node.Id)));
@@ -371,6 +388,13 @@ function visibleReleaseCampaignNodeIds(gameState, campaignId, nodes) {
     const isExitPortal = Number(exitPortal && exitPortal.Id) === nodeId;
     const isCurrentFloorNode = floorNodeIds.has(nodeId) && nodeId === nextFloorNodeId;
     const isReadyExitPortal = isExitPortal && exitPortalReady;
+    // King Tower floors all share one position and all ship in state 1, so
+    // without this rule the client renders all 5 boss NPCs stacked on top of
+    // each other (and the MT61 ones fall through to the chest handler).
+    // Only the next uncleared floor is ever visible.
+    if (isKingTowerCampaign(run.mapId) && isKingTowerBossNode(node)) {
+      return isCurrentFloorNode;
+    }
     // Exit portals can be shipped in state 16 (dormant) as well as state 8
     // (hidden). Keep them out of the visible set until the floor is cleared;
     // otherwise the unlock delta never includes them and the client misses the
@@ -402,8 +426,11 @@ function releaseCampaignNodesForAccount(gameState, campaignId, mapId, nodes) {
       && hallOfHeroesCombatNodesCleared(run, rows, run.mapId)
     : releaseCampaignExitPortalReady(run, rows, unlocked);
   if (exitPortalReady && exitPortal) unlocked.add(Number(exitPortal.Id));
-  const floorSequenceNodeIds = new Set(isReleaseCampaignFloorSequence(nodes, mapId)
-    ? releaseCampaignRoute(nodes, mapId).map((node) => Number(node.Id)) : []);
+  const floorSequenceRows = isKingTowerCampaign(mapId)
+    ? kingTowerBossNodes(nodes, mapId)
+    : isReleaseCampaignFloorSequence(nodes, mapId)
+      ? releaseCampaignRoute(nodes, mapId) : [];
+  const floorSequenceNodeIds = new Set(floorSequenceRows.map((node) => Number(node.Id)));
   return (Array.isArray(nodes) ? nodes : []).filter((node) => (
     Number(node.CampaignId) === Number(mapId)
     && visible.has(Number(node.Id))
