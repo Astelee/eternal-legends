@@ -2391,6 +2391,7 @@ module.exports = {
   applyPetEquipmentStrengthen,
   applyPetEquipmentSuccinct,
   addInventoryTemplateItems,
+  initializeSylph,
   initializeSylphEquipmentAttributes,
   detailPayload,
   findPet,

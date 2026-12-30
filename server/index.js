@@ -430,6 +430,12 @@ const {
   adminStarSummary,
 } = require('./admin-stars');
 const {
+  adminGrantAllSylphs,
+  adminGrantSylphMaterials,
+  adminMaxAllSylphs,
+  adminSylphSummary,
+} = require('./admin-sylphs');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -64790,6 +64796,108 @@ async function handleApi(req, res, url) {
         ...result,
         stars: summary.stars,
         starpoint: summary.starpoint,
+      });
+    }
+    // Sylph (pet) admin: the grants API only knows the bundled item table,
+    // so it cannot create pets (gameState.sylphs) or touch their gear,
+    // artifacts and capacity. These routes use the sylph system's own
+    // rules (server/admin-sylphs.js) and the same admin gate as every
+    // other /api/admin/* route above (loopback or ?adminToken=/Bearer).
+    if (req.method === 'GET' && url.pathname === '/api/admin/sylphs') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/sylphs?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminSylphSummary(account, sylphOptions(account)),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/sylphs') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...sylphBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/sylphs', sylphBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const sylphOpts = sylphOptions(account);
+      const action = String(body.action || '');
+      let result;
+      if (action === 'grant-all') {
+        result = adminGrantAllSylphs(account, sylphOpts);
+      } else if (action === 'max-all') {
+        result = adminMaxAllSylphs(account, sylphOpts);
+      } else if (action === 'grant-materials') {
+        result = adminGrantSylphMaterials(account, sylphOpts);
+      } else {
+        return sendJson(res, 400, { error: 'Choose a sylph action: grant-all, max-all or grant-materials.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'unknown-sylph-template': 'That pet is not in the bundled pet table.',
+          'sylph-element-unknown': 'That pet has no element for its equipment set.',
+          'sylph-equipment-template-missing': 'That pet equipment piece is not in the bundled item table.',
+          'sylph-equipment-data-missing': 'That pet equipment piece has no attribute data.',
+          'sylph-artifact-data-missing': 'The top pet artifacts have no property data.',
+          'sylph-materials-bag-full': 'The character bag has no room for the pet materials. The pets were still granted.',
+        })[result.reason] || 'The sylph change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-sylphs', {
+        userId: account.userId,
+        action,
+        ...(action === 'grant-all'
+          ? { granted: result.granted.length, updated: result.updated.length, capacity: result.capacity }
+          : {}),
+        ...(action === 'max-all' ? { maxed: result.maxed.length, alreadyMax: result.alreadyMax.length } : {}),
+      });
+      const summary = adminSylphSummary(account, sylphOptions(account));
+      for (const session of activeGameSessions) {
+        if (Number(session.userId) !== account.userId || session.socket.destroyed) continue;
+        const liveAccount = getAccountById(account.userId);
+        if (!liveAccount) continue;
+        session.account = liveAccount;
+        sendSylphList(session, liveAccount);
+        sendPlayerInfo(session, liveAccount);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        pets: summary.pets,
+        capacity: summary.capacity,
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/topup-simulation') {

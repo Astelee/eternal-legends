@@ -280,3 +280,100 @@ test('admin stars endpoint reads, grants and maxes Cosmos through the live serve
   assert.equal(result.status, 400);
   assert.equal(result.body.reason, 'invalid-star-grade');
 });
+
+test('admin sylphs endpoint reads, grants and maxes pets through the live server', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-admin-sylphs-'));
+  const logDir = path.join(dataDir, 'logs');
+  const [gamePort, adminPort] = await Promise.all([freePort(), freePort()]);
+  const projectRoot = path.resolve(__dirname, '..');
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      WARTUNE_PORT: String(gamePort),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+    },
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([once(child, 'exit'), new Promise((resolve) => setTimeout(resolve, 4000))]);
+    }
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const gameBase = `http://127.0.0.1:${gamePort}`;
+  const adminBase = `http://127.0.0.1:${adminPort}`;
+  await waitForServer(`${adminBase}/admin`, child);
+
+  const username = `admsylphs${Date.now()}`;
+  const response = await registerAndLogin(gameBase, username);
+  assert.equal(response.status, 200);
+  const { account } = await response.json();
+  const gameDb = new DatabaseSync(path.join(dataDir, 'game.sqlite'));
+  gameDb.prepare(`UPDATE accounts SET has_character = 1, nick_name = ?, grade = ?, sex = ?, job = ?
+    WHERE user_id = ?`).run('Admin Sylph Hero', 160, 1, 1, Number(account.userId));
+  gameDb.close();
+
+  const sylphsUrl = `${adminBase}/api/admin/sylphs?accountId=${account.userId}&characterId=${account.userId}`;
+  let sylphsResponse = await fetch(sylphsUrl);
+  assert.equal(sylphsResponse.status, 200);
+  let summary = await sylphsResponse.json();
+  assert.equal(summary.ok, true);
+  assert.equal(summary.petCount, 0);
+  assert.equal(summary.capacity, 10);
+  assert.equal(summary.missingTargets.length, 12);
+
+  const postSylphs = async (body) => {
+    const res = await fetch(`${adminBase}/api/admin/sylphs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId: account.userId, characterId: account.userId, ...body }),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+
+  let result = await postSylphs({ action: 'grant-all' });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.granted.length, 12);
+  assert.equal(result.body.updated.length, 0);
+  assert.equal(result.body.capacity, 20);
+  assert.equal(result.body.materialsError, null);
+  assert.equal(result.body.pets.length, 12);
+  const thor = result.body.pets.find((pet) => pet.templateId === 103408);
+  assert.equal(thor.name, 'Thor');
+  assert.equal(thor.grade, 160);
+  assert.equal(thor.quality, 36);
+  assert.equal(thor.fightingCapacity > 10000, true);
+  assert.equal(thor.gear.length, 6);
+  assert.ok(thor.gear.every((piece) => piece.strengthenGrade === 90));
+  assert.equal(thor.artifacts.length, 4);
+  assert.deepEqual(
+    thor.artifacts.map((artifact) => artifact.templateId).sort((a, b) => a - b),
+    [1209633, 1209638, 1209644, 1209649],
+  );
+
+  // The mutations survived saveAccount: a fresh read shows them.
+  sylphsResponse = await fetch(sylphsUrl);
+  summary = await sylphsResponse.json();
+  assert.equal(summary.petCount, 12);
+  assert.equal(summary.capacity, 20);
+  assert.deepEqual(summary.missingTargets, []);
+
+  result = await postSylphs({ action: 'grant-all' });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.granted.length, 0);
+  assert.equal(result.body.updated.length, 12);
+
+  result = await postSylphs({ action: 'max-all' });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.maxed.length, 0);
+  assert.equal(result.body.alreadyMax.length, 12);
+
+  result = await postSylphs({ action: 'explode' });
+  assert.equal(result.status, 400);
+});
