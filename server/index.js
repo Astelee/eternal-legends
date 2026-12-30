@@ -27075,16 +27075,16 @@ function revertExpiredHpScalingStatuses(battle) {
       remaining.push(status);
       continue;
     }
-    const targetId = Number(status.targetId) || 0;
-    const hp = battleRoleHp(battle, targetId);
-    if (hp) {
-      setBattleRoleHp(battle, targetId,
-        Math.max(0, Math.floor(hp.hp / factor)),
-        Math.max(1, Math.floor(hp.maxHp / factor)));
-    }
-    if (battle.guardActor && Number(battle.guardActor.livingId) === targetId) {
-      syncGuardExpeditionActorToParty(battle, battle.guardActor);
-    }
+    // Diego, 2026-12-30 (C5): do NOT divide hp/maxHp here. The forward
+    // AT50 scaling that is supposed to set hpScaleFactor (and scale the
+    // role's hp/maxHp up when the status is applied) does not exist in
+    // this server — nothing ever writes hpScaleFactor — so there is no
+    // boost to undo. Dividing by the factor collapsed the guard's maxHp
+    // to 1 (setBattleRoleHp maxHp=1, observed in a Prana fight), and the
+    // per-target strike ceiling (maxHp/5, floored at 1) then capped every
+    // hit on the guard at 1 damage while its HP stayed at ~2.5M. The
+    // expired status is dropped below (the buff stops applying); the
+    // role's hp/maxHp are left alone.
   }
   battle.activeSkillBuffers = remaining;
 }
@@ -27389,6 +27389,25 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // AT20 ValuePercent -25; "Crit Rate -50%", AT16 AttackValue -50)
       // would have been handed to the caster and helped the player (P13).
       targetIds = [Number(sourceId)];
+    }
+    // AcceptObject 27/28 (resurrect-scoped buffers — Diego, 2026-12-30,
+    // C4): the buffer belongs ONLY to the ally this cast resurrected
+    // (27: the resurrected ally's [Exhausted] and 15% shield; 28: the
+    // resurrect itself). The config is unambiguous — AcceptObject 27 is
+    // used by exactly 4 buffers, all from Redenção (10040611/21/31,
+    // 10040802), and 28 by the 10 ranks of its resurrect (10040601-10).
+    // The server does not implement AT37 resurrect, so no cast ever
+    // resurrects anyone: these buffers have no target and are SKIPPED
+    // (continue), never falling back to the caster or — the bug — to
+    // every ally the skill healed, pet included. Callers that implement
+    // a resurrect pass the resurrected ally in
+    // options.resurrectedTargetIds and the buffers land on it alone.
+    if (Number(template.AcceptObject) === 27 || Number(template.AcceptObject) === 28) {
+      const resurrectedIds = Array.isArray(options.resurrectedTargetIds)
+        ? options.resurrectedTargetIds.map(Number).filter((id) => id > 0) : [];
+      if (!resurrectedIds.length) continue;
+      targetIds = resurrectedIds.filter((id) => livingFriendlyIds.includes(Number(id)));
+      if (!targetIds.length) continue;
     }
     if (isGuardHealingEffect) {
       targetIds = targetIds.filter((id) => livingFriendlyIds.includes(Number(id))

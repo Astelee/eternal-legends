@@ -29,6 +29,7 @@ const test = require('node:test');
 const {
   applyBattleProcPassives,
   classifyPassiveProc,
+  setBattleRoleHp,
 } = require('./battle-proc-passives');
 const { applyStarBattleTriggers } = require('./star-battle');
 
@@ -351,4 +352,37 @@ test('AT21 lifesteal heals 30% of the damage dealt and never overheals', () => {
   assert.deepEqual(applyBattleProcPassives(full, {
     actorId: GUARD_ID, actorDealtDamage: true, damageDealt: 10000, random: () => 0.05,
   }).healResults, []);
+});
+
+test('C5: setBattleRoleHp without maxHp must not collapse maxHp to 1', () => {
+  // Diego, 2026-12-30 (C5): heal procs call setBattleRoleHp with only
+  // (battle, livingId, hp) to change HP alone. Number(null) is 0, which
+  // IS finite, so the old `Number.isFinite(Number(maxHp))` test treated
+  // an omitted maxHp as 0 and wrote maxHp = max(1, 0) = 1 onto the role.
+  // Every proc heal then collapsed the target's maxHp to 1, and the
+  // per-target strike ceiling (maxHp/5, floored at 1) capped every later
+  // hit on that role at 1 damage while its HP stayed full.
+  const GUARD_ID = 0x20000000 + 3;
+  const battle = {
+    round: 3,
+    guardActor: { livingId: GUARD_ID, hp: 7000, maxHp: 10000 },
+    activeSkillBuffers: [],
+  };
+  setBattleRoleHp(battle, GUARD_ID, 8000);
+  assert.equal(battle.guardActor.hp, 8000, 'the heal lands');
+  assert.equal(battle.guardActor.maxHp, 10000,
+    'an omitted maxHp must leave maxHp alone (was: collapsed to 1)');
+  setBattleRoleHp(battle, GUARD_ID, 9000, undefined);
+  assert.equal(battle.guardActor.maxHp, 10000, 'explicit undefined maxHp is also omitted');
+  setBattleRoleHp(battle, GUARD_ID, 9500, NaN);
+  assert.equal(battle.guardActor.maxHp, 10000, 'a NaN maxHp must not overwrite maxHp');
+  // An explicit maxHp still writes (the AT50 revert path).
+  setBattleRoleHp(battle, GUARD_ID, 9500, 12000);
+  assert.equal(battle.guardActor.hp, 9500);
+  assert.equal(battle.guardActor.maxHp, 12000);
+  // The hero path behaves the same.
+  const heroBattle = { round: 1, heroHp: 5000, heroMaxHp: 8000 };
+  setBattleRoleHp(heroBattle, 1, 6000);
+  assert.equal(heroBattle.heroHp, 6000);
+  assert.equal(heroBattle.heroMaxHp, 8000, 'hero maxHp untouched by an HP-only call');
 });

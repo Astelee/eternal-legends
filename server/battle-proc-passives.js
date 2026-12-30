@@ -198,7 +198,17 @@ function setBattleRoleHp(battle, livingId, hp, maxHp = null) {
   const id = Number(livingId) || 0;
   if (!id) return;
   const value = Math.max(0, Number(hp) || 0);
-  const maxValue = Number.isFinite(Number(maxHp)) ? Math.max(1, Number(maxHp)) : null;
+  // Diego, 2026-12-30 (C5): maxHp is optional — heal procs call this with
+  // only (battle, livingId, hp) to change HP alone. Number(null) is 0,
+  // which IS finite, so the old `Number.isFinite(Number(maxHp))` test
+  // treated an omitted maxHp as 0 and wrote maxHp = max(1, 0) = 1 onto
+  // the role. Every proc heal (Cleric's "restore 10% max HP on attack",
+  // Cosmos heals, reflect) therefore collapsed the target's maxHp to 1,
+  // and the per-target strike ceiling (maxHp/5, floored at 1) capped
+  // every later hit on that role at 1 damage while its HP stayed full.
+  // Only write maxHp when a value was actually passed.
+  const maxValue = (maxHp === null || maxHp === undefined
+    || !Number.isFinite(Number(maxHp))) ? null : Math.max(1, Number(maxHp));
   if (id === 1) {
     battle.heroHp = value;
     if (maxValue !== null) battle.heroMaxHp = maxValue;
