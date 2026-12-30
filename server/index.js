@@ -286,6 +286,24 @@ const {
   equippedAppellSkillIds,
 } = require('./appell');
 const {
+  WORLD_BOSS_CAMPAIGN_IDS,
+  WORLD_BOSS_LAST_HIT_GOLD_FALLBACK,
+  worldBossSecondsToAttackUnlock,
+  worldBossOpeningKey,
+  worldBossCampaignName,
+  formatWorldBossMinutes,
+  worldBossAnnouncementText,
+  createWorldBossAnnouncements,
+  worldBossDueAnnouncements,
+  createWorldBossPoolStore,
+  worldBossPoolFor,
+  worldBossApplyDamage,
+  worldBossDamageByUser,
+  worldBossRankForUser,
+  worldBossGoldForDamage,
+  worldBossLastHitTitleRow,
+} = require('./world-boss');
+const {
   acceptBountyTask,
   abandonBountyTask,
   bountyCampaignKillCount,
@@ -24817,9 +24835,18 @@ function finishTutorialBattle(session, account, battle, clientId) {
       }
       sendOrcPlainsAutoPathTarget(session, account, clientId);
     }
-  } else if (victory && isWorldBossBattle) {
+  } else if (isWorldBossBattle) {
+    // Every finished fight — victory or defeat — deals its damage to the
+    // shared boss pool (Diego's report, 2026-12-30) and earns gold per
+    // damage. The fight that brings the pool to 0 lands the last hit: the
+    // boss title, activated directly on the account, + 5,000,000 gold.
     const damage = battle.enemyMaxHp.reduce((sum, maxHp, index) => sum
       + Math.max(0, Number(maxHp) - Math.max(0, Number(battle.enemyHp[index]))), 0);
+    const campaign = campaignTemplates.get(Number(battle.campaignId));
+    const openingKey = campaign ? worldBossOpeningKey(campaign, new Date()) : '';
+    const pool = worldBossPoolFor(worldBossPools, Number(battle.campaignId),
+      openingKey, worldBossPoolTotalHp(battle));
+    const applied = worldBossApplyDamage(pool, account.userId, damage);
     const gameState = { ...(account.gameState || {}) };
     const history = gameState.worldBossHistory && typeof gameState.worldBossHistory === 'object'
       ? { ...gameState.worldBossHistory } : {};
@@ -24832,14 +24859,97 @@ function finishTutorialBattle(session, account, battle, clientId) {
     };
     gameState.worldBossHistory = history;
     account.gameState = gameState;
+    // Gold for this attack: 1 gold per 100 damage, plus the last-hit
+    // bonus when this fight killed the boss.
+    const damageGold = worldBossGoldForDamage(damage,
+      Number(campaign && campaign.StandardDamage) || 10000);
+    let goldEarned = damageGold;
+    let titleGranted = null;
+    if (applied.isLastHit) {
+      goldEarned += worldBossLastHitGold();
+      titleGranted = worldBossLastHitTitleRow(Number(battle.campaignId), appellTemplates);
+    }
+    let goldGranted = 0;
+    if (goldEarned > 0) {
+      const granted = grantCampaignDrops(account,
+        [{ itemId: CAMPAIGN_GOLD_ITEM_ID, count: goldEarned }], itemTemplates);
+      if (granted.ok) goldGranted = goldEarned;
+      else {
+        addEvent('world-boss-gold-grant-failed', {
+          userId: account.userId,
+          campaignId: Number(battle.campaignId),
+          goldEarned,
+          reason: String(granted.reason || 'grant-failed'),
+        });
+      }
+    }
+    // The last-hit title activates directly on the account: grant it and
+    // equip it at once (no item, no claim step).
+    if (titleGranted) {
+      const titleId = Number(titleGranted.TemplateId);
+      const owned = Array.isArray(account.gameState.ownedAppellIds)
+        ? account.gameState.ownedAppellIds : [];
+      if (!owned.map(Number).includes(titleId)) {
+        account.gameState = {
+          ...account.gameState,
+          ownedAppellIds: [...new Set([...owned.map(Number), titleId])]
+            .sort((a, b) => a - b),
+        };
+      }
+      const equipped = exchangeAppell(account, { appellId: titleId }, appellTemplates);
+      if (equipped.ok) {
+        sendGamePacket(session, 4484, gameProto.player.AppellsMsg,
+          equipped.payload, clientId);
+      }
+    }
     saveAccount(account);
+    session.account = account;
+    sendPlayerInfo(session, account, clientId);
+    if (damage > 0 || applied.isLastHit) {
+      // The report the client shows after each attack: the damage dealt
+      // and the gold received (WorldBossReportMsg type 1, the
+      // BaseManager.str21/str22 text: "Você causou {0} DANO total...
+      // Você recebeu {2} Ouro").
+      const totalDamageThisOpening = worldBossDamageByUser(pool, account.userId);
+      const rank = worldBossRankForUser(pool, account.userId);
+      sendGamePacket(session, 4203, gameProto.campaign.WorldBossReportMsg, {
+        type: 1,
+        totalWound: totalDamageThisOpening,
+        order: rank,
+        gold: goldGranted,
+        campaignId: Number(battle.campaignId),
+        strengy: 0,
+      }, clientId);
+      const gainParts = [`+${goldGranted.toLocaleString('pt-BR')} Ouro`];
+      if (titleGranted) {
+        gainParts.push(`Título "${titleGranted.Title_pt || titleGranted.Title_en || ''}" ativado`);
+      }
+      sendSystemGainMessage(session, account,
+        `Chefão Mundial: ${damage.toLocaleString('pt-BR')} de dano — ${gainParts.join(', ')}`, clientId);
+    }
     addEvent('world-boss-damage-recorded', {
       userId: account.userId,
       campaignId: Number(battle.campaignId),
       damage,
       totalDamage: history[battle.campaignId].damage,
       attempts: history[battle.campaignId].attempts,
+      goldEarned: goldGranted,
+      poolHp: applied.poolHp,
+      isLastHit: applied.isLastHit,
+      titleId: titleGranted ? Number(titleGranted.TemplateId) : 0,
     });
+    if (applied.isLastHit) {
+      const titleName = titleGranted
+        ? String(titleGranted.Title_pt || titleGranted.Title_en || '') : '';
+      broadcastWorldBossSystemAnnouncement(worldBossAnnouncementText('killed', campaign,
+        { killerName: account.nickName, titleName }));
+      addEvent('world-boss-killed', {
+        userId: account.userId,
+        campaignId: Number(battle.campaignId),
+        titleId: titleGranted ? Number(titleGranted.TemplateId) : 0,
+        goldEarned: goldGranted,
+      });
+    }
   } else if (victory && !isSylphAwakeningChallenge
     && (isReleaseCampaignBattle || isSpireDungeonBattle) && releaseContext) {
     const node = releaseContext.nodes.find((row) => Number(row.Id) === Number(battle.nodeId));
@@ -30406,6 +30516,24 @@ function worldBossWaitSeconds() {
   return Math.max(0, Number(releaseConfig.get('WorldBossTimeCondition')) || 300);
 }
 
+// Shared World Boss state (Diego's report, 2026-12-30): one HP pool per
+// opening (see server/world-boss.js) and one announcement milestone set per
+// opening. In-memory only — a restart starts a fresh pool/milestones for the
+// current opening; personal damage/history still live in gameState.
+const worldBossPools = createWorldBossPoolStore();
+const worldBossAnnouncements = createWorldBossAnnouncements();
+
+function worldBossLastHitGold() {
+  return Math.max(0, Math.floor(Number(releaseConfig.get('WorldBoss_WarmRewardLimit'))
+    || WORLD_BOSS_LAST_HIT_GOLD_FALLBACK));
+}
+
+function worldBossPoolTotalHp(battle) {
+  const totals = Array.isArray(battle && battle.enemyMaxHp) ? battle.enemyMaxHp : [];
+  const total = totals.reduce((sum, value) => sum + Math.max(0, Math.floor(Number(value) || 0)), 0);
+  return total > 0 ? total : 1;
+}
+
 function clearWorldBossWait(session) {
   if (session && session.worldBossWaitTimer) {
     clearTimeout(session.worldBossWaitTimer);
@@ -30417,13 +30545,40 @@ function clearWorldBossWait(session) {
 function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
   const campaign = campaignTemplates.get(Number(campaignId));
   const level = Math.max(1, Number(account && account.grade) || 1);
-  if (!session || !account || ![5001, 5003].includes(Number(campaignId))
+  if (!session || !account || !WORLD_BOSS_CAMPAIGN_IDS.includes(Number(campaignId))
     || !campaign || level < Number(campaign.MinLevel || 1)
     || !worldBossCampaignIsOpen(campaignId)
     || (session.localTutorialBattle && session.localTutorialBattle.state !== 'finished')) return false;
+  // The boss is already dead for this opening — nothing left to fight.
+  const pool = worldBossPools.get(worldBossOpeningKey(campaign, new Date()));
+  if (pool && pool.killed) {
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: `O ${worldBossCampaignName(campaign)} já foi derrotado nesta abertura. Volte na próxima!`,
+    }, clientId);
+    return true;
+  }
   if (session.worldBossWait) return true;
-  const waitSeconds = worldBossWaitSeconds();
-  const roomPlayer = tutorialRoomPlayerPayload(account);
+  // The 5-minute countdown is server-wide (Diego's report, 2026-12-30): it
+  // starts at the opening time and runs whether the player is already
+  // inside or not. Entering late — after the 5 minutes — releases the
+  // attack immediately instead of waiting again.
+  const now = new Date();
+  const waitSeconds = worldBossSecondsToAttackUnlock(campaign, now, worldBossWaitSeconds());
+  const bossNode = campaignDataRows.find((row) => Number(row.CampaignId) === Number(campaignId)
+    && Number(row.BattleType) === 12 && String(row.Heros || '').trim());
+  const roomPlayer = tutorialRoomPlayerPayload(account, Number(campaignId));
+  // The waiting place is the boss map itself (map 5001/5003), not a
+  // multiplayer room: the same scene handoff the tutorial and release
+  // campaigns use — LoginState, RoomCreated, RoomEnter, node list, fog
+  // snapshot, quest update, auto-path to the boss node. The room packets
+  // stay (the client needs them to open the scene); the lobby UI the
+  // player saw before came from the missing node list, which left the
+  // client stuck on the room screen.
+  session.localWorldBossMapId = Number(campaignId);
+  session.localTutorialMapId = Number(campaignId);
+  session.localTutorialSceneState = 4;
+  session.localTutorialPosition = tutorialPositionForAccount(account, Number(campaignId));
+  persistTutorialPosition(account, session.localTutorialPosition);
   sendGamePacket(session, 6, gameProto.player.LoginStateMsg, {
     playerId: account.userId, state: 4,
   }, clientId);
@@ -30450,8 +30605,32 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
     player: [roomPlayer],
     userIds: [account.userId],
   }, clientId);
+  const nodes = campaignDataRows
+    .filter((row) => Number(row.CampaignId) === Number(campaignId))
+    .map(campaignNodePayload);
+  sendGamePacket(session, 127, gameProto.campaign.CampaignNodeListMsg, {
+    node: nodes,
+  }, clientId);
+  const bossMap = campaignMapRows.find((row) => Number(row.Id) === Number(campaignId));
+  if (bossMap) sendCampaignFogSnapshot(session, account, Number(campaignId), bossMap, clientId);
+  sendQuestUpdate(session, account, clientId);
+  if (bossNode) {
+    session.localTutorialTargetNodeId = Number(bossNode.Id);
+    sendGamePacket(session, 129, gameProto.campaign.CampaignNodeSuccMsg, {
+      nodeId: Number(bossNode.Id),
+    }, clientId);
+  }
+  if (waitSeconds <= 0) {
+    addEvent('world-boss-waiting-room-entered', {
+      userId: account.userId,
+      campaignId: Number(campaignId),
+      waitSeconds: 0,
+      releasedImmediately: true,
+    });
+    return startWorldBossBattle(session, account, campaignId, clientId);
+  }
   sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-    encodeMsg: `${campaign.CampaignName_pt || campaign.CampaignName_en} começa em ${Math.ceil(waitSeconds / 60)} minutos. Prepare-se para a luta!`,
+    encodeMsg: `O ataque ao ${worldBossCampaignName(campaign)} é liberado em ${formatWorldBossMinutes(waitSeconds)}. Prepare-se para a luta!`,
   }, clientId);
   const wait = {
     campaignId: Number(campaignId),
@@ -30487,10 +30666,18 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
 function startWorldBossBattle(session, account, campaignId, clientId) {
   const campaign = campaignTemplates.get(Number(campaignId));
   const level = Math.max(1, Number(account && account.grade) || 1);
-  if (!session || !account || ![5001, 5003].includes(Number(campaignId))
+  if (!session || !account || !WORLD_BOSS_CAMPAIGN_IDS.includes(Number(campaignId))
     || !campaign || level < Number(campaign.MinLevel || 1)
     || !worldBossCampaignIsOpen(campaignId)
     || (session.localTutorialBattle && session.localTutorialBattle.state !== 'finished')) return false;
+  // The boss is already dead for this opening — no more attacks.
+  const pool = worldBossPools.get(worldBossOpeningKey(campaign, new Date()));
+  if (pool && pool.killed) {
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: `O ${worldBossCampaignName(campaign)} já foi derrotado nesta abertura. Volte na próxima!`,
+    }, clientId);
+    return false;
+  }
   const node = campaignDataRows.find((row) => Number(row.CampaignId) === Number(campaignId)
     && Number(row.BattleType) === 12 && String(row.Heros || '').trim());
   if (!node) return false;
@@ -30522,6 +30709,46 @@ function startWorldBossBattle(session, account, campaignId, clientId) {
     enemyCount: battle.enemyHp.length,
   });
   return true;
+}
+
+// World Boss map actions: clicking the boss node (8255 CampaignNodeMsg) or
+// pressing enter-battle (8264 PayTypeMsg) while standing in the boss
+// waiting place. When the 5-minute countdown already released the attack
+// the fight starts at once; otherwise the player is told how long is left.
+// Returns true when the request was handled here (so it does not fall
+// through to the "unavailable" path); false leaves the existing path
+// untouched — other maps, other nodes, and in-battle revive presses.
+function handleWorldBossMapAction(session, packet) {
+  const account = session && (session.account || getAccountById(session.userId));
+  const mapId = Number(session && session.localWorldBossMapId) || 0;
+  if (!account || !WORLD_BOSS_CAMPAIGN_IDS.includes(mapId)) return false;
+  if (session.localTutorialBattle && session.localTutorialBattle.state !== 'finished') return false;
+  const campaign = campaignTemplates.get(mapId);
+  if (!campaign) return false;
+  if (packet.code === 8255) {
+    let nodeId = 0;
+    try {
+      nodeId = Number(gameProto.campaign.CampaignNodeMsg.decode(packet.body).campDataId) || 0;
+    } catch {
+      return false;
+    }
+    const node = campaignDataRows.find((row) => Number(row.Id) === nodeId
+      && Number(row.CampaignId) === mapId);
+    if (!node || Number(node.BattleType) !== 12 || !String(node.Heros || '').trim()) return false;
+  }
+  const secondsLeft = worldBossSecondsToAttackUnlock(campaign, new Date(), worldBossWaitSeconds());
+  if (secondsLeft > 0) {
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: `O ataque ao ${worldBossCampaignName(campaign)} é liberado em ${formatWorldBossMinutes(secondsLeft)}. Aguarde na sala de espera!`,
+    }, packet.clientId);
+    addEvent('world-boss-attack-not-released-yet', {
+      userId: account.userId,
+      campaignId: mapId,
+      secondsLeft,
+    });
+    return true;
+  }
+  return startWorldBossBattle(session, account, mapId, packet.clientId);
 }
 
 function startLocalTutorial(session, account, clientId) {
@@ -40132,6 +40359,57 @@ function broadcastWildsBossKillAnnouncement(killerSession, killerAccount, messag
         reason: String(error && error.message || error).slice(0, 160),
       }));
   }
+}
+
+// World Boss schedule announcements (Diego's report, 2026-12-30): the boss
+// "speaks in the open chat" — the 15/10/5-minute warnings, the opening and
+// the last-hit kill go to the global chat (channel 10), in the same shape
+// as the world messages via horn, with the system as the sender.
+function broadcastWorldBossSystemAnnouncement(message) {
+  const text = safeWorldChatText(message);
+  if (!text) return;
+  const payload = {
+    channel: 10,
+    type: 0,
+    encodeMsg: text,
+    otherId: 0,
+    name: 'Sistema',
+    team: [],
+    consortiaId: 0,
+    consortiaName: '',
+    userType: 0,
+    vipGrade: 0,
+    items: [],
+    stars: [],
+    powcards: [],
+    serverName: REALM_NAME,
+    isImportant: false,
+    job: 1,
+    headid: 1,
+    level: 1,
+    curTime: Date.now(),
+    frameId: 0,
+    fight: 0,
+  };
+  for (const recipient of activeGameSessions) {
+    if (!recipient || !recipient.socket || recipient.socket.destroyed
+      || !Number(recipient.userId)) continue;
+    sendGamePacket(recipient, 83, gameProto.chat.ChatChannelMsg, payload, 0);
+  }
+  if (interRealmClient.enabled) {
+    interRealmClient.publishWorldChat({ messageId: crypto.randomUUID(), payload })
+      .then((result) => {
+        if (!result.ok) addEvent('interrealm-world-chat-publish-failed', {
+          userId: 0,
+          reason: String(result.error || 'coordinator-unavailable').slice(0, 160),
+        });
+      })
+      .catch((error) => addEvent('interrealm-world-chat-publish-failed', {
+        userId: 0,
+        reason: String(error && error.message || error).slice(0, 160),
+      }));
+  }
+  addEvent('world-boss-announcement-broadcast', { text: text.slice(0, 200) });
 }
 
 function handleBugleChat(session, packet, isSmallBugle, options = {}) {
@@ -57079,6 +57357,22 @@ function handleGamePacket(session, packet) {
         || session.localTempleStarted || session.localInnerTempleStarted
         || session.localOrcPlainsStarted || session.localReleaseCampaign || session.localTutorialStarted
         || session.localGuildChamberStarted || session.localGuildBattleStarted);
+      // Leaving the World Boss waiting place (Back button): clear the
+      // countdown and the map state so the session is back in the city.
+      // The exit itself is acknowledged by the branches below (no lobby
+      // room and no active campaign scene), as for any other map scene.
+      if (account && Number(session.localWorldBossMapId) > 0) {
+        const exitedCampaignId = Number(session.localWorldBossMapId);
+        clearWorldBossWait(session);
+        session.localWorldBossMapId = null;
+        session.localTutorialMapId = null;
+        session.localTutorialTargetNodeId = null;
+        addEvent('world-boss-map-exited', {
+          userId: Number(account.userId) || 0,
+          campaignId: exitedCampaignId,
+          packetCode: packet.code,
+        });
+      }
       const completedReleaseExit = session.localCompletedReleaseExitAck;
       if (completedReleaseExit && Number(completedReleaseExit.expiresAt) >= Date.now()
         && account && Number(completedReleaseExit.userId) === Number(account.userId)
@@ -64562,6 +64856,8 @@ function handleGamePacket(session, packet) {
       });
       return;
     }
+    if ((packet.code === 8255 || packet.code === 8264)
+      && handleWorldBossMapAction(session, packet)) return;
     if (handleKnownUnavailableRequest(session, packet)) return;
     if (shouldRecordUnhandledPacket(session, packet.code)) {
       addEvent('protocol-unhandled', unhandledPacketSummary(
@@ -68768,6 +69064,28 @@ const promotionPackRefreshTicker = setInterval(() => {
   }
 }, 30_000);
 promotionPackRefreshTicker.unref();
+
+// World Boss schedule announcements (Diego's report, 2026-12-30): the boss
+// has a fixed schedule and "speaks in the open chat" — warnings at 15, 10
+// and 5 minutes before it opens, then the opening warning, then the
+// attack-release warning 5 minutes after the opening. Each milestone fires
+// once per opening (see server/world-boss.js); the ticker runs every 30 s
+// so it always lands inside each milestone's one-minute window.
+const worldBossAnnouncementTicker = setInterval(() => {
+  try {
+    const campaigns = WORLD_BOSS_CAMPAIGN_IDS
+      .map((campaignId) => campaignTemplates.get(campaignId))
+      .filter(Boolean);
+    const due = worldBossDueAnnouncements(campaigns, new Date(),
+      worldBossWaitSeconds(), worldBossAnnouncements);
+    for (const announcement of due) {
+      broadcastWorldBossSystemAnnouncement(announcement.text);
+    }
+  } catch (error) {
+    console.error(`World Boss announcement check failed: ${error.message}`);
+  }
+}, 30_000);
+worldBossAnnouncementTicker.unref();
 
 const buildingOrderTicker = setInterval(() => {
   for (const session of activeGameSessions) {
