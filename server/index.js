@@ -444,6 +444,12 @@ const {
   adminMaxForgeRefine,
 } = require('./admin-equipment');
 const {
+  adminFashionSummary,
+  adminFashionAllSummary,
+  adminMaxIdentifyFashion,
+  adminMaxIdentifyAllFashion,
+} = require('./admin-fashion');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -65963,6 +65969,118 @@ async function handleApi(req, res, url) {
         experienceAdded: result.experienceAdded,
         fashionGrade: result.fashionGrade,
         fashionGp: result.fashionGp,
+      });
+    }
+    // Fashion identification admin: the grants API only delivers new
+    // pieces through the mail, and a mailed piece arrives as a physical
+    // item — not unlocked and without an appraisal skill — so it cannot
+    // identify a style the player already wears. The in-game Identify
+    // flow only runs from an authenticated game session and its success
+    // rate is 20% for most styles, so bringing the whole collection to
+    // grade 5 would take roughly a thousand attempts with random
+    // failures. These routes use the fashion system's own rules
+    // (server/admin-fashion.js) and the same admin gate as every other
+    // /api/admin/* route above (loopback or ?adminToken=/Bearer). They
+    // set the appraisal skill of the four equipped styles
+    // (max-identify) or of every unlocked style (max-identify-all) to
+    // grade 5 — appraisal bonuses stack across the whole collection,
+    // so the full collection is worth far more power than the equipped
+    // four alone. Nothing is consumed.
+    if (req.method === 'GET' && url.pathname === '/api/admin/fashion/identify-max') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/fashion/identify-max?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const fashionOpts = { ...sylphOptions(account), skillPropertyRows: fashionSkillPropertyRows };
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminFashionSummary(account, fashionOpts),
+        all: adminFashionAllSummary(account, fashionOpts),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/fashion/identify-max') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...identifyBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/fashion/identify-max', identifyBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const fashionOpts = { ...sylphOptions(account), skillPropertyRows: fashionSkillPropertyRows };
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-identify') {
+        result = adminMaxIdentifyFashion(account, fashionOpts);
+      } else if (action === 'max-identify-all') {
+        result = adminMaxIdentifyAllFashion(account, fashionOpts);
+      } else {
+        return sendJson(res, 400, { error: 'Choose a fashion action: max-identify or max-identify-all.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'unknown-fashion-template': 'That fashion style is not in the bundled item table.',
+          'invalid-fashion-template': 'That equipped style is not a fashion item.',
+          'fashion-not-unlocked': 'One of the equipped fashion styles is not unlocked on this character. Nothing was changed.',
+          'fashion-appraisal-level-too-low': `Reach level ${result.requiredGrade} to identify fashion.`,
+          'fashion-appraisal-data-unavailable': 'A grade-5 appraisal skill is missing from the bundled skill table.',
+        })[result.reason] || 'The fashion change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-fashion-identify-max', {
+        userId: account.userId,
+        action,
+        changed: action === 'max-identify-all' ? result.changed : result.maxed.length,
+        alreadyMax: action === 'max-identify-all' ? result.alreadyMax : result.alreadyMax.length,
+      });
+      const summary = action === 'max-identify-all'
+        ? adminFashionAllSummary(account, fashionOpts)
+        : adminFashionSummary(account, fashionOpts);
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendFashionAppearance(liveSession, account, 0);
+        sendGamePacket(liveSession, 4542, gameProto.fashion.FashionMsg,
+          fashionBookPayload(account, itemTemplates, skillTemplates), 0);
+        sendPlayerInfo(liveSession, account, 0);
+        const hero = heroInfoPayload(account);
+        if (hero) sendGamePacket(liveSession, 113, gameProto.army.SimpleHeroInfoMsg, hero, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        fashion: summary,
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/grants') {
