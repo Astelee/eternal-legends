@@ -64929,6 +64929,27 @@ async function handleApi(req, res, url) {
         inventory,
         mailbox,
         mailboxTotal: Array.isArray(gameState.mailbox) ? gameState.mailbox.length : 0,
+        // Read-only quest + Wilds diagnostics (quest 100 "Ocupe uma Mina de
+        // Ouro" investigation, 2026-12-30): the admin API had no way to see
+        // whether a mine occupation was recorded or whether quest 100 was
+        // still active for the player. Expose the stored values only.
+        quests: {
+          active: (Array.isArray(gameState.questProgress && gameState.questProgress.active)
+            ? gameState.questProgress.active : [])
+            .map((entry) => Math.max(0, Math.floor(Number(entry && entry.templateId) || 0))),
+          completed: (Array.isArray(gameState.questProgress && gameState.questProgress.completed)
+            ? gameState.questProgress.completed : [])
+            .map((entry) => Math.max(0, Math.floor(Number(entry) || 0))),
+          counters: { ...(gameState.questCounters || {}) },
+        },
+        wildsMineOccupations: (Array.isArray(gameState.wildsMineOccupations)
+          ? gameState.wildsMineOccupations : []).map((entry) => ({
+          mapId: Math.max(0, Math.floor(Number(entry && entry.mapId) || 0)),
+          positionId: Math.max(0, Math.floor(Number(entry && entry.positionId) || 0)),
+          nodeId: Math.max(0, Math.floor(Number(entry && entry.nodeId) || 0)),
+          sonNodeId: Math.max(0, Math.floor(Number(entry && entry.sonNodeId) || 0)),
+          startedAt: Math.max(0, Math.floor(Number(entry && entry.startedAt) || 0)),
+        })),
       });
     }
     // Regular Talent tree for the admin panel. The in-game Talent nodes do
