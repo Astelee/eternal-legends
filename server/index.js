@@ -470,6 +470,10 @@ const {
   adminMaxBattleProtection,
 } = require('./admin-battle-protection');
 const {
+  adminResetRune,
+  adminRunesSummary,
+} = require('./admin-runes');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -66696,6 +66700,102 @@ async function handleApi(req, res, url) {
         character: adminCharacterSummary(account),
         ...result,
         artifacts: summary.targets,
+      });
+    }
+    // Hero rune admin: runes live in gameState.heroRunes, not in the bag,
+    // so the grants API cannot touch them. These routes use the rune
+    // system's own rules (server/admin-runes.js) and the same admin gate
+    // as every other /api/admin/* route above (loopback or
+    // ?adminToken=/Bearer). GET lists the learned runes with grade/GP and
+    // the quest-911/186 status; POST reset-one returns ONE learned rune
+    // to grade 1 with 0 GP (kept learned) so the player can train it
+    // again for the level-35 cycle quests.
+    if (req.method === 'GET' && url.pathname === '/api/admin/runes') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/runes?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminRunesSummary(account, heroRuneOptions()),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/runes') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...runesBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/runes', runesBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const runeOpts = heroRuneOptions();
+      const action = String(body.action || '');
+      let result;
+      if (action === 'reset-one') {
+        result = adminResetRune(account, { runeType: body.runeType }, runeOpts);
+      } else {
+        return sendJson(res, 400, { error: 'Choose a rune action: reset-one.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'rune-not-learned': 'That rune has not been learned by the selected character.',
+          'rune-grade-one-template-missing': 'The grade-1 template for that rune is missing from the bundled rune table.',
+        })[result.reason] || 'The rune change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-runes', {
+        userId: account.userId,
+        action,
+        runeType: result.after.runeType,
+        beforeGrade: result.before.runeGrade,
+        beforeGp: result.before.runeGp,
+        alreadyReset: Boolean(result.alreadyReset),
+      });
+      const summary = adminRunesSummary(account, runeOpts);
+      for (const session of activeGameSessions) {
+        if (Number(session.userId) !== account.userId || session.socket.destroyed) continue;
+        const liveAccount = getAccountById(account.userId);
+        if (!liveAccount) continue;
+        session.account = liveAccount;
+        sendHeroInfo(session, liveAccount);
+        sendPlayerInfo(session, liveAccount);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        runes: summary.runes,
       });
     }
     // Equipment (Sacred Forge + Refinement) admin: the grants API only
