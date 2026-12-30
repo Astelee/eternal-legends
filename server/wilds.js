@@ -10,7 +10,18 @@ const PLAYER_CASTLE_CLEARANCE_TILES = 28;
 const MINE_CLEARANCE_TILES = 12;
 const OBJECT_CLEARANCE_TILES = 7;
 const ENEMY_CLEARANCE_TILES = 3;
-const EXTRA_MINE_SITE_COPIES = 3;
+// The release data already lists 42 gold-mine sites. Expanding each one
+// into extra copies quadruples the mines on the map (168) and crowds the
+// surroundings around the cities; the original shows the 42 base sites
+// only, spaced out with legible labels. Keep the expansion off.
+const EXTRA_MINE_SITE_COPIES = 0;
+// The release data's RefreshNum is the total population for a monster row,
+// but the official map shows only a fraction of it at once: captured Wilds
+// grids had about 5-10x fewer entities than spawning the full RefreshNum.
+// Divide the simultaneous spawns so the map reads like the original —
+// spaced mobs with legible labels instead of a crowded field — keeping at
+// least one of every row (bosses have RefreshNum 1 and must still appear).
+const WILDS_SPAWN_DENSITY_DIVISOR = 5;
 // The bundled client only renders Wilds NPCs within 850 world pixels (about
 // 42 tiles) of the army or a castle. Keep a smaller safety buffer so enemies
 // can be seen and attacked from the initial Wilds view without spawning on top
@@ -38,6 +49,18 @@ const BOT_PLAYER_CITY_IDS = [900001, 900002];
 const BOT_PLAYER_CITIES = new Map([
   [900001, { userId: 900001, nickName: 'Karfa', grade: WILDS_UNLOCK_GRADE, heroes: '1021,3' }],
   [900002, { userId: 900002, nickName: 'Karlan', grade: WILDS_UNLOCK_GRADE, heroes: '1022,3' }],
+]);
+// Fixed cells for the bot player-cities. Ring placement around the Town
+// moves whenever the blocker set changes (a new mine copy, a new account,
+// a nudged Town), so the bots' coordinates were never stable enough to
+// tell the player where to go — and the player could not find them in a
+// crowded map. These cells are south of the Town, clear of every static
+// city, mine and landmark, 64-128 tiles from the Town (the "near the Town"
+// band), and a short walk from the spawn. Client display coordinates
+// ([X,Y] = floor(tile / 2.5)): Karfa (276,168), Karlan (348,176).
+const BOT_PLAYER_CITY_POSITIONS = new Map([
+  [900001, { posX: 690, posY: 420 }],
+  [900002, { posX: 870, posY: 440 }],
 ]);
 
 function wildsBotPlayerAccounts(accounts = []) {
@@ -248,12 +271,14 @@ function wildsStaticEntries({ mapId, mapRows, positionRows }) {
 }
 
 function generatedPositions(row, maxTileX, maxTileY, blockers = [], occupied = []) {
-  // RefreshNum is the release-configured population for this map row. The
-  // viewport response already limits how many positions are sent to the
-  // client, so multiplying RefreshNum here creates a much denser world than
-  // the official map (captured Wilds grids showed about 5-10x fewer entities).
-  const count = Math.max(0, Math.min(MAX_POSITION_SPAWNS,
-    Math.floor(Number(row && row.RefreshNum) || 0)));
+  // RefreshNum is the release-configured population for this map row.
+  // Spawning the full RefreshNum at once creates a much denser world than
+  // the official map (captured Wilds grids showed about 5-10x fewer
+  // entities), so spawn a fraction of it — at least one per row, so the
+  // single-spawn bosses still appear.
+  const refreshNum = Math.floor(Number(row && row.RefreshNum) || 0);
+  const count = refreshNum <= 0 ? 0 : Math.max(1, Math.min(MAX_POSITION_SPAWNS,
+    Math.floor(refreshNum / WILDS_SPAWN_DENSITY_DIVISOR)));
   if (maxTileX <= SPAWN_BORDER_TILES * 2 || maxTileY <= SPAWN_BORDER_TILES * 2 || !count) return [];
 
   const positions = [];
@@ -452,6 +477,22 @@ function wildsPlayerCastlePositions({ mapId, mapRows, positionRows, accounts = [
 
   for (const account of orderedAccounts) {
     const userId = Math.floor(Number(account.userId ?? account.user_id));
+    // Bot player-cities sit on fixed cells (see BOT_PLAYER_CITY_POSITIONS):
+    // ring placement drifts whenever the blocker set changes, so a fixed
+    // cell is the only way the player can be told where to go and find
+    // them there. If the fixed cell is ever blocked (a real castle moved
+    // onto it), fall through to the normal ring search so the bot still
+    // gets a cell instead of disappearing.
+    const botFixed = BOT_PLAYER_CITY_POSITIONS.get(userId);
+    if (botFixed) {
+      const fixed = { posX: botFixed.posX, posY: botFixed.posY };
+      if (validPosition({ mapId: numericMapId, ...fixed })
+        && clear(fixed, placed, globalBlockers, userId)) {
+        positions.set(userId, fixed);
+        placed.push({ ...fixed, userCastle: true });
+        continue;
+      }
+    }
     const saved = account.gameState && account.gameState.wildsCastlePosition;
     let position = validPosition(saved) ? { posX: Number(saved.posX), posY: Number(saved.posY) } : null;
     if (!position || !clear(position, placed, globalBlockers, userId)) {
@@ -940,6 +981,9 @@ module.exports = {
   WILDS_MAP_ID,
   WILDS_UNLOCK_GRADE,
   BOT_PLAYER_CITY_IDS,
+  BOT_PLAYER_CITY_POSITIONS,
+  WILDS_SPAWN_DENSITY_DIVISOR,
+  EXTRA_MINE_SITE_COPIES,
   wildsBotPlayerAccounts,
   botPlayerCityRow,
   expandWildsMineSites,

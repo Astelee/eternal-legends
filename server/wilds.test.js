@@ -8,8 +8,12 @@ const {
   WILDS_MAP_ID,
   WILDS_UNLOCK_GRADE,
   BOT_PLAYER_CITY_IDS,
+  BOT_PLAYER_CITY_POSITIONS,
+  WILDS_SPAWN_DENSITY_DIVISOR,
+  EXTRA_MINE_SITE_COPIES,
   wildsBotPlayerAccounts,
   buildWildsGridResponse,
+  expandWildsMineSites,
   findWildsPosition,
   wildsAllInfoRecords,
   wildsCastlePositions,
@@ -168,8 +172,8 @@ test('generated Wilds entities are deterministic, map-bound, and grid-filtered',
     positionRows: fixtureRows,
   });
   assert.deepEqual(first, second);
-  assert.equal(first.wildLand.length, 8,
-    'each ordinary enemy row uses its single release-configured RefreshNum population');
+  assert.equal(first.wildLand.length, 1,
+    'each ordinary enemy row spawns a fraction of its release-configured RefreshNum population (divisor 5: 8 -> 1), keeping at least one per row');
   assert.ok(first.wildLand.every((entity) => entity.posX >= 8 && entity.posX < 1492
     && entity.posY >= 8 && entity.posY < 1492 && entity.level === 40));
 
@@ -504,4 +508,85 @@ test('bot player-cities do not move real player castles', () => {
     'bots sort after real accounts, so a real castle keeps its cell');
   assert.ok(withBots.get(900001) && withBots.get(900002),
     'both bot player-cities are placed alongside the real castle');
+});
+
+test('bot player-cities sit on fixed cells with proven display coordinates', () => {
+  // Dec 30: ring placement moved the bots whenever the blocker set changed
+  // (a mine copy, a nudged Town), so the coordinates given to the player
+  // were wrong twice and he could not find Karfa/Karlan in a crowded map.
+  // The bots now sit on fixed cells south of the Town, and the display
+  // coordinates below are the ones the client shows ([X,Y] = floor(tile /
+  // 2.5), calibrated against the player's own [304,162] / [296,213] prints).
+  assert.equal(WILDS_SPAWN_DENSITY_DIVISOR, 5);
+  assert.equal(EXTRA_MINE_SITE_COPIES, 0);
+  const positions = wildsPlayerCastlePositions({
+    mapId: WILDS_MAP_ID, mapRows, positionRows,
+    accounts: wildsBotPlayerAccounts([]),
+  });
+  assert.deepEqual(positions.get(900001), BOT_PLAYER_CITY_POSITIONS.get(900001));
+  assert.deepEqual(positions.get(900002), BOT_PLAYER_CITY_POSITIONS.get(900002));
+  assert.deepEqual(
+    { tile: [690, 420], display: [Math.floor(690 / 2.5), Math.floor(420 / 2.5)] },
+    { tile: [690, 420], display: [276, 168] },
+    'Karfa must be at tile (690,420), display (276,168)');
+  assert.deepEqual(
+    { tile: [870, 440], display: [Math.floor(870 / 2.5), Math.floor(440 / 2.5)] },
+    { tile: [870, 440], display: [348, 176] },
+    'Karlan must be at tile (870,440), display (348,176)');
+  // The fixed cells survive a real player castle and the static bot cities.
+  const withDex = wildsPlayerCastlePositions({
+    mapId: WILDS_MAP_ID, mapRows,
+    positionRows: [...positionRows,
+      { ID: 105, Type: 1, SonType: 101, Grade: 10, Heroes: '1021,3', PhysicId: 850370, Name_en: 'Bot City', Name_pt: 'Cidade Bot' },
+      { ID: 106, Type: 1, SonType: 101, Grade: 10, Heroes: '1022,3', PhysicId: 750470, Name_en: 'Bot City 2', Name_pt: 'Cidade Bot 2' }],
+    accounts: [
+      { userId: 23, nickName: 'Dex', grade: 160, gameState: {} },
+      ...wildsBotPlayerAccounts([]),
+    ],
+  });
+  assert.deepEqual(withDex.get(900001), { posX: 690, posY: 420 });
+  assert.deepEqual(withDex.get(900002), { posX: 870, posY: 440 });
+  // And the attack handler still resolves them at the fixed cells.
+  const byCoords = findWildsPosition({
+    mapId: WILDS_MAP_ID, posX: 690, posY: 420, targetId: 0,
+    mapRows, positionRows, accounts: [],
+  });
+  assert.ok(byCoords, 'Karfa must resolve by its fixed coordinates');
+  assert.equal(byCoords.position.id, 1_000_900_001);
+  assert.equal(byCoords.row.Type, 1);
+});
+
+test('Wilds density matches the original: 42 mines, a fraction of the mobs', () => {
+  // Dec 30: Diego compared the Eternal map with the original Wartune and
+  // the surroundings were "muito poluido" — 168 mine sites (42 base x 4
+  // copies) and 1,315 mobs (full RefreshNum), labels overlapping. The
+  // original shows the 42 base mines and about 5-10x fewer mobs.
+  const mineRows = loadTable('t_s_mapmine');
+  const catalog = expandWildsMineSites(positionRows, mineRows);
+  const baseMines = positionRows.filter((row) => Number(row.Type) === 3).length;
+  assert.equal(baseMines, 42, 'the release data lists 42 gold-mine sites');
+  assert.equal(catalog.positionRows.filter((row) => Number(row.Type) === 3).length, 42,
+    'mine expansion must not add copies: 42 sites on the map, like the original');
+  const requestedGrids = Array.from({ length: 30 }, (_, x) =>
+    Array.from({ length: 30 }, (_, y) => `${x}_${y}`)).flat().join(',');
+  const response = buildWildsGridResponse({
+    mapId: WILDS_MAP_ID,
+    reqGrid: requestedGrids,
+    grade: WILDS_UNLOCK_GRADE,
+    mapRows,
+    positionRows: catalog.positionRows,
+    mapMineRows: catalog.mapMineRows,
+    accounts: [],
+    account: { userId: 23 },
+  });
+  const byType = {};
+  for (const entity of response.wildLand) byType[entity.type] = (byType[entity.type] || 0) + 1;
+  assert.equal(byType[3], 42, '42 mines on the full map');
+  assert.equal(byType[4], 15, 'all 15 bosses still spawn (RefreshNum 1 each)');
+  assert.ok(byType[5] <= 100 && byType[5] >= 40,
+    `elites must be a fraction of the 400 full-RefreshNum spawns, got ${byType[5]}`);
+  assert.ok(byType[6] <= 220 && byType[6] >= 90,
+    `commons must be a fraction of the 900 full-RefreshNum spawns, got ${byType[6]}`);
+  assert.ok(response.wildLand.length < 600,
+    `full map must stay well under the old ~1,500 entities, got ${response.wildLand.length}`);
 });
