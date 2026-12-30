@@ -88,6 +88,21 @@ function createWorgBattleState({ battleId, node, payload } = {}) {
       nickName: String(localGuard.nickName || 'Guard'),
       phyAttack: Number(localGuard.phyAttack) || 0,
       magAttack: Number(localGuard.magAttack) || 0,
+      // Defence / resistance, carried from the guard payload like the
+      // other combat stats (Diego's Forest report, 2026-12-30, problem
+      // 1b/6): without them the guard took full unmitigated damage and
+      // its ReduceResi / elemental resistance never applied. Tenacity is
+      // deliberately NOT carried — the payload's `tenacity` field is the
+      // ReduceResi value under a historical mislabel.
+      phyDefence: Number(localGuard.phyDefence) || 0,
+      magDefence: Number(localGuard.magDefence) || 0,
+      reduceResi: Number(localGuard.reduceResi) || 0,
+      fireResi: Number(localGuard.fireResi) || 0,
+      waterResi: Number(localGuard.waterResi) || 0,
+      windResi: Number(localGuard.windResi) || 0,
+      electResi: Number(localGuard.electResi) || 0,
+      darkResi: Number(localGuard.darkResi) || 0,
+      lightResi: Number(localGuard.lightResi) || 0,
       hp: Math.max(1, Number(localGuard.hp) || 1),
       maxHp: Math.max(1, Number(localGuard.maxHp) || Number(localGuard.hp) || 1),
       pos: Number(localGuard.pos) || 0,

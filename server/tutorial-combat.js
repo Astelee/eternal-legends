@@ -105,6 +105,35 @@ function clampHeroRage(value, maxRage = MAX_TUTORIAL_RAGE) {
   return Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
 }
 
+// Guard rage (Diego's Forest report, 2026-12-30, problem 2): the guard's
+// rage bar zeroed at the start of EVERY fight, even inside one
+// multiplayer run, because the payload hard-coded sp: 0 and nothing ever
+// persisted it. The guard has no initial-rage source (no fashion), so its
+// starting rage is only what was carried over:
+//   - inside one multiplayer run (same session.localReleaseCampaign) the
+//     rage persists across the run's fights — that is the run-persisted
+//     value, kept on the session, not in the account, so it resets when
+//     the run ends;
+//   - in accumulating battles (World Boss, Battlefield, Labyrinth,
+//     tutorial — the same rule as the hero, see rageAccumulatesInBattle)
+//     it persists in gameState.guardRage, mirroring heroRage.
+function persistedGuardRage(gameState, maxRage = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(gameState && gameState.guardRage) || 0)));
+}
+
+function clampGuardRage(value, maxRage = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
+}
+
+function startingGuardRage({ gameState, runGuardRage, accumulates = false, maxRage = MAX_TUTORIAL_RAGE } = {}) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  const run = Math.max(0, Math.min(max, Math.floor(Number(runGuardRage) || 0)));
+  const stored = accumulates ? persistedGuardRage(gameState, max) : 0;
+  return Math.max(run, stored);
+}
+
 // Rage (fury / Awakening energy) accumulation policy — Diego's rule
 // (2026-12-30, corrected): the hero starts every battle at its initial
 // rage (the fashion "Initial Rage +N", or the highest value across its
@@ -154,6 +183,9 @@ module.exports = {
   heroMaxRage,
   startingHeroRage,
   clampHeroRage,
+  persistedGuardRage,
+  clampGuardRage,
+  startingGuardRage,
   isRageAccumulatingCampaignType,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,

@@ -553,6 +553,9 @@ const {
   startingHeroRage,
   heroMaxRage,
   clampHeroRage,
+  persistedGuardRage,
+  clampGuardRage,
+  startingGuardRage,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
@@ -573,6 +576,11 @@ const {
   applyDamageMitigation,
   allyTroopMaxHp,
 } = require('./battle-defence');
+const {
+  applyElementalResistance,
+  elementFromPawnTemplate,
+  elementFromSkillTemplate,
+} = require('./battle-resistance');
 const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds, tutorialSecondSkill } = require('./tutorial-skills');
 const {
   PASSIVE_STAT_KEYS,
@@ -1362,6 +1370,16 @@ const GUARD_ARENA_IDLE_ACTION_DELAY_MS = configuredBattleDelay(
 );
 const TUTORIAL_BATTLE_RESULT_DELAY_MS = configuredBattleDelay(
   'WARTUNE_TUTORIAL_BATTLE_RESULT_DELAY_MS', 5000,
+);
+// Delay between PrepareOver (victory/defeat pose) and the BattleReportMsg
+// result panel, in release-campaign (multiplayer) battles only (Diego's
+// Forest report, 2026-12-30, problem 7): the client opens the result
+// panel as soon as it considers the end skills executed, which can cover
+// the victory pose the instant it starts. 1200 ms gives the pose a window
+// to play; the client waits up to ~3 s for end skills, so this is inside
+// its tolerance. Configurable via WARTUNE_BATTLE_REPORT_DELAY_MS.
+const BATTLE_REPORT_DELAY_MS = configuredBattleDelay(
+  'WARTUNE_BATTLE_REPORT_DELAY_MS', 1200,
 );
 const MAX_BATTLE_AWAKEN = 3000;
 const MAX_GUARD_AWAKEN = 100;
@@ -20886,7 +20904,7 @@ function guardExpeditionPositionsFor(gameState, guardIds) {
   });
 }
 
-function guardBattlePayloadFor(account, guard, position) {
+function guardBattlePayloadFor(account, guard, position, startingRage = 0) {
   if (!guard) return null;
   const template = guardMasteryTemplates.find((row) => Number(row.TemplateId) === Number(guard.guardId));
   if (!template) return null;
@@ -20954,7 +20972,15 @@ function guardBattlePayloadFor(account, guard, position) {
     maxHp: stat(10, 1),
     initHp: stat(10, 1),
     hp: stat(10, 1),
-    sp: 0,
+    // Guard rage: the payload used to hard-code sp: 0, so the guard's bar
+    // zeroed at the start of EVERY fight even inside one multiplayer run
+    // (Diego's Forest report, 2026-12-30, problem 2). The starting rage
+    // is passed in by the battle starter (run-persisted rage for a
+    // multiplayer run, stored rage for accumulating battles) and clamped
+    // to the guard's max rage (base 100 when it has a default attack).
+    sp: defaultAttackId
+      ? Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(startingRage) || 0)))
+      : 0,
     spMax: defaultAttackId ? MAX_TUTORIAL_RAGE : 0,
     ragePerAction: defaultAttackId ? Math.max(1, Number(defaultAttack.Cost) || 5) : 0,
     upaniValue: 0,
@@ -20972,6 +20998,18 @@ function guardBattlePayloadFor(account, guard, position) {
     parry: stat(13),
     strength: stat(1),
     tenacity: stat(20),
+    // Elemental resistance / anti-resistance for the combat core (see
+    // server/battle-resistance.js). Type 20 is ReduceResi in the client
+    // map (the `tenacity` field above keeps the historical mislabel for
+    // the client display); the combat core reads `reduceResi`, never the
+    // mislabelled tenacity. Types 14-19 are the six elemental resistances.
+    reduceResi: stat(20),
+    fireResi: stat(14),
+    waterResi: stat(15),
+    windResi: stat(16),
+    electResi: stat(17),
+    darkResi: stat(18),
+    lightResi: stat(19),
     // Crit/block stats for the combat core: attackProps types 24/25 are
     // CriticalResistance / ParryPenetration in the client's role-stat map.
     // (Type 20 is labelled "tenacity" here for historical reasons; in the
@@ -21003,11 +21041,29 @@ function guardActorStateFromPayload(entry) {
     maxHp: Number(entry && entry.maxHp) || 1,
     pos: Number(entry && entry.pos) || 0,
     // Crit/block stats, carried from the guard payload so the combat core
-    // can resolve the guard as attacker and defender.
+    // can resolve the guard as attacker and defender. Defence was missing
+    // here (Diego's Forest report, 2026-12-30, problem 1b): the payload
+    // carries phyDefence/magDefence but the actor dropped them, so
+    // combatStatsFromGuardPayload read defence 0 and the guard took full
+    // unmitigated damage (100,000 from every monster, crit 150,000).
+    // reduceResi / elemental resi are carried for the resistance layer
+    // (server/battle-resistance.js). Tenacity is deliberately NOT carried:
+    // the payload's `tenacity` field is the ReduceResi value under a
+    // historical mislabel, and carrying it would give the guard a false
+    // crit-damage cushion.
     forceHit: Number(entry && entry.forceHit) || 0,
     parry: Number(entry && entry.parry) || 0,
     criticalResistance: Number(entry && entry.criticalResistance) || 0,
     parryPenetration: Number(entry && entry.parryPenetration) || 0,
+    phyDefence: Number(entry && entry.phyDefence) || 0,
+    magDefence: Number(entry && entry.magDefence) || 0,
+    reduceResi: Number(entry && entry.reduceResi) || 0,
+    fireResi: Number(entry && entry.fireResi) || 0,
+    waterResi: Number(entry && entry.waterResi) || 0,
+    windResi: Number(entry && entry.windResi) || 0,
+    electResi: Number(entry && entry.electResi) || 0,
+    darkResi: Number(entry && entry.darkResi) || 0,
+    lightResi: Number(entry && entry.lightResi) || 0,
     sp: Math.max(0, Number(entry && entry.sp) || 0),
     spMax: Math.max(0, Number(entry && entry.spMax) || 0),
     ragePerAction: Math.max(0, Number(entry && entry.ragePerAction) || 0),
@@ -24103,14 +24159,28 @@ function finishTutorialBattle(session, account, battle, clientId) {
   // fashion initial rage still applies at the start of the next fight
   // (see the payload builder). The persist clamps to the hero's max
   // rage for this battle (base 100 + initial-rage bonus).
+  const guardRageAccumulates = rageAccumulatesInBattle(
+    battle.campaignType,
+    Number(battle.campaignId)
+      || Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId) || 0);
+  const guardRageAtEnd = battle.guardActor
+    ? clampGuardRage(battle.guardActor.sp, MAX_TUTORIAL_RAGE) : 0;
+  // Guard rage (Diego's Forest report, 2026-12-30, problem 2): the
+  // guard's bar zeroed at the start of EVERY fight, even inside one
+  // multiplayer run. It now persists in two places, mirroring the hero:
+  // (a) the run state — session.localReleaseCampaign.guardRage — so it
+  // carries across the fights of one multiplayer run and resets when the
+  // run ends; (b) gameState.guardRage, but ONLY in accumulating battles
+  // (World Boss / Battlefield / Labyrinth / tutorial), like heroRage.
+  if (session.localReleaseCampaign) {
+    session.localReleaseCampaign.guardRage = guardRageAtEnd;
+  }
   account.gameState = {
     ...(account.gameState || {}),
-    heroRage: rageAccumulatesInBattle(
-      battle.campaignType,
-      Number(battle.campaignId)
-        || Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId) || 0)
+    heroRage: guardRageAccumulates
       ? clampHeroRage(battle.heroSp, battle.heroMaxRage || MAX_TUTORIAL_RAGE)
       : 0,
+    guardRage: guardRageAccumulates ? guardRageAtEnd : 0,
   };
   saveAccount(account);
   battle.awaitingBlessingSkillInput = false;
@@ -24224,6 +24294,22 @@ function finishTutorialBattle(session, account, battle, clientId) {
   const releaseContext = isReleaseCampaignBattle || isSpireDungeonBattle
     ? releaseCampaignContext(battle.campaignId || session.localReleaseCampaign?.campaignId,
       session.localTutorialMapId) : null;
+  // "Sem ganhos" (no-gains) runs (Diego's Forest report, 2026-12-30,
+  // problem 4): a multiplayer run entered after the day's reward attempt
+  // was used must pay NO loot at all — the same hole the King Tower
+  // re-roll fix (cad9895) closed by marking the floor rewarded at grant
+  // time. Capture the run's reward selection HERE, before the
+  // activity-complete block below consumes the attempt (it clears the
+  // flag on the final battle), so the final battle of a with-gains run
+  // still pays and a no-gains run never does. Campaigns that do not use
+  // reward attempts always pay.
+  const releaseAttemptSelection = releaseContext
+    ? (isSpireDungeon(releaseContext.campaignId)
+      ? session.localSpireDungeon : session.localReleaseCampaign)
+    : null;
+  const releaseRunPaysRewards = !releaseContext
+    || !campaignUsesRewardAttempts(releaseContext.campaignId)
+    || Boolean(releaseAttemptSelection && releaseAttemptSelection.rewardAttemptSelected);
   const battleNodeRows = isWorgBattle ? worgCampaignNodes
     : isBaylonBattle ? baylonCampaignNodes
       : isTempleBattle ? templeCampaignNodes
@@ -25212,9 +25298,14 @@ function finishTutorialBattle(session, account, battle, clientId) {
           .reduce((total, drop) => total + Math.max(0, Number(drop.count) || 0), 0);
       }
     } else if (isHallOfHeroesRewardBattle) {
-      rolledBattleDrops = selectHallOfHeroesBattleDrops(
-        battle.nodeId, campaignDropConditions, campaignDropItems, itemTemplates,
-      );
+      // A "sem ganhos" (no-gains) run pays nothing: the room was entered
+      // after the day's Hall of Heroes reward attempt was used
+      // (releaseRunPaysRewards, captured before the attempt was consumed).
+      if (releaseRunPaysRewards) {
+        rolledBattleDrops = selectHallOfHeroesBattleDrops(
+          battle.nodeId, campaignDropConditions, campaignDropItems, itemTemplates,
+        );
+      }
     } else {
       rolledBattleDrops = selectCampaignBattleDrops(
         battle.nodeId, campaignDropConditions, campaignDropItems,
@@ -25226,7 +25317,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
       }
     }
   }
-  if (isHallOfHeroesRewardBattle
+  if (isHallOfHeroesRewardBattle && releaseRunPaysRewards
     && !campaignBattleClientVisibleDrops(rolledBattleDrops, itemTemplates).length) {
     const fallback = selectHallOfHeroesChestDrops(
       releaseContext,
@@ -25441,7 +25532,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
         } : {}),
     });
   }
-  sendGamePacket(session, 4103, gameProto.battle.BattleReportMsg, {
+  const battleReportPayload = {
     battleId: battle.battleId,
     battleResult: battle.result,
     gpBonus: experience,
@@ -25453,7 +25544,33 @@ function finishTutorialBattle(session, account, battle, clientId) {
     signId: battleDropSignId,
     // The client otherwise renders an empty map chest when no loot was rolled.
     ...campaignBattleDropPosition(battleDrops, battleNode),
-  }, clientId);
+  };
+  // Victory / death animation window (Diego's Forest report, 2026-12-30,
+  // problem 7): PrepareOver (sent above) queues the Victory skill
+  // (calcType 3) / Failed skill (calcType 4) on the roles, but the result
+  // panel opens as soon as the client considers the skills executed — the
+  // battle model treats a role already playing the VICTORY label as
+  // "done", so the panel can cover the pose the instant it starts. In
+  // release-campaign (multiplayer) battles, hold the BattleReportMsg for
+  // BATTLE_REPORT_DELAY_MS after PrepareOver so the victory/death pose
+  // has a window to play before the panel arrives. The client waits up
+  // to ~3 s for end skills (BattleResultHandler.checkExecuteAbled polls
+  // 100x30ms), so the delay is inside its tolerance. The drops/claim
+  // record above is already stored, so the claim still works. Tutorial
+  // and other single-player battles keep the immediate report.
+  if (isReleaseCampaignBattle && BATTLE_REPORT_DELAY_MS > 0) {
+    const reportSession = session;
+    const reportClientId = clientId;
+    const reportPayload = battleReportPayload;
+    setTimeout(() => {
+      if (!reportSession.socket.destroyed) {
+        sendGamePacket(reportSession, 4103, gameProto.battle.BattleReportMsg,
+          reportPayload, reportClientId);
+      }
+    }, BATTLE_REPORT_DELAY_MS);
+  } else {
+    sendGamePacket(session, 4103, gameProto.battle.BattleReportMsg, battleReportPayload, clientId);
+  }
   if (isSylphAtollRewardBattle) {
     // Re-send as a server push after the result packet so the Atoll display
     // refreshes when the client returns from its battle result panel.
@@ -27259,21 +27376,22 @@ function tutorialBattleAttack(
       (baseAttack * (Number(skill.Parameter1) || 100) / 100) + (Number(skill.Parameter2) || 0),
     ));
   if (isHero && !sylphPetDriver) rawDamage = adjustedSkillDamage(rawDamage, talentEffectTotals);
-  // The local battle loop has no authoritative turn/formation formula. Keep
-  // ordinary encounters at the existing per-strike ceiling, but lower the
-  // Wilds ceiling because a map army can schedule several formations at once.
-  // This keeps a four-formation Wilds attack to at most 20% of hero max HP
-  // for the round instead of allowing each formation to hit for 20%.
+  // Per-strike ceiling (Diego's Forest report, 2026-12-30, problem 1b):
+  // the old ceiling was computed ONCE per attack from the HERO's max HP
+  // (heroMaxHp / 5) and applied to every target, so when the raw damage
+  // exceeded it, the hero, the guard and every troop all took exactly the
+  // same number — the guard's damage never varied with the monster or
+  // with its own (much larger) HP pool. The ceiling is now applied PER
+  // TARGET, after mitigation/block/resistance, from that target's own max
+  // HP (see the per-target loop below): a single strike can still take at
+  // most 1/5 of the target's max HP (1/20 in the Wilds, where a map army
+  // can schedule several formations at once), but the guard's 3.67M HP
+  // caps at 734k while the hero's 2.17M caps at 435k. The raw base damage
+  // is intentionally left uncapped here — the cap belongs on the damage
+  // actually taken, not on the pre-mitigation number.
   const enemyDamageCapDivisor = battle.campaignType === 'wilds' ? 20 : 5;
-  const enemyDamageReferenceHp = guardOnlyBattle
-    ? Math.max(1, ...((battle.allyMaxHp || []).map((hp) => Number(hp) || 1)))
-    : sylphArenaBattle
-      ? Math.max(1, ...(((isEnemy ? battle.allyMaxHp : battle.enemyMaxHp) || [])
-        .map((hp) => Number(hp) || 1)))
-      : Number(battle.heroMaxHp) || Number(battle.heroHp) || 1;
-  let baseDamage = sylphArenaBattle || isEnemy
-    ? Math.min(rawDamage, Math.max(1, Math.floor(enemyDamageReferenceHp / enemyDamageCapDivisor)))
-    : rawDamage;
+  const enemyDamageCapApplies = Boolean(sylphArenaBattle || isEnemy);
+  let baseDamage = rawDamage;
   const marriageSkillTargetsSelf = isMarriageSkill
     && [10000, 10001, 10004].includes(skillSonType);
   const sylphTargets = (isBattleEffectSkill || isSylphHeal)
@@ -27432,6 +27550,14 @@ function tutorialBattleAttack(
         && firstDefenderCombatStats.criticalResistance) || 0,
     });
   }
+  // Element of this attack, for the elemental-resistance layer (see
+  // server/battle-resistance.js): a monster's element comes from the pawn
+  // template's name ("Water Elemental Dacia"), a hero/guard/sylph skill's
+  // from the skill's name ("Light Arrow"). 0 means the attack is not
+  // elemental and resistance does not apply.
+  const attackElementCode = isEnemy
+    ? elementFromPawnTemplate(attackerTemplate)
+    : elementFromSkillTemplate(skill);
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -27558,6 +27684,34 @@ function tutorialBattleAttack(
         });
       }
     }
+    // Elemental resistance (Diego's Forest report, 2026-12-30, problem 6):
+    // the defender's elemental resistance (reduced by the attacker's
+    // ReduceResi) resists part of an elemental hit, AFTER defence
+    // mitigation and block. The resisted amount is reported on the damage
+    // result so the client plays the resist-shield animation
+    // (playDenfence needs resistValue > 0 and a resisted share over 30%).
+    // Non-elemental attacks (element 0) and defenders with no resistance
+    // for the element pass through unchanged.
+    let resistedDamage = 0;
+    let resistType = 0;
+    if (!isHealingTarget && !isRunePercentDamage && damage > 0 && defenderCombatStats
+      && Number(attackElementCode) > 0) {
+      const resisted = applyElementalResistance(
+        damage, attackerCombatStats, defenderCombatStats, attackElementCode);
+      damage = resisted.damage;
+      resistedDamage = resisted.resisted;
+      resistType = resisted.resistType;
+    }
+    // Per-target strike ceiling (Diego's Forest report, 2026-12-30,
+    // problem 1b): a single strike cannot take more than 1/5 of THIS
+    // target's max HP (1/20 in the Wilds). The old ceiling used the
+    // hero's HP for every target, so a guard with 3.67M HP was capped at
+    // the hero's 435k and every target took the same number when the raw
+    // damage exceeded it.
+    if (!isHealingTarget && !isRunePercentDamage && damage > 0 && enemyDamageCapApplies) {
+      damage = Math.min(damage,
+        Math.max(1, Math.floor(maxHp / enemyDamageCapDivisor)));
+    }
     if (!isHealingTarget && damage > 0) {
       consumeDamageTakenTriggers({ battle, targetId: target.livingId, damage });
     }
@@ -27618,6 +27772,13 @@ function tutorialBattleAttack(
       // `parry` field and renders "Parry" text (crit text is suppressed
       // when a hit is both crit and parried).
       isParry: Boolean(isParry && !isHealingTarget),
+      // Elemental resistance (Diego's Forest report, 2026-12-30, problem
+      // 6): the amount this hit's element resisted, and the element code
+      // — the client plays the resist-shield animation from these
+      // (playDenfence). 0 when the hit was not elemental or the defender
+      // had no resistance for the element.
+      resistValue: resistedDamage,
+      resistType,
     });
   }
   for (const result of damageResults) {
@@ -27872,8 +28033,18 @@ function tutorialBattleAttack(
       dropInfos: [],
       order: result.order,
       hpLimit: result.hpLimit,
-      resistValue: result.absorbedValue || 0,
-      resistType: 0,
+      // Resist-shield animation (Diego's Forest report, 2026-12-30,
+      // problem 6): the client plays the defence animation (playDenfence)
+      // when resistValue > 0 and the resisted share is over 30%. The
+      // value is the damage prevented by elemental resistance PLUS the
+      // damage absorbed by shields (both are "damage that did not get
+      // through"); the type is the element code (12 fire, 13 water,
+      // 14 electric, 15 wind, 16 dark, 17 light), 0 when only a shield
+      // absorbed. Before this fix the server always sent resistType 0
+      // and resistValue = shield absorb only (usually 0), so the
+      // animation never played.
+      resistValue: (Number(result.resistValue) || 0) + (Number(result.absorbedValue) || 0),
+      resistType: Number(result.resistType) || 0,
       resistPercent: 0,
       index: result.index,
     })),
@@ -28570,8 +28741,21 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
         Number(entry.TemplateId) === Number(activeGuard.guardId));
       const previousEntry = (payload.guards || []).find((entry) => Number(entry.side) === 1
         && Number(entry.heroId) === Number(activeGuard.guardId));
+      // Guard rage (Diego's Forest report, 2026-12-30, problem 2): seed
+      // the guard's bar from the rage it carried over — the run-persisted
+      // value (same multiplayer run) or, in accumulating battles, the
+      // stored value — instead of always starting at 0. The guard has no
+      // initial-rage source, so without a carried value it starts at 0.
+      const guardStartingRage = startingGuardRage({
+        gameState: account.gameState,
+        runGuardRage: session.localReleaseCampaign
+          && session.localReleaseCampaign.guardRage,
+        accumulates: rageAccumulatesInBattle(campaignType,
+          Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId)
+            || Number(node && node.CampaignId) || 0),
+      });
       const guardEntry = guardBattlePayloadFor(account, activeGuard,
-        Number(previousEntry && previousEntry.pos) || 5);
+        Number(previousEntry && previousEntry.pos) || 5, guardStartingRage);
       if (template && guardEntry) {
         payload.guards = (payload.guards || []).filter((entry) => Number(entry.side) !== 1);
         payload.guards.push(guardEntry);

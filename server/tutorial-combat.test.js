@@ -14,6 +14,9 @@ const {
   heroMaxRage,
   startingHeroRage,
   clampHeroRage,
+  persistedGuardRage,
+  clampGuardRage,
+  startingGuardRage,
   isRageAccumulatingCampaignType,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
@@ -109,6 +112,30 @@ test('rage persisted at battle end is clamped to the hero bar (base 100, or the 
   assert.equal(clampHeroRage(150, 210), 150);
   assert.equal(persistedHeroRage({ heroRage: 200 }, 210), 200);
   assert.equal(persistedHeroRage({ heroRage: 250 }, 210), 210);
+});
+
+test('guard rage carries across the fights of one multiplayer run (Diego Forest report 2026-12-30, problem 2)', () => {
+  // The guard has no initial-rage source (no fashion), so without a
+  // carried value it starts at 0 — but the run-persisted value (same
+  // multiplayer run) and, in accumulating battles, the stored value must
+  // seed the next fight instead of the bar zeroing every fight.
+  assert.equal(startingGuardRage({}), 0, 'no carry-over: starts at 0');
+  assert.equal(startingGuardRage({ runGuardRage: 35 }), 35,
+    'the run-persisted rage seeds the next fight of the same run');
+  assert.equal(startingGuardRage({ gameState: { guardRage: 40 }, accumulates: true }), 40,
+    'in accumulating battles the stored rage seeds the next fight');
+  assert.equal(startingGuardRage({ gameState: { guardRage: 40 }, accumulates: false }), 0,
+    'outside accumulating battles the stored rage does NOT leak into the next fight');
+  assert.equal(startingGuardRage({ runGuardRage: 20, gameState: { guardRage: 45 }, accumulates: true }), 45,
+    'the bigger of the run and stored values wins');
+  assert.equal(startingGuardRage({ runGuardRage: 150 }), 100, 'carry-over is capped at the 100 rage maximum');
+  assert.equal(startingGuardRage({ runGuardRage: -5 }), 0, 'a negative run value reads as 0');
+  assert.equal(clampGuardRage(37), 37);
+  assert.equal(clampGuardRage(250), 100);
+  assert.equal(clampGuardRage(-20), 0);
+  assert.equal(persistedGuardRage({ guardRage: 63 }), 63);
+  assert.equal(persistedGuardRage({}), 0);
+  assert.equal(persistedGuardRage({ guardRage: 101 }), 100);
 });
 
 test('max rage is the base 100 plus the initial-rage bonus (Diego rule 2026-12-30, corrected)', () => {

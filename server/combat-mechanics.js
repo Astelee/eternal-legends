@@ -144,6 +144,19 @@ function emptyCombatStats() {
     defence: 0,
     magicDefence: 0,
     tenacity: 0,
+    // Elemental resistance / anti-resistance (see
+    // server/battle-resistance.js): the attacker's ReduceResi strips the
+    // defender's elemental resistance before the reduction is computed.
+    // The defender's six elemental resistances (Fire/Water/Wind/Electric/
+    // Dark/Light) are the values the Battle Protection crystals and the
+    // guard resonance feed.
+    reduceResi: 0,
+    fireResi: 0,
+    waterResi: 0,
+    windResi: 0,
+    electResi: 0,
+    darkResi: 0,
+    lightResi: 0,
   };
 }
 
@@ -167,6 +180,15 @@ function combatStatsFromTemplate(template) {
     // at most 5, so this is ~0 for every monster and only matters for the
     // rare hero-template boss that carries a Physique value.
     tenacity: finiteStat(template.Tenacity ?? template.Physique),
+    // Elemental resistance: pawns carry none in the data (0); hero
+    // templates carry it when present.
+    reduceResi: finiteStat(template.ReduceResi ?? template.reduceResi),
+    fireResi: finiteStat(template.FireResi ?? template.fireResi),
+    waterResi: finiteStat(template.WaterResi ?? template.waterResi),
+    windResi: finiteStat(template.WindResi ?? template.windResi),
+    electResi: finiteStat(template.ElectResi ?? template.electResi),
+    darkResi: finiteStat(template.DarkResi ?? template.darkResi),
+    lightResi: finiteStat(template.LightResi ?? template.lightResi),
   };
 }
 
@@ -189,6 +211,17 @@ function combatStatsFromHeroSheet(hero, extra) {
   stats.defence = finiteStat(hero.totalPhyDefence ?? hero.phyDefence);
   stats.magicDefence = finiteStat(hero.totalMagicDefence ?? hero.magDefence);
   stats.tenacity = finiteStat(hero.totalTenacity ?? hero.tenacity);
+  // Elemental resistance / anti-resistance from the hero sheet
+  // (heroInfoPayload totals FireResi/WaterResi/.../ReduceResi from base
+  // template + equipment + gems + Battle Protection crystals + guard
+  // resonance). The sheet field names are the camelCase totals.
+  stats.reduceResi = finiteStat(hero.totalReduceResi ?? hero.reduceResi);
+  stats.fireResi = finiteStat(hero.totalFireResi ?? hero.fireResi);
+  stats.waterResi = finiteStat(hero.totalWaterResi ?? hero.waterResi);
+  stats.windResi = finiteStat(hero.totalWindResi ?? hero.windResi);
+  stats.electResi = finiteStat(hero.totalElectResi ?? hero.electResi);
+  stats.darkResi = finiteStat(hero.totalDarkResi ?? hero.darkResi);
+  stats.lightResi = finiteStat(hero.totalLightResi ?? hero.lightResi);
   if (extra && typeof extra === 'object') {
     stats.forceHit += finiteStat(extra.ForceHit);
     stats.parry += finiteStat(extra.Parry);
@@ -200,13 +233,24 @@ function combatStatsFromHeroSheet(hero, extra) {
     stats.defence += finiteStat(extra.Defence);
     stats.magicDefence += finiteStat(extra.MagicDefence);
     stats.tenacity += finiteStat(extra.Tenacity);
+    stats.reduceResi += finiteStat(extra.ReduceResi);
+    stats.fireResi += finiteStat(extra.FireResi);
+    stats.waterResi += finiteStat(extra.WaterResi);
+    stats.windResi += finiteStat(extra.WindResi);
+    stats.electResi += finiteStat(extra.ElectResi);
+    stats.darkResi += finiteStat(extra.DarkResi);
+    stats.lightResi += finiteStat(extra.LightResi);
   }
   return stats;
 }
 
 // Guard payload entries (guardBattlePayloadFor): forceHit/parry come from
 // the guard's attackProps (type 12/13), criticalResistance/parryPenetration
-// from types 24/25. Guards have no ParryResistance prop.
+// from types 24/25, defence from types 7/9, elemental resistance from
+// types 14-19 and ReduceResi from type 20. Guards have no ParryResistance
+// prop and no real Tenacity — the payload's `tenacity` field is the
+// ReduceResi value under a historical mislabel, so it is NOT read here
+// (reading it would give the guard a false crit-damage cushion).
 function combatStatsFromGuardPayload(entry) {
   if (!entry || typeof entry !== 'object') return emptyCombatStats();
   return {
@@ -219,7 +263,14 @@ function combatStatsFromGuardPayload(entry) {
     magicAttack: finiteStat(entry.magAttack ?? entry.magicAttack),
     defence: finiteStat(entry.phyDefence ?? entry.defence),
     magicDefence: finiteStat(entry.magDefence ?? entry.magicDefence),
-    tenacity: finiteStat(entry.tenacity),
+    tenacity: 0,
+    reduceResi: finiteStat(entry.reduceResi),
+    fireResi: finiteStat(entry.fireResi),
+    waterResi: finiteStat(entry.waterResi),
+    windResi: finiteStat(entry.windResi),
+    electResi: finiteStat(entry.electResi),
+    darkResi: finiteStat(entry.darkResi),
+    lightResi: finiteStat(entry.lightResi),
   };
 }
 
@@ -250,6 +301,20 @@ function combatStatsFromActor(source) {
     source.MagicDefence ?? source.totalMagicDefence ?? source.magDefence ?? source.magicDefence);
   stats.tenacity = finiteStat(
     source.Tenacity ?? source.totalTenacity ?? source.tenacity ?? source.Physique);
+  stats.reduceResi = finiteStat(
+    source.ReduceResi ?? source.totalReduceResi ?? source.reduceResi);
+  stats.fireResi = finiteStat(
+    source.FireResi ?? source.totalFireResi ?? source.fireResi);
+  stats.waterResi = finiteStat(
+    source.WaterResi ?? source.totalWaterResi ?? source.waterResi);
+  stats.windResi = finiteStat(
+    source.WindResi ?? source.totalWindResi ?? source.windResi);
+  stats.electResi = finiteStat(
+    source.ElectResi ?? source.totalElectResi ?? source.electResi);
+  stats.darkResi = finiteStat(
+    source.DarkResi ?? source.totalDarkResi ?? source.darkResi);
+  stats.lightResi = finiteStat(
+    source.LightResi ?? source.totalLightResi ?? source.lightResi);
   return stats;
 }
 

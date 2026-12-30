@@ -47,11 +47,12 @@ function loadTable(name) {
   return JSON.parse(fs.readFileSync(path.join(configDir, file), 'utf8'))[name];
 }
 
-const freshHero = { forceHit: 100, parry: 0, criticalResistance: 0, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
-const maxedHero = { forceHit: 3000, parry: 3000, criticalResistance: 2500, parryResistance: 500, parryPenetration: 2000, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
-const commonPawn = { forceHit: 722, parry: 900, criticalResistance: 0, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
-const highResistPawn = { forceHit: 722, parry: 1000, criticalResistance: 3000, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
-const heroBoss = { forceHit: 5000, parry: 4000, criticalResistance: 5000, parryResistance: 0, parryPenetration: 3000, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
+const RESI_ZERO = { reduceResi: 0, fireResi: 0, waterResi: 0, windResi: 0, electResi: 0, darkResi: 0, lightResi: 0 };
+const freshHero = { forceHit: 100, parry: 0, criticalResistance: 0, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0, ...RESI_ZERO };
+const maxedHero = { forceHit: 3000, parry: 3000, criticalResistance: 2500, parryResistance: 500, parryPenetration: 2000, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0, ...RESI_ZERO };
+const commonPawn = { forceHit: 722, parry: 900, criticalResistance: 0, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0, ...RESI_ZERO };
+const highResistPawn = { forceHit: 722, parry: 1000, criticalResistance: 3000, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0, ...RESI_ZERO };
+const heroBoss = { forceHit: 5000, parry: 4000, criticalResistance: 5000, parryResistance: 0, parryPenetration: 3000, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0, ...RESI_ZERO };
 
 const closeTo = (actual, expected, message) => {
   assert.ok(Math.abs(actual - expected) < 1e-9, message || `expected ${actual} to be close to ${expected}`);
@@ -416,6 +417,7 @@ test('hero sheet reader adds the battle sylph passive stats', () => {
   assert.deepEqual(sheet, {
     forceHit: 600, parry: 150, criticalResistance: 500, parryResistance: 30, parryPenetration: 40,
     attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0,
+    reduceResi: 0, fireResi: 0, waterResi: 0, windResi: 0, electResi: 0, darkResi: 0, lightResi: 0,
   });
 });
 
@@ -423,7 +425,7 @@ test('hero sheet reader adds the battle sylph passive stats', () => {
 test('guard reader uses the payload forceHit/parry fields', () => {
   assert.deepEqual(combatStatsFromGuardPayload({
     forceHit: 800, parry: 700, criticalResistance: 100, parryPenetration: 50,
-  }), { forceHit: 800, parry: 700, criticalResistance: 100, parryResistance: 0, parryPenetration: 50, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 });
+  }), { forceHit: 800, parry: 700, criticalResistance: 100, parryResistance: 0, parryPenetration: 50, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0, reduceResi: 0, fireResi: 0, waterResi: 0, windResi: 0, electResi: 0, darkResi: 0, lightResi: 0 });
 });
 
 // Template reader: real pawn rows carry ForceHit/Parry, and the 22 special

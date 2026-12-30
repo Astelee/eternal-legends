@@ -1,6 +1,21 @@
 'use strict';
 
-const { BATTLE_BACK_ROW, BATTLE_MIDDLE_ROW, BATTLE_FRONT_ROW } = require('./battle-formation');
+// Depth columns of the 3x3 battle board (bundle 4.2.1.0 rolePointByPos;
+// see battle-formation.js): the front column (closest to the enemy) is
+// 1/4/7, the middle column is 2/5/8 and the back column (farthest from
+// the enemy) is 3/6/9. The player's side only ever uses the middle and
+// back columns, so the front-most occupied column is usually the middle
+// one. This is the axis "front row" / "back row" skills mean — NOT the
+// horizontal rows (BATTLE_*_ROW groups positions by top/middle/bottom on
+// the screen). Using the horizontal rows made the Guard (pos 2, middle
+// column) the "back row" and the hero (pos 5, middle column) the
+// "middle row", so AcceptObject 6 ("a single enemy in the front row")
+// always hit the hero alone and AcceptObject 7 always hit the Guard
+// alone — the front-most column, where both of them stand, was never
+// the target (Diego's Forest report, 2026-12-30, problems 1 and 3).
+const BATTLE_DEPTH_FRONT_COLUMN = [1, 4, 7];
+const BATTLE_DEPTH_MIDDLE_COLUMN = [2, 5, 8];
+const BATTLE_DEPTH_BACK_COLUMN = [3, 6, 9];
 
 const PASSIVE_STAT_KEYS = [
   'Attack', 'Defence', 'MagicAttack', 'MagicDefence', 'Live', 'Power', 'Agility',
@@ -73,33 +88,67 @@ function skillDamageTargetIndexes(skill, hpValues, maxHpValues = [], positions =
   const describesDamageAction = /\b(?:deal|deals|inflict|inflicts)\b/i.test(description)
     && /\b(?:dmg|damage)\b/i.test(description);
   const isDamageSkill = hasDirectDamageTerm || describesDamageAction;
-  if (!isDamageSkill) return [living[0]];
+  // AcceptObject 6/7/8 are row-targeting patterns whose skills often carry
+  // NO description at all (most monster default attacks, e.g. pawn 60417,
+  // AcceptObject 6, empty description). The row branches below must run
+  // for them even when the description cannot prove the skill deals
+  // damage — otherwise the early return hands every such attack to
+  // living[0] (roster order: troops, sylph, guard, hero) and the Guard
+  // absorbs 100% of single-target attacks while the hero is never hit
+  // (Diego's Forest report, 2026-12-30, problem 3). Pure buff skills are
+  // still filtered out by the damage-clause check in the caller, not here.
+  if (!isDamageSkill && ![6, 7, 8].includes(acceptObject)) return [living[0]];
 
-  // Slot IDs are 2/3 (back), 5/6 (middle), and 8/9 (front).
-  // A defeated row exposes the nearest occupied row to row-limited skills.
-  const occupiedRow = (rowPositions) => living.filter((index) =>
-    rowPositions.includes(Number(positions[index])));
-  const frontRow = occupiedRow(BATTLE_FRONT_ROW);
-  const middleRow = occupiedRow(BATTLE_MIDDLE_ROW);
-  const backRow = occupiedRow(BATTLE_BACK_ROW);
-  const nearestFrontRow = frontRow.length ? frontRow : middleRow.length ? middleRow : backRow;
-  const nearestBackRow = backRow.length ? backRow : middleRow.length ? middleRow : frontRow;
+  // A defeated column exposes the nearest occupied column to
+  // column-limited skills. The front-most occupied column is the
+  // "front row", the back-most occupied column is the "back row".
+  const occupiedColumn = (columnPositions) => living.filter((index) =>
+    columnPositions.includes(Number(positions[index])));
+  const frontColumn = occupiedColumn(BATTLE_DEPTH_FRONT_COLUMN);
+  const middleColumn = occupiedColumn(BATTLE_DEPTH_MIDDLE_COLUMN);
+  const backColumn = occupiedColumn(BATTLE_DEPTH_BACK_COLUMN);
+  const nearestFrontColumn = frontColumn.length ? frontColumn
+    : middleColumn.length ? middleColumn : backColumn;
+  const nearestBackColumn = backColumn.length ? backColumn
+    : middleColumn.length ? middleColumn : frontColumn;
 
   // These target patterns are explicit in t_s_skilltemplate's bundled English
   // descriptions. AcceptObject is also checked to avoid mistaking a friendly
-  // group heal/buff for an enemy-area attack.
-  if (acceptObject === 8 && /\benemies in the front row\b/.test(description)) {
-    if (nearestFrontRow.length) return nearestFrontRow;
+  // group heal/buff for an enemy-area attack. The description is only a
+  // second signal: most monster default attacks (e.g. pawn 60417,
+  // AcceptObject 6, empty description) carry NO description at all, so the
+  // AcceptObject alone must drive the row choice — otherwise every such
+  // attack falls through to living[0], which is the roster order
+  // (troops, sylph, guard, hero) and makes a deployed Guard absorb 100%
+  // of single-target attacks while the hero is never hit at all
+  // (Diego's Forest report, 2026-12-30: the hero felt "immortal" and the
+  // Guard "only took hits"). AcceptObject 6 is "a single enemy in the
+  // front row" (skill 11: "Deals 200% PDMG to a single enemy in the front
+  // row"; 60449: "random one target in the front row"), 7 is the back
+  // row, 8 is the front row as a group.
+  if (acceptObject === 8
+    && (/\benemies in the front row\b/.test(description) || !description)) {
+    if (nearestFrontColumn.length) return nearestFrontColumn;
     return [living[0]];
   }
   if ([3, 4, 8].includes(acceptObject) && /\ball enemies\b|\ball enemy targets\b/.test(description)) {
     return living;
   }
-  if (acceptObject === 6 && /\bfront row\b/.test(description)) {
-    return [nearestFrontRow[0] ?? living[0]];
+  // Single-target column skills pick a RANDOM living target in the
+  // nearest column (skill 60449: "random one target in the front row").
+  // Picking the first entry in roster order would hand every such
+  // attack to the same actor — the Guard, which the roster lists before
+  // the hero — and the hero would never be hit at all (Diego's Forest
+  // report, 2026-12-30, problem 3).
+  if (acceptObject === 6) {
+    return [nearestFrontColumn.length
+      ? nearestFrontColumn[Math.floor(Math.random() * nearestFrontColumn.length)]
+      : living[0]];
   }
-  if (acceptObject === 7 && /\bback row\b|\brear enem(?:y|ies)\b|\brear row\b|\bbackline\b/.test(description)) {
-    return [nearestBackRow[0] ?? living[0]];
+  if (acceptObject === 7) {
+    return [nearestBackColumn.length
+      ? nearestBackColumn[Math.floor(Math.random() * nearestBackColumn.length)]
+      : living[0]];
   }
   if (acceptObject === 5 && /\blowest percentage? of hp\b|\blowest percent of hp\b/.test(description)) {
     return [living.reduce((best, index) => {

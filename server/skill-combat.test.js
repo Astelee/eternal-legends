@@ -83,14 +83,30 @@ test('front-row, low-health, repeated-hit, and multi-target skills honor release
   const hp = [100, 40, 80, 10, 50, 60];
   const maxHp = [100, 100, 100, 100, 100, 100];
   const positions = [2, 3, 5, 6, 8, 9];
-  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(31011), hp, maxHp, positions), [4, 5],
-    'Thunder Frenzy damages all living front-row groups');
-  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(10711), hp, maxHp, positions), [4],
-    'Slasher remains a single front-row attack');
-  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(21511), hp, maxHp, positions), [0],
-    'Armor Piercer targets the back row');
-  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(21211), hp, maxHp, positions), [0],
-    'Deep Freeze treats a rear enemy as a back-row target');
+  // "Front row" is the depth axis: the front column (1/4/7) is empty here,
+  // so the front-most occupied column is the middle one (2/5/8) — indexes
+  // 0, 2, 4 — and the back column is 3/6/9 — indexes 1, 3, 5.
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(31011), hp, maxHp, positions), [0, 2, 4],
+    'Thunder Frenzy damages all living front-column groups');
+  const slasherSeen = new Set();
+  for (let roll = 0; roll < 200; roll += 1) {
+    const targets = skillDamageTargetIndexes(skillTemplates.get(10711), hp, maxHp, positions);
+    assert.equal(targets.length, 1, 'Slasher hits exactly one enemy');
+    assert.ok([0, 2, 4].includes(targets[0]), 'Slasher hits a living front-column enemy');
+    slasherSeen.add(targets[0]);
+  }
+  assert.ok(slasherSeen.size > 1, `Slasher must vary its front-column target (saw only ${[...slasherSeen]})`);
+  const piercerSeen = new Set();
+  for (let roll = 0; roll < 200; roll += 1) {
+    const targets = skillDamageTargetIndexes(skillTemplates.get(21511), hp, maxHp, positions);
+    assert.equal(targets.length, 1, 'Armor Piercer hits exactly one enemy');
+    assert.ok([1, 3, 5].includes(targets[0]), 'Armor Piercer hits a living back-column enemy');
+    piercerSeen.add(targets[0]);
+  }
+  assert.ok(piercerSeen.size > 1, `Armor Piercer must vary its back-column target (saw only ${[...piercerSeen]})`);
+  assert.ok([1, 3, 5].includes(
+    skillDamageTargetIndexes(skillTemplates.get(21211), hp, maxHp, positions)[0]),
+    'Deep Freeze treats a rear enemy as a back-column target');
   assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(10811), hp, maxHp, positions), [3],
     'Ultimate Slasher selects the lowest-health-percentage enemy');
   assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(21111), hp, maxHp, positions), [0, 1],
@@ -119,20 +135,32 @@ test('random single-target skills (AcceptObject 1) pick a random living enemy', 
     [2], 'a lone living enemy is the only random target');
 });
 
-test('row-limited attacks advance to the next occupied row after their preferred row falls', () => {
+test('row-limited attacks advance to the next occupied column after their preferred column falls', () => {
   const positions = [2, 5, 8, 3, 6, 9];
   const maxHp = [100, 100, 100, 100, 100, 100];
   const frontGroup = skillTemplates.get(31011);
   const frontSingle = skillTemplates.get(10711);
   const backSingle = skillTemplates.get(21511);
+  // Positions: middle column 2/5/8 (indexes 0, 1, 2), back column 3/6/9
+  // (indexes 3, 4, 5). The front column 1/4/7 is never occupied here.
   assert.deepEqual(skillDamageTargetIndexes(frontGroup, [100, 100, 0, 100, 100, 0], maxHp, positions),
-    [1, 4], 'front-row area attacks reach the middle row when both front units are defeated');
-  assert.deepEqual(skillDamageTargetIndexes(frontSingle, [100, 100, 0, 100, 100, 0], maxHp, positions),
-    [1], 'single front-row attacks also reach the middle row');
+    [0, 1], 'front-column area attacks reach the living middle-column groups');
+  const frontSingleSeen = new Set();
+  for (let roll = 0; roll < 100; roll += 1) {
+    frontSingleSeen.add(
+      skillDamageTargetIndexes(frontSingle, [100, 100, 0, 100, 100, 0], maxHp, positions)[0]);
+  }
+  assert.deepEqual([...frontSingleSeen].sort(), [0, 1],
+    'single front-column attacks vary across the living middle-column groups');
   assert.deepEqual(skillDamageTargetIndexes(frontGroup, [100, 0, 0, 100, 0, 0], maxHp, positions),
-    [0, 3], 'front-row area attacks reach the back row after middle and front fall');
-  assert.deepEqual(skillDamageTargetIndexes(backSingle, [0, 100, 100, 0, 100, 100], maxHp, positions),
-    [1], 'back-row attacks reach the middle row when the back row falls');
+    [0], 'front-column area attacks fall to the only living middle-column group');
+  const backSingleSeen = new Set();
+  for (let roll = 0; roll < 100; roll += 1) {
+    backSingleSeen.add(
+      skillDamageTargetIndexes(backSingle, [0, 100, 100, 0, 100, 100], maxHp, positions)[0]);
+  }
+  assert.deepEqual([...backSingleSeen].sort(), [4, 5],
+    'back-column attacks vary across the living back-column groups');
 });
 
 test('target selection never includes defeated groups', () => {
