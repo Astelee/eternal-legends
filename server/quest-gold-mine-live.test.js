@@ -145,3 +145,50 @@ test('the 52-gate: without quest 52 completed, quest 100 is dropped from active 
   );
   assert.equal(dropped.gameState.questCounters['100:1'], undefined);
 });
+
+test('quest 100/411 are gold-mine quests in EVERY config source the server can load', () => {
+  // Regression for the 2026-12-30 ~01:45 -03 failure: Diego occupied a gold
+  // mine and quest 100 stayed (0/1) even though the loose files
+  // (res/release/config/) already said type 7. The live server runs
+  // CLIENT_PROTOCOL_VERSION=4.2.0.0 + CLIENT_ASSET_VERSION=4.2.1.0
+  // (Dockerfile), so loadReleaseConfigTable resolves t_s_questcondiction
+  // and t_s_questtemplate through release-config-map-4.2.1.0.json to
+  // artifacts/official-4.2-2026-11-24/release-config/ — which still had
+  // the OLD type-8 "Plunder a city" rows. The server therefore evaluated
+  // quest 100 as a city-attack quest (counter never recorded, condition
+  // 0/1) while the client, reading the rebuilt config.zip, showed the new
+  // gold-mine name. The fix mirrors the fb45f3a rows into the official
+  // 4.2 files; this test pins every resolvable source so a future edit to
+  // only one copy fails loudly.
+  const repoRoot = path.resolve(__dirname, '..');
+  const mapDir = path.join(__dirname, 'data');
+  const mapFiles = fs.readdirSync(mapDir)
+    .filter((name) => name.startsWith('release-config-map-') && name.endsWith('.json'))
+    .sort();
+  assert.ok(mapFiles.length >= 4, `expected >= 4 release-config maps, got ${mapFiles.length}`);
+  for (const mapFile of mapFiles) {
+    const map = JSON.parse(fs.readFileSync(path.join(mapDir, mapFile), 'utf8'));
+    for (const [logical, key, questId, expected] of [
+      ['res/release/config/t_s_questcondiction.json', 't_s_questcondiction', 100, { type: 7, para1: '2006', para2: 1 }],
+      ['res/release/config/t_s_questcondiction.json', 't_s_questcondiction', 411, { type: 7, para1: '2006', para2: 2 }],
+      ['res/release/config/t_s_questtemplate.json', 't_s_questtemplate', 100, { titlePt: 'Ocupe uma Mina de Ouro' }],
+      ['res/release/config/t_s_questtemplate.json', 't_s_questtemplate', 411, { titlePt: 'Ocupe Minas de Ouro II' }],
+    ]) {
+      const target = map[logical];
+      assert.ok(target, `${mapFile}: no mapping for ${logical}`);
+      const resolved = path.resolve(repoRoot, target);
+      assert.ok(fs.existsSync(resolved), `${mapFile}: mapped file missing: ${target}`);
+      const rows = JSON.parse(fs.readFileSync(resolved, 'utf8'))[key];
+      const row = rows.find((entry) => Number(entry.TemplateId) === questId);
+      assert.ok(row, `${mapFile} (${target}): no TemplateId ${questId} in ${key}`);
+      if (expected.type !== undefined) {
+        assert.equal(Number(row.CondictionType), expected.type, `${mapFile} (${target}): quest ${questId} CondictionType`);
+        assert.equal(String(row.Para1), expected.para1, `${mapFile} (${target}): quest ${questId} Para1`);
+        assert.equal(Number(row.Para2), expected.para2, `${mapFile} (${target}): quest ${questId} Para2`);
+        assert.match(String(row.CondictionTitle_en), /gold\s+mines?/i, `${mapFile} (${target}): quest ${questId} title_en`);
+      } else {
+        assert.equal(String(row.Title_pt), expected.titlePt, `${mapFile} (${target}): quest ${questId} Title_pt`);
+      }
+    }
+  }
+});
