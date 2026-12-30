@@ -25972,18 +25972,22 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         const firstEnemy = (opposingPetHp || []).findIndex((hp) => Number(hp) > 0);
         targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
       }
-    } else if ([16, 17, 20, 32, 43].includes(attackType)
+    } else if (([16, 17, 20, 32, 43].includes(attackType)
+      || (attackType === 15 && Number(template.ValuePercent) < 0))
       && targetIds.length && targetIds.every((id) => enemyIds.has(Number(id)))) {
       // A beneficial combat buff (Crit Rate / Crit DMG / Damage / Block
-      // Rate) that lands on the damage targets is a self-buff the caster
-      // meant for himself: no sane skill buffs the ENEMY's crit rate or
-      // block rate. The talent skill Foco ("Increases Block Rate by 90%
-      // and Crit Rate by 90%") deals damage, so its damage targets are the
-      // enemies and both +90% buffs landed on the boss — the boss then
-      // crit the hero at the 75% ceiling while the hero never crit. When
-      // the buffer helps its bearer, every default target is an enemy, and
-      // the skill does not explicitly target enemies or allies, aim it at
-      // the caster instead.
+      // Rate / DMG-taken reduction) that lands on the damage targets is a
+      // self-buff the caster meant for himself: no sane skill buffs the
+      // ENEMY's crit rate, block rate or damage reduction. The talent skill
+      // Foco ("Increases Block Rate by 90% and Crit Rate by 90%") deals
+      // damage, so its damage targets are the enemies and both +90% buffs
+      // landed on the boss — the boss then crit the hero at the 75%
+      // ceiling while the hero never crit. The same mis-targeting hit
+      // Perseverance ("Immune to the DMG from the next attack", DMG Taken
+      // -200%): it landed on the boss, so the hero's next strike — the
+      // Delphic Sniper — dealt exactly 1 damage. When the buffer helps its
+      // bearer, every default target is an enemy, and the skill does not
+      // explicitly target enemies or allies, aim it at the caster instead.
       targetIds = [Number(sourceId)];
     }
     if (isGuardHealingEffect) {
@@ -26079,9 +26083,15 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // 16 = Crit Rate, 17 = Crit DMG, 31 = Chance of Receiving Crit Hit:
       // stored like Block Rate (43) so the combat core can read them.
       // 16/31 are AttackValue-based, 17 is ValuePercent-based.
-      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 31, 38, 39, 43, 305].includes(attackType)
+      // 525 is the newer Crit DMG type (Delphic Sniper's +35%): stored
+      // like 17 so battleCombatModifiers can read it.
+      // 51 is Awakening Points (AttackValue-based, e.g. Delphic Sniper's
+      // -750): stored so the reduction is recorded on the target, and
+      // applied to the hero's awakening meter below when the target is
+      // the hero (enemies track no awakening meter).
+      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 31, 38, 39, 43, 51, 305, 525].includes(attackType)
         && (Number(template.ValuePercent) || [38, 39, 305].includes(attackType)
-          || ((attackType === 43 || attackType === 16 || attackType === 31)
+          || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51)
             && Number(template.AttackValue)))) {
         const validCount = Math.max(1, Number(template.ValidCount) || 1);
         const targetDamage = targets.find((result) => Number(result.livingId) === targetId);
@@ -26091,7 +26101,7 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           targetId,
           attackType,
           valuePercent: Number(template.ValuePercent),
-          ...((attackType === 43 || attackType === 16 || attackType === 31)
+          ...((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51)
             ? { valueAdd: Number(template.AttackValue) || 0 } : {}),
           expiresRound: Number(battle.round) + validCount - 1,
         };
@@ -26100,11 +26110,21 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         if (attackType === 15 && Number(template.CountWay) > 0) {
           status.remainingTriggers = Math.floor(Number(template.CountWay));
         }
+        if (attackType === 51 && Number(template.CountWay) > 0) {
+          status.remainingTriggers = Math.floor(Number(template.CountWay));
+        }
         if (attackType === 305) {
           status.remainingTriggers = validCount;
           status.damagePerTick = Math.max(1, Math.floor(Number(targetDamage?.damageValue) || 0));
         }
         applied.push(status);
+        if (attackType === 51 && !options.applyTalentState
+          && Number(targetId) === LOCAL_BATTLE_PLAYER_HERO_ID) {
+          // The talent-effect path (applyTalentState) already applies its
+          // own AT51 buffers to the meter; this covers the skill path.
+          battle.awaken = Math.min(MAX_BATTLE_AWAKEN, Math.max(0,
+            (Number(battle.awaken) || 0) + (Number(template.AttackValue) || 0)));
+        }
       }
       if (options.applyTalentState && attackType === 33
         && Number(template.AttackWay) === 1 && Number(template.ValuePercent) > 0) {
@@ -26278,7 +26298,9 @@ function battleCombatModifiers(battle, attackerLivingId, defenderLivingId) {
   modifiers.critRateMod = sumStatusModifier(
     tutorialBattleActiveStatuses(battle, attackerLivingId, 16), 'valueAdd');
   modifiers.critDamageMod = sumStatusModifier(
-    tutorialBattleActiveStatuses(battle, attackerLivingId, 17), 'valuePercent');
+    tutorialBattleActiveStatuses(battle, attackerLivingId, 17), 'valuePercent')
+    + sumStatusModifier(
+      tutorialBattleActiveStatuses(battle, attackerLivingId, 525), 'valuePercent');
   modifiers.receiveCritMod = sumStatusModifier(
     tutorialBattleActiveStatuses(battle, defenderLivingId, 31), 'valueAdd');
   modifiers.blockRateMod = sumStatusModifier(
@@ -26945,8 +26967,21 @@ function tutorialBattleAttack(
   const confusionTargets = isEnemy
     && tutorialBattleActiveStatuses(battle, livingId, 38).length
     ? tutorialBattleConfusionTarget(battle, livingId) : [];
+  // A pure buff (no damage clause in its description, Parameter1/2 <= 0,
+  // not a heal and not an effect skill) is not an attack: without this it
+  // strikes the first living enemy for 100% ATK — Parameter1 = 0 falls
+  // back to 100 in rawDamage — and hands its buffers to that enemy. That
+  // is how Perseverance (self-immunity, DMG Taken -200%) made the boss
+  // immune and the next Delphic Sniper dealt exactly 1 damage. With no
+  // damage results the buffers resolve through tutorialSylphSkillTargets
+  // instead, which aims self-buffs at the caster and team buffs
+  // ("all teammates") at the whole team.
+  const isPureBuffSkill = !isEnemy && !isBattleEffectSkill && !isSylphHeal
+    && !skillHasDamageClause
+    && Number(skill.Parameter1) <= 0 && Number(skill.Parameter2) <= 0;
   const targets = isUnMorphRequest
     ? []
+    : isPureBuffSkill ? []
     : isBattleEffectSkill && !isSylphDamage && !isSylphHeal ? []
       : isSylphHeal ? sylphTargets
         : isEnemy && confusionTargets.length ? confusionTargets

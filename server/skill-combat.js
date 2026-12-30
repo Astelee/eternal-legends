@@ -119,6 +119,12 @@ function skillDamageTargetIndexes(skill, hpValues, maxHpValues = [], positions =
   if (acceptObject === 2 && /\bstrike twice\b/.test(description)) {
     return [living[0], living[1] ?? living[0]];
   }
+  // AcceptObject 1 is "a random enemy" (e.g. Delphic Sniper 21051:
+  // "Deals 476% PDMG to a random enemy"). Without this branch every such
+  // skill always hit the first living enemy instead of a random one.
+  if (acceptObject === 1 && /\brandom\b/.test(description)) {
+    return [living[Math.floor(Math.random() * living.length)]];
+  }
   return [living[0]];
 }
 

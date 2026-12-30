@@ -99,6 +99,26 @@ test('front-row, low-health, repeated-hit, and multi-target skills honor release
     'Multi-shot resolves both strikes');
 });
 
+test('random single-target skills (AcceptObject 1) pick a random living enemy', () => {
+  const hp = [100, 40, 80, 10, 50, 60];
+  const maxHp = [100, 100, 100, 100, 100, 100];
+  const positions = [2, 3, 5, 6, 8, 9];
+  // Delphic Sniper 21051: "Deals 476% PDMG to a random enemy". Over many
+  // rolls it must hit more than one living enemy (it used to always hit
+  // the first one) and never a defeated one.
+  const seen = new Set();
+  for (let roll = 0; roll < 200; roll += 1) {
+    const targets = skillDamageTargetIndexes(skillTemplates.get(21051), hp, maxHp, positions);
+    assert.equal(targets.length, 1, 'Delphic Sniper hits exactly one enemy');
+    assert.ok(Number.isInteger(targets[0]) && targets[0] >= 0 && targets[0] < hp.length
+      && hp[targets[0]] > 0, 'Delphic Sniper hits a living enemy');
+    seen.add(targets[0]);
+  }
+  assert.ok(seen.size > 1, `Delphic Sniper must vary its random target (saw only ${[...seen]})`);
+  assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(21051), [0, 0, 25], [100, 100, 100]),
+    [2], 'a lone living enemy is the only random target');
+});
+
 test('row-limited attacks advance to the next occupied row after their preferred row falls', () => {
   const positions = [2, 5, 8, 3, 6, 9];
   const maxHp = [100, 100, 100, 100, 100, 100];
