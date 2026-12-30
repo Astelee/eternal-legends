@@ -810,6 +810,12 @@ const { enemyHeroDisplayName } = require('./enemy-display-name');
 const { consumeStunTurn } = require('./battle-stun');
 const { amnesiaDisabledSkillIds } = require('./battle-amnesia');
 const {
+  BLEED_ATTACK_TYPES,
+  isBleedAttackType,
+  bleedPercentForTemplate,
+  bleedDurationForTemplate,
+} = require('./battle-bleed');
+const {
   resolveSymbiosisRevives,
   symbiosisCarriersFromRoles,
   createSymbiosisRoundState,
@@ -17432,7 +17438,12 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // turns — see consumeStunTurn in battle-stun.js). A stun with no
   // ValidCount defaults to 1 turn, never permanent.
   const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 31, 32, 33, 34, 38, 39, 43,
-    44, 45, 46, 47, 48, 49, 50, 53, 69, 70, 71, 506, 521, 522]);
+    44, 45, 46, 47, 48, 49, 50, 53, 69, 70, 71, 506, 521, 522,
+    // Bleed family (300-309/400-409): only the "Bleed Lv." infliction
+    // markers (see the gate below) — a bleed needs an originating strike
+    // to calculate its per-tick value, so no other bleed buffer seeds a
+    // status here.
+    ...BLEED_ATTACK_TYPES]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
     const skill = skillTemplates.get(skillId);
@@ -17449,6 +17460,15 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       if (!template || seen.has(templateId)) continue;
       seen.add(templateId);
       const attackType = Number(template.AttackType) || 0;
+      // "Bleed Lv." infliction passives (audit Fase 1, §2): a UseWay-2
+      // skill whose buffer says "When dealing DMG, inflicts Bleed on the
+      // targets" seeds a MARKER (isBleedInfliction, below) — not a DoT on
+      // the bearer and not a proc (the infliction is unconditional, no
+      // chance roll). Any other bleed-family buffer on a passive seeds
+      // nothing: a bleed needs an originating strike to calculate its
+      // per-tick value (the old "intentionally omitted" rule).
+      if (isBleedAttackType(attackType)
+        && !/when dealing DMG, inflicts Bleed/i.test(String(template.BufferName_en || ''))) continue;
       // Only combat-effect passives get a client buffer. The EXP
       // DefaultSkills (80000-80002, AttackType 80000/80001) have no combat
       // effect and no icon — sending them would show a buff that does
@@ -17580,7 +17600,18 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       if (attackType === 506) {
         status.thresholdPercent = Number(template.Param1) || 0;
       }
-      if (attackType === 305) status.remainingTriggers = Number.MAX_SAFE_INTEGER;
+      // "Bleed Lv." infliction marker (see the gate above): the bearer
+      // inflicts this bleed when he deals damage (post-strike infliction
+      // in tutorialBattleAttack). It is NOT a DoT on the bearer — no
+      // damagePerTick, never ticked (the tick loop and the consumption
+      // skip isBleedInfliction), permanent like every aura here. The old
+      // `if (attackType === 305)` line below was dead code (305 never
+      // reached it — it was not in the supported list); the marker covers
+      // the whole family now.
+      if (isBleedAttackType(attackType)) {
+        status.isBleedInfliction = true;
+        status.remainingTriggers = Number.MAX_SAFE_INTEGER;
+      }
       // AttackType 32 (Vontade Destrutiva): the attacker cannot crit, in
       // exchange for a damage bonus (valuePercent, consumed with type 20
       // in the damage path). The flag is read by battleCombatModifiers.
@@ -27341,9 +27372,15 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
     if (!options.respectRandom && CHANCE_ROLL_ATTACK_TYPES.has(attackType)
       && randomChance > 0 && randomChance < 100
       && (typeof options.random === 'function' ? options.random() : Math.random()) * 100 >= randomChance) continue;
-    // The direct damage packet already updates HP; avoid applying immediate
-    // max-HP damage/heal buffers twice while preserving cleanse/status rows.
+    // The direct damage packet already updates HP for immediate max-HP
+    // HEAL buffers (ValuePercent > 0); avoid applying them twice while
+    // preserving cleanse/status rows. The DAMAGE half (ValuePercent < 0)
+    // is NOT skipped: the direct-damage path never applied it — a Chaos
+    // Rune cast dealt 318 damage to a 72M-HP Chimera instead of 10%
+    // (7.2M) — so negative AW4 buffers fall through to the immediate
+    // max-HP true-damage branch below (audit Fase 1, §2).
     if (Number(template.AttackType) === 33 && Number(template.AttackWay) === 4
+      && Number(template.ValuePercent) > 0
       && (/restor|heal/i.test(descriptions)
         || (/\b(?:deal|deals|inflict|inflicts)\b[^.]*\b(?:dmg|damage)\b/i.test(descriptions)
           && /\d+(?:\.\d+)?%[^.]*\bmax\s*hp\b/i.test(descriptions)))) continue;
@@ -27582,6 +27619,43 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           });
         }
       }
+      // Immediate max-HP TRUE damage (AttackType 33, AttackWay 4, negative
+      // ValuePercent): "Deals DMG equal to N% of Max HP" — the rune
+      // companions (9600/9700/9800/9921: 10%), Cyclone 730101 (1%), Dispel
+      // 1110060 (10%), skill 920 (20%), the World Boss skill 50042 (500%).
+      // True damage: no mitigation, block, resistance or strike ceiling
+      // (audit §10 confirms the exemption). The HP is written here and
+      // the result rides options.damageResults — the main call site passes
+      // the order's damageResults; without it there is nowhere to report
+      // the damage. Death here does NOT trigger Symbiosis in the same
+      // attack (the symbiosis block already ran before the buffers call)
+      // and does not stop this attack's remaining buffers — recorded as a
+      // limitation. Unlike the heal branch above this runs on EVERY call
+      // site, not just applyTalentState: the runes are cast skills.
+      if (attackType === 33
+        && Number(template.AttackWay) === 4 && Number(template.ValuePercent) < 0) {
+        const targetHp = battleRoleHp(battle, targetId);
+        if (targetHp && targetHp.hp > 0 && targetHp.maxHp > 0) {
+          const damage = Math.min(targetHp.hp, Math.max(1, Math.floor(
+            targetHp.maxHp * Math.abs(Number(template.ValuePercent)) / 100)));
+          const leftHp = Math.max(0, targetHp.hp - damage);
+          setBattleRoleHp(battle, targetId, leftHp);
+          if (battle.guardActor
+            && Number(battle.guardActor.livingId) === Number(targetId)) {
+            syncGuardExpeditionActorToParty(battle, battle.guardActor);
+          }
+          if (Array.isArray(options.damageResults)) options.damageResults.push({
+            livingId: targetId,
+            damageValue: damage,
+            absorbedValue: 0,
+            leftValue: leftHp,
+            hpLimit: targetHp.maxHp,
+            order: options.damageResults.length,
+            index: 0,
+            isHarmful: true,
+          });
+        }
+      }
       // Buff-bar visibility (see battle-buff-visibility.js): curTurn is
       // the REMAINING turns the client shows ("Turnos: X") — ValidCount
       // at cast, counted down by battleClientBufferSync on later actions.
@@ -27613,7 +27687,7 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         level: 1,
       };
       buffers.push(clientBuffer);
-      const isImmediateHealBuffer = attackType === 305 && /\b(?:restore|restores|heal|heals)\b/.test(name);
+      const isImmediateHealBuffer = isBleedAttackType(attackType) && /\b(?:restore|restores|heal|heals)\b/.test(name);
       // 16 = Crit Rate, 17 = Crit DMG, 31 = Chance of Receiving Crit Hit:
       // stored like Block Rate (43) so the combat core can read them.
       // 16/31 are AttackValue-based, 17 is ValuePercent-based.
@@ -27640,13 +27714,24 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // (revertExpiredHpScalingStatuses).
       // 501 is [Poisoned] (guard Poison Arrow): "Take True Damage equal
       // to 15% of PATK each action". The per-tick damage is fixed at
-      // application from the applying guard's PATK; the tick itself runs
-      // in tutorialBattleAttack next to the bleed tick.
+      // application from the applying guard's PATK; a non-guard source
+      // (hero Mortal Strike 11811, "40% of PDMG") uses ValuePercent% of
+      // the originating strike instead. The tick itself runs in
+      // tutorialBattleAttack next to the bleed tick, over ALL live
+      // stacks (audit Fase 1: the old code ticked only the first).
       // 19 is Stun ("Stunned"): stored with remainingTurns = ValidCount
       // so the actor loses that many turns (the skip runs at the start
       // of tutorialBattleAttack). Its chance is rolled above.
-      if (!isImmediateHealBuffer && [14, 15, 16, 17, 19, 20, 21, 28, 31, 38, 39, 43, 50, 51, 305, 501, 508, 509, 510, 525].includes(attackType)
-        && (Number(template.ValuePercent) || [19, 38, 39, 305].includes(attackType)
+      // 300-309/400-409 is the bleed family (see battle-bleed.js): the
+      // cast-path rows store like 305 did, with the tick percent from
+      // ValuePercent or the buffer name; rows with no bleed language
+      // ("All resistances increase 200%", "Controlled", "Engulf
+      // Minions", "Take 0 DMG each action") store nothing — their percent
+      // is 0 and the old code would have ticked them for 1.
+      if (!isImmediateHealBuffer && ([14, 15, 16, 17, 19, 20, 21, 28, 31, 38, 39, 43, 50, 51, 501, 508, 509, 510, 525].includes(attackType)
+        || isBleedAttackType(attackType))
+        && (Number(template.ValuePercent) || [19, 38, 39].includes(attackType)
+          || isBleedAttackType(attackType)
           || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
             || attackType === 15)
             && Number(template.AttackValue))
@@ -27703,17 +27788,22 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         if (attackType === 51 && Number(template.CountWay) > 0) {
           status.remainingTriggers = Math.floor(Number(template.CountWay));
         }
-        if (attackType === 305) {
-          status.remainingTriggers = validCount;
-          // DoT tick = ValuePercent% of the damage the originating strike
-          // dealt (the skill's description, e.g. Redemoinho "Sofre 40% de
+        if (isBleedAttackType(attackType)) {
+          // Bleed family (300-309/400-409, see battle-bleed.js): the tick
+          // is bleedPercent% of the damage the originating strike dealt
+          // (the skill's description, e.g. Redemoinho "Sofre 40% de
           // DANO FIS ao agir", skill 911 300%, monster bleeds 20%). The
           // old code dealt the FULL strike damage every tick, ignoring the
           // template's percent entirely — a 40% bleed hit as hard as the
           // strike itself, and a 300% bleed at a third of its described
           // value. This is the same model the marriage-bleed special case
           // below already uses (baseAttack * bleedPercent / 100); for a
-          // strike skill the base is the strike's damage.
+          // strike skill the base is the strike's damage. The percent
+          // comes from ValuePercent or the buffer name (the "Bleed Lv."
+          // infliction rows carry it only in the name); a row with no
+          // bleed language at all (percent 0 — resistance buffs,
+          // "Controlled", "Engulf Minions", "Take 0 DMG") stores nothing:
+          // the old code ticked every VP=0 row for 1.
           // Cylon Twins (Diego's report, 2026-12-30, problem 3): the
           // tick base is the damage the originating strike dealt — but
           // an immunized strike deals 0, so a bleed applied by it (the
@@ -27722,20 +27812,66 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           // dealt without immunity (preImmunityDamage, recorded on the
           // damage result by the damage loop); without immunity it
           // equals the dealt damage, so other fights are unchanged.
+          // Duration: a real ValidCount wins; the infliction rows carry
+          // ValidCount -1 and the duration in the name ("for 5 turns").
+          const bleedPercent = bleedPercentForTemplate(template);
+          const bleedValidCount = Number(template.ValidCount) > 0
+            ? Number(template.ValidCount) : bleedDurationForTemplate(template);
+          status.remainingTriggers = bleedValidCount;
+          status.expiresRound = Number(battle.round) + bleedValidCount - 1;
+          if (bleedPercent > 0) {
+            const strikeBase = Math.max(Number(targetDamage?.damageValue) || 0,
+              Number(targetDamage?.preImmunityDamage) || 0);
+            status.damagePerTick = Math.max(1, Math.floor(
+              strikeBase * bleedPercent / 100));
+          } else {
+            status.skipStore = true;
+          }
           // P6: the god-skill baseAttack override that used to sit here
           // (tick = baseAttack x ValuePercent for TemplateId 7010000–
           // 7070000) is gone — it made the tick BIGGER than the hit that
           // applied it whenever the hit was resisted (Scarlett: tick
           // 162,418 = 40% of baseAttack 406,045 vs the applying hit
           // 135,395, 78% resisted). The general rule above stands for
-          // every skill: the tick is ValuePercent% of the damage the
+          // every skill: the tick is bleedPercent% of the damage the
           // strike actually dealt (or would have dealt without immunity).
-          const strikeBase = Math.max(Number(targetDamage?.damageValue) || 0,
-            Number(targetDamage?.preImmunityDamage) || 0);
-          status.damagePerTick = Math.max(1, Math.floor(
-            strikeBase * (Number(template.ValuePercent) || 0) / 100));
         }
-        applied.push(status);
+        if (attackType === 501) {
+          status.remainingTriggers = validCount;
+          const poisonSource = Number(sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
+            ? battle.guardActor : null;
+          if (poisonSource) {
+            status.damagePerTick = Math.max(1, Math.floor((Number(poisonSource.phyAttack) || 0)
+              * Number(template.ValuePercent) / 100));
+          } else {
+            // Non-guard source (hero Mortal Strike 11811, "cause the
+            // target to lose HP equal to 40% of PDMG after each action
+            // for 3 rounds"): the tick is ValuePercent% of the damage
+            // the originating strike dealt — the same model as bleed.
+            // A strike that dealt no damage to this target leaves no
+            // tick (damagePerTick 0: the tick loop requires > 0).
+            const strikeDamage = Number(targetDamage?.damageValue) || 0;
+            status.damagePerTick = strikeDamage > 0
+              ? Math.max(1, Math.floor(strikeDamage * Number(template.ValuePercent) / 100))
+              : 0;
+          }
+        }
+        if (attackType === 50) {
+          const factor = 1 - Number(template.ValuePercent) / 100;
+          if (factor > 0 && factor !== 1) {
+            status.hpScaleFactor = factor;
+            const targetHp = battleRoleHp(battle, targetId);
+            if (targetHp) {
+              setBattleRoleHp(battle, targetId,
+                Math.floor(targetHp.hp * factor), Math.floor(targetHp.maxHp * factor));
+              if (battle.guardActor
+                && Number(battle.guardActor.livingId) === Number(targetId)) {
+                syncGuardExpeditionActorToParty(battle, battle.guardActor);
+              }
+            }
+          }
+        }
+        if (!status.skipStore) applied.push(status);
         if (attackType === 51 && !options.applyTalentState
           && Number(targetId) === LOCAL_BATTLE_PLAYER_HERO_ID) {
           // The talent-effect path (applyTalentState) already applies its
@@ -27755,6 +27891,26 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // heal status.
       if (attackType === 33
         && Number(template.AttackWay) === 1 && Number(template.ValuePercent) > 0) {
+        applied.push({
+          templateId,
+          sourceId,
+          targetId,
+          attackType,
+          valuePercent: Number(template.ValuePercent),
+          remainingTurns: Math.max(1, Number(template.ValidCount) || 1),
+          expiresRound: Number(battle.round) + Math.max(1, Number(template.ValidCount) || 1) - 1,
+        });
+      }
+      // Periodic DAMAGE (AttackType 33, AttackWay 1, negative percent):
+      // "Loses 5% of HP when taking action" (67643), "Takes Burn DMG by
+      // 3% of HP per turn" (8010714), "Deal true DMG equal to 2% of the
+      // maximum HP each round for 3 rounds" (21711-21751). Stored like
+      // the HoT but with the negative percent; the tick loop applies it
+      // as true damage (no mitigation, block or resistance) and can kill
+      // — the old code only stored positive percents, so these DoTs never
+      // existed as statuses and the bearer's HP never moved.
+      if (attackType === 33
+        && Number(template.AttackWay) === 1 && Number(template.ValuePercent) < 0) {
         applied.push({
           templateId,
           sourceId,
@@ -27823,7 +27979,7 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       status.clientCountWay = Number(client.curRound);
       status.clientExeWay = Number(client.exeWay);
       status.clientPressedNum = Number(client.pressedNum) || 1;
-      if (Number(status.attackType) === 305) {
+      if (isBleedAttackType(status.attackType)) {
         // The client plays the buffer's damage list as the floating
         // "buff value" number when the buffer is applied (BufferHandler
         // .addDanny in the 4.2.1.0 bundle: "[BufferHandler]...产生buff数
@@ -27836,7 +27992,7 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         // in battle.activeSkillBuffers plus this new one). leftValue /
         // hpLimit mirror the strike, so the number lands on the target's
         // post-strike HP.
-        const liveTick = tutorialBattleActiveStatuses(battle, status.targetId, 305)
+        const liveTick = tutorialBattleActiveStatuses(battle, status.targetId, Number(status.attackType))
           .filter((entry) => Number(entry.templateId) === Number(status.templateId))
           .reduce((sum, entry) => sum + Math.max(1, Math.floor(Number(entry.damagePerTick) || 1)), 0);
         const strike = targets.find((result) => Number(result.livingId) === Number(status.targetId));
@@ -29532,6 +29688,13 @@ function tutorialBattleAttack(
   else if (isBattleEffectSkill && (isSylphDamage || isSylphHeal) && !sylphTargets.length) return false;
 
   const damageResults = [];
+  // A Symbiosis carrier killed by a periodic tick in this attack counts
+  // for the revive decision below (the bleed/poison ticks push here too).
+  // Declared before the heal/DoT loop: an AT33 damage-over-time tick can
+  // kill the acting actor before the strike, and that death must be
+  // recorded for the same decision.
+  const symbiosisDeaths = [];
+  let dotKilledActor = false;
   for (const status of tutorialBattleActiveStatuses(battle, livingId, 33)
     .filter((entry) => Number(entry.remainingTurns) > 0)) {
     const targetId = Number(status.targetId);
@@ -29539,10 +29702,12 @@ function tutorialBattleAttack(
       && Number(battle.guardActor.livingId) === targetId;
     const allyIndex = (battle.allyLivingIds || []).indexOf(targetId);
     const enemyIndex = (battle.enemyLivingIds || []).indexOf(targetId);
-    if (enemyIndex >= 0 && Number(status.sourceId)
+    if (enemyIndex >= 0 && Number(status.valuePercent) > 0 && Number(status.sourceId)
       === Number(battle.guardActor && battle.guardActor.livingId)) {
       // Discard any legacy/mis-targeted Guard heal-over-time status instead
-      // of letting it restore an enemy on that enemy's next turn.
+      // of letting it restore an enemy on that enemy's next turn. Only
+      // positive (heal) statuses are discarded: a negative AT33 from the
+      // guard on an enemy is a legitimate damage-over-time, not a heal.
       status.remainingTurns = 0;
       continue;
     }
@@ -29583,6 +29748,38 @@ function tutorialBattleAttack(
         index: 0,
         isHarmful: false,
       });
+    } else if (currentHp > 0 && maximumHp > 0 && Number(status.valuePercent) < 0) {
+      // Periodic DAMAGE (AttackType 33, AttackWay 1, negative percent):
+      // "Loses 5% of HP when taking action" — true damage, no mitigation,
+      // block, resistance or shields, and it can kill. The old loop only
+      // processed restoredHp > 0, so these DoTs never ticked at all.
+      const tickDamage = Math.min(currentHp, Math.max(1, Math.floor(
+        maximumHp * Math.abs(Number(status.valuePercent)) / 100)));
+      const leftHp = Math.max(0, currentHp - tickDamage);
+      if (guardTarget) {
+        battle.guardActor.hp = leftHp;
+        syncGuardExpeditionActorToParty(battle, battle.guardActor);
+      }
+      else if (Number(battle.sylphActor && battle.sylphActor.livingId) === targetId) {
+        battle.sylphActor.hp = leftHp;
+      }
+      else if (targetId === LOCAL_BATTLE_PLAYER_HERO_ID) battle.heroHp = leftHp;
+      else if (allyIndex >= 0) battle.allyHp[allyIndex] = leftHp;
+      else if (enemyIndex >= 0) battle.enemyHp[enemyIndex] = leftHp;
+      if (leftHp === 0) {
+        symbiosisDeaths.push(targetId);
+        if (Number(targetId) === Number(livingId)) dotKilledActor = true;
+      }
+      damageResults.push({
+        livingId: targetId,
+        damageValue: tickDamage,
+        absorbedValue: 0,
+        leftValue: leftHp,
+        hpLimit: maximumHp,
+        order: damageResults.length,
+        index: 0,
+        isHarmful: true,
+      });
     }
     status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
   }
@@ -29616,6 +29813,31 @@ function tutorialBattleAttack(
   battle.activeSkillBuffers = (battle.activeSkillBuffers || []).filter((entry) =>
     Number(entry.expiresRound) >= Number(battle.round)
       && (entry.remainingTurns == null || Number(entry.remainingTurns) > 0));
+  // A periodic-damage tick (AT33 negative, above) that kills the acting
+  // actor loses the turn — the actor is dead and cannot strike. Mirrors
+  // the stun skip: actionPending is the re-entrancy guard and the fight
+  // advances to the next actor instead of stalling or letting a dead
+  // actor attack. The skill's rage was already paid before the tick (the
+  // tick runs after the pick) — a wart, recorded as a limitation.
+  // LIMITATION: a Symbiosis carrier killed here does not revive in this
+  // attack (the symbiosis block below is skipped by the early return);
+  // no Symbiosis carrier in the data carries an AT33 negative DoT, so
+  // the overlap is theoretical.
+  if (dotKilledActor) {
+    battle.actionPending = true;
+    addEvent('tutorial-battle-dot-killed-actor', {
+      userId: Number(account.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      livingId: Number(livingId) || 0,
+      round: Math.max(0, Number(battle.round) || 0),
+    });
+    return advanceBattleToNextTurn(session, account, battle, clientId, {
+      sylphArenaBattle, sylphExpeditionBattle, isHero, isGuard, isSylph, isTroop,
+      sylphArenaAllyIndex, sylphArenaEnemyIndex, battleGuardActor,
+      guardOnlyBattle, isGuardAwakening, troopIndex, enemyIndex,
+      skill: null, unMorphSkillId,
+    });
+  }
   const activeBuffers = battle.activeSkillBuffers;
   // Confusion (AttackType 38, audit Fase 1): a confused actor's attack
   // is indiscriminate — it hits a random living target on EITHER side,
@@ -29742,10 +29964,10 @@ function tutorialBattleAttack(
   // P10: Symbiosis (skill 65998) tracks carriers that died to THIS
   // attack. The revive resolves after the loop and the DoT tick, so a
   // partner killed by the same attack (or its DoT) still counts as
-  // "died in the same turn" and revives nobody.
-  const symbiosisDeaths = [];
-  // Defence-ignore sources for this strike (AttackType 28): direct AT28
-  // buffers on the skill (Delphic Annihilating Fury: "this attack ignores
+  // "died in the same turn" and revives nobody. The list is declared
+  // before the heal/DoT loop above — an AT33 damage tick can kill the
+  // acting actor before the strike, and that death is recorded there.
+  // Defence-ignore sources for this strike (AttackType 28): direct AT28  // buffers on the skill (Delphic Annihilating Fury: "this attack ignores
   // N% of the target's PDEF") apply to every target; AT511-linked AT28
   // buffers (Darkness Enshroud 7053001: "If the target has [Blight],
   // ignore 40% of the target's defense") apply only to targets carrying
@@ -30208,7 +30430,7 @@ function tutorialBattleAttack(
       });
     }
   }
-  // DoT (305) ticks when the AFFLICTED actor acts — hero, Sylph, guard,
+  // DoT (bleed family 300-309/400-409) ticks when the AFFLICTED actor acts — hero, Sylph, guard,
   // troops and enemies alike. The old code only looked the status up when
   // the actor was an enemy (or in a Sylph Arena battle), so a bleed on the
   // hero or an ally never ticked in a normal battle: the status sat on the
@@ -30217,12 +30439,18 @@ function tutorialBattleAttack(
   // heal-over-time block above uses (guard / Sylph / hero / ally / enemy);
   // the arena keeps its turn-queue index, where ally/enemy HP live in the
   // same arrays under the same livingIds.
-  // Every live 305 stack ticks once per action (the descriptions promise
+  // Every live bleed stack ticks once per action (the descriptions promise
   // stacking, e.g. Redemoinho "pode acumular (até 5 acúmulos)"). The old
   // code ticked only the first stack ([0]) and silently dropped the rest,
   // so re-casting the bleed added a buff icon (pressedNum = stack count)
-  // but no extra damage.
-  const damageOverTimeStatuses = tutorialBattleActiveStatuses(battle, livingId, 305);
+  // but no extra damage. The whole family ticks (300-309/400-409, not
+  // just 305) — but NOT the "Bleed Lv." infliction markers
+  // (isBleedInfliction): those live on the bearer to inflict the bleed,
+  // they are not a DoT on the bearer, and ticking them would make the
+  // bearer bleed himself.
+  const damageOverTimeStatuses = [...BLEED_ATTACK_TYPES]
+    .flatMap((type) => tutorialBattleActiveStatuses(battle, livingId, type))
+    .filter((entry) => !entry.isBleedInfliction);
   const damageOverTimeGuardTarget = battle.guardActor
     && Number(battle.guardActor.livingId) === Number(livingId);
   const damageOverTimeSylphTarget = Number(battle.sylphActor && battle.sylphActor.livingId)
@@ -30276,21 +30504,31 @@ function tutorialBattleAttack(
   // 15% of PATK each action, lasts 3 turns". Same shape as the bleed
   // tick above — the poisoned attacker takes its tick when it acts. The
   // per-tick damage was fixed at application (15% of the applying
-  // guard's PATK, on the status as damagePerTick). Wind Mark (guard 6)
-  // raises the detonation/tick damage by 20% when the poison came from
-  // that guard. True damage: no mitigation, block or resistance.
-  const poisonOverTime = tutorialBattleActiveStatuses(battle, livingId, 501)[0] || null;
-  if (poisonOverTime && damageOverTimeHp > 0
-    && Number(poisonOverTime.damagePerTick) > 0) {
+  // guard's PATK, or ValuePercent% of the originating strike for a
+  // non-guard source — hero Mortal Strike 11811, "40% of PDMG" — on the
+  // status as damagePerTick). Wind Mark (guard 6) raises the
+  // detonation/tick damage by 20% when the poison came from that guard.
+  // True damage: no mitigation, block or resistance. EVERY live stack
+  // ticks (up to 4, per the [Poisoned] marker's PressCount): the old
+  // code ticked only the first status ([0]) and silently dropped the
+  // rest — the same single-stack bug the bleed tick had.
+  const poisonOverTimeStatuses = tutorialBattleActiveStatuses(battle, livingId, 501)
+    .filter((entry) => Number(entry.damagePerTick) > 0);
+  if (poisonOverTimeStatuses.length && damageOverTimeHp > 0) {
     const hpBeforeTick = damageOverTimeHp;
-    const windMarkBonus = battle.guardActor
-      && Number(poisonOverTime.sourceId) === Number(battle.guardActor.livingId)
-      && (Array.isArray(battle.guardActor.passiveSkillIds)
+    const guardPassiveIds = battle.guardActor
+      ? (Array.isArray(battle.guardActor.passiveSkillIds)
         ? battle.guardActor.passiveSkillIds
         : (Array.isArray(battle.guardPassiveSkillIds) ? battle.guardPassiveSkillIds : []))
-        .map(Number).includes(WIND_MARK_SKILL_ID) ? 1.2 : 1;
+        .map(Number) : [];
     const tickDamage = Math.min(hpBeforeTick, Math.max(1, Math.floor(
-      Number(poisonOverTime.damagePerTick) * windMarkBonus)));
+      poisonOverTimeStatuses.reduce((sum, entry) => {
+        // Wind Mark applies per stack, only to the poison that came
+        // from the guard carrying it — a hero's poison ticks flat.
+        const windMarkBonus = Number(entry.sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
+          && guardPassiveIds.includes(WIND_MARK_SKILL_ID) ? 1.2 : 1;
+        return sum + Number(entry.damagePerTick) * windMarkBonus;
+      }, 0))));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
     if (damageOverTimeGuardTarget) {
       battle.guardActor.hp = hpAfterTick;
@@ -30406,7 +30644,11 @@ function tutorialBattleAttack(
     battle,
     attackLivingId,
     skillId,
-    { useTemplateTargets: true, baseAttack },
+    // damageResults: the immediate max-HP true damage (AT33 AW4, negative
+    // percent — the rune companions, Cyclone, Dispel) and the immediate
+    // heal ride the order's damage list; without it the HP moves but no
+    // damage number is ever sent for it.
+    { useTemplateTargets: true, baseAttack, damageResults },
   );
   // "On act" pet passives (Tensão Instável 722201, ...): the hero (or the
   // pet) has just acted, so the active battle Sylph's stacking buffs gain
@@ -30575,6 +30817,37 @@ function tutorialBattleAttack(
     });
   }
   buffers.push(...procOutcome.buffers);
+  // "Bleed Lv." infliction (audit Fase 1, §2): "When dealing DMG, inflicts
+  // Bleed on the targets" — the attacker's live infliction markers
+  // (seeded at battle start from UseWay-2 Bleed skills, isBleedInfliction
+  // in battlePassiveSkillEffects) apply the bleed to every target this
+  // strike harmed, at the marker's percent of the damage dealt to THAT
+  // target. Routed through tutorialSylphSkillBuffers with a synthetic
+  // skill so the status, client buffer and stacking merge are exactly
+  // the same as a cast bleed (the bleed seeding block reads the percent
+  // from the buffer name and the duration — "for 5 turns" — from it too,
+  // since the infliction rows carry ValidCount -1). Only harmful strike
+  // damage inflicts: a heal or a 0-damage hit applies nothing. The
+  // inflicted bleed ticks on the target's own later actions, like any
+  // cast bleed — it does not tick here.
+  {
+    const harmedTargets = damageResults.filter((result) => result.isHarmful
+      && Number(result.damageValue) > 0);
+    const inflictions = tutorialBattleActiveStatuses(battle, livingId)
+      .filter((entry) => entry.isBleedInfliction
+        && isBleedAttackType(entry.attackType));
+    for (const marker of inflictions) {
+      if (!harmedTargets.length) break;
+      buffers.push(...tutorialSylphSkillBuffers(
+        { BufferIds: String(marker.templateId), Description_en: '' },
+        harmedTargets,
+        battle,
+        livingId,
+        skillId,
+        { useTemplateTargets: true, baseAttack },
+      ));
+    }
+  }
   // Conditional awakening triggers (AttackType 509/510/511) and lifesteal
   // (AttackType 21) resolve AFTER the strike, once the crit roll and the
   // damage are known. None of them was implemented: the client showed the
@@ -31188,19 +31461,29 @@ function tutorialBattleAttack(
     }, clientId);
   }
   // Per-action trigger consumption runs for every actor, not just enemies:
-  // a 305 status on the hero or an ally now ticks on their actions (see the
+  // a bleed status on the hero or an ally now ticks on their actions (see the
   // DoT block above), so it must also consume one trigger per action, or it
   // would tick every round until its rounds ran out instead of ValidCount
   // times. Types 38/39 consume for every actor too (audit Fase 1): a
   // confused/amnesiac hero loses the same count as a confused/amnesiac
   // enemy — the old enemy/arena-only guard left hero-side counters
-  // frozen, so a confusion cast on the hero lasted forever.
+  // frozen, so a confusion cast on the hero lasted forever. The whole
+  // bleed family consumes (300-309/400-409) — but NOT the "Bleed Lv."
+  // infliction markers: they are permanent auras, not ticks.
   for (const status of tutorialBattleActiveStatuses(battle, livingId)) {
     if (Number(status.attackType) === 38 && status.remainingUses != null) {
       status.remainingUses = Math.max(0, Number(status.remainingUses) - 1);
     } else if (Number(status.attackType) === 39 && status.remainingTurns != null) {
       status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
-    } else if (Number(status.attackType) === 305 && status.remainingTriggers != null) {
+    } else if (isBleedAttackType(status.attackType) && !status.isBleedInfliction
+      && status.remainingTriggers != null) {
+      status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
+    } else if (Number(status.attackType) === 501 && status.remainingTriggers != null) {
+      // [Poisoned] ticks once per action of the afflicted actor, so it
+      // consumes one trigger per action like a bleed — the old code never
+      // decremented it, so it ticked until its rounds ran out instead of
+      // ValidCount times (one action per round per actor made the two
+      // counts coincide in practice; extra actions would have over-ticked).
       status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
     }
   }

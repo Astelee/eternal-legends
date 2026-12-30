@@ -28,6 +28,7 @@ const test = require('node:test');
 
 const {
   applyBattleProcPassives,
+  battleRoleHp,
   classifyPassiveProc,
   setBattleRoleHp,
 } = require('./battle-proc-passives');
@@ -385,4 +386,35 @@ test('C5: setBattleRoleHp without maxHp must not collapse maxHp to 1', () => {
   setBattleRoleHp(heroBattle, 1, 6000);
   assert.equal(heroBattle.heroHp, 6000);
   assert.equal(heroBattle.heroMaxHp, 8000, 'hero maxHp untouched by an HP-only call');
+});
+
+test('battleRoleHp handles the Sylph (audit §2: the periodic path reads battle.sylphActor, the proc heal must too)', () => {
+  const SYLPH_ID = 5;
+  const battle = {
+    round: 3,
+    heroHp: 9000,
+    heroMaxHp: 10000,
+    sylphActor: { livingId: SYLPH_ID, hp: 4000, maxHp: 8000 },
+    guardActor: { livingId: 6, hp: 7000, maxHp: 10000 },
+    allyHp: [5000],
+    allyMaxHp: [6000],
+    allyLivingIds: [2],
+    enemyHp: [1000],
+    enemyMaxHp: [2000],
+    enemyLivingIds: [4],
+    activeSkillBuffers: [],
+  };
+  assert.deepEqual(battleRoleHp(battle, SYLPH_ID), { hp: 4000, maxHp: 8000 },
+    'the Sylph reads from battle.sylphActor, not from a missing fallback');
+  setBattleRoleHp(battle, SYLPH_ID, 6000);
+  assert.equal(battle.sylphActor.hp, 6000, 'the Sylph HP is written back');
+  // A heal through the proc path lands on the Sylph and never overheals.
+  setBattleRoleHp(battle, SYLPH_ID, Math.min(8000, battle.sylphActor.hp + 5000));
+  assert.equal(battle.sylphActor.hp, 8000, 'capped at the Sylph max HP');
+  // The other roles still resolve (the Sylph branch did not displace them).
+  assert.deepEqual(battleRoleHp(battle, 1), { hp: 9000, maxHp: 10000 });
+  assert.deepEqual(battleRoleHp(battle, 2), { hp: 5000, maxHp: 6000 });
+  assert.deepEqual(battleRoleHp(battle, 4), { hp: 1000, maxHp: 2000 });
+  assert.deepEqual(battleRoleHp(battle, 6), { hp: 7000, maxHp: 10000 });
+  assert.equal(battleRoleHp(battle, 999), null, 'an unknown livingId reads nothing');
 });
