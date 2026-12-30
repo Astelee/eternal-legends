@@ -796,6 +796,9 @@ const { enemyHeroDisplayName } = require('./enemy-display-name');
 const {
   resolveSymbiosisRevives,
   symbiosisCarriersFromRoles,
+  createSymbiosisRoundState,
+  recordSymbiosisRoundDeaths,
+  takeDueSymbiosisRoundDeaths,
 } = require('./battle-symbiosis');
 const { shouldGrantDinahBlessing, shouldGrantDinahBlessingAtBattleStart } = require('./tutorial-blessing');
 const {
@@ -27950,6 +27953,38 @@ function setBattleActorHp(battle, livingId, hp) {
   return false;
 }
 
+// Symbiosis round-deferred revive resolution (Cylon freeze fix,
+// 2026-12-30; see server/battle-symbiosis.js): at the start of an
+// attack, carriers that died during a PREVIOUS round revive when a
+// partner carrier is still alive — the "same turn" of skill 65998 is a
+// round, not one attack. The HP is written here, before target
+// selection, so the revived twin is targetable in this attack and
+// re-enters the enemy turn queue when it is rebuilt; the ANNOUNCE (heal
+// damage entry + AttackOrderMsg.waitRevives) rides in this attack's
+// order — see the revive block after the damage loop — and lives on the
+// battle (`symbiosisReviveAnnounce`) until an order carries it, so an
+// attack that dies before its order is built does not lose the revive.
+// No-op for fights without carriers.
+function resolveDueSymbiosisRevives(battle) {
+  if (!battle || !Array.isArray(battle.symbiosisCarriers)
+    || !battle.symbiosisCarriers.length) return;
+  const due = takeDueSymbiosisRoundDeaths(battle.symbiosisRound, battle.round);
+  if (!due.length) return;
+  const revives = resolveSymbiosisRevives({
+    carriers: battle.symbiosisCarriers,
+    deaths: due,
+    isAlive: (id) => battleActorHp(battle, id) > 0,
+  });
+  for (const revive of revives) {
+    if (battleActorHp(battle, revive.livingId) > 0) continue;
+    if (!setBattleActorHp(battle, revive.livingId, revive.reviveHp)) continue;
+    (battle.symbiosisReviveAnnounce ||= []).push({
+      livingId: revive.livingId,
+      reviveHp: revive.reviveHp,
+    });
+  }
+}
+
 function tutorialBattleAttack(
   session, account, battle, attackerType, clientId, requestedSkillId = 0, requestedKind = 'skill',
   onActionAccepted = null,
@@ -27960,6 +27995,10 @@ function tutorialBattleAttack(
   // Expired temporary Max-HP scaling (guard Battle Instinct) is reversed
   // before any damage is computed for this strike.
   revertExpiredHpScalingStatuses(battle);
+  // Symbiosis revives due from the previous round resolve here, before
+  // target selection, so the revived twin can be hit in this attack and
+  // fights again in this round (see resolveDueSymbiosisRevives).
+  resolveDueSymbiosisRevives(battle);
   const guardOnlyBattle = isGuardOnlyBattle(battle);
 
   const isHero = attackerType === 'hero';
@@ -29425,6 +29464,11 @@ function tutorialBattleAttack(
     if (!attackerHp) continue;
     const attackerHpAfter = Math.max(0, attackerHp.hp - reflected);
     setBattleRoleHp(battle, livingId, attackerHpAfter);
+    // A Symbiosis carrier killed by reflected damage died in this attack,
+    // so it counts for the round's revive decision below. The old code
+    // never recorded it, so a reflect kill never revived the twin.
+    if (attackerHpAfter === 0 && attackerHp.hp > 0
+      && !symbiosisDeaths.includes(livingId)) symbiosisDeaths.push(livingId);
     // The guard's HP is dual-booked in guard-only battles (guardActor
     // plus the party array); keep the party copy in sync or the next
     // strike's syncGuardExpeditionActorsFromParty would undo the hit.
@@ -29566,34 +29610,60 @@ function tutorialBattleAttack(
       isHarmful: true,
     });
   }
-  // Symbiosis (P10, skill 65998): resolve after the loop AND the DoT
-  // tick, so a partner killed by the same attack — strike or DoT —
-  // counts as "died in the same turn". A revived carrier returns at 50%
-  // of its max HP (see server/battle-symbiosis.js); the heal rides in
-  // the same AttackOrderMsg as the strike (negative damageValue), and
-  // the revived twin re-enters the turn queue because enemy turns are
-  // rebuilt from battle.enemyHp. Victory is evaluated after this attack
-  // resolves, so a revive in the same attack prevents it. The block only
-  // runs when something died, and damageResults is already non-empty
-  // then, so sylphBufferTargets below is unaffected.
+  // Symbiosis (P10, skill 65998) — round-deferred revive (Cylon freeze
+  // fix, 2026-12-30; see server/battle-symbiosis.js and the top of this
+  // function). Deaths in this attack — strike, reflect, bleed or poison
+  // tick — join the round's accumulator; they resolve at the start of
+  // the next round, not here. A partner killed by the same attack still
+  // counts as "died in the same turn", and a same-round double kill
+  // revives nobody, so the victory check below fires in the attack that
+  // killed the second twin. The old code resolved the revive here, in
+  // the killing attack — that made the twins' fight unwinnable (no
+  // single attack can kill both twins, one immune to each damage type,
+  // so the survivor's partner always came back at 50% and enemyHp never
+  // all reached 0) and the fight looped forever. The block only runs
+  // when something died, and damageResults is already non-empty then,
+  // so sylphBufferTargets below is unaffected.
   if (symbiosisDeaths.length && Array.isArray(battle.symbiosisCarriers)
     && battle.symbiosisCarriers.length) {
-    const revives = resolveSymbiosisRevives({
-      carriers: battle.symbiosisCarriers,
-      deaths: symbiosisDeaths,
-      isAlive: (id) => battleActorHp(battle, id) > 0,
-    });
-    for (const revive of revives) {
+    recordSymbiosisRoundDeaths(
+      battle.symbiosisRound ||= createSymbiosisRoundState(),
+      battle.round,
+      symbiosisDeaths,
+    );
+  }
+  // Announce the revives resolved at the top of this attack (deaths of
+  // the previous round): the heal rides in this order as a negative
+  // damageValue, and the order's waitRevives (below) carries them to the
+  // client (reliveInfo/reliveRole), so the revived twin reappears on
+  // screen before its next turn. The announce lives on the battle until
+  // an order carries it, so an attack that dies before its order is
+  // built does not lose the revive. The twin is targetable again from
+  // the top of this attack, so it may already have been hit again in
+  // this order: the heal reports the HP it actually has now
+  // (currentHp), not the revive HP — the client last saw it dead (0),
+  // so the net heal is -currentHp and leftValue is currentHp, which
+  // keeps every channel (heal entry, waitRevives hp) on the true HP.
+  // If it died again in this attack, skip the announce entirely: the
+  // client never saw it come back, the strike's death entry already
+  // tells it the twin is dead, and the death is recorded for the next
+  // round's revive.
+  if (Array.isArray(battle.symbiosisCarriers) && battle.symbiosisCarriers.length
+    && Array.isArray(battle.symbiosisReviveAnnounce)
+    && battle.symbiosisReviveAnnounce.length) {
+    const announce = battle.symbiosisReviveAnnounce;
+    battle.symbiosisReviveAnnounce = [];
+    for (const revive of announce) {
       const carrier = battle.symbiosisCarriers.find((entry) => Number(entry.livingId) === Number(revive.livingId));
       const maxHp = Math.max(1, Number(carrier && carrier.maxHp) || 1);
-      if (battleActorHp(battle, revive.livingId) > 0) continue;
-      if (!setBattleActorHp(battle, revive.livingId, revive.reviveHp)) continue;
-      symbiosisRevived.push({ livingId: revive.livingId, reviveHp: revive.reviveHp });
+      const currentHp = battleActorHp(battle, revive.livingId);
+      if (currentHp <= 0) continue;
+      symbiosisRevived.push({ livingId: revive.livingId, reviveHp: currentHp });
       damageResults.push({
         livingId: revive.livingId,
-        damageValue: -revive.reviveHp,
+        damageValue: -currentHp,
         absorbedValue: 0,
-        leftValue: revive.reviveHp,
+        leftValue: currentHp,
         hpLimit: maxHp,
         order: damageResults.length,
         index: 0,
@@ -29608,7 +29678,8 @@ function tutorialBattleAttack(
         reviveHp: Number(revive.reviveHp) || 0,
         maxHp,
       });
-    }  }
+    }
+  }
   const sylphBufferTargets = damageResults.length ? damageResults : sylphTargets;
   const marriageBufferIds = isMarriageSkill
     ? String(skill.BufferIds || '').split(/[|,;]/).map(Number).filter((id) => {
@@ -30274,7 +30345,10 @@ function tutorialBattleAttack(
     // reliveInfo/reliveRole). This was always sent empty, so a revived
     // twin stayed dead on screen while the server kept fighting with
     // it — the fight stalled. sp 0: the revived carrier returns with no
-    // rage (its HP is restored by the heal damage entry above).
+    // rage (its HP is restored by the heal damage entry above). hp is
+    // the HP the twin has when this order is built — the 50% revive HP
+    // when it was not hit again in this order, less when it was (the
+    // twin is targetable again from the top of the attack).
     waitRevives: symbiosisRevived.map((revive) => ({
       battleId: battle.battleId,
       livingId: revive.livingId,

@@ -13,6 +13,9 @@ const {
   SYMBIOSIS_REVIVE_HP_FRACTION,
   symbiosisCarriersFromRoles,
   resolveSymbiosisRevives,
+  createSymbiosisRoundState,
+  recordSymbiosisRoundDeaths,
+  takeDueSymbiosisRoundDeaths,
 } = require('./battle-symbiosis');
 
 const TWIN_A = { livingId: 101, side: 2, maxHp: 3000000, skillId: [10000, 65998] };
@@ -124,4 +127,87 @@ test('carriers given as a plain array work the same as a Map', () => {
     isAlive: (id) => id === 101,
   });
   assert.deepEqual(revives, [{ livingId: 102, reviveHp: 1500000 }]);
+});
+
+// Round-deferred resolution (Cylon freeze fix, 2026-12-30): "the same
+// turn" is a round, not one attack. Deaths accumulate during the round
+// and resolve at the start of the next round.
+
+test('round deaths: nothing is due while the round is still being fought', () => {
+  const state = createSymbiosisRoundState();
+  recordSymbiosisRoundDeaths(state, 3, [101]);
+  assert.deepEqual(takeDueSymbiosisRoundDeaths(state, 3), []);
+  assert.deepEqual(state.deaths, [101]);
+});
+
+test('round deaths: deaths of a previous round are due once, then consumed', () => {
+  const state = createSymbiosisRoundState();
+  recordSymbiosisRoundDeaths(state, 3, [101]);
+  assert.deepEqual(takeDueSymbiosisRoundDeaths(state, 4), [101]);
+  assert.deepEqual(takeDueSymbiosisRoundDeaths(state, 4), []);
+  assert.deepEqual(state.deaths, []);
+});
+
+test('round deaths: a new round resets the accumulator', () => {
+  const state = createSymbiosisRoundState();
+  recordSymbiosisRoundDeaths(state, 3, [101]);
+  recordSymbiosisRoundDeaths(state, 4, [102]);
+  assert.deepEqual(state, { round: 4, deaths: [102] });
+});
+
+test('round deaths: the same death twice in a round is recorded once', () => {
+  const state = createSymbiosisRoundState();
+  recordSymbiosisRoundDeaths(state, 3, [101]);
+  recordSymbiosisRoundDeaths(state, 3, [101, 102]);
+  assert.deepEqual(state.deaths, [101, 102]);
+});
+
+test('round deaths: both twins dying in the same round revive nobody (the freeze)', () => {
+  // The exact live freeze: twin A dies to the hero, twin B dies to the
+  // guard later in the SAME round — two attacks, one round. Resolving
+  // the deaths together at the next round, neither partner is alive, so
+  // nobody revives and the victory check fires. The old per-attack
+  // resolve revived A in the hero's attack (B still lived then), so the
+  // fight could never end.
+  const state = createSymbiosisRoundState();
+  recordSymbiosisRoundDeaths(state, 3, [101]); // hero kills A
+  recordSymbiosisRoundDeaths(state, 3, [102]); // guard kills B, same round
+  const due = takeDueSymbiosisRoundDeaths(state, 4);
+  assert.deepEqual(due, [101, 102]);
+  const carriers = symbiosisCarriersFromRoles([TWIN_A, TWIN_B]);
+  const revives = resolveSymbiosisRevives({
+    carriers,
+    deaths: due,
+    isAlive: () => false,
+  });
+  assert.deepEqual(revives, []);
+});
+
+test('round deaths: one twin dying in a round revives when its partner lives at the next round', () => {
+  const state = createSymbiosisRoundState();
+  recordSymbiosisRoundDeaths(state, 3, [101]);
+  const due = takeDueSymbiosisRoundDeaths(state, 4);
+  const carriers = symbiosisCarriersFromRoles([TWIN_A, TWIN_B]);
+  const revives = resolveSymbiosisRevives({
+    carriers,
+    deaths: due,
+    isAlive: (id) => id === 102,
+  });
+  assert.deepEqual(revives, [{ livingId: 101, reviveHp: 1500000 }]);
+});
+
+test('round deaths: a twin that dies, revives and dies again revives again in the next round', () => {
+  const state = createSymbiosisRoundState();
+  recordSymbiosisRoundDeaths(state, 3, [101]);
+  let due = takeDueSymbiosisRoundDeaths(state, 4);
+  const carriers = symbiosisCarriersFromRoles([TWIN_A, TWIN_B]);
+  assert.deepEqual(resolveSymbiosisRevives({
+    carriers, deaths: due, isAlive: (id) => id === 102,
+  }), [{ livingId: 101, reviveHp: 1500000 }]);
+  // It dies again in round 4; the accumulator holds only round 4.
+  recordSymbiosisRoundDeaths(state, 4, [101]);
+  due = takeDueSymbiosisRoundDeaths(state, 5);
+  assert.deepEqual(resolveSymbiosisRevives({
+    carriers, deaths: due, isAlive: (id) => id === 102,
+  }), [{ livingId: 101, reviveHp: 1500000 }]);
 });

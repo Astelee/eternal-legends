@@ -325,6 +325,18 @@ async function adminMax(baseUrl, userId, endpoint, action) {
   return body;
 }
 
+function readEvents(dataDir, name, userId, limit = 500) {
+  const db = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+  try {
+    const rows = db.prepare(
+      'SELECT id, details_json FROM events WHERE name = ? ORDER BY id DESC LIMIT ?',
+    ).all(name, limit);
+    return rows
+      .map((row) => ({ id: row.id, ...JSON.parse(row.details_json || '{}') }))
+      .filter((event) => Number(event.userId) === Number(userId));
+  } finally { db.close(); }
+}
+
 // One decoded AttackOrderMsg damage entry, with its attacker and the
 // skill that produced the order (orderId at the order level).
 function collectOrderDamage(order, out) {
@@ -692,10 +704,24 @@ test('P10 symbiosis: killing one Twin of Water revives it at 50% HP while its pa
     }
     assert.ok(proof, 'a twin must die, be revived by Symbiosis, and take damage again afterwards');
     const expectedHp = Math.floor((maxHpById.get(proof.id) || 0) / 2);
-    assert.equal(proof.revive.leftValue, expectedHp,
-      `the revived twin must return with 50% of its max HP (${expectedHp}); got ${proof.revive.leftValue}`);
-    assert.equal(proof.revive.damage, -expectedHp,
-      `the revive heals exactly the revived HP (${expectedHp}); got ${proof.revive.damage}`);
+    // Round-deferred revive (Cylon freeze fix, 2026-12-30): the revive
+    // heal reports the HP the twin has when the order carrying the
+    // revive is built — the twin is targetable again from the top of
+    // that attack, so it may already have been hit again in the same
+    // order and sit below the 50% revive HP. The heal is exactly the HP
+    // it has, and never more than 50% of max.
+    assert.ok(proof.revive.leftValue > 0 && proof.revive.leftValue <= expectedHp,
+      `the revive heal must leave the twin alive at no more than 50% of its max HP (${expectedHp}); got ${proof.revive.leftValue}`);
+    assert.equal(proof.revive.damage, -proof.revive.leftValue,
+      `the revive heals exactly the HP the twin has when announced (${proof.revive.leftValue}); got ${proof.revive.damage}`);
+    // The exact 50% is a server-side fact, proven by the revive event
+    // (reviveHp + maxHp), not by the order's heal entry.
+    const reviveEvents = readEvents(dataDir, 'tutorial-battle-symbiosis-revive', account.userId);
+    assert.ok(reviveEvents.length >= 1, 'at least one symbiosis revive event must be recorded');
+    for (const event of reviveEvents) {
+      assert.equal(Number(event.reviveHp), Math.floor((Number(event.maxHp) || 0) / 2),
+        `a revived twin must return with exactly 50% of max HP; event ${JSON.stringify(event)}`);
+    }
   } finally {
     client.disconnect();
   }
