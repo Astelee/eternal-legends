@@ -21941,7 +21941,11 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       : selectSupportPosition(occupiedAllySupportPositions, preferredTroopRow);
     if (!position) continue;
     const livingId = allies.length + 2;
+    // Troop HighSkill (P13): the pawn template's UseWay-1 HighSkill rides
+    // next to DefaultSkill so the client can name the skill the troop
+    // casts (see the resolver below, which rolls it on the troop's turn).
     const skillId = Number(template.DefaultSkill) || 0;
+    const highSkillId = Number(template.HighSkill) || 0;
     allyArmyCounts.push(count);
     allies.push({
       livingId,
@@ -21963,7 +21967,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       sites: Math.max(0, Number(pawn.sites) || 0),
       qteTime: 0,
       castTime: 5000,
-      skillId: skillId > 0 ? [skillId] : [],
+      skillId: [...new Set([skillId, highSkillId])].filter((id) => id > 0),
     });
   }
 
@@ -22004,7 +22008,10 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       ? 1 : Math.max(1, Number(template.Live) || 1) * count;
     const position = selectSupportPosition(occupiedEnemySupportPositions);
     if (!position) continue;
+    // Troop HighSkill (P13): same as the allied stacks above — the
+    // HighSkill rides next to DefaultSkill.
     const skillId = Number(template.DefaultSkill) || 0;
+    const highSkillId = Number(template.HighSkill) || 0;
     const livingId = allies.length + enemies.length + 2;
     enemies.push({
       livingId,
@@ -22017,7 +22024,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       maxHp: hp,
       qteTime: 0,
       castTime: 5000,
-      skillId: skillId > 0 ? [skillId] : [],
+      skillId: [...new Set([skillId, highSkillId])].filter((id) => id > 0),
     });
     enemyTemplateKinds.push('pawn');
     enemyArmyCounts.push(count);
@@ -26838,6 +26845,103 @@ function tutorialSylphHealTargets(skill, battle, sourceId = LOCAL_BATTLE_PLAYER_
     || uniqueTeam[0]];
 }
 
+// Troop HighSkill heals (P13): the Angel's Restoration 71 restores the
+// lowest-HP% ally, the Demonic Angel's Spirit Spike 96 restores all
+// allies. Unlike the Sylph heal helpers above, a troop can stand on
+// EITHER side — an enemy Angel heals the enemy side, never the player
+// side — so the roster is the caster's own side, chosen by isEnemySide.
+// Targets carry isHeal so the attack loop treats the amounts as healing
+// (no mitigation/block/cap, negative damageValue) instead of damage.
+function troopHealTargetsForSkill(skill, battle, sourceId, isEnemySide) {
+  const candidates = [];
+  if (isEnemySide) {
+    (battle.enemyHp || []).forEach((hp, index) => {
+      const livingId = Number(battle.enemyLivingIds[index]) || 0;
+      if (livingId > 0 && Number(hp) > 0) {
+        candidates.push({
+          livingId,
+          index,
+          hp: Number(hp) || 0,
+          maxHp: Math.max(1, Number(battle.enemyMaxHp[index]) || 1),
+          isEnemy: true,
+        });
+      }
+    });
+  } else {
+    candidates.push({
+      livingId: LOCAL_BATTLE_PLAYER_HERO_ID,
+      index: -1,
+      hp: Number(battle.heroHp) || 0,
+      maxHp: Math.max(1, Number(battle.heroMaxHp) || 1),
+      isEnemy: false,
+    });
+    (battle.allyHp || []).forEach((hp, index) => {
+      const livingId = Number(battle.allyLivingIds[index]) || 0;
+      if (livingId > 0 && Number(hp) > 0) {
+        candidates.push({
+          livingId,
+          index,
+          hp: Number(hp) || 0,
+          maxHp: Math.max(1, Number(battle.allyMaxHp[index]) || 1),
+          isEnemy: false,
+        });
+      }
+    });
+    if (battle.sylphActor && Number(battle.sylphActor.hp) > 0) {
+      candidates.push({
+        livingId: Number(battle.sylphActor.livingId) || 0,
+        index: -3,
+        hp: Number(battle.sylphActor.hp) || 0,
+        maxHp: Math.max(1, Number(battle.sylphActor.maxHp) || 1),
+        isEnemy: false,
+      });
+    }
+    if (battle.guardActor && Number(battle.guardActor.hp) > 0) {
+      candidates.push({
+        livingId: Number(battle.guardActor.livingId) || 0,
+        index: -2,
+        hp: Number(battle.guardActor.hp) || 0,
+        maxHp: Math.max(1, Number(battle.guardActor.maxHp) || 1),
+        isEnemy: false,
+      });
+    }
+  }
+  const team = [...new Map(candidates
+    .filter((target) => target.livingId > 0 && target.hp > 0)
+    .map((target) => [target.livingId, target])).values()];
+  if (!team.length) return [];
+  const description = tutorialBattleSkillDescription(skill);
+  const toTarget = (target) => ({
+    livingId: target.livingId,
+    index: target.index,
+    isHeal: true,
+    isEnemy: Boolean(target.isEnemy),
+  });
+  if (/\ball teammates\b|\ball allies\b/.test(description)) return team.map(toTarget);
+  if (/lowest (?:hp )?percentage|lowest percent(?:age)? of hp|lowest hp%/.test(description)) {
+    return [toTarget(team.reduce((best, target) => (target.hp / target.maxHp
+      < best.hp / best.maxHp ? target : best), team[0]))];
+  }
+  return [toTarget(team.find((target) => target.livingId === Number(sourceId)) || team[0])];
+}
+
+// A troop heal is only worth casting when someone on the caster's own
+// side is actually hurt; otherwise the turn is better spent attacking.
+function troopHasHurtAlly(battle, isEnemySide) {
+  if (isEnemySide) {
+    return (battle.enemyHp || []).some((hp, index) => Number(hp) > 0
+      && Number(hp) < Math.max(1, Number(battle.enemyMaxHp[index]) || 1));
+  }
+  if (Number(battle.heroHp) > 0 && Number(battle.heroHp) < Number(battle.heroMaxHp)) return true;
+  if ((battle.allyHp || []).some((hp, index) => Number(hp) > 0
+    && Number(hp) < Math.max(1, Number(battle.allyMaxHp[index]) || 1))) return true;
+  if (battle.guardActor && Number(battle.guardActor.hp) > 0
+    && Number(battle.guardActor.hp) < Number(battle.guardActor.maxHp)) return true;
+  if (battle.sylphActor && Number(battle.sylphActor.hp) > 0
+    && Number(battle.sylphActor.hp) < Number(battle.sylphActor.maxHp)) return true;
+  return false;
+}
+
 function tutorialBattleActiveStatuses(battle, targetId, attackType = 0) {
   const round = Math.max(0, Number(battle && battle.round) || 0);
   return (Array.isArray(battle && battle.activeSkillBuffers) ? battle.activeSkillBuffers : [])
@@ -26988,20 +27092,65 @@ function tutorialSylphSkillTargets(skill, battle, { healing = false, damage = fa
   }];
 }
 
+// Whether a combat buffer HELPS its bearer (a self-buff) or HURTS it (a
+// debuff) — the sign, not just the AttackType, decides. AT15: less damage
+// received is beneficial; AT16/43: a positive Crit/Block rate helps, a
+// negative one hurts; AT31: a negative "chance of receiving Crit Hit"
+// helps; AT17/20/32: a positive Crit DMG / DMG Dealt / damage-received
+// value helps, a negative one hurts. The troop HighSkill debuffs are all
+// negative-value (DMG Dealt -25%, Crit Rate -50%, Crit DMG -30%, chance of
+// receiving Crit Hit +30%/+50%), so none of them is beneficial (P13).
+function isBeneficialCombatBuffer(template, attackType) {
+  const valuePercent = Number(template && template.ValuePercent) || 0;
+  const attackValue = Number(template && template.AttackValue) || 0;
+  if (attackType === 15) return valuePercent < 0;
+  if (attackType === 16 || attackType === 43) return attackValue > 0;
+  if (attackType === 31) return attackValue < 0;
+  if (attackType === 17 || attackType === 20 || attackType === 32) return valuePercent > 0;
+  return false;
+}
+
 function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, options = {}) {
   const sylphArenaBattle = battle && battle.campaignType === 'sylph-arena';
-  const sourceIsEnemy = sylphArenaBattle
-    && (battle.enemyLivingIds || []).map(Number).includes(Number(sourceId));
+  // "Enemy" is relative to the CASTER, not to the player: an enemy troop's
+  // debuffs belong on the player side it hit, and its heal buffs belong on
+  // its own (enemy) side. The arena path already did this; the generic path
+  // hardcoded the player's perspective, so every enemy-cast debuff was
+  // retargeted onto a monster (or onto the caster himself by the self-buff
+  // guard below) and every enemy-cast heal buff landed on the player team
+  // (P13: troop HighSkills 11-96).
+  const sourceIsEnemy = (battle.enemyLivingIds || []).map(Number).includes(Number(sourceId));
+  // The player-side roster as aligned id/hp pairs (a missing Guard or
+  // Sylph drops out of both lists, so the fallback index below still
+  // points at the right actor).
+  const playerSidePairs = [
+    { id: LOCAL_BATTLE_PLAYER_HERO_ID, hp: Number(battle.heroHp) || 0 },
+    ...(battle.allyLivingIds || []).map((livingId, index) => ({
+      id: Number(livingId) || 0, hp: Number(battle.allyHp[index]) || 0,
+    })),
+    {
+      id: Number(battle.guardActor && battle.guardActor.livingId) || 0,
+      hp: Number(battle.guardActor && battle.guardActor.hp) || 0,
+    },
+    {
+      id: Number(battle.sylphActor && battle.sylphActor.livingId) || 0,
+      hp: Number(battle.sylphActor && battle.sylphActor.hp) || 0,
+    },
+  ].filter((entry) => entry.id > 0);
+  const playerSideIds = playerSidePairs.map((entry) => entry.id);
+  const playerSideHp = playerSidePairs.map((entry) => entry.hp);
   const friendlyPetIds = sylphArenaBattle
     ? (sourceIsEnemy ? battle.enemyLivingIds : battle.allyLivingIds).map(Number)
-    : [];
+    : sourceIsEnemy ? (battle.enemyLivingIds || []).map(Number) : [];
   const opposingPetIds = sylphArenaBattle
     ? (sourceIsEnemy ? battle.allyLivingIds : battle.enemyLivingIds).map(Number)
-    : (battle.enemyLivingIds || []).map(Number);
+    : sourceIsEnemy ? playerSideIds : (battle.enemyLivingIds || []).map(Number);
   const friendlyPetHp = sylphArenaBattle
-    ? (sourceIsEnemy ? battle.enemyHp : battle.allyHp) : [];
+    ? (sourceIsEnemy ? battle.enemyHp : battle.allyHp)
+    : sourceIsEnemy ? battle.enemyHp : [];
   const opposingPetHp = sylphArenaBattle
-    ? (sourceIsEnemy ? battle.allyHp : battle.enemyHp) : battle.enemyHp;
+    ? (sourceIsEnemy ? battle.allyHp : battle.enemyHp)
+    : sourceIsEnemy ? playerSideHp : battle.enemyHp;
   const bufferIds = [...new Set(String(skill && skill.BufferIds || '')
     .split(/[|,;]/).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   const descriptions = tutorialBattleSkillDescription(skill);
@@ -27027,11 +27176,9 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
     let targetIds = defaultTargets;
     const allyIds = sylphArenaBattle
       ? friendlyPetIds.filter((id) => id > 0)
-      : [LOCAL_BATTLE_PLAYER_HERO_ID,
-        ...(battle.allyLivingIds || []).map(Number),
-        Number(battle.sylphActor && battle.sylphActor.livingId) || 0,
-        Number(battle.guardActor && battle.guardActor.livingId) || 0]
-        .filter((id) => id > 0);
+      : sourceIsEnemy
+        ? (battle.enemyLivingIds || []).map(Number).filter((id) => id > 0)
+        : playerSideIds;
     const templateTargetsAllies = /\ballies\b|\bteammates?\b/.test(name);
     const templateTargetsEnemies = /\benem(?:y|ies)\b/.test(name);
     const skillTargetsAllies = /\b(?:ally|allies|teammate|teammates)\b/.test(descriptions);
@@ -27051,6 +27198,10 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       if (sylphArenaBattle) {
         const allyIndex = friendlyPetIds.indexOf(id);
         return allyIndex >= 0 && Number(friendlyPetHp[allyIndex]) > 0;
+      }
+      if (sourceIsEnemy) {
+        const enemyIndex = (battle.enemyLivingIds || []).map(Number).indexOf(id);
+        return enemyIndex >= 0 && Number(battle.enemyHp[enemyIndex]) > 0;
       }
       const allyIndex = (battle.allyLivingIds || []).map(Number).indexOf(id);
       return allyIndex >= 0 && Number(battle.allyHp[allyIndex]) > 0;
@@ -27080,13 +27231,11 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
     } else if (templateTargetsAllies
       || (!templateTargetsEnemies && skillTargetsAllies)) {
       targetIds = defaultTargets.filter((id) => allyIds.includes(id));
-      if (!targetIds.length) targetIds = allyIds.filter((id) => id === LOCAL_BATTLE_PLAYER_HERO_ID
-        ? Number(battle.heroHp) > 0
-        : id === Number(battle.guardActor && battle.guardActor.livingId)
-          ? Number(battle.guardActor.hp) > 0
-        : id === Number(battle.sylphActor && battle.sylphActor.livingId)
-          ? Number(battle.sylphActor.hp) > 0
-          : Number(battle.allyHp[(battle.allyLivingIds || []).indexOf(id)]) > 0);
+      // livingFriendlyIds is the same liveness check (hero/guard/sylph/
+      // ally — or, for an enemy caster, the enemy roster) that the
+      // filter above already computed; the old inline copy indexed the
+      // player ally array by an enemy livingId and always came up empty.
+      if (!targetIds.length) targetIds = livingFriendlyIds;
     } else if ((isGuardSource || options.useTemplateTargets)
       && Number(template.TargetType) === 2) {
       // Guard skills can combine enemy damage with a TargetType=2 self-heal
@@ -27107,19 +27256,18 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
         }
       }
-    } else if ((([16, 17, 20, 32, 43].includes(attackType)
+    } else if ((([16, 17, 20, 31, 32, 43].includes(attackType)
         // A beneficial combat buff (positive magnitude) that lands on
         // the damage targets is a self-buff the caster meant for
         // himself — but a NEGATIVE one is a debuff meant for the enemy
-        // (guard Inspire's AT20 -20% damage on the target). The old
-        // branch retargeted both, so every damage debuff applied through
-        // skill buffers landed on the caster instead. Magnitude uses
-        // AttackValue for 16/43 and ValuePercent for the rest.
-        && ([16, 43].includes(attackType)
-          ? Number(template.AttackValue) : Number(template.ValuePercent)) > 0)
+        // (guard Inspire's AT20 -20% damage on the target; troop
+        // HighSkill AT20 -25%, AT16 -50%, AT31 +30%/+50%). The sign
+        // check (isBeneficialCombatBuffer, P13) keeps debuffs on the
+        // enemy; [21, 509, 510] are P4 triggers/lifesteal, not magnitude
+        // buffs, so they stay unconditional.
+        && isBeneficialCombatBuffer(template, attackType))
       || [21, 509, 510].includes(attackType)
-      || (attackType === 15 && (Number(template.ValuePercent) < 0 || Number(template.AttackValue) < 0)))
-      && targetIds.length && targetIds.every((id) => enemyIds.has(Number(id)))) {
+      || (attackType === 15 && (Number(template.ValuePercent) < 0 || Number(template.AttackValue) < 0)))      && targetIds.length && targetIds.every((id) => enemyIds.has(Number(id)))) {
       // A beneficial combat buff (Crit Rate / Crit DMG / Damage / Block
       // Rate / DMG-taken reduction) that lands on the damage targets is a
       // self-buff the caster meant for himself: no sane skill buffs the
@@ -27133,6 +27281,10 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // Delphic Sniper — dealt exactly 1 damage. When the buffer helps its
       // bearer, every default target is an enemy, and the skill does not
       // explicitly target enemies or allies, aim it at the caster instead.
+      // The sign matters: the old guard redirected by AttackType alone, so
+      // a DEBUFF with the same type (troop HighSkill "DMG Dealt -25%",
+      // AT20 ValuePercent -25; "Crit Rate -50%", AT16 AttackValue -50)
+      // would have been handed to the caster and helped the player (P13).
       targetIds = [Number(sourceId)];
     }
     if (isGuardHealingEffect) {
@@ -28073,7 +28225,31 @@ function tutorialBattleAttack(
       rotationCursor: Number(battle.enemySkillCursors && battle.enemySkillCursors[livingId]) || 0,
     })
     : 0;
-  let skillId = isSylph
+  // Troop HighSkill (P13): t_s_pawntemplate gives every troop family a
+  // UseWay-1 HighSkill (SkillRandom 50) next to its DefaultSkill, but the
+  // resolver below only ever read DefaultSkill, so the 11 skills never
+  // fired. A troop rolls its HighSkill on its own turn, at the rate the
+  // data sets (SkillRandom, 50 for all 11). Heals (Parameter1 < 0) only
+  // roll when an ally on the troop's own side is hurt, so the turn is
+  // never wasted on a full-HP heal. Cost 0 / CoolDown 0 in the data, so
+  // no rage or cooldown gate applies. Enemy heroes (kind 'hero') carry
+  // no HighSkill on their template, so troopSkillId === defaultSkillId
+  // for them and their attacks are unchanged.
+  const isTroopAttacker = isTroop || enemyIsTroop;
+  const troopHighSkillId = isTroopAttacker ? Number(attackerTemplate.HighSkill) || 0 : 0;
+  const troopHighSkill = troopHighSkillId > 0 ? skillTemplates.get(troopHighSkillId) : null;
+  const troopHighSkillChance = troopHighSkill
+    && Number.isFinite(Number(troopHighSkill.SkillRandom))
+    ? Number(troopHighSkill.SkillRandom) : 50;
+  const troopHighSkillIsHeal = Boolean(troopHighSkill)
+    && Number(troopHighSkill.Parameter1) < 0
+    && /\b(?:restore|restores|heal|heals)\b/i.test(tutorialBattleSkillDescription(troopHighSkill));
+  const troopHighSkillUsable = Boolean(troopHighSkill)
+    && Number(troopHighSkill.UseWay) === 1
+    && !isExplicitPlayerRequest
+    && (!troopHighSkillIsHeal || troopHasHurtAlly(battle, isEnemy));
+  const troopSkillId = troopHighSkillUsable && Math.random() * 100 < troopHighSkillChance
+    ? troopHighSkillId : defaultSkillId;  let skillId = isSylph
     ? requestedSkill > 0 && availableSkills.includes(requestedSkill)
       ? (isMorphRequest ? morphSkillId : unMorphSkillId)
       : autoFightEnabled && availableSkills.includes(autoSkillId)
@@ -28103,8 +28279,7 @@ function tutorialBattleAttack(
               || defaultSkillId)
     : isGuard ? guardSkillId
       : enemyIsGuard ? enemyGuardSkillId || defaultSkillId
-        : enemyPickedSkillId || defaultSkillId;
-  const cooldownKey = `${livingId}:${skillId}`;
+        : enemyPickedSkillId || troopSkillId;  const cooldownKey = `${livingId}:${skillId}`;
   const skillCooldownUntil = Math.max(0, Number(battle.skillCooldowns
     && battle.skillCooldowns[cooldownKey]) || 0);
   if (skillCooldownUntil > Date.now()) {
@@ -28152,6 +28327,14 @@ function tutorialBattleAttack(
   const skill = amnesiaStatus
     ? { ...selectedSkill, Parameter1: 100, Parameter2: 0, BufferIds: '', Description_en: 'Basic attack.' }
     : selectedSkill;
+  // A troop HighSkill heal (Restoration 71 / Spirit Spike 96): the
+  // selected skill restores HP on the caster's own side. Amnesia replaces
+  // the skill with a basic attack, so a silenced Angel attacks instead
+  // of healing — isTroopHeal is read off the resolved skill, not the pick.
+  const isTroopHeal = isTroopAttacker && !amnesiaStatus
+    && Number(skillId) === troopHighSkillId
+    && Number(skill.Parameter1) < 0
+    && /\b(?:restore|restores|heal|heals)\b/i.test(tutorialBattleSkillDescription(skill));
   const skillSonType = Number(skill.SonType) || 0;
   const automaticHeroAction = isHero && (requestedKind === 'auto'
     || (requestedSkill === 0 && Boolean(autoFightMode & AUTO_FIGHT)));
@@ -28474,7 +28657,15 @@ function tutorialBattleAttack(
           ? Number(battle.enemyAttackValues && battle.enemyAttackValues[enemyIndex])
             || Number(attackerTemplate.Attack) || 0
         : Number(attackerTemplate.Attack) || 0);
-  let rawDamage = isSylphHeal
+  // A troop heal restores |Parameter1|% of the troop's own attack base
+  // (MDMG for the magic Angels, PDMG for a physical healer): the generic
+  // damage formula below would floor a negative Parameter1 to 1.
+  let rawDamage = isTroopHeal
+    ? Math.max(1, Math.floor(
+      (baseAttack * Math.abs(Number(skill.Parameter1) || 0) / 100)
+        + (Number(skill.Parameter2) || 0),
+    ))
+    : isSylphHeal
     ? Math.max(1, Math.floor(sylphPercentHeal && Number(skill.Parameter1) < 0
       ? (baseAttack * sylphPercentHeal / 100) + (Number(skill.Parameter2) || 0)
       : Math.max(1, Number(battle.heroMaxHp) || 1) * sylphPercentHeal / 100))
@@ -28527,6 +28718,10 @@ function tutorialBattleAttack(
   const normalTargetIndexes = isEnemy ? []
     : skillDamageTargetIndexes(skill, battle.enemyHp, battle.enemyMaxHp, battle.enemyPositions);
   const normalEnemyTargets = isEnemy ? enemySkillTargets(skill, battle, enemyDefenders) : [];
+  // Troop heal targets live on the caster's own side — the damage
+  // rosters above would aim the heal at the opposing side.
+  const troopHealTargets = isTroopHeal
+    ? troopHealTargetsForSkill(skill, battle, attackLivingId, isEnemy) : [];
   if (isUnMorphRequest) {
     // Ending Sylph form is a state transition and has no combat target.
   } else if (isMorphRequest && !normalTargetIndexes.length && targetIndex >= 0) {
@@ -28534,7 +28729,8 @@ function tutorialBattleAttack(
   }
   if (isUnMorphRequest) {
     // No target is required when the character returns from Sylph form.
-  } else if (!isBattleEffectSkill && !isSylphHeal
+  } else if (isTroopHeal && !troopHealTargets.length) return false;
+  else if (!isBattleEffectSkill && !isSylphHeal && !isTroopHeal
     && !(isEnemy ? normalEnemyTargets.length : normalTargetIndexes.length)) return false;
   else if (isBattleEffectSkill && (isSylphDamage || isSylphHeal) && !sylphTargets.length) return false;
 
@@ -28641,6 +28837,7 @@ function tutorialBattleAttack(
     && Number(skill.Parameter1) <= 0 && Number(skill.Parameter2) <= 0;
   const targets = isUnMorphRequest
     ? []
+    : isTroopHeal ? troopHealTargets
     : isPureBuffSkill ? []
     : isBattleEffectSkill && !isSylphDamage && !isSylphHeal ? []
       : isSylphHeal ? sylphTargets
@@ -28659,7 +28856,7 @@ function tutorialBattleAttack(
   // "havoc" crit flag). Heals, morphs and rune percent damage never crit.
   // There is no pity timer: crit depends only on attributes and skill
   // modifiers (see combat-mechanics.js).
-  const hasDamagingTarget = !isSylphHeal && !isUnMorphRequest
+  const hasDamagingTarget = !isSylphHeal && !isTroopHeal && !isUnMorphRequest
     && targets.some((target) => target && !target.isHeal);
   const firstDamagingTarget = hasDamagingTarget
     ? targets.find((target) => target && !target.isHeal) || null : null;
@@ -28764,7 +28961,7 @@ function tutorialBattleAttack(
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
-    const isHealingTarget = Boolean(target.isHeal) || isSylphHeal;
+    const isHealingTarget = Boolean(target.isHeal) || isSylphHeal || isTroopHeal;
     if (isGuard && isHealingTarget) {
       const friendlyIds = new Set([
         LOCAL_BATTLE_PLAYER_HERO_ID,
@@ -28791,6 +28988,11 @@ function tutorialBattleAttack(
         : isEnemyTarget ? battle.enemyHp[target.index]
           : targetsHero || (isHealingTarget && targetLivingId === LOCAL_BATTLE_PLAYER_HERO_ID)
             ? battle.heroHp
+            // A troop heal on the enemy side reads the enemy roster, not
+            // the player roster the `isEnemy ? battle.allyHp` branch below
+            // would use (it indexes the ally array by the enemy index).
+            : isHealingTarget && targetEnemyIndex >= 0 ? battle.enemyHp[targetEnemyIndex]
+              : isHealingTarget && targetAllyIndex >= 0 ? battle.allyHp[targetAllyIndex]
             : isEnemy ? battle.allyHp[target.index]
               : targetAllyIndex >= 0 ? battle.allyHp[targetAllyIndex] : 0;
     let maxHp = sylphArenaBattle
@@ -28801,6 +29003,8 @@ function tutorialBattleAttack(
         : isEnemyTarget ? battle.enemyMaxHp[target.index]
           : targetsHero || (isHealingTarget && targetLivingId === LOCAL_BATTLE_PLAYER_HERO_ID)
             ? battle.heroMaxHp
+            : isHealingTarget && targetEnemyIndex >= 0 ? battle.enemyMaxHp[targetEnemyIndex]
+              : isHealingTarget && targetAllyIndex >= 0 ? battle.allyMaxHp[targetAllyIndex]
             : isEnemy ? battle.allyMaxHp[target.index]
               : targetAllyIndex >= 0 ? battle.allyMaxHp[targetAllyIndex] : 0;
     currentHp = Math.max(0, Number(currentHp) || 0);
@@ -29060,6 +29264,9 @@ function tutorialBattleAttack(
       else if (isSylphTarget) battle.sylphActor.hp = leftHp;
       else if (targetLivingId === LOCAL_BATTLE_PLAYER_HERO_ID) battle.heroHp = leftHp;
       else if (targetAllyIndex >= 0) battle.allyHp[targetAllyIndex] = leftHp;
+      // A troop heal on the enemy side writes the enemy roster; the
+      // branches above only cover the player side.
+      else if (targetEnemyIndex >= 0) battle.enemyHp[targetEnemyIndex] = leftHp;
     } else if (isEnemyTarget) battle.enemyHp[target.index] = leftHp;
     else if (targetsHero) battle.heroHp = leftHp;
     else if (isGuardTarget) {
