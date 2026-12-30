@@ -69,14 +69,19 @@ const WHEN_ACTIVE_DESCRIPTION = /\bquando ativo\b|\bwhen active\b/i;
 
 // Generic permanent damage-buff rows used as the visible face of a
 // "when active" ATK aura, keyed by the ATK percent the aura grants.
-// 50000001 is "DMG +{ValuePercent}%" (3%, icon /buff_atk.png);
-// 40703001 is "[DMG +5%]" (icon /buff_atk.png). The name says DMG
-// rather than ATK because no +X% ATK buffer row exists; the magnitude
-// is exact and the effect really is +X% attack, which lands as +X%
-// damage. Only ATK auras are displayed: DEF/HP auras have no honest
-// damage-row face, so they keep applying silently through the stats.
+// 80202 is "DANO +{ValuePercent}%" (3%, icon /buff_atk.png); 40703001
+// is "[DMG +5%]" (icon /buff_atk.png). The name says DMG rather than
+// ATK because no +X% ATK buffer row exists; the magnitude is exact and
+// the effect really is +X% attack, which lands as +X% damage. Only ATK
+// auras are displayed: DEF/HP auras have no honest damage-row face, so
+// they keep applying silently through the stats.
+// The 3% face used to be 50000001 — same AttackType 20 and AttackValue 3,
+// but ValuePercent 2, so the client rendered "DANO +2%" for a +3% aura
+// (Diego's report, 2026-12-30: "essa de 2% veio de onde?"). 80202 is
+// the buffer of Cosmos skill 80202, but Cosmos buffers are hidden from
+// battle since 0b24544, so it never collides with a live Cosmos icon.
 const WHEN_ACTIVE_AURA_BUFFER_BY_ATK_PERCENT = new Map([
-  [3, 50000001],
+  [3, 80202],
   [5, 40703001],
 ]);
 

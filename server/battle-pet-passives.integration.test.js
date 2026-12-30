@@ -365,7 +365,10 @@ test('pet passives apply, stack and show: Salpico aura at start, Tensão 1→2�
   const hero = (boss.prepare.heros || []).find((entry) => Number(entry.side) === 1);
   assert.ok(hero, 'hero is in the battle payload');
   const heroBufferTemplates = (hero.buffers || []).map((buffer) => Number(buffer.templateId));
-  assert.ok(heroBufferTemplates.includes(50000001),
+  // The 3% face is buffer row 80202 (ValuePercent 3): row 50000001 has
+  // the same AttackType/AttackValue but ValuePercent 2, so the client
+  // rendered "DANO +2%" for a +3% aura (Diego, 2026-12-30).
+  assert.ok(heroBufferTemplates.includes(80202),
     `Salpico de Relâmpago (+3% ATK) must show as the DMG +3% aura in the hero's BattlePrepare buffers (got [${heroBufferTemplates.join(',')}])`);
   assert.ok(heroBufferTemplates.includes(40703001),
     `Rugido do Relâmpago (+5% ATK) must show as the DMG +5% aura in the hero's BattlePrepare buffers (got [${heroBufferTemplates.join(',')}])`);

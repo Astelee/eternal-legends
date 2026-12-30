@@ -21997,7 +21997,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   const passiveSkillStatuses = [];
   const passiveSkillShields = [];
   const passiveSkillProcs = [];
-  const seedPassiveRole = (role, includeClientBuffers = true) => {
+  const seedPassiveRole = (role, includeClientBuffers = true, inheritHeroCosmos = false) => {
     if (!role || !Array.isArray(role.skillId)) return;
     // Equipped Cosmos (Astral) DefaultSkills are passive combat effects of
     // the player's hero only: crit rate / crit base damage / block rate /
@@ -22006,7 +22006,15 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     // the server ignored them. Levels scale the buffer values by the star's
     // grade (see equippedStarDefaultSkills).
     const isPlayerHero = Number(role.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
-    const starDefaultSkills = isPlayerHero
+    // Pet inheritance (Diego, 2026-12-30): the deployed pet also fights
+    // with the hero's equipped Cosmos DefaultSkills — crit rate, crit
+    // damage, block rate, damage taken, heal triggers — added to the pet's
+    // own passives. The statuses carry the pet as source and target, so
+    // they apply to the pet's strikes and to hits on the pet, never twice
+    // to the hero. Cosmos get no client buffer (0b24544): they stay hidden
+    // on the pet exactly as on the hero. Only the player's own pet
+    // (side 1) inherits — never an enemy pet.
+    const starDefaultSkills = (isPlayerHero || inheritHeroCosmos)
       ? equippedStarDefaultSkills(account, {
         templateFor: (templateId) => starTemplates.get(Number(templateId)),
         skillBufferRowsById: sylphSkillBufferRowsById,
@@ -22026,7 +22034,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   };
   for (const role of payload.heros || []) seedPassiveRole(role);
   for (const role of payload.guards || []) seedPassiveRole(role);
-  for (const role of payload.pets || []) seedPassiveRole(role);
+  for (const role of payload.pets || []) seedPassiveRole(role, true, Number(role.side) === 1);
   // Balance fix (2026-12-30): enemy soldiers used to be seeded with
   // includeClientBuffers=false, so a monster's passives were applied to
   // the fight but never sent in the BattlePrepare payload — they never
@@ -27001,7 +27009,24 @@ function battleHeroCombatStats(account, battle) {
 function battleAttackerCombatStats(account, battle, attackerType, attackerTemplate) {
   if (attackerType === 'hero') return battleHeroCombatStats(account, battle);
   if (attackerType === 'guard') return combatStatsFromGuardPayload(battle.guardActor || {});
-  if (attackerType === 'sylph') return combatStatsFromActor(null);
+  if (attackerType === 'sylph') {
+    // Pet inheritance (Diego, 2026-12-30): a deployed pet fights with the
+    // hero's combat attributes — crit rate (ForceHit), block (Parry),
+    // tenacity, resistances — added to its own. Until now the pet resolved
+    // to all-zero combat stats (combatStatsFromActor(null)): it crit only
+    // at the floor and never blocked, however strong the hero was. The
+    // pet's own attack stays its own (payload phyAttack/magAttack), so the
+    // hero's sheet attack does not replace the pet's damage base — and the
+    // magic/physical determination (magicAttack > attack) stays the pet's.
+    const heroStats = battleHeroCombatStats(account, battle);
+    return {
+      ...heroStats,
+      attack: Math.max(0, Number(battle.sylphActor && battle.sylphActor.phyAttack)
+        || Number(battle.sylphPhysicalAttack) || 0),
+      magicAttack: Math.max(0, Number(battle.sylphActor && battle.sylphActor.magAttack)
+        || Number(battle.sylphMagicAttack) || 0),
+    };
+  }
   // Troops, enemy pawns, hero-template bosses and enemy guards all carry
   // their stats on the attacker template resolved by tutorialBattleAttack
   // (pawn template, hero template, or the enemy-guard inline template,
@@ -27020,7 +27045,13 @@ function battleDefenderCombatStats(account, battle, target) {
       return combatStatsFromGuardPayload(battle.guardActor);
     }
     if (Number(battle.sylphActor && battle.sylphActor.livingId) === targetLivingId) {
-      return combatStatsFromActor(null);
+      // Pet inheritance (Diego, 2026-12-30): a hit on the deployed pet is
+      // mitigated and blocked with the hero's defence, block (Parry),
+      // tenacity and resistances. The pet carries no defence of its own in
+      // the battle actor (no phyDefence/magDefence fields), so until now
+      // every hit on it landed full and unblocked. The caller shallow-copies
+      // the result, so returning the battle's cached hero stats is safe.
+      return battleHeroCombatStats(account, battle);
     }
     const index = Number(target.index);
     if (index >= 0) {
@@ -27965,11 +27996,15 @@ function tutorialBattleAttack(
     // defenderCombatStats is hoisted so the block roll reuses it.
     const defenderCombatStats = (!isHealingTarget && !isRunePercentDamage && damage > 0 && hasDamagingTarget)
       ? battleDefenderCombatStats(account, battle, target) : null;
+    // Hoisted so the block event below can record the defence the hit was
+    // actually mitigated by (physical Defence, or MagicDefence for a magic
+    // hit) — the pet-inheritance proof asserts it equals the hero's.
+    let defenderDefence = 0;
     if (defenderCombatStats) {
       const isMagicHit = Boolean(sylphMagicSkill)
         || (Number(attackerCombatStats && attackerCombatStats.magicAttack) || 0)
           > (Number(attackerCombatStats && attackerCombatStats.attack) || 0);
-      const defenderDefence = isMagicHit
+      defenderDefence = isMagicHit
         ? Number(defenderCombatStats.magicDefence) || 0
         : Number(defenderCombatStats.defence) || 0;
       damage = applyDamageMitigation(damage, baseAttack, defenderDefence);
@@ -28000,6 +28035,7 @@ function tutorialBattleAttack(
           targetLivingId,
           chance: Number(blockRoll.chance) || 0,
           parry: Number(defenderCombatStats.parry) || 0,
+          defence: Number(defenderDefence) || 0,
           parryPenetration: Number(attackerCombatStats
             && attackerCombatStats.parryPenetration) || 0,
         });
@@ -60622,6 +60658,15 @@ function handleGamePacket(session, packet) {
       battle.awaitingBlessingSkillInput = false;
       battle.heroHp = 0;
       battle.allyHp = battle.allyHp.map(() => 0);
+      // The defeat check in finishTutorialBattle also requires the pet
+      // and the guard dead — until now only the hero and the troops were
+      // zeroed here, so giving up with a living pet or guard made
+      // finishTutorialBattle return false without sending anything, and
+      // the client waited for a battle result forever (Diego, 2026-12-30:
+      // "tô clicando, mas estou ficando preso dentro dela"). Zero them
+      // too: a forfeit is a defeat whatever is still standing.
+      if (battle.sylphActor) battle.sylphActor.hp = 0;
+      if (battle.guardActor) battle.guardActor.hp = 0;
       const settled = finishTutorialBattle(session, account, battle, packet.clientId);
       addEvent(settled ? 'battle-withdrawn' : 'battle-withdraw-failed', {
         userId: Number(account.userId) || 0,

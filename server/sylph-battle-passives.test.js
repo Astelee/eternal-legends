@@ -20,9 +20,11 @@
 //    combat core's own sumStatusModifier.
 //  - Enemy-targeted on-act passives (Demência 741201) and chance-based
 //    ones (Pedra Estelar 50000081) are never applied to the hero.
-//  - Salpico resolves to a display-only aura (template 50000001,
-//    "DMG +3%", attack icon) and carries no server status, so the +3%
-//    already in the hero's stats is never doubled.
+//  - Salpico resolves to a display-only aura (template 80202,
+//    "DANO +3%", attack icon) and carries no server status, so the +3%
+//    already in the hero's stats is never doubled. The face used to be
+//    50000001, whose ValuePercent is 2 — the client rendered "DANO +2%"
+//    for a +3% aura (Diego, 2026-12-30).
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -156,7 +158,7 @@ test('Salpico de Relâmpago resolves to a display-only +3% aura, no server statu
     sourceId: PET_LIVING_ID,
     targetId: HERO_LIVING_ID,
   });
-  const salpico = auras.find((entry) => entry.templateId === 50000001);
+  const salpico = auras.find((entry) => entry.templateId === 80202);
   assert.ok(salpico, 'Salpico (+3% ATK) must produce the DMG +3% aura buffer');
   assert.equal(salpico.targetId, HERO_LIVING_ID);
   assert.equal(salpico.sourceId, PET_LIVING_ID);
@@ -164,7 +166,7 @@ test('Salpico de Relâmpago resolves to a display-only +3% aura, no server statu
   // Display-only: the resolver returns client buffers, never a status.
   // The +3% itself stays where it already is — the hero's battle stats
   // via passiveSkillStatBonuses — so it is shown once, applied once.
-  assert.equal(auras.filter((entry) => entry.templateId === 50000001).length, 1);
+  assert.equal(auras.filter((entry) => entry.templateId === 80202).length, 1);
 });
 
 test('the +5% ATK aura (Rugido do Relâmpago) uses the +5% face, DEF/HP auras stay hidden', () => {
@@ -176,6 +178,6 @@ test('the +5% ATK aura (Rugido do Relâmpago) uses the +5% face, DEF/HP auras st
     targetId: HERO_LIVING_ID,
   });
   const templates = auras.map((entry) => entry.templateId).sort((a, b) => a - b);
-  assert.deepEqual(templates, [40703001, 50000001],
+  assert.deepEqual(templates, [80202, 40703001],
     'Thor shows two ATK auras (+5% Rugido, +3% Salpico); the DEF/HP auras have no honest damage-row face and stay out');
 });
