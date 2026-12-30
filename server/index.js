@@ -807,6 +807,7 @@ const {
 } = require('./advanced-talent-battle');
 const { targetHasDamageImmunity, rerouteImmuneSingleTarget } = require('./battle-immunities');
 const { enemyHeroDisplayName } = require('./enemy-display-name');
+const { consumeStunTurn } = require('./battle-stun');
 const {
   resolveSymbiosisRevives,
   symbiosisCarriersFromRoles,
@@ -17425,7 +17426,11 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // in enemy-skill-pick.js. 6/7/23 carry AttackValue; 11 carries its
   // one-shot trigger (remainingTriggers 1 — "next skill"); 22 rides on
   // valuePercent with no trigger count, so it is never consumed.
-  const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 20, 21, 22, 23, 24, 31, 32, 33, 34, 38, 39, 43,
+  // 19 is Stun ("Stunned", e.g. Thunder Shock 50032): it seeds with
+  // remainingTurns = ValidCount (the stunned actor loses that many
+  // turns — see consumeStunTurn in battle-stun.js). A stun with no
+  // ValidCount defaults to 1 turn, never permanent.
+  const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 31, 32, 33, 34, 38, 39, 43,
     44, 45, 46, 47, 48, 49, 50, 53, 69, 70, 71, 506, 521, 522]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
@@ -17523,6 +17528,11 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       };
       if (attackType === 38) status.remainingUses = Number.MAX_SAFE_INTEGER;
       if (attackType === 39) status.remainingTurns = Number.MAX_SAFE_INTEGER;
+      // Stun (19): the duration is the buffer's ValidCount (1-3 turns),
+      // never permanent — a missing/invalid count defaults to 1 turn.
+      if (attackType === 19) {
+        status.remainingTurns = Math.max(1, Number(template.ValidCount) || 1);
+      }
       // Rage economy: 6/7/23 are AttackValue-based (rage per action,
       // initial rage); 11 is a one-shot discount (remainingTriggers 1,
       // "next skill" — the bot workaround used the same shape); 22 is a
@@ -27245,6 +27255,14 @@ function isBeneficialCombatBuffer(template, attackType) {
   return false;
 }
 
+// Attack types whose configured chance (template.Random) is rolled on
+// the main skill-cast path too — see the roll in
+// tutorialSylphSkillBuffers. Only types with a working executor belong
+// here: rolling a chance for a type with no executor would hide its
+// client buffer without applying anything. Extended one commit at a
+// time as the executors land (Fase 1: 19 stun).
+const CHANCE_ROLL_ATTACK_TYPES = new Set([19]);
+
 function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, options = {}) {
   const sylphArenaBattle = battle && battle.campaignType === 'sylph-arena';
   // "Enemy" is relative to the CASTER, not to the player: an enemy troop's
@@ -27301,6 +27319,16 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
     const randomChance = Math.max(0, Math.min(100, Number(template.Random) || 0));
     if (options.respectRandom && randomChance < 100
       && Math.random() * 100 >= randomChance) continue;
+    // Chance-cast buffers (audit Fase 1): the newly-handled status
+    // types roll their configured chance here even on the main call
+    // site (which does not pass respectRandom) — a 60% stun must stun
+    // 60% of the time, not always. The roll uses options.random when
+    // provided (tests), else Math.random. A failed roll skips the whole
+    // buffer, so no phantom client buffer is sent. Random 1000 (e.g.
+    // buffer 50048) clamps to 100 above, so it always applies.
+    if (!options.respectRandom && CHANCE_ROLL_ATTACK_TYPES.has(attackType)
+      && randomChance > 0 && randomChance < 100
+      && (typeof options.random === 'function' ? options.random() : Math.random()) * 100 >= randomChance) continue;
     // The direct damage packet already updates HP; avoid applying immediate
     // max-HP damage/heal buffers twice while preserving cleanse/status rows.
     if (Number(template.AttackType) === 33 && Number(template.AttackWay) === 4
@@ -27588,8 +27616,11 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // to 15% of PATK each action". The per-tick damage is fixed at
       // application from the applying guard's PATK; the tick itself runs
       // in tutorialBattleAttack next to the bleed tick.
-      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 21, 28, 31, 38, 39, 43, 50, 51, 305, 501, 508, 509, 510, 525].includes(attackType)
-        && (Number(template.ValuePercent) || [38, 39, 305].includes(attackType)
+      // 19 is Stun ("Stunned"): stored with remainingTurns = ValidCount
+      // so the actor loses that many turns (the skip runs at the start
+      // of tutorialBattleAttack). Its chance is rolled above.
+      if (!isImmediateHealBuffer && [14, 15, 16, 17, 19, 20, 21, 28, 31, 38, 39, 43, 50, 51, 305, 501, 508, 509, 510, 525].includes(attackType)
+        && (Number(template.ValuePercent) || [19, 38, 39, 305].includes(attackType)
           || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
             || attackType === 15)
             && Number(template.AttackValue))
@@ -27618,6 +27649,10 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         }
         if (attackType === 38) status.remainingUses = 1;
         if (attackType === 39) status.remainingTurns = validCount;
+        // Stun (19): the duration is the buffer's ValidCount — the
+        // stunned actor loses that many turns (consumeStunTurn in
+        // battle-stun.js, at the start of the actor's turn).
+        if (attackType === 19) status.remainingTurns = validCount;
         // AttackType 51 (awakening points): AttackWay 1 is a per-turn
         // grant (Wind of Swiftness 7041001: +400 per turn for 3 turns).
         // The cast itself is turn 1 — the meter rises when the buffer
@@ -28109,6 +28144,391 @@ function resolveDueSymbiosisRevives(battle) {
   }
 }
 
+// Advance the battle after an actor's action// Advance the battle after an actor's action — or after an actor LOSES
+// its turn (stun, audit Fase 1, AttackType 19). This is the tail of
+// tutorialBattleAttack: the victory/defeat check, the next-attacker
+// computation (fixed roster order), the Sylph insertion, and the timer
+// that fires the next actor (with its recovery path when a scheduled
+// action is rejected). It lives here so both the normal tail and the
+// stun skip share exactly one copy: returning false for a stunned
+// actor would make the timer's recovery fire the other side immediately
+// (stunned enemy) or stall the fight in auto mode (stunned hero — the
+// retry also returns false and no next timer is scheduled). The ctx
+// carries the current attacker's flags and indices; `skill` is null on
+// the stun path (no cast, so no CastTime in the arena turn delay).
+function advanceBattleToNextTurn(session, account, battle, clientId, ctx = {}) {
+  const {
+    sylphArenaBattle = false,
+    sylphExpeditionBattle = false,
+    isHero = false,
+    isGuard = false,
+    isSylph = false,
+    isTroop = false,
+    sylphArenaAllyIndex = -1,
+    sylphArenaEnemyIndex = -1,
+    battleGuardActor = null,
+    guardOnlyBattle = false,
+    isGuardAwakening = false,
+    troopIndex = -1,
+    enemyIndex = -1,
+    skill = null,
+    unMorphSkillId = 0,
+  } = ctx || {};
+  const sylphArenaDefeat = sylphArenaBattle
+    ? battle.allyHp.every((hp) => hp <= 0)
+    : battle.heroHp <= 0
+      && battle.allyHp.every((hp) => hp <= 0)
+      && (!battle.sylphActor || Number(battle.sylphActor.hp) <= 0)
+      && (!battle.guardActor || Number(battle.guardActor.hp) <= 0);
+  if (battle.enemyHp.every((hp) => hp <= 0) || sylphArenaDefeat) {
+    // The bundled skill effects take about 2.3s to reach impact in the local
+    // client. Leave a fuller post-hit window for the knock-out animation to
+    // finish before the native result panel and victory cue arrive.
+    battle.finishing = true;
+    scheduleTutorialBattleTimer(
+      battle,
+      TUTORIAL_BATTLE_RESULT_DELAY_MS,
+      () => finishTutorialBattle(session, account, battle, clientId),
+    );
+    return true;
+  }
+
+  let nextAttacker;
+  if (sylphArenaBattle) {
+    if (isHero) {
+      battle.sylphArenaAllyTurnQueue = (battle.sylphArenaAllyTurnQueue || [])
+        .filter((index) => index !== sylphArenaAllyIndex && Number(battle.allyHp[index]) > 0);
+      if (battle.sylphArenaAllyTurnQueue.length) {
+        nextAttacker = 'hero';
+      } else {
+        battle.sylphArenaEnemyTurnQueue = (battle.sylphArenaEnemyTurnQueue || [])
+          .filter((index) => Number(battle.enemyHp[index]) > 0);
+        nextAttacker = battle.sylphArenaEnemyTurnQueue.length ? 'sylph-arena-enemy' : 'hero';
+      }
+    } else {
+      battle.sylphArenaEnemyTurnQueue = (battle.sylphArenaEnemyTurnQueue || [])
+        .filter((index) => index !== sylphArenaEnemyIndex && Number(battle.enemyHp[index]) > 0);
+      if (battle.sylphArenaEnemyTurnQueue.length) {
+        nextAttacker = 'sylph-arena-enemy';
+      } else {
+        battle.round += 1;
+        battle.sylphArenaAllyTurnQueue = (battle.allyHp || [])
+          .map((hp, index) => Number(hp) > 0 ? index : -1)
+          .filter((index) => index >= 0);
+        nextAttacker = battle.sylphArenaAllyTurnQueue.length ? 'hero' : 'sylph-arena-enemy';
+      }
+    }
+  } else if (isHero) {
+    const activeGuardSkillIds = Array.isArray(battle.guardSkillIds)
+      ? battle.guardSkillIds : [];
+    if (battleGuardActor && Number(battleGuardActor.hp) > 0
+      && (activeGuardSkillIds.length
+        || Number(battleGuardActor.defaultAttackSkillId) > 0)) {
+      battle.guardFollowupPending = battle.campaignType === 'guild-battle-pvp';
+      nextAttacker = 'guard';
+    } else if (battle.allyHp.some((hp) => hp > 0)) {
+      battle.allyTurnQueue = battle.allyHp
+        .map((hp, index) => (hp > 0 ? index : -1))
+        .filter((index) => index >= 0);
+      nextAttacker = battle.allyTurnQueue.length ? 'troop' : 'enemy';
+    } else {
+      battle.enemyTurnQueue = battle.enemyHp
+        .map((hp, index) => (hp > 0 ? index : -1))
+        .filter((index) => index >= 0);
+      nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'hero';
+    }
+  } else if (isGuard) {
+    if (guardOnlyBattle) {
+      if (isGuardAwakening && battle.guardAwakeningResumeAttacker) {
+        nextAttacker = battle.guardAwakeningResumeAttacker;
+        battle.guardAwakeningResumeAttacker = '';
+      } else {
+        battle.guardTurnQueue = (battle.guardTurnQueue || [])
+          .filter((index) => index !== Number(battle.guardActorIndex)
+            && Number(battle.allyHp[index]) > 0);
+        if (battle.guardTurnQueue.length) {
+          nextAttacker = 'guard-expedition';
+        } else {
+          battle.enemyTurnQueue = battle.enemyHp
+            .map((hp, index) => (hp > 0 ? index : -1))
+            .filter((index) => index >= 0);
+          nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'guard-expedition';
+        }
+      }
+    } else if (isGuardAwakening) {
+      nextAttacker = battle.guardAwakeningResumeAttacker || 'hero';
+      battle.guardAwakeningResumeAttacker = '';
+    } else if (battle.campaignType === 'guild-battle-pvp') {
+      nextAttacker = 'enemy';
+    } else if (battle.allyHp.some((hp) => hp > 0)) {
+      battle.allyTurnQueue = battle.allyHp
+        .map((hp, index) => (hp > 0 ? index : -1))
+        .filter((index) => index >= 0);
+      nextAttacker = battle.allyTurnQueue.length ? 'troop' : 'enemy';
+    } else {
+      battle.enemyTurnQueue = battle.enemyHp
+        .map((hp, index) => (hp > 0 ? index : -1))
+        .filter((index) => index >= 0);
+      nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'hero';
+    }
+  } else if (isSylph) {
+    const completedSylphActions = Math.max(0, Number(battle.sylphActionCount) || 0);
+    const interval = completedSylphActions % 2 === 0 ? 3 : 4;
+    battle.sylphActionCount = completedSylphActions + 1;
+    battle.sylphNextActionRound = Number(battle.round) + interval;
+    nextAttacker = battle.sylphResumeAttacker || 'enemy';
+    battle.sylphResumeAttacker = '';
+  } else if (isTroop) {
+    battle.allyTurnQueue = (battle.allyTurnQueue || [])
+      .filter((index) => index !== troopIndex && battle.allyHp[index] > 0);
+    if (battle.allyTurnQueue.length) {
+      nextAttacker = 'troop';
+    } else {
+      battle.enemyTurnQueue = battle.enemyHp
+        .map((hp, index) => (hp > 0 ? index : -1))
+        .filter((index) => index >= 0);
+      nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'hero';
+    }
+  } else {
+    battle.enemyTurnQueue = (battle.enemyTurnQueue || [])
+      .filter((index) => index !== enemyIndex && battle.enemyHp[index] > 0);
+    if (battle.enemyTurnQueue.length) {
+      nextAttacker = 'enemy';
+    } else {
+      battle.round += 1;
+      if (guardOnlyBattle) {
+        battle.guardTurnQueue = battle.allyHp
+          .map((hp, index) => (hp > 0 ? index : -1))
+          .filter((index) => index >= 0);
+        nextAttacker = battle.guardTurnQueue.length ? 'guard-expedition' : 'enemy';
+      } else {
+        nextAttacker = 'hero';
+      }
+    }
+  }
+  const sylphActor = battle.sylphActor;
+  const sylphDue = sylphActor && Number(sylphActor.hp) > 0
+    && Number(sylphActor.livingId) > 0
+    && Number(battle.round) >= Math.max(0, Number(battle.sylphNextActionRound) || 0);
+  if (!isSylph && !sylphArenaBattle && !sylphExpeditionBattle && !guardOnlyBattle
+    && battle.campaignType !== 'guild-battle-pvp'
+    && nextAttacker === 'enemy' && sylphDue) {
+    battle.sylphResumeAttacker = nextAttacker;
+    nextAttacker = 'sylph';
+  }
+  battle.nextAttacker = nextAttacker;
+  const turnDelay = battle.campaignType === 'wilds'
+    ? WILDS_BATTLE_TURN_DELAY_MS
+    : sylphArenaBattle
+      ? Math.max(TUTORIAL_BATTLE_TURN_DELAY_MS,
+        Math.max(0, Number(skill && skill.CastTime) || 0) + 300)
+      : TUTORIAL_BATTLE_TURN_DELAY_MS;
+  scheduleTutorialBattleTimer(battle, turnDelay, () => {
+    battle.actionPending = false;
+    if (battle.campaignType === 'sylph-arena') {
+      runSylphArenaScheduledTurn(session, account, battle, clientId);
+      return;
+    }
+    if (battle.sylphAutoUnmorphPending && battle.state === 'active') {
+      battle.sylphAutoUnmorphPending = false;
+      battle.awaitingPlayerAction = false;
+      const autoUnmorphed = tutorialBattleAttack(
+        session, account, battle, 'hero', clientId, unMorphSkillId,
+      );
+      if (autoUnmorphed) {
+        addEvent('tutorial-battle-sylph-auto-unmorphed', {
+          userId: Number(account.userId) || 0,
+          battleId: String(battle.battleId || ''),
+          nodeId: Number(battle.nodeId) || 0,
+          round: Math.max(0, Number(battle.round) || 0),
+          reason: 'awakening-energy-depleted',
+        });
+        return;
+      }
+      addEvent('tutorial-battle-sylph-auto-unmorph-failed', {
+        userId: Number(account.userId) || 0,
+        battleId: String(battle.battleId || ''),
+        nodeId: Number(battle.nodeId) || 0,
+        reason: 'native-unmorph-action-rejected',
+      });
+    }
+    const queuedGuardOrders = battle.queuedGuardExpeditionOrders || {};
+    const queuedGuardIndex = (battle.guardTurnQueue || []).find((index) =>
+      Number(battle.allyHp[index]) > 0
+      && Object.prototype.hasOwnProperty.call(queuedGuardOrders, String(index)));
+    if (queuedGuardIndex != null && battle.state === 'active') {
+      const queuedGuardOrder = queuedGuardOrders[String(queuedGuardIndex)];
+      delete queuedGuardOrders[String(queuedGuardIndex)];
+      const actor = setGuardActorForBattle(battle, Number(queuedGuardIndex));
+      if (actor && queuedGuardOrder) {
+        battle.awaitingPlayerAction = false;
+        const acted = tutorialBattleAttack(session, account, battle, 'guard', clientId,
+          Number(queuedGuardOrder.skillId), queuedGuardOrder.awakening ? 'guard-awakening' : 'skill');
+        if (acted) return;
+        addEvent('guard-arena-queued-skill-failed', {
+          userId: Number(account.userId) || 0,
+          battleId: String(battle.battleId || ''),
+          guardId: Number(actor.heroId) || 0,
+          skillId: Number(queuedGuardOrder.skillId) || 0,
+        });
+      }
+    }
+    const queuedGuardAwakeningSkillId = Number(battle.queuedGuardAwakeningSkillId) || 0;
+    if (queuedGuardAwakeningSkillId
+      && battle.state === 'active'
+      && battle.guardActor
+      && Number(battle.guardActor.hp) > 0
+      && Number(battle.guardActor.awaken) >= MAX_GUARD_AWAKEN) {
+      battle.queuedGuardAwakeningSkillId = 0;
+      battle.guardAwakeningResumeAttacker = nextAttacker;
+      battle.awaitingPlayerAction = false;
+      const acted = tutorialBattleAttack(
+        session, account, battle, 'guard', clientId,
+        queuedGuardAwakeningSkillId, 'guard-awakening',
+      );
+      if (acted) return;
+      battle.guardAwakeningResumeAttacker = '';
+      addEvent('guard-awakening-skill-queue-failed', {
+        userId: Number(account && account.userId) || Number(session.userId) || 0,
+        battleId: battle.battleId,
+        requestedSkillId: queuedGuardAwakeningSkillId,
+        resumeAttacker: nextAttacker,
+      });
+    }
+    if (battle.campaignType === 'guild-battle-pvp'
+      && nextAttacker !== 'hero' && nextAttacker !== 'guard') {
+      battle.awaitingPlayerAction = false;
+      battle.awaitingRemoteAction = true;
+      return;
+    }
+    if (battle.awaitingBlessingSkillInput && !isGuardOnlyBattle(battle)) {
+      const queuedSkillId = takeQueuedTutorialHeroSkill(battle);
+      const autoSkillId = battle.autoFightMode & AUTO_FIGHT
+        ? selectAutoFightSkill(
+          heroCombatSkillIdsForAccount(account),
+          battle.heroSp,
+          skillTemplates,
+          Number(playerTemplateForAccount(account)?.DefaultSkill) || 0,
+        )
+        : 0;
+      if (!queuedSkillId && !autoSkillId) {
+        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'blessing-skill-prompt');
+        addEvent('tutorial-battle-awaiting-blessing-skill', {
+          userId: account.userId,
+          battleId: battle.battleId,
+          nodeId: battle.nodeId,
+        });
+        return;
+      }
+      battle.awaitingPlayerAction = false;
+      battle.awaitingBlessingSkillInput = false;
+      const acted = tutorialBattleAttack(
+        session, account, battle, 'hero', clientId, queuedSkillId || autoSkillId,
+      );
+      // Same deadlock guard as the hero branch below: a double rejection
+      // must re-arm the player wait instead of leaving the battle with no
+      // timer scheduled (Cylon invisible-revive freeze, 2026-12-30).
+      if (!acted && !tutorialBattleAttack(session, account, battle, 'hero', clientId)) {
+        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'blessing-turn-rejected');
+      }
+      return;
+    }
+    if (nextAttacker === 'guard-expedition') {
+      battle.guardTurnQueue = (battle.guardTurnQueue || [])
+        .filter((index) => Number(battle.allyHp[index]) > 0);
+      const autoFightEnabled = Boolean(normalizeAutoFightMode(battle.autoFightMode) & AUTO_FIGHT);
+      if (autoFightEnabled) {
+        if (!autoGuardExpeditionAction(session, account, battle, clientId, 'guard-turn')) {
+          awaitGuardExpeditionAction(session, account, battle, clientId, 'guard-auto-fallback');
+        }
+      } else {
+        awaitGuardExpeditionAction(session, account, battle, clientId, 'guard-turn');
+      }
+      return;
+    }
+    if (nextAttacker === 'hero') {
+      const queuedSkillId = takeQueuedTutorialHeroSkill(battle);
+      const autoFightEnabled = Boolean(normalizeAutoFightMode(battle.autoFightMode) & AUTO_FIGHT);
+      if (!queuedSkillId && !autoFightEnabled) {
+        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'player-turn');
+        return;
+      }
+      battle.awaitingPlayerAction = false;
+      const acted = tutorialBattleAttack(
+        session, account, battle, 'hero', clientId, queuedSkillId,
+      );
+      // Both attempts rejected (e.g. every usable skill on cooldown): never
+      // leave the battle without a next step — re-arm the player wait so
+      // the idle timer fires the default attack. Returning here with no
+      // timer scheduled deadlocks the fight (Cylon invisible-revive
+      // freeze, 2026-12-30): no further order is ever built, so a queued
+      // Symbiosis revive announce is never sent and the client shows both
+      // twins dead while the server fights on with the revived twin.
+      if (!acted && !tutorialBattleAttack(session, account, battle, 'hero', clientId)) {
+        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'hero-turn-rejected');
+      }
+      return;
+    }
+    const acted = tutorialBattleAttack(session, account, battle, nextAttacker, clientId);
+    if (acted) return;
+
+    addEvent('tutorial-battle-scheduled-action-rejected', {
+      userId: Number(account && account.userId) || Number(session.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      campaignType: String(battle.campaignType || ''),
+      campaignId: Number(battle.campaignId) || 0,
+      wave: Math.max(0, Number(battle.spireCurrentWave) || 0),
+      attacker: String(nextAttacker || ''),
+      actionPending: Boolean(battle.actionPending),
+      paused: Boolean(battle.paused),
+      socketDestroyed: Boolean(session.socket && session.socket.destroyed),
+      guard: battle.guardActor ? {
+        livingId: Number(battle.guardActor.livingId) || 0,
+        hp: Number(battle.guardActor.hp) || 0,
+        defaultAttackSkillId: Number(battle.guardActor.defaultAttackSkillId) || 0,
+        skillIds: [...(battle.guardActor.skillIds || [])].map(Number),
+      } : null,
+      livingEnemyIds: (battle.enemyLivingIds || []).filter((_, index) =>
+        Number(battle.enemyHp && battle.enemyHp[index]) > 0),
+      livingEnemyHp: (battle.enemyHp || []).filter((hp) => Number(hp) > 0),
+    });
+
+    if (battle.state !== 'active' || battle.paused || session.socket.destroyed) return;
+
+    if (nextAttacker === 'guard') {
+      const basicSkillId = Number(battle.guardActor && battle.guardActor.defaultAttackSkillId) || 0;
+      if (basicSkillId > 0
+        && tutorialBattleAttack(session, account, battle, 'guard', clientId, basicSkillId)) {
+        addEvent('tutorial-battle-scheduled-action-recovered', {
+          userId: Number(account && account.userId) || Number(session.userId) || 0,
+          battleId: String(battle.battleId || ''),
+          failedAttacker: 'guard',
+          recovery: 'guard-basic-attack',
+          skillId: basicSkillId,
+        });
+        return;
+      }
+    }
+
+    const recoveryAttacker = nextAttacker === 'enemy' ? 'hero' : 'enemy';
+    if (recoveryAttacker === 'hero'
+      && !(normalizeAutoFightMode(battle.autoFightMode) & AUTO_FIGHT)) {
+      awaitTutorialBattleHeroAction(session, account, battle, clientId,
+        'scheduled-enemy-action-rejected');
+      return;
+    }
+    const recovered = tutorialBattleAttack(session, account, battle, recoveryAttacker, clientId);
+    addEvent('tutorial-battle-scheduled-action-recovery-result', {
+      userId: Number(account && account.userId) || Number(session.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      failedAttacker: String(nextAttacker || ''),
+      recoveryAttacker,
+      recovered: Boolean(recovered),
+    });
+  });
+  return true;
+}
+
 function tutorialBattleAttack(
   session, account, battle, attackerType, clientId, requestedSkillId = 0, requestedKind = 'skill',
   onActionAccepted = null,
@@ -28263,6 +28683,42 @@ function tutorialBattleAttack(
     ? enemyGuardAttackSkillId(attackerTemplate) : 0;
   const morphSkillId = 700001;
   const unMorphSkillId = 700002;
+  // Stun (AttackType 19, audit Fase 1): a stunned actor loses the turn —
+  // no skill pick, no rage, no HoT/DoT tick, no order. The turn still
+  // advances through advanceBattleToNextTurn, so neither side stalls:
+  // returning false here would make the timer's recovery fire the other
+  // side immediately (stunned enemy) or stall the fight in auto mode
+  // (stunned hero — the retry also returns false and no next timer is
+  // scheduled). The stun loses one turn here; when it expires it is
+  // pruned from the live statuses (the end-of-action prune is skipped
+  // by the early return, so the prune happens here).
+  const stunStatus = tutorialBattleActiveStatuses(battle, livingId, 19)[0] || null;
+  if (stunStatus) {
+    const stunExpired = consumeStunTurn(stunStatus);
+    if (stunExpired && Array.isArray(battle.activeSkillBuffers)) {
+      battle.activeSkillBuffers = battle.activeSkillBuffers
+        .filter((entry) => entry !== stunStatus);
+    }
+    // actionPending is set even though no order is sent: without it a
+    // second player tap before the next timer fires would run this path
+    // again and burn a second stun turn — the flag is the re-entrancy
+    // guard, cleared by the next timer fire like every other action.
+    battle.actionPending = true;
+    addEvent('tutorial-battle-stunned-turn-skipped', {
+      userId: Number(account.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      livingId: Number(livingId) || 0,
+      templateId: Number(stunStatus.templateId) || 0,
+      remainingTurns: Number(stunStatus.remainingTurns) || 0,
+      round: Math.max(0, Number(battle.round) || 0),
+    });
+    return advanceBattleToNextTurn(session, account, battle, clientId, {
+      sylphArenaBattle, sylphExpeditionBattle, isHero, isGuard, isSylph, isTroop,
+      sylphArenaAllyIndex, sylphArenaEnemyIndex, battleGuardActor,
+      guardOnlyBattle, isGuardAwakening, troopIndex, enemyIndex,
+      skill: null, unMorphSkillId,
+    });
+  }
   const equippedHeroRunes = isHero && !sylphPetDriver
     ? (Array.isArray(battle.heroRuneSkills)
       ? battle.heroRuneSkills : equippedHeroRuneSkills(account, heroRuneOptions()))
@@ -30713,359 +31169,12 @@ function tutorialBattleAttack(
     damageTargetCount: damageResults.length,
   });
 
-  const sylphArenaDefeat = sylphArenaBattle
-    ? battle.allyHp.every((hp) => hp <= 0)
-    : battle.heroHp <= 0
-      && battle.allyHp.every((hp) => hp <= 0)
-      && (!battle.sylphActor || Number(battle.sylphActor.hp) <= 0)
-      && (!battle.guardActor || Number(battle.guardActor.hp) <= 0);
-  if (battle.enemyHp.every((hp) => hp <= 0) || sylphArenaDefeat) {
-    // The bundled skill effects take about 2.3s to reach impact in the local
-    // client. Leave a fuller post-hit window for the knock-out animation to
-    // finish before the native result panel and victory cue arrive.
-    battle.finishing = true;
-    scheduleTutorialBattleTimer(
-      battle,
-      TUTORIAL_BATTLE_RESULT_DELAY_MS,
-      () => finishTutorialBattle(session, account, battle, clientId),
-    );
-    return true;
-  }
-
-  let nextAttacker;
-  if (sylphArenaBattle) {
-    if (isHero) {
-      battle.sylphArenaAllyTurnQueue = (battle.sylphArenaAllyTurnQueue || [])
-        .filter((index) => index !== sylphArenaAllyIndex && Number(battle.allyHp[index]) > 0);
-      if (battle.sylphArenaAllyTurnQueue.length) {
-        nextAttacker = 'hero';
-      } else {
-        battle.sylphArenaEnemyTurnQueue = (battle.sylphArenaEnemyTurnQueue || [])
-          .filter((index) => Number(battle.enemyHp[index]) > 0);
-        nextAttacker = battle.sylphArenaEnemyTurnQueue.length ? 'sylph-arena-enemy' : 'hero';
-      }
-    } else {
-      battle.sylphArenaEnemyTurnQueue = (battle.sylphArenaEnemyTurnQueue || [])
-        .filter((index) => index !== sylphArenaEnemyIndex && Number(battle.enemyHp[index]) > 0);
-      if (battle.sylphArenaEnemyTurnQueue.length) {
-        nextAttacker = 'sylph-arena-enemy';
-      } else {
-        battle.round += 1;
-        battle.sylphArenaAllyTurnQueue = (battle.allyHp || [])
-          .map((hp, index) => Number(hp) > 0 ? index : -1)
-          .filter((index) => index >= 0);
-        nextAttacker = battle.sylphArenaAllyTurnQueue.length ? 'hero' : 'sylph-arena-enemy';
-      }
-    }
-  } else if (isHero) {
-    const activeGuardSkillIds = Array.isArray(battle.guardSkillIds)
-      ? battle.guardSkillIds : [];
-    if (battleGuardActor && Number(battleGuardActor.hp) > 0
-      && (activeGuardSkillIds.length
-        || Number(battleGuardActor.defaultAttackSkillId) > 0)) {
-      battle.guardFollowupPending = battle.campaignType === 'guild-battle-pvp';
-      nextAttacker = 'guard';
-    } else if (battle.allyHp.some((hp) => hp > 0)) {
-      battle.allyTurnQueue = battle.allyHp
-        .map((hp, index) => (hp > 0 ? index : -1))
-        .filter((index) => index >= 0);
-      nextAttacker = battle.allyTurnQueue.length ? 'troop' : 'enemy';
-    } else {
-      battle.enemyTurnQueue = battle.enemyHp
-        .map((hp, index) => (hp > 0 ? index : -1))
-        .filter((index) => index >= 0);
-      nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'hero';
-    }
-  } else if (isGuard) {
-    if (guardOnlyBattle) {
-      if (isGuardAwakening && battle.guardAwakeningResumeAttacker) {
-        nextAttacker = battle.guardAwakeningResumeAttacker;
-        battle.guardAwakeningResumeAttacker = '';
-      } else {
-        battle.guardTurnQueue = (battle.guardTurnQueue || [])
-          .filter((index) => index !== Number(battle.guardActorIndex)
-            && Number(battle.allyHp[index]) > 0);
-        if (battle.guardTurnQueue.length) {
-          nextAttacker = 'guard-expedition';
-        } else {
-          battle.enemyTurnQueue = battle.enemyHp
-            .map((hp, index) => (hp > 0 ? index : -1))
-            .filter((index) => index >= 0);
-          nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'guard-expedition';
-        }
-      }
-    } else if (isGuardAwakening) {
-      nextAttacker = battle.guardAwakeningResumeAttacker || 'hero';
-      battle.guardAwakeningResumeAttacker = '';
-    } else if (battle.campaignType === 'guild-battle-pvp') {
-      nextAttacker = 'enemy';
-    } else if (battle.allyHp.some((hp) => hp > 0)) {
-      battle.allyTurnQueue = battle.allyHp
-        .map((hp, index) => (hp > 0 ? index : -1))
-        .filter((index) => index >= 0);
-      nextAttacker = battle.allyTurnQueue.length ? 'troop' : 'enemy';
-    } else {
-      battle.enemyTurnQueue = battle.enemyHp
-        .map((hp, index) => (hp > 0 ? index : -1))
-        .filter((index) => index >= 0);
-      nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'hero';
-    }
-  } else if (isSylph) {
-    const completedSylphActions = Math.max(0, Number(battle.sylphActionCount) || 0);
-    const interval = completedSylphActions % 2 === 0 ? 3 : 4;
-    battle.sylphActionCount = completedSylphActions + 1;
-    battle.sylphNextActionRound = Number(battle.round) + interval;
-    nextAttacker = battle.sylphResumeAttacker || 'enemy';
-    battle.sylphResumeAttacker = '';
-  } else if (isTroop) {
-    battle.allyTurnQueue = (battle.allyTurnQueue || [])
-      .filter((index) => index !== troopIndex && battle.allyHp[index] > 0);
-    if (battle.allyTurnQueue.length) {
-      nextAttacker = 'troop';
-    } else {
-      battle.enemyTurnQueue = battle.enemyHp
-        .map((hp, index) => (hp > 0 ? index : -1))
-        .filter((index) => index >= 0);
-      nextAttacker = battle.enemyTurnQueue.length ? 'enemy' : 'hero';
-    }
-  } else {
-    battle.enemyTurnQueue = (battle.enemyTurnQueue || [])
-      .filter((index) => index !== enemyIndex && battle.enemyHp[index] > 0);
-    if (battle.enemyTurnQueue.length) {
-      nextAttacker = 'enemy';
-    } else {
-      battle.round += 1;
-      if (guardOnlyBattle) {
-        battle.guardTurnQueue = battle.allyHp
-          .map((hp, index) => (hp > 0 ? index : -1))
-          .filter((index) => index >= 0);
-        nextAttacker = battle.guardTurnQueue.length ? 'guard-expedition' : 'enemy';
-      } else {
-        nextAttacker = 'hero';
-      }
-    }
-  }
-  const sylphActor = battle.sylphActor;
-  const sylphDue = sylphActor && Number(sylphActor.hp) > 0
-    && Number(sylphActor.livingId) > 0
-    && Number(battle.round) >= Math.max(0, Number(battle.sylphNextActionRound) || 0);
-  if (!isSylph && !sylphArenaBattle && !sylphExpeditionBattle && !guardOnlyBattle
-    && battle.campaignType !== 'guild-battle-pvp'
-    && nextAttacker === 'enemy' && sylphDue) {
-    battle.sylphResumeAttacker = nextAttacker;
-    nextAttacker = 'sylph';
-  }
-  battle.nextAttacker = nextAttacker;
-  const turnDelay = battle.campaignType === 'wilds'
-    ? WILDS_BATTLE_TURN_DELAY_MS
-    : sylphArenaBattle
-      ? Math.max(TUTORIAL_BATTLE_TURN_DELAY_MS,
-        Math.max(0, Number(skill.CastTime) || 0) + 300)
-      : TUTORIAL_BATTLE_TURN_DELAY_MS;
-  scheduleTutorialBattleTimer(battle, turnDelay, () => {
-    battle.actionPending = false;
-    if (battle.campaignType === 'sylph-arena') {
-      runSylphArenaScheduledTurn(session, account, battle, clientId);
-      return;
-    }
-    if (battle.sylphAutoUnmorphPending && battle.state === 'active') {
-      battle.sylphAutoUnmorphPending = false;
-      battle.awaitingPlayerAction = false;
-      const autoUnmorphed = tutorialBattleAttack(
-        session, account, battle, 'hero', clientId, unMorphSkillId,
-      );
-      if (autoUnmorphed) {
-        addEvent('tutorial-battle-sylph-auto-unmorphed', {
-          userId: Number(account.userId) || 0,
-          battleId: String(battle.battleId || ''),
-          nodeId: Number(battle.nodeId) || 0,
-          round: Math.max(0, Number(battle.round) || 0),
-          reason: 'awakening-energy-depleted',
-        });
-        return;
-      }
-      addEvent('tutorial-battle-sylph-auto-unmorph-failed', {
-        userId: Number(account.userId) || 0,
-        battleId: String(battle.battleId || ''),
-        nodeId: Number(battle.nodeId) || 0,
-        reason: 'native-unmorph-action-rejected',
-      });
-    }
-    const queuedGuardOrders = battle.queuedGuardExpeditionOrders || {};
-    const queuedGuardIndex = (battle.guardTurnQueue || []).find((index) =>
-      Number(battle.allyHp[index]) > 0
-      && Object.prototype.hasOwnProperty.call(queuedGuardOrders, String(index)));
-    if (queuedGuardIndex != null && battle.state === 'active') {
-      const queuedGuardOrder = queuedGuardOrders[String(queuedGuardIndex)];
-      delete queuedGuardOrders[String(queuedGuardIndex)];
-      const actor = setGuardActorForBattle(battle, Number(queuedGuardIndex));
-      if (actor && queuedGuardOrder) {
-        battle.awaitingPlayerAction = false;
-        const acted = tutorialBattleAttack(session, account, battle, 'guard', clientId,
-          Number(queuedGuardOrder.skillId), queuedGuardOrder.awakening ? 'guard-awakening' : 'skill');
-        if (acted) return;
-        addEvent('guard-arena-queued-skill-failed', {
-          userId: Number(account.userId) || 0,
-          battleId: String(battle.battleId || ''),
-          guardId: Number(actor.heroId) || 0,
-          skillId: Number(queuedGuardOrder.skillId) || 0,
-        });
-      }
-    }
-    const queuedGuardAwakeningSkillId = Number(battle.queuedGuardAwakeningSkillId) || 0;
-    if (queuedGuardAwakeningSkillId
-      && battle.state === 'active'
-      && battle.guardActor
-      && Number(battle.guardActor.hp) > 0
-      && Number(battle.guardActor.awaken) >= MAX_GUARD_AWAKEN) {
-      battle.queuedGuardAwakeningSkillId = 0;
-      battle.guardAwakeningResumeAttacker = nextAttacker;
-      battle.awaitingPlayerAction = false;
-      const acted = tutorialBattleAttack(
-        session, account, battle, 'guard', clientId,
-        queuedGuardAwakeningSkillId, 'guard-awakening',
-      );
-      if (acted) return;
-      battle.guardAwakeningResumeAttacker = '';
-      addEvent('guard-awakening-skill-queue-failed', {
-        userId: Number(account && account.userId) || Number(session.userId) || 0,
-        battleId: battle.battleId,
-        requestedSkillId: queuedGuardAwakeningSkillId,
-        resumeAttacker: nextAttacker,
-      });
-    }
-    if (battle.campaignType === 'guild-battle-pvp'
-      && nextAttacker !== 'hero' && nextAttacker !== 'guard') {
-      battle.awaitingPlayerAction = false;
-      battle.awaitingRemoteAction = true;
-      return;
-    }
-    if (battle.awaitingBlessingSkillInput && !isGuardOnlyBattle(battle)) {
-      const queuedSkillId = takeQueuedTutorialHeroSkill(battle);
-      const autoSkillId = battle.autoFightMode & AUTO_FIGHT
-        ? selectAutoFightSkill(
-          heroCombatSkillIdsForAccount(account),
-          battle.heroSp,
-          skillTemplates,
-          Number(playerTemplateForAccount(account)?.DefaultSkill) || 0,
-        )
-        : 0;
-      if (!queuedSkillId && !autoSkillId) {
-        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'blessing-skill-prompt');
-        addEvent('tutorial-battle-awaiting-blessing-skill', {
-          userId: account.userId,
-          battleId: battle.battleId,
-          nodeId: battle.nodeId,
-        });
-        return;
-      }
-      battle.awaitingPlayerAction = false;
-      battle.awaitingBlessingSkillInput = false;
-      const acted = tutorialBattleAttack(
-        session, account, battle, 'hero', clientId, queuedSkillId || autoSkillId,
-      );
-      // Same deadlock guard as the hero branch below: a double rejection
-      // must re-arm the player wait instead of leaving the battle with no
-      // timer scheduled (Cylon invisible-revive freeze, 2026-12-30).
-      if (!acted && !tutorialBattleAttack(session, account, battle, 'hero', clientId)) {
-        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'blessing-turn-rejected');
-      }
-      return;
-    }
-    if (nextAttacker === 'guard-expedition') {
-      battle.guardTurnQueue = (battle.guardTurnQueue || [])
-        .filter((index) => Number(battle.allyHp[index]) > 0);
-      const autoFightEnabled = Boolean(normalizeAutoFightMode(battle.autoFightMode) & AUTO_FIGHT);
-      if (autoFightEnabled) {
-        if (!autoGuardExpeditionAction(session, account, battle, clientId, 'guard-turn')) {
-          awaitGuardExpeditionAction(session, account, battle, clientId, 'guard-auto-fallback');
-        }
-      } else {
-        awaitGuardExpeditionAction(session, account, battle, clientId, 'guard-turn');
-      }
-      return;
-    }
-    if (nextAttacker === 'hero') {
-      const queuedSkillId = takeQueuedTutorialHeroSkill(battle);
-      const autoFightEnabled = Boolean(normalizeAutoFightMode(battle.autoFightMode) & AUTO_FIGHT);
-      if (!queuedSkillId && !autoFightEnabled) {
-        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'player-turn');
-        return;
-      }
-      battle.awaitingPlayerAction = false;
-      const acted = tutorialBattleAttack(
-        session, account, battle, 'hero', clientId, queuedSkillId,
-      );
-      // Both attempts rejected (e.g. every usable skill on cooldown): never
-      // leave the battle without a next step — re-arm the player wait so
-      // the idle timer fires the default attack. Returning here with no
-      // timer scheduled deadlocks the fight (Cylon invisible-revive
-      // freeze, 2026-12-30): no further order is ever built, so a queued
-      // Symbiosis revive announce is never sent and the client shows both
-      // twins dead while the server fights on with the revived twin.
-      if (!acted && !tutorialBattleAttack(session, account, battle, 'hero', clientId)) {
-        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'hero-turn-rejected');
-      }
-      return;
-    }
-    const acted = tutorialBattleAttack(session, account, battle, nextAttacker, clientId);
-    if (acted) return;
-
-    addEvent('tutorial-battle-scheduled-action-rejected', {
-      userId: Number(account && account.userId) || Number(session.userId) || 0,
-      battleId: String(battle.battleId || ''),
-      campaignType: String(battle.campaignType || ''),
-      campaignId: Number(battle.campaignId) || 0,
-      wave: Math.max(0, Number(battle.spireCurrentWave) || 0),
-      attacker: String(nextAttacker || ''),
-      actionPending: Boolean(battle.actionPending),
-      paused: Boolean(battle.paused),
-      socketDestroyed: Boolean(session.socket && session.socket.destroyed),
-      guard: battle.guardActor ? {
-        livingId: Number(battle.guardActor.livingId) || 0,
-        hp: Number(battle.guardActor.hp) || 0,
-        defaultAttackSkillId: Number(battle.guardActor.defaultAttackSkillId) || 0,
-        skillIds: [...(battle.guardActor.skillIds || [])].map(Number),
-      } : null,
-      livingEnemyIds: (battle.enemyLivingIds || []).filter((_, index) =>
-        Number(battle.enemyHp && battle.enemyHp[index]) > 0),
-      livingEnemyHp: (battle.enemyHp || []).filter((hp) => Number(hp) > 0),
-    });
-
-    if (battle.state !== 'active' || battle.paused || session.socket.destroyed) return;
-
-    if (nextAttacker === 'guard') {
-      const basicSkillId = Number(battle.guardActor && battle.guardActor.defaultAttackSkillId) || 0;
-      if (basicSkillId > 0
-        && tutorialBattleAttack(session, account, battle, 'guard', clientId, basicSkillId)) {
-        addEvent('tutorial-battle-scheduled-action-recovered', {
-          userId: Number(account && account.userId) || Number(session.userId) || 0,
-          battleId: String(battle.battleId || ''),
-          failedAttacker: 'guard',
-          recovery: 'guard-basic-attack',
-          skillId: basicSkillId,
-        });
-        return;
-      }
-    }
-
-    const recoveryAttacker = nextAttacker === 'enemy' ? 'hero' : 'enemy';
-    if (recoveryAttacker === 'hero'
-      && !(normalizeAutoFightMode(battle.autoFightMode) & AUTO_FIGHT)) {
-      awaitTutorialBattleHeroAction(session, account, battle, clientId,
-        'scheduled-enemy-action-rejected');
-      return;
-    }
-    const recovered = tutorialBattleAttack(session, account, battle, recoveryAttacker, clientId);
-    addEvent('tutorial-battle-scheduled-action-recovery-result', {
-      userId: Number(account && account.userId) || Number(session.userId) || 0,
-      battleId: String(battle.battleId || ''),
-      failedAttacker: String(nextAttacker || ''),
-      recoveryAttacker,
-      recovered: Boolean(recovered),
-    });
+  return advanceBattleToNextTurn(session, account, battle, clientId, {
+    sylphArenaBattle, sylphExpeditionBattle, isHero, isGuard, isSylph, isTroop,
+    sylphArenaAllyIndex, sylphArenaEnemyIndex, battleGuardActor,
+    guardOnlyBattle, isGuardAwakening, troopIndex, enemyIndex,
+    skill, unMorphSkillId,
   });
-  return true;
 }
 
 function isSylphAwakeningChallengeNode(node) {
