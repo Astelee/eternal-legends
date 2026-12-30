@@ -24150,8 +24150,16 @@ function finishTutorialBattle(session, account, battle, clientId) {
     const node = releaseContext && releaseContext.nodes
       .find((row) => Number(row.Id) === Number(battle.nodeId));
     let questProgressed = false;
-    if (battle.sylphAwakeningChallengeUsed && node
-      && isSylphAwakeningChallengeNode(node)) {
+    // A win in the challenge completes Sylph Awakening (quest 921) — the
+    // objective is "Win the challenge", and the win itself is what counts.
+    // Requiring the Sylph Awaken morph as well silently voided wins: the
+    // challenge forces attackModel 0, so auto-battle never morphs, and a
+    // strong hero one-shots the Nv. 40 Stranger (35,000 HP) with a normal
+    // skill before the morph button can be used. Dex won it several times
+    // on auto-battle (499K crit, one shot) and the quest never moved.
+    // Morphing is still available and useful, but it no longer gates the
+    // quest — a recorded win is a recorded win.
+    if (node && isSylphAwakeningChallengeNode(node)) {
       const questActive = currentQuestProgress(account).active
         .some((entry) => Number(entry.templateId) === 921);
       if (questActive) {
@@ -24175,13 +24183,9 @@ function finishTutorialBattle(session, account, battle, clientId) {
         leftFightingTime: 0,
       }, clientId);
     }
-    if (battle.sylphAwakeningChallengeUsed && !questProgressed) {
+    if (!questProgressed) {
       sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
         encodeMsg: 'Challenge won, but Sylph Awakening is no longer an active objective.',
-      }, clientId);
-    } else if (!battle.sylphAwakeningChallengeUsed) {
-      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-        encodeMsg: 'Use Sylph Awaken during the challenge, then win to complete Sylph Awakening.',
       }, clientId);
     }
     addEvent('sylph-awakening-challenge-finished', {
@@ -36466,11 +36470,24 @@ function reconcileSylphAwakeningChallengeCounter(account) {
   const counters = { ...(gameState.questCounters || {}) };
   const key = '921:1';
   const current = Math.max(0, Number(counters[key]) || 0);
-  const expected = gameState.sylphAwakeningChallengeWon ? 1 : 0;
-  if (current === expected) return false;
-  if (expected) counters[key] = 1;
-  else delete counters[key];
-  account.gameState = { ...gameState, questCounters: counters };
+  // A recorded win is a recorded win: the counter is the durable record of
+  // the victory, and the flag is derived from it. Never delete the counter
+  // because the flag is missing — that would un-complete a quest the player
+  // already won. Repair the flag from the counter instead.
+  const won = Boolean(gameState.sylphAwakeningChallengeWon) || current >= 1;
+  if (!won) return false;
+  let changed = false;
+  if (current < 1) {
+    counters[key] = 1;
+    changed = true;
+  }
+  if (!gameState.sylphAwakeningChallengeWon) changed = true;
+  if (!changed) return false;
+  account.gameState = {
+    ...gameState,
+    questCounters: counters,
+    sylphAwakeningChallengeWon: true,
+  };
   return true;
 }
 
