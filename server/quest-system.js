@@ -6,16 +6,16 @@ const LOCAL_MAINLINE_QUEST_IDS = [51, 52, 70, 80, 81, 82, 101, 120, 130,
   769, 946, 472, 764, 350, 380, 400, 410, 420, 502, 551, 6, 430, 440,
   581, 460, 470, 480, 621, 3, 623];
 // Side quests the city-tracker cleanup must never drop, even with no
-// progress yet: the Wilds "attack a city" quests. They are the only way a
-// lone player can use the bot city, and dropping them strands the player
-// with no way to re-accept them (the bulk gate only accepts the main quest).
+// progress yet: the Wilds gold-mine quests (100 "Ocupe uma Mina de Ouro"
+// and its sequel 411). Dropping them strands the player with no way to
+// re-accept them (the bulk gate only accepts the main quest).
 const PROTECTED_SIDE_QUEST_IDS = [100, 411];
-// The Wilds "attack a city" quests (100 "Pilhar uma Cidade Hostil" and its
+// The Wilds gold-mine quests (100 "Ocupe uma Mina de Ouro" and its
 // sequel 411) ship with NO prerequisite and NeedMinLevel 1, so they used
 // to appear in the tracker the moment the tutorial ended — next to
 // "Melhorar a Prefeitura", before the player even had troops. The correct
 // order is city (51), then "Preparação" (52: recruit 200 Lancers), and only
-// then the Wilds city attacks: the player must have a city AND Lancers
+// then the Wilds mine occupations: the player must have a city AND Lancers
 // first. Gate them behind quest 52 completed.
 const WILDS_CITY_QUEST_IDS = [100, 411];
 const WILDS_CITY_QUEST_PREREQUISITE_ID = 52;

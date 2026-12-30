@@ -39,8 +39,8 @@ const cloudCityNodes = loadTable('t_s_mapnode').filter((row) => Number(row.MapId
 test('after the tutorial the mainline is city, Preparação, then Worgs — never Hostil', () => {
   // The video reference (Teste90): Taurens Estúpidos → Melhorar a
   // Prefeitura (51) → Preparação (52, recruit 200 Lancers) → Eliminação
-  // de Worgs (70, the first campaign). Quest 100 "Pilhar uma Cidade
-  // Hostil" never appears anywhere in this flow.
+  // de Worgs (70, the first campaign). Quest 100 "Ocupe uma Mina de Ouro"
+  // never appears anywhere in this flow.
   assert.deepEqual(LOCAL_MAINLINE_QUEST_IDS.slice(0, 3), [51, 52, 70]);
   assert.equal(LOCAL_MAINLINE_QUEST_IDS.includes(100), false);
   assert.equal(LOCAL_MAINLINE_QUEST_IDS.includes(411), false);
@@ -564,13 +564,13 @@ test('Wilds city quests unlock only after Preparação (recruit the Lancers)', (
   assert.equal(isWildsCityQuestUnlocked({ active: [], completed: [45, 50, 51, 52] }), true);
 });
 
-test('a Wilds city win records quest type 8: quest 100 completes, 411 advances to 1/2', () => {
-  // The battle finish handler records condition type 8 on a Wilds win
-  // with battleType 4 — a Type 1 city attack, which is what attacking a
-  // bot player-city starts. One such win must complete quest 100
-  // ("Pilhar uma cidade", Para2 1) and leave its sequel 411 ("Pilhar
-  // cidades próximas duas vezes", Para2 2) at 1/2, so the second bot city
-  // finishes it.
+test('a Wilds city win no longer advances quests 100/411 — they are gold-mine quests now', () => {
+  // Quests 100/411 were changed (Dec 30, 2026, Diego's decision) from
+  // "attack a city" (condition type 8) to "occupy a gold mine"
+  // (condition type 7, the shipped mechanism of quests 60/282). A Wilds
+  // city win still records type 8 — for the remaining city-attack quest
+  // (765) — but it must NOT touch 100/411 anymore: those complete only
+  // by occupying gold mines (see quest-gold-mine-100.test.js).
   const account = {
     userId: 23,
     grade: 160,
@@ -586,14 +586,9 @@ test('a Wilds city win records quest type 8: quest 100 completes, 411 advances t
     },
   };
   assert.equal(evaluateQuestObjectives(account, 100, questConditions).complete, false);
-  assert.equal(recordQuestActionProgress(account, questConditions, [8]), true);
-  assert.equal(account.gameState.questCounters['100:1'], 1);
-  assert.equal(evaluateQuestObjectives(account, 100, questConditions).complete, true,
-    'one city win completes quest 100');
-  const afterFirstWin = evaluateQuestObjectives(account, 411, questConditions);
-  assert.equal(afterFirstWin.complete, false);
-  assert.equal(afterFirstWin.conditions[0], 1, 'quest 411 sits at 1/2 after one city win');
-  assert.equal(recordQuestActionProgress(account, questConditions, [8]), true);
-  assert.equal(evaluateQuestObjectives(account, 411, questConditions).complete, true,
-    'a second city win completes quest 411');
+  assert.equal(recordQuestActionProgress(account, questConditions, [8]), false);
+  assert.equal(account.gameState.questCounters['100:1'], undefined);
+  assert.equal(account.gameState.questCounters['411:1'], undefined);
+  assert.equal(evaluateQuestObjectives(account, 100, questConditions).complete, false);
+  assert.equal(evaluateQuestObjectives(account, 411, questConditions).complete, false);
 });

@@ -9381,14 +9381,14 @@ function ensureWorgQuest(account) {
 }
 
 function ensureWildsCityQuest(account) {
-  // Re-adds the "attack a city" quest (100) when the player has not
-  // completed it and does not have it active. The city-tracker cleanup
-  // used to drop it (it is not mainline and had no progress yet), which
-  // stranded the player: the bulk accept gate only re-accepts the main
-  // quest, so the dropped quest could never come back on its own. The
-  // cleanup now protects it, but accounts that already lost it need it
-  // restored once. Returns the templateId added, or 0.
-  // The Wilds city quests unlock only after "Preparação" (52: recruit the
+  // Re-adds the Wilds gold-mine quest (100 "Ocupe uma Mina de Ouro") when
+  // the player has not completed it and does not have it active. The
+  // city-tracker cleanup used to drop it (it is not mainline and had no
+  // progress yet), which stranded the player: the bulk accept gate only
+  // re-accepts the main quest, so the dropped quest could never come back
+  // on its own. The cleanup now protects it, but accounts that already
+  // lost it need it restored once. Returns the templateId added, or 0.
+  // The Wilds mine quests unlock only after "Preparação" (52: recruit the
   // Lancers). Before that the player has a city but no troops yet, and the
   // quest must not appear in the tracker next to "Melhorar a Prefeitura".
   if (!account || !(account.gameState && account.gameState.tutorialCompletedAt)) return 0;
