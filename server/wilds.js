@@ -845,9 +845,14 @@ function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
     const userId = Number(player && (player.userId ?? player.user_id)) || 0;
     const position = playerCastles.get(userId);
     // Keep the requesting player's own castle available to the HUD's Castle
-    // shortcut even when the current viewport is elsewhere. Other player
-    // castles — including the bot player-cities — remain viewport-filtered.
-    if (!position || (userId !== accountId
+    // shortcut even when the current viewport is elsewhere. The bot
+    // player-cities (quest 100/411 targets) are always sent too: the client
+    // only requests the grids of the current viewport, so a bot outside it
+    // never reaches the map and the quest can never be started (reported
+    // Dec 29: Karfa did not appear on the map). Other real player castles
+    // remain viewport-filtered.
+    const alwaysInclude = userId === accountId || BOT_PLAYER_CITY_IDS.includes(userId);
+    if (!position || (!alwaysInclude
       && !wantedGrids.has(worldGridKey(position.posX, position.posY)))) continue;
     const record = wildsPlayerCastleRecord(player, position, numericMapId);
     if (record) response.baseCastle.push(record);

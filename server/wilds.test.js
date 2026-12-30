@@ -46,7 +46,9 @@ test('Wilds cities stay visible below the level-15 gate, but mines and mobs do n
   assert.deepEqual(response.wildLand, []);
   assert.deepEqual(
     response.baseCastle.map((entry) => Number(entry.id)).sort((a, b) => a - b),
-    [101, 102],
+    // The bot player-cities are always sent, even below the gate: quest 100
+    // is available from level 1, so a low-level player must see them.
+    [101, 102, 1_000_900_001, 1_000_900_002],
   );
   assert.equal(response.reqGrid, '15_8,16_16');
 });
@@ -80,11 +82,14 @@ test('map-5 grid requests return static entities at their resolved collision-saf
     mapRows,
     positionRows,
   });
-  assert.deepEqual(response.baseCastle.map(({ id, posX, posY }) => ({ id, posX, posY })), [
+  // The bot player-cities are always sent (quest 100/411 targets), so the
+  // grid response carries them alongside the static city of this grid.
+  const staticCastles = response.baseCastle.filter((entry) => Number(entry.id) < 1_000_000_000);
+  assert.deepEqual(staticCastles.map(({ id, posX, posY }) => ({ id, posX, posY })), [
     { id: 101, posX: castlePosition.posX, posY: castlePosition.posY },
   ]);
   assert.equal(response.wildLand.some(({ id }) => id === 101), false);
-  for (const entity of [...response.wildLand, ...response.baseCastle]) {
+  for (const entity of [...response.wildLand, ...staticCastles]) {
     assert.equal(worldGridKey(entity.posX, entity.posY), grid);
   }
 });
@@ -369,6 +374,48 @@ test('bot player-cities are served as attackable player castles near the Town', 
   }
   assert.notDeepEqual(positions.get(bots[0].userId), positions.get(bots[1].userId),
     'the two bot player-cities must not share a cell');
+});
+
+test('bot player-cities are always in the grid response, even outside the requested viewport', () => {
+  // Dec 29: Diego opened the Wilds map and Karfa was not there. The client
+  // only requests the grids of the current viewport, and the bots were
+  // viewport-filtered like any other player castle — so a bot outside the
+  // viewport never reached the map and quest 100 could never be started.
+  // The bots are now always sent (like the requester's own castle); a real
+  // player castle outside the viewport still stays out.
+  const accounts = [
+    { userId: 23, nickName: 'Dex', grade: 160, gameState: {} },
+    { userId: 202, nickName: 'Other player', grade: 80, gameState: {} },
+  ];
+  const castleAccounts = [...accounts, ...wildsBotPlayerAccounts(accounts)];
+  const positions = wildsPlayerCastlePositions({
+    mapId: WILDS_MAP_ID, mapRows, positionRows, accounts: castleAccounts,
+  });
+  const town = wildsCastlePositions({ mapId: WILDS_MAP_ID, mapRows, positionRows }).get(101);
+  assert.ok(town, 'the Town must resolve to pick a viewport grid');
+  const townGrid = worldGridKey(town.posX, town.posY);
+  for (const userId of [900001, 900002, 202]) {
+    const position = positions.get(userId);
+    assert.ok(position, `user ${userId} must have a placed castle cell`);
+    assert.notEqual(worldGridKey(position.posX, position.posY), townGrid,
+      `user ${userId} must sit outside the requested Town grid for this test`);
+  }
+  const response = buildWildsGridResponse({
+    mapId: WILDS_MAP_ID,
+    reqGrid: townGrid,
+    grade: WILDS_UNLOCK_GRADE,
+    mapRows,
+    positionRows,
+    accounts,
+    account: accounts[0],
+  });
+  const byOwner = new Map(response.baseCastle.map((entry) => [Number(entry.occupyPlayerId), entry]));
+  for (const botId of BOT_PLAYER_CITY_IDS) {
+    assert.ok(byOwner.has(botId), `bot player-city ${botId} must be served even outside the viewport`);
+  }
+  assert.ok(byOwner.has(23), 'the requester keeps its own castle shortcut');
+  assert.equal(byOwner.has(202), false,
+    'a real player castle outside the viewport still stays out');
 });
 
 test('static bot cities 105/106 stay dispute cities: occupyPlayerId 0, untouched', () => {
