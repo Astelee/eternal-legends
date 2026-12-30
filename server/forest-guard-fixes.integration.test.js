@@ -624,9 +624,21 @@ test('Forest fix: guard in front tanks, takes mitigated varying damage (Archer, 
       `PrepareOver must send the Victory calcType 3 (saw: ${summary.fight.resultRaw.calcTypes.join(',')})`);
     assert.ok(summary.fight.reportDelayMs >= 800,
       `BattleReportMsg must trail PrepareOver by ~1200ms (gap ${summary.fight.reportDelayMs}ms)`);
-    // A with-gains run pays loot.
-    assert.ok(summary.fight.reportBaseItems.length > 0,
-      'a with-gains run must pay loot in the BattleReportMsg');
+    // A with-gains run pays XP for the small-mob kill — but no loot and
+    // no chest (Diego, 2026-12-30): the Forest road mobs have no
+    // configured battle drop, so they pay XP only. The old assertion
+    // ("must pay loot") encoded the catalog-shard fallback that
+    // manufactured the empty "Itens" chest. Same as the Traseira test
+    // below — the MP split duplicated this tail and only one copy had
+    // been updated.
+    assert.deepEqual(summary.fight.reportBaseItems, [],
+      'a with-gains small-mob kill must carry no loot in the BattleReportMsg (XP only, no chest)');
+    assert.ok(summary.fight.reportGpBonus > 0,
+      `a with-gains small-mob kill must still pay XP (gpBonus ${summary.fight.reportGpBonus})`);
+    assert.equal(summary.fight.reportSignId, '',
+      'no loot means no chest claim (signId must be empty)');
+    assert.equal(summary.fight.reportPosX, 0,
+      'no loot means no map-chest position (posX must be 0)');
     console.error(`[elemental-forest] FIX-CHECK victory=${summary.fight.victory} orders=${summary.fight.orders}`);
   } finally {
     client.disconnect();
