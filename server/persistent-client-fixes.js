@@ -16,20 +16,25 @@ const { patchTalentRootInitClientBundle42 } = require('./talent-root-init-client
 
 // Reapply user-facing fixes to the upstream bundle on every request. Keep the
 // chain centralized so a newly supported release cannot omit these behaviors.
+// Single mutable binding: each patch result is an 11 MB string, and keeping
+// every intermediate in its own const holds them all alive until return
+// (same OOM as the bundle chains in server/index.js — see there).
 function applyPersistentClientFixes(source, protocol) {
-  const withBagSaleRule = patchBagSaleClientBundle(String(source));
-  const withQuestExpiry = patchQuestExpiryClientBundle(withBagSaleRule);
+  let bundleText = String(source);
+  bundleText = patchBagSaleClientBundle(bundleText);
+  bundleText = patchQuestExpiryClientBundle(bundleText);
   if (protocol === '4.2') {
-    const withOriginRelicVisibility = patchOriginRelicVisibility(withQuestExpiry);
-    const withEnchantLuckStone = patchEnchantLuckStoneClientBundle42(withOriginRelicVisibility);
-    const withBlitzButton = patchCampaignBlitzButtonClientBundle42(withEnchantLuckStone);
-    const withMopupSetPage = patchMopupSetPageClientBundle(withBlitzButton);
-    const withBagGemSocket = patchBagGemSocketClientBundle42(withMopupSetPage);
-    const withTalentDiag = patchTalentDiagClientBundle42(withBagGemSocket);
-    const withTalentRootInit = patchTalentRootInitClientBundle42(withTalentDiag);
-    return patchArcaneFeastRecipePreview(patchBattleProtectionClientBundle42(withTalentRootInit));
+    bundleText = patchOriginRelicVisibility(bundleText);
+    bundleText = patchEnchantLuckStoneClientBundle42(bundleText);
+    bundleText = patchCampaignBlitzButtonClientBundle42(bundleText);
+    bundleText = patchMopupSetPageClientBundle(bundleText);
+    bundleText = patchBagGemSocketClientBundle42(bundleText);
+    bundleText = patchTalentDiagClientBundle42(bundleText);
+    bundleText = patchTalentRootInitClientBundle42(bundleText);
+    bundleText = patchBattleProtectionClientBundle42(bundleText);
+    return patchArcaneFeastRecipePreview(bundleText);
   }
-  if (protocol === 'legacy') return patchBattleProtectionClientBundle(withQuestExpiry);
+  if (protocol === 'legacy') return patchBattleProtectionClientBundle(bundleText);
   throw new Error(`Unsupported client protocol for persistent fixes: ${protocol}`);
 }
 

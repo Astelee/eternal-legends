@@ -34,6 +34,16 @@
 #     pública por serviço). No docker-compose, as 5 portas são publicadas.
 set -u
 
+# Limite do heap do Node (Railway, 512 MB): o rebuild frio do bundle do
+# cliente (11 MB, ~20 patches) alocava ~1,1 GB de pico e o OOM-killer do
+# container matava o processo, que entrava em crash-loop (dez/2026). Com o
+# limite, o V8 coleta durante o rebuild em vez de crescer sem parar.
+# 384 MB: o servidor precisa de ~263 MB só para subir, e o rebuild com a
+# cadeia de patches em um único binding cabe no limite (testado
+# localmente). Sem limite, o processo cresce até o OOM do container; com
+# 256 MB, nem sobe (é o crash de dez/2026 do entrypoint com o cap de 256).
+export NODE_OPTIONS="--max-old-space-size=384"
+
 APP_DIR="/app"
 SERVER_DIR="$APP_DIR/server"
 DATA_DIR="$SERVER_DIR/data"

@@ -10729,13 +10729,22 @@ function serveStatic(req, res, url) {
           const mapUiPatchPath = require.resolve('./map-ui-startup-patch');
           delete require.cache[mapUiPatchPath];
           const { patchMapUiButtonBundle } = require(mapUiPatchPath);
-          const mainInfoReadyBundle = patchRareWeaponConfigStartupBundle(source.toString('utf8'));
-          const configReadyBundle = patchOriginRelicConfigStartupBundle(mainInfoReadyBundle);
-          const mapReadyBundle = patchMapUiButtonBundle(configReadyBundle);
+          // One mutable binding for the whole chain: every intermediate is
+          // a separate 11 MB string/buffer, and keeping each in its own
+          // const holds ~20 of them alive until this callback returns
+          // (~400 MB live heap, 1.1 GB peak RSS). On Railway (512 MB) the
+          // cold rebuild then OOM-kills the process and the service
+          // crash-loops. Reassigning a single binding releases each
+          // intermediate as soon as the next patch consumes it, so only
+          // ~2 copies are live at a time.
+          let bundleText = source.toString('utf8');
+          bundleText = patchRareWeaponConfigStartupBundle(bundleText);
+          bundleText = patchOriginRelicConfigStartupBundle(bundleText);
+          bundleText = patchMapUiButtonBundle(bundleText);
           const fashionPatchPath = require.resolve('./fashion-client-patch');
           delete require.cache[fashionPatchPath];
           const { patchFashionClientBundle } = require(fashionPatchPath);
-          const fashionReadyBundle = patchFashionClientBundle(mapReadyBundle);
+          bundleText = patchFashionClientBundle(bundleText);
           const gameBoxPatchPath = require.resolve('./game-box-schedule-client-patch');
           delete require.cache[gameBoxPatchPath];
           const { patchGameBoxScheduleBundle } = require(gameBoxPatchPath);
@@ -10757,37 +10766,31 @@ function serveStatic(req, res, url) {
           const coreStatPatchPath = require.resolve('./core-stat-derived-client-patch');
           delete require.cache[coreStatPatchPath];
           const { patchCoreStatDerivedClientBundle } = require(coreStatPatchPath);
-          const gameBoxAndLogoBundle = patchChannelLogoutClientBundle(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
-            patchGameBoxScheduleBundle(fashionReadyBundle),
+          bundleText = patchChannelLogoutClientBundle(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
+            patchGameBoxScheduleBundle(bundleText),
           ))));
-          const roomSelectionBundle = patchCampaignRoomSelectionClientBundle(gameBoxAndLogoBundle);
-          const patched = Buffer.from(patchCoreStatDerivedClientBundle(roomSelectionBundle));
+          bundleText = patchCampaignRoomSelectionClientBundle(bundleText);
+          bundleText = patchCoreStatDerivedClientBundle(bundleText);
           const farmPanelPatchPath = require.resolve('./farm-panel-client-patch');
           delete require.cache[farmPanelPatchPath];
           const { patchFarmPanelClientBundle } = require(farmPanelPatchPath);
-          const farmReadyBundle = Buffer.from(patchFarmPanelClientBundle(patched.toString('utf8')));
+          bundleText = patchFarmPanelClientBundle(bundleText);
           const skinClientPatchPath = require.resolve('./skin-client-patch');
           delete require.cache[skinClientPatchPath];
           const { patchSkinClientBundle } = require(skinClientPatchPath);
-          const skinReadyBundle = Buffer.from(patchSkinClientBundle(farmReadyBundle.toString('utf8')));
+          bundleText = patchSkinClientBundle(bundleText);
           const hotEventsTabPatchPath = require.resolve('./hot-events-tab-client-patch');
           delete require.cache[hotEventsTabPatchPath];
           const { patchHotEventsTabRefreshBundle } = require(hotEventsTabPatchPath);
-          const hotEventsReadyBundle = Buffer.from(
-            patchHotEventsTabRefreshBundle(skinReadyBundle.toString('utf8')),
-          );
+          bundleText = patchHotEventsTabRefreshBundle(bundleText);
           const consoleEnglishPatchPath = require.resolve('./client-console-english-patch');
           delete require.cache[consoleEnglishPatchPath];
           const { patchClientConsoleEnglish } = require(consoleEnglishPatchPath);
-          const consoleReadyBundle = Buffer.from(
-            patchClientConsoleEnglish(hotEventsReadyBundle.toString('utf8')),
-          );
+          bundleText = patchClientConsoleEnglish(bundleText);
           const persistentFixesPath = require.resolve('./persistent-client-fixes');
           delete require.cache[persistentFixesPath];
           const { applyPersistentClientFixes } = require(persistentFixesPath);
-          const persistentBundle = Buffer.from(applyPersistentClientFixes(
-            consoleReadyBundle.toString('utf8'), '4.2',
-          ));
+          bundleText = applyPersistentClientFixes(bundleText, '4.2');
           const multiplayerBlitzClientPatchPath = require.resolve('./multiplayer-campaign-blitz-client-patch');
           delete require.cache[multiplayerBlitzClientPatchPath];
           const { patchMultiplayerCampaignBlitzClientBundle } = require(multiplayerBlitzClientPatchPath);
@@ -10800,9 +10803,11 @@ function serveStatic(req, res, url) {
           const warfieldClientPatchPath = require.resolve('./warfield-client-patch');
           delete require.cache[warfieldClientPatchPath];
           const { patchWarfieldClientBundle } = require(warfieldClientPatchPath);
-          const activeBundle = Buffer.from(patchWarfieldClientBundle(patchAutoFightClientBundle(patchMountSpeedClientBundle(
-            patchMultiplayerCampaignBlitzClientBundle(persistentBundle.toString('utf8')),
-          ))));
+          bundleText = patchMultiplayerCampaignBlitzClientBundle(bundleText);
+          bundleText = patchMountSpeedClientBundle(bundleText);
+          bundleText = patchAutoFightClientBundle(bundleText);
+          bundleText = patchWarfieldClientBundle(bundleText);
+          const activeBundle = Buffer.from(bundleText);
           setCachedPatchedBundle(pathname, bundleFingerprint, activeBundle);
           headers['Content-Length'] = activeBundle.length;
           res.writeHead(200, headers);
@@ -10928,50 +10933,50 @@ function serveStatic(req, res, url) {
           const channelLogoutPatchPath = require.resolve('./channel-logout-client-patch');
           delete require.cache[channelLogoutPatchPath];
           const { patchChannelLogoutClientBundle } = require(channelLogoutPatchPath);
-          const localClient = patchAutoEnterClientBundle(patchTutorialClientBundle(source.toString('utf8')));
-          const rechargeClient = patchFirstRechargeClientBundle(localClient);
-          const campaignClient = patchMopupSetPageClientBundle(patchCampaignBlitzClientBundle(rechargeClient));
-          const staminaClient = patchStaminaBulkClientBundle(campaignClient);
-          const fashionClient = patchFashionClientBundle(staminaClient);
-          const mapUiClient = patchMapUiStartupBundle(fashionClient);
-          const homeEntryClient = patchHomeEntryClientBundle(mapUiClient);
-          const chestConfirmationClient = patchCampaignChestConfirmationClientBundle(homeEntryClient);
-          const campaignRoomSelectionClient = patchCampaignRoomSelectionClientBundle(chestConfirmationClient);
-          const protectionClient = patchRemotePetSkillClientBundle(
-            patchBattleProtectionClientBundle(
-              patchMazeContinueClientBundle(
-                patchGuardRosterClientBundle(
-                  patchGuardAwakeningClientBundle(
-                    patchEnchantLuckStoneClientBundle(
-                      patchClientConsoleEnglish(
-                        patchGuildBattleClientBundle(
-                          patchLoginDispatchRecoveryBundle(campaignRoomSelectionClient),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-          const realmAndPlanClient = patchBlacksmithPlanTabsBundle(
-            patchRealmEffectClientBundle(protectionClient),
-          );
-          const tattooClient = patchTattooClientBundle(realmAndPlanClient);
-          const achievementClient = patchAchievementClientBundle(tattooClient, achievementRows);
-          const bagJobClient = patchBagJobCompatibilityClientBundle(achievementClient);
+          // Same single-binding rule as the 4.2 chain above: one 11 MB
+          // intermediate per const would hold ~25 of them alive until
+          // this callback returns and OOM the 512 MB container.
+          let bundleText = source.toString('utf8');
+          bundleText = patchTutorialClientBundle(bundleText);
+          bundleText = patchAutoEnterClientBundle(bundleText);
+          bundleText = patchFirstRechargeClientBundle(bundleText);
+          bundleText = patchCampaignBlitzClientBundle(bundleText);
+          bundleText = patchMopupSetPageClientBundle(bundleText);
+          bundleText = patchStaminaBulkClientBundle(bundleText);
+          bundleText = patchFashionClientBundle(bundleText);
+          bundleText = patchMapUiStartupBundle(bundleText);
+          bundleText = patchHomeEntryClientBundle(bundleText);
+          bundleText = patchCampaignChestConfirmationClientBundle(bundleText);
+          bundleText = patchCampaignRoomSelectionClientBundle(bundleText);
+          bundleText = patchLoginDispatchRecoveryBundle(bundleText);
+          bundleText = patchGuildBattleClientBundle(bundleText);
+          bundleText = patchClientConsoleEnglish(bundleText);
+          bundleText = patchEnchantLuckStoneClientBundle(bundleText);
+          bundleText = patchGuardAwakeningClientBundle(bundleText);
+          bundleText = patchGuardRosterClientBundle(bundleText);
+          bundleText = patchMazeContinueClientBundle(bundleText);
+          bundleText = patchBattleProtectionClientBundle(bundleText);
+          bundleText = patchRemotePetSkillClientBundle(bundleText);
+          bundleText = patchRealmEffectClientBundle(bundleText);
+          bundleText = patchBlacksmithPlanTabsBundle(bundleText);
+          bundleText = patchTattooClientBundle(bundleText);
+          bundleText = patchAchievementClientBundle(bundleText, achievementRows);
+          bundleText = patchBagJobCompatibilityClientBundle(bundleText);
           const persistentFixesPath = require.resolve('./persistent-client-fixes');
           delete require.cache[persistentFixesPath];
           const { applyPersistentClientFixes } = require(persistentFixesPath);
-          const persistentFixClient = applyPersistentClientFixes(bagJobClient, 'legacy');
-          const bagRenderClient = patchBagRenderClientBundle(persistentFixClient);
-          const lostTowerClient = patchLostTowerClientBundle(bagRenderClient);
-          const multiplayerBlitzClient = patchWarfieldClientBundle(patchAutoFightClientBundle(patchMountSpeedClientBundle(
-            patchMultiplayerCampaignBlitzClientBundle(lostTowerClient),
-          )));
-          patched = Buffer.from(patchChannelLogoutClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
-            patchGuardArenaClientBundle(multiplayerBlitzClient),
-          ))));
+          bundleText = applyPersistentClientFixes(bundleText, 'legacy');
+          bundleText = patchBagRenderClientBundle(bundleText);
+          bundleText = patchLostTowerClientBundle(bundleText);
+          bundleText = patchMultiplayerCampaignBlitzClientBundle(bundleText);
+          bundleText = patchMountSpeedClientBundle(bundleText);
+          bundleText = patchAutoFightClientBundle(bundleText);
+          bundleText = patchWarfieldClientBundle(bundleText);
+          bundleText = patchGuardArenaClientBundle(bundleText);
+          bundleText = patchLoginLogoClientBundle(bundleText);
+          bundleText = patchSwitchAccountClientBundle(bundleText);
+          bundleText = patchChannelLogoutClientBundle(bundleText);
+          patched = Buffer.from(bundleText);
         }
         catch (patchError) {
           console.error('Could not apply the local tutorial handoff patch:', patchError.message);
