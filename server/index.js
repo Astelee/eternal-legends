@@ -1526,7 +1526,8 @@ const RELEASE_CAMPAIGN_CHEST_PROMPT_RETRY_MS = 15_000;
 // Without the grace, every relog deletes the room (owner) or drops the
 // member from the roster, and the login recovery abandons the run — the
 // player is thrown out of the multiplayer with the progress already won.
-const CAMPAIGN_ROOM_RECONNECT_GRACE_MS = 120_000;
+const CAMPAIGN_ROOM_RECONNECT_GRACE_MS = Math.max(0,
+  Math.floor(Number(process.env.WARTUNE_ROOM_RECONNECT_GRACE_MS) || 120_000));
 const pendingCampaignRoomReconnects = new Map();
 let localCampaignRoomSequence = Date.now() & 0x7fffffff;
 // Parties are scoped to connected game sessions so disconnects cannot leave
@@ -6552,13 +6553,74 @@ async function restoreLocalGuildBattleSession(session, account, clientId = 0) {
   return { restored: true, unavailable: false, reason: 'active-participant-restored' };
 }
 
+// The release campaign backing a state-4 scene report. A live multiplayer
+// room's campaign is authoritative; otherwise the single active run (solo)
+// identifies the scene. Several active runs with no live room are
+// ambiguous — those stay on the orphan path.
+function liveReleaseCampaignIdForSceneRestore(session, account) {
+  if (!account) return 0;
+  const liveRoomCampaignIds = liveCampaignRoomCampaignIdsForUser(account.userId);
+  if (liveRoomCampaignIds.length === 1) return Number(liveRoomCampaignIds[0]) || 0;
+  if (liveRoomCampaignIds.length > 1) return 0;
+  const runs = (account.gameState && account.gameState.releaseCampaignRuns) || {};
+  const active = Object.entries(runs)
+    .filter(([, campaign]) => campaign && campaign.activeRun
+      && String(campaign.activeRun.status) === 'active')
+    .map(([campaignId]) => Number(campaignId))
+    .filter((campaignId) => Number.isInteger(campaignId) && campaignId > 0);
+  return active.length === 1 ? Number(active[0]) : 0;
+}
+
+// Resume the live release-campaign scene a reconnecting client just
+// restored locally (5035 state 4 on a fresh session). Returns true when
+// the scene was resumed; false leaves the caller to the orphan path.
+function resumeLiveReleaseCampaignScene(session, account, clientId = 0) {
+  if (!session || !account || session.socket.destroyed) return false;
+  const campaignId = liveReleaseCampaignIdForSceneRestore(session, account);
+  if (!campaignId) return false;
+  // enterReleaseCampaign resumes an active run (cleared nodes, attempt and
+  // position kept, no stamina charged again) and re-sends the map scene,
+  // which also restores this session's campaign flags for later map actions.
+  if (!enterReleaseCampaign(session, account, campaignId, clientId)) return false;
+  addEvent('release-campaign-scene-restored-after-reconnect', {
+    userId: Number(account.userId) || 0,
+    campaignId,
+    mapId: Number(session.localTutorialMapId) || 0,
+  });
+  return true;
+}
+
 function recoverOrphanedCampaignScene(session, account, clientId = 0) {
   if (!session || !account || session.socket.destroyed) return false;
-  const recovery = recoverInterruptedCampaignSession(account.gameState || {});
+  // A live multiplayer room's run must survive this cleanup exactly as it
+  // survives the gateway-login recovery: abandoning it here would throw
+  // the player out of the multiplayer they were in, with the progress
+  // they had already won.
+  const liveRoomCampaignIds = liveCampaignRoomCampaignIdsForUser(account.userId);
+  const recovery = recoverInterruptedCampaignSession(account.gameState || {}, {
+    preserveReleaseCampaignIds: liveRoomCampaignIds,
+  });
   if (recovery.changed) {
     account.gameState = recovery.gameState;
     saveAccount(account);
     session.account = account;
+  }
+  // When a live room still backs the scene it is not orphaned: finishing
+  // it with 134 would send the client to the room screen in the middle of
+  // a live run. Leave the scene alone — the 5035 handler resumes it, and
+  // the player can re-enter the room normally.
+  const hasLiveRoomRun = liveRoomCampaignIds.some((campaignId) => {
+    const run = releaseCampaignState(account.gameState || {}, campaignId).activeRun;
+    return run && String(run.status) === 'active';
+  });
+  if (hasLiveRoomRun) {
+    addEvent('orphaned-campaign-scene-kept-live-room', {
+      userId: account.userId,
+      campaignIds: liveRoomCampaignIds,
+      removedMapIds: recovery.removedMapIds,
+      abandonedCampaigns: recovery.abandonedCampaigns,
+    });
+    return false;
   }
   // The bundled client can restore its last campaign scene locally after
   // refresh without sending C_CAMPAIGN_ENTER. Finish that orphaned scene
@@ -18246,6 +18308,21 @@ function scheduleCampaignRoomDisconnectTeardown(session) {
     pendingCampaignRoomReconnects.delete(userId);
     const currentRoom = localCampaignRooms.get(roomId);
     if (!currentRoom) return;
+    // The old socket is reaped after the relog, so the disconnect that
+    // scheduled this teardown can fire while the player is already back
+    // on a new session (the relog could not re-attach while the old socket
+    // still looked alive). Never delete a room out from under a live
+    // session: re-attach the live session to the room instead.
+    const liveSession = activeGameSessionForUser(userId);
+    if (liveSession) {
+      reattachCampaignRoomSession(liveSession, userId);
+      addEvent('campaign-room-disconnect-teardown-skipped-live-session', {
+        userId,
+        roomId,
+        campaignId: Number(currentRoom.campaignId) || 0,
+      });
+      return;
+    }
     if (Number(currentRoom.ownerUserId) !== userId) {
       removeRoomRosterMember(currentRoom, userId);
       if (currentRoom.memberSessions instanceof Map) {
@@ -56868,6 +56945,15 @@ function handleGamePacket(session, packet) {
           restoreGuildBattleBeforeCampaignCleanup(session, account, packet.clientId);
           return;
         }
+        // A state-4 report on a fresh session is also how the client comes
+        // back after a reconnect: it restores its map scene locally and
+        // reports it, while the server-side campaign flags live only on the
+        // dead session. When a live room or an active release run backs
+        // this scene, resume it instead of finishing it as an orphan —
+        // finishing sends 134, which the client turns into a return to the
+        // multiplayer room screen in the middle of a live run (Diego's
+        // report, 2026-12-30), and the orphan cleanup would abandon the run.
+        if (resumeLiveReleaseCampaignScene(session, account, packet.clientId)) return;
         recoverOrphanedCampaignScene(session, account, packet.clientId);
         return;
       }
