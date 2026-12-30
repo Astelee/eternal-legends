@@ -161,6 +161,35 @@ function startingGuardAwaken({ gameState, runGuardAwaken, accumulates = false, m
   return Math.max(run, stored);
 }
 
+// Pet (Sylph) rage (Diego's report, 2026-12-30, ~17:49): the pet's fury
+// never accumulated from one fight to the next inside one multiplayer
+// run. Unlike the guard, the pet had NO persistence at all —
+// tutorialBattlePayload never put an `sp` on the pet entry, so
+// sylphActor.sp read `Number(pet.sp) || 0` = 0 at the start of EVERY
+// fight, and finishTutorialBattle never saved it anywhere. The pet's
+// rage persists exactly like the guard's rage: across the fights of one
+// multiplayer run (session.localReleaseCampaign.sylphRage) and, in
+// accumulating battles, in gameState.sylphRage. Cap is the same 100 as
+// the guard's (the pet's rage updates clamp to MAX_TUTORIAL_RAGE in
+// tutorialBattleAttack). There is no initial-rage source for the pet,
+// so without a carried value it starts at 0.
+function persistedSylphRage(gameState, maxRage = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(gameState && gameState.sylphRage) || 0)));
+}
+
+function clampSylphRage(value, maxRage = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
+}
+
+function startingSylphRage({ gameState, runSylphRage, accumulates = false, maxRage = MAX_TUTORIAL_RAGE } = {}) {
+  const max = Math.max(0, Math.floor(Number(maxRage) || 0));
+  const run = Math.max(0, Math.min(max, Math.floor(Number(runSylphRage) || 0)));
+  const stored = accumulates ? persistedSylphRage(gameState, max) : 0;
+  return Math.max(run, stored);
+}
+
 // Rage (fury / Awakening energy) accumulation policy — Diego's rule
 // (2026-12-30, corrected): the hero starts every battle at its initial
 // rage (the fashion "Initial Rage +N", or the highest value across its
@@ -216,6 +245,9 @@ module.exports = {
   persistedGuardAwaken,
   clampGuardAwaken,
   startingGuardAwaken,
+  persistedSylphRage,
+  clampSylphRage,
+  startingSylphRage,
   isRageAccumulatingCampaignType,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,

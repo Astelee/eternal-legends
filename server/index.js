@@ -585,6 +585,8 @@ const {
   persistedGuardAwaken,
   clampGuardAwaken,
   startingGuardAwaken,
+  clampSylphRage,
+  startingSylphRage,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
@@ -21591,6 +21593,17 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
           || (Number(leftSkill.TemplateId) - Number(rightSkill.TemplateId));
       }).at(-1) || 0).filter((skillId, index, list) => skillId > 0 && list.indexOf(skillId) === index)
     : [];
+  // The pet's per-action rage gain (Diego, 2026-12-30 ~17:49): its basic
+  // attack (the UseWay-3 skill among the default skills) carries Cost 0
+  // in the data, so the same formula as the guard's ragePerAction
+  // (default attack Cost, 5 when the data carries none) yields 5.
+  const activeBattleSylphDefaultAttack = activeBattleSylphSkills
+    ? (activeBattleSylphSkills.defaultSkills || [])
+      .map((id) => skillTemplates.get(Number(id)))
+      .find((skill) => Number(skill && skill.UseWay) === 3) || null
+    : null;
+  const activeBattleSylphRagePerAction = activeBattleSylphDefaultAttack
+    ? Math.max(1, Number(activeBattleSylphDefaultAttack.Cost) || 5) : 0;
   const sylphExpeditionPositions = new Map((Array.isArray(options.sylphExpeditionFormation)
     ? options.sylphExpeditionFormation : []).map((entry) => [
     Number(entry && entry.petId) || 0,
@@ -21810,7 +21823,14 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       : selectSupportPosition(occupiedAllySupportPositions,
         hasSavedTroopFormation && preferredHeroRow ? preferredHeroRow : backSupportPositions);
     if (position) occupiedAllySupportPositions.add(position);
-    return guardBattlePayloadFor(account, guard, position);
+    // Guard starting rage / EX meter: callers that carry a value over
+    // from the previous fight of the same run (startReleaseCampaignBattle)
+    // pass it in options — without it the payload hard-codes 0 and the
+    // multiplayer (worg) path never sees the run-persisted values, even
+    // though finishTutorialBattle saves them (Diego, 2026-12-30 ~17:49).
+    return guardBattlePayloadFor(account, guard, position,
+      Math.max(0, Math.floor(Number(options.startingGuardRage) || 0)),
+      Math.max(0, Math.floor(Number(options.startingGuardAwaken) || 0)));
   }).filter(Boolean);
   const opponentGuardPayload = guardArenaBattle
     ? (Array.isArray(options.guardArenaOpponent && options.guardArenaOpponent.guards)
@@ -22251,6 +22271,20 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       maxHp: activeBattleSylphInfo.maxHp,
       initHp: activeBattleSylphInfo.maxHp,
       hp: activeBattleSylphInfo.maxHp,
+      // Pet rage (Diego, 2026-12-30 ~17:49): the pet entry never carried
+      // an `sp`, so sylphActor.sp was 0 at the start of EVERY fight.
+      // Callers that carry the pet's rage over from the previous fight of
+      // the same run pass it in options.startingSylphRage; without a
+      // carried value the pet starts at 0 (it has no initial-rage source).
+      sp: Math.max(0, Math.min(MAX_TUTORIAL_RAGE,
+        Math.floor(Number(options.startingSylphRage) || 0))),
+      // Pet rage gain (same report): the pet's skills all carry Cost 0
+      // in the data, so updateTutorialRage on its own actions could
+      // never move its bar — there was nothing to carry into the next
+      // fight even with persistence. Like the guard, the pet gains its
+      // ragePerAction on every own action: its basic attack's Cost, or
+      // 5 when the data carries none (same fallback as the guard).
+      ragePerAction: activeBattleSylphRagePerAction,
       phyAttack: activeBattleSylphPhysicalAttack,
       magAttack: activeBattleSylphMagicAttack,
       skillId: activeBattleSylphSkills.defaultSkills,
@@ -24654,6 +24688,15 @@ function finishTutorialBattle(session, account, battle, clientId) {
   // gameState.guardAwaken (accumulating battles only).
   const guardAwakenAtEnd = battle.guardActor
     ? clampGuardAwaken(battle.guardActor.awaken) : 0;
+  // Pet rage (Diego, 2026-12-30 ~17:49): the pet's fury was never saved
+  // anywhere, so the next fight of the same multiplayer run always
+  // started it at 0. It persists in the same two places as the guard's
+  // rage: session.localReleaseCampaign.sylphRage (one multiplayer run)
+  // and gameState.sylphRage (accumulating battles only). Sylph-arena /
+  // expedition battles have no sylphActor — their pets are Hero-role
+  // actors with their own sp — so there is nothing to save there.
+  const sylphRageAtEnd = battle.sylphActor
+    ? clampSylphRage(battle.sylphActor.sp) : 0;
   // Guard rage (Diego's Forest report, 2026-12-30, problem 2): the
   // guard's bar zeroed at the start of EVERY fight, even inside one
   // multiplayer run. It now persists in two places, mirroring the hero:
@@ -24664,6 +24707,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
   if (session.localReleaseCampaign) {
     session.localReleaseCampaign.guardRage = guardRageAtEnd;
     session.localReleaseCampaign.guardAwaken = guardAwakenAtEnd;
+    session.localReleaseCampaign.sylphRage = sylphRageAtEnd;
   }
   account.gameState = {
     ...(account.gameState || {}),
@@ -24672,6 +24716,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
       : 0,
     guardRage: guardRageAccumulates ? guardRageAtEnd : 0,
     guardAwaken: guardRageAccumulates ? guardAwakenAtEnd : 0,
+    sylphRage: guardRageAccumulates ? sylphRageAtEnd : 0,
   };
   saveAccount(account);
   battle.awaitingBlessingSkillInput = false;
@@ -28410,7 +28455,21 @@ function tutorialBattleAttack(
         return { rage: next, spAdded: next - current, canUse: true };
       })()
       : isSylph
-        ? updateTutorialRage(regularSylphDriver.sp, skill, MAX_TUTORIAL_RAGE)
+        ? (() => {
+          const base = updateTutorialRage(regularSylphDriver.sp, skill, MAX_TUTORIAL_RAGE);
+          // The pet's skills all carry Cost 0 in the data, so the Cost
+          // term above could never move its bar — the pet's rage never
+          // filled inside a fight, so there was nothing to carry into
+          // the next one (Diego, 2026-12-30 ~17:49). Like the guard, the
+          // pet gains its ragePerAction on every own action.
+          const gain = Math.max(0, Number(regularSylphDriver.ragePerAction) || 0);
+          const next = Math.min(MAX_TUTORIAL_RAGE, base.rage + gain);
+          return {
+            ...base,
+            rage: next,
+            spAdded: next - Math.max(0, Number(regularSylphDriver.sp) || 0),
+          };
+        })()
       : isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver
         // Enemy rage (audit, 2026-12-30): regular enemies used to have no
         // rage at all ({ rage: 0 }), so a registered active with a negative
@@ -30862,7 +30921,23 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
       nodeId: Number(node.Id),
     });
   }
-  const payload = tutorialBattlePayload(account, node, battleId, campaignType, options);
+  const payload = tutorialBattlePayload(account, node, battleId, campaignType,
+    {
+      ...options,
+      // Pet rage (Diego, 2026-12-30 ~17:49): seed the pet's bar from the
+      // rage it carried over — the run-persisted value (same multiplayer
+      // run) or, in accumulating battles, the stored value — instead of
+      // always starting at 0. The guard is re-seeded below by its own
+      // rebuild, so only the pet rides on the payload options here.
+      startingSylphRage: startingSylphRage({
+        gameState: account.gameState,
+        runSylphRage: session.localReleaseCampaign
+          && session.localReleaseCampaign.sylphRage,
+        accumulates: rageAccumulatesInBattle(campaignType,
+          Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId)
+            || Number(node && node.CampaignId) || 0),
+      }),
+    });
   if (!payload) return false;
   if (sylphArenaBattle && !configureSylphArenaBattlePayload(payload, account,
     options.sylphArenaOpponent, options.sylphArenaFormation)) return false;
@@ -31126,6 +31201,7 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
           phyAttack: Number(pet.phyAttack) || 0,
           magAttack: Number(pet.magAttack) || 0,
           sp: Math.max(0, Number(pet.sp) || 0),
+          ragePerAction: Math.max(0, Number(pet.ragePerAction) || 0),
           skillIds: Array.isArray(pet.skillId) ? [...pet.skillId] : [],
           activeSkillIds: Array.isArray(pet.skillId) ? [...pet.skillId] : [],
           learnedSkillIds: Array.isArray(pet.changeSkillId) ? [...pet.changeSkillId] : [],
@@ -32333,6 +32409,33 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
     battleCapity: Math.max(1, Number(captureOptions.battleCapity)
       || Number(context.campaign && context.campaign.Capacity) || 1),
     ...captureOptions,
+    // Pet rage + guard rage / EX meter (Diego, 2026-12-30 ~17:49): the
+    // multiplayer (worg) path builds its battle from this payload via
+    // createWorgBattleState, which copies the guard's sp/upaniValue and
+    // the pet's sp verbatim — it never ran the startTutorialBattle
+    // re-seed that the 7894a32 / 611e8bb fixes live in, so both meters
+    // always started at 0 in multiplayer even though
+    // finishTutorialBattle saved them on the run. Seed them here from
+    // the run-persisted values (same multiplayer run) or, in
+    // accumulating battles, the stored values.
+    startingSylphRage: startingSylphRage({
+      gameState: account.gameState,
+      runSylphRage: session.localReleaseCampaign
+        && session.localReleaseCampaign.sylphRage,
+      accumulates: rageAccumulatesInBattle('release-campaign', Number(context.campaignId)),
+    }),
+    startingGuardRage: startingGuardRage({
+      gameState: account.gameState,
+      runGuardRage: session.localReleaseCampaign
+        && session.localReleaseCampaign.guardRage,
+      accumulates: rageAccumulatesInBattle('release-campaign', Number(context.campaignId)),
+    }),
+    startingGuardAwaken: startingGuardAwaken({
+      gameState: account.gameState,
+      runGuardAwaken: session.localReleaseCampaign
+        && session.localReleaseCampaign.guardAwaken,
+      accumulates: rageAccumulatesInBattle('release-campaign', Number(context.campaignId)),
+    }),
     ...(spireBattle ? { battleType: 25, mapTempId: context.mapId, currentWave: 1, needAnimation: true } : {}),
     ...(kingTowerDefenders.length
       ? {

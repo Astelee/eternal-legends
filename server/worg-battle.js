@@ -73,6 +73,7 @@ function createWorgBattleState({ battleId, node, payload } = {}) {
       phyAttack: Number(localSylph.phyAttack) || 0,
       magAttack: Number(localSylph.magAttack) || 0,
       sp: Math.max(0, Number(localSylph.sp) || 0),
+      ragePerAction: Math.max(0, Number(localSylph.ragePerAction) || 0),
       skillIds: Array.isArray(localSylph.skillId) ? [...localSylph.skillId] : [],
       activeSkillIds: Array.isArray(localSylph.skillId) ? [...localSylph.skillId] : [],
       learnedSkillIds: Array.isArray(localSylph.changeSkillId) ? [...localSylph.changeSkillId] : [],

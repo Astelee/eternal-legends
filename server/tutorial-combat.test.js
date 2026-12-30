@@ -20,6 +20,9 @@ const {
   persistedGuardAwaken,
   clampGuardAwaken,
   startingGuardAwaken,
+  persistedSylphRage,
+  clampSylphRage,
+  startingSylphRage,
   isRageAccumulatingCampaignType,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
@@ -165,6 +168,31 @@ test('guard EX meter carries across the fights of one multiplayer run (Diego For
   assert.equal(persistedGuardAwaken({ guardAwaken: 63 }), 63);
   assert.equal(persistedGuardAwaken({}), 0);
   assert.equal(persistedGuardAwaken({ guardAwaken: 101 }), 100);
+});
+
+test('pet (Sylph) rage carries across the fights of one multiplayer run (Diego report 2026-12-30 ~17:49)', () => {
+  // The pet had NO persistence at all: the payload never carried an sp
+  // for it and nothing ever saved it, so sylphActor.sp was 0 at the start
+  // of every fight. It persists exactly like the guard's rage: the
+  // run-persisted value (same multiplayer run) and, in accumulating
+  // battles, the stored value seed the next fight.
+  assert.equal(startingSylphRage({}), 0, 'no carry-over: starts at 0');
+  assert.equal(startingSylphRage({ runSylphRage: 60 }), 60,
+    'the run-persisted rage seeds the next fight of the same run');
+  assert.equal(startingSylphRage({ gameState: { sylphRage: 45 }, accumulates: true }), 45,
+    'in accumulating battles the stored rage seeds the next fight');
+  assert.equal(startingSylphRage({ gameState: { sylphRage: 45 }, accumulates: false }), 0,
+    'outside accumulating battles the stored rage does NOT leak into the next fight');
+  assert.equal(startingSylphRage({ runSylphRage: 20, gameState: { sylphRage: 45 }, accumulates: true }), 45,
+    'the bigger of the run and stored values wins');
+  assert.equal(startingSylphRage({ runSylphRage: 150 }), 100, 'carry-over is capped at the 100 rage maximum');
+  assert.equal(startingSylphRage({ runSylphRage: -5 }), 0, 'a negative run value reads as 0');
+  assert.equal(clampSylphRage(37), 37);
+  assert.equal(clampSylphRage(250), 100);
+  assert.equal(clampSylphRage(-20), 0);
+  assert.equal(persistedSylphRage({ sylphRage: 63 }), 63);
+  assert.equal(persistedSylphRage({}), 0);
+  assert.equal(persistedSylphRage({ sylphRage: 101 }), 100);
 });
 
 test('max rage is the base 100 plus the initial-rage bonus (Diego rule 2026-12-30, corrected)', () => {

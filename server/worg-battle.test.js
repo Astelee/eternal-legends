@@ -54,6 +54,60 @@ test('Worg battle builder rejects empty or malformed encounter payloads', () => 
   assert.equal(resolveCampaignEnemyTemplate({ enemyTemplateIds: [0] }, 0, new Map(), []), null);
 });
 
+test('Worg battle state carries the pet rage and guard rage / EX meter from the payload (Diego report 2026-12-30 ~17:49)', () => {
+  // The multiplayer path builds its battle from the payload via
+  // createWorgBattleState, which copies the pet's sp and the guard's
+  // sp/upaniValue verbatim: the run-persisted values seeded into the
+  // payload by startReleaseCampaignBattle must reach the live battle
+  // actors, or the second fight of a run starts both meters at 0 even
+  // though finishTutorialBattle saved them.
+  const payload = {
+    soldiers: [{ livingId: 3, tempId: 77, side: 2, pos: 1, hp: 120, maxHp: 120 }],
+    heros: [{ livingId: 1, tempId: 1, side: 1, hp: 270, maxHp: 270 }],
+    pets: [{
+      heroId: 1, livingId: 0x10000001, tempId: 101101, side: 1, pos: 4,
+      hp: 5000, maxHp: 5000, sp: 60, ragePerAction: 5, skillId: [701000],
+    }],
+    guards: [{
+      heroId: 4, livingId: 0x20000004, tempId: 4, side: 1, pos: 5,
+      hp: 9000, maxHp: 9000, sp: 40, spMax: 100, ragePerAction: 5,
+      upaniValue: 70, awakenPerAction: 10, awakeningSkillId: 901,
+      skillId: [801001, 901],
+    }],
+    allyArmyCounts: [],
+    enemyTemplateKinds: ['pawn'],
+    enemyArmyCounts: [1],
+  };
+  const state = createWorgBattleState({
+    battleId: 'worg-rage-test',
+    node: { Id: 102109, HeroGP: 240 },
+    payload,
+  });
+  assert.equal(state.sylphActor.sp, 60, 'pet rage carried from the payload, not zeroed');
+  assert.equal(state.sylphActor.ragePerAction, 5, 'pet per-action rage gain carried from the payload');
+  assert.equal(state.guardActor.sp, 40, 'guard rage carried from the payload, not zeroed');
+  assert.equal(state.guardActor.awaken, 70, 'guard EX meter carried from the payload, not zeroed');
+  assert.equal(state.guardActor.spMax, 100);
+  assert.equal(state.guardActor.awakenPerAction, 10);
+
+  const fresh = createWorgBattleState({
+    battleId: 'worg-rage-fresh',
+    node: { Id: 102109, HeroGP: 240 },
+    payload: {
+      soldiers: [{ livingId: 3, tempId: 77, side: 2, pos: 1, hp: 120, maxHp: 120 }],
+      heros: [{ livingId: 1, tempId: 1, side: 1, hp: 270, maxHp: 270 }],
+      pets: [{ heroId: 1, livingId: 0x10000001, tempId: 101101, side: 1, pos: 4, hp: 5000, maxHp: 5000, skillId: [701000] }],
+      guards: [{ heroId: 4, livingId: 0x20000004, tempId: 4, side: 1, pos: 5, hp: 9000, maxHp: 9000, skillId: [801001] }],
+      allyArmyCounts: [],
+      enemyTemplateKinds: ['pawn'],
+      enemyArmyCounts: [1],
+    },
+  });
+  assert.equal(fresh.sylphActor.sp, 0, 'no carried pet rage: starts at 0');
+  assert.equal(fresh.guardActor.sp, 0, 'no carried guard rage: starts at 0');
+  assert.equal(fresh.guardActor.awaken, 0, 'no carried EX meter: starts at 0');
+});
+
 test('Worg battle state seeds passive skill statuses (Cosmos included) into the live battle', () => {
   const payload = {
     soldiers: [{ livingId: 3, tempId: 77, side: 2, pos: 1, hp: 120, maxHp: 120 }],
