@@ -306,14 +306,16 @@ test('equipped Cosmos stats and DefaultSkills reach the battle hero', {
       `sublimation flat Defence reaches combat stats (got ${hero.phyDefence})`);
     assert.ok(Number(hero.maxHp) >= 5000,
       `sublimation flat Live reaches combat stats (got ${hero.maxHp})`);
-    // Every equipped Cosmos DefaultSkill is a buffer on the hero:
-    // 80702 crit rate, 80902 block rate, 80603 heal on attack,
-    // 80202 damage +%, 80502 crit disabled.
+    // Every equipped Cosmos DefaultSkill applies its VALUE to the hero
+    // (proven by the stat assertions above) but is NOT a buffer on the
+    // hero anymore: Cosmos passives are passive attributes, not active
+    // buffs — Diego's Cosmos report (2026-12-30) says they must stay
+    // hidden during battle (the 9633077 fix had made them visible).
     const bufferIds = (hero.buffers || [])
       .map((entry) => Number(entry.bufferId ?? entry.templateId));
     for (const expected of [80702, 80902, 80603, 80202, 80502]) {
-      assert.ok(bufferIds.includes(expected),
-        `Cosmos DefaultSkill ${expected} is a hero battle buffer (got ${bufferIds.join(',')})`);
+      assert.ok(!bufferIds.includes(expected),
+        `Cosmos DefaultSkill ${expected} must NOT be a hero battle buffer (got ${bufferIds.join(',')})`);
     }
   } finally {
     await session.cleanup(session.socket);

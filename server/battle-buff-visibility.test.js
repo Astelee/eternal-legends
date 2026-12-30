@@ -162,7 +162,8 @@ test('sync skips permanent statuses and statuses never sent to the client', () =
   const battle = {
     round: 3,
     activeSkillBuffers: [
-      // Cosmos DefaultSkill: permanent, shown once in BattlePrepareMsg.
+      // A permanent status (e.g. a monster passive aura): permanent, so
+      // the sync never refreshes it.
       { ...runeStatus(), templateId: 80702, expiresRound: Number.MAX_SAFE_INTEGER, clientBufferId: 80702 },
       // A server-only status (e.g. a talent rage marker): no client
       // buffer was ever sent for it.

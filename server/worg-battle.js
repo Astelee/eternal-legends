@@ -124,6 +124,8 @@ function createWorgBattleState({ battleId, node, payload } = {}) {
       ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
     activeSkillShields: Array.isArray(payload._passiveSkillShields)
       ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
+    procPassives: Array.isArray(payload._passiveSkillProcs)
+      ? payload._passiveSkillProcs.map((proc) => ({ ...proc })) : [],
     sylphOnActPassives: Array.isArray(payload._sylphOnActPassives)
       ? payload._sylphOnActPassives.map((trigger) => ({ ...trigger })) : [],
     heroGp: Number(node.HeroGP) || 0,

@@ -647,6 +647,10 @@ const {
   nextClientBufferId,
 } = require('./battle-buff-visibility');
 const {
+  applyBattleProcPassives,
+  classifyPassiveProc,
+} = require('./battle-proc-passives');
+const {
   shouldRecordUnhandledPacket,
   unhandledPacketSummary,
 } = require('./protocol-observability');
@@ -17227,6 +17231,7 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   const clientBuffers = [];
   const activeStatuses = [];
   const activeShields = [];
+  const procPassives = [];
   const seen = new Set();
   // 305 is intentionally omitted from passive state: the live battle loop
   // needs an originating strike to calculate its per-tick value.
@@ -17269,6 +17274,18 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       // effect and no icon — sending them would show a buff that does
       // nothing.
       if (!supportedAttackTypes.has(attackType)) continue;
+      // Chance-based procs (talent skills like Perspicácia 20251) are NOT
+      // permanent auras: they roll on their trigger and last ValidCount
+      // turns. They get no status and no client buffer here — the battle
+      // loop rolls them (applyBattleProcPassives) and the temporary status
+      // is created only when the roll hits. Without this, Perspicácia
+      // sat on the hero himself as a permanent AT20 -30% status (Dex
+      // dealt 30% less damage all the time) with a red "DANO -30%" icon.
+      const proc = classifyPassiveProc({ skill, template, hasSkillTrigger: Boolean(trigger) });
+      if (proc) {
+        procPassives.push({ ownerLivingId: source, ...proc });
+        continue;
+      }
       // Buff-bar visibility (see battle-buff-visibility.js): the client
       // only lists buffers with currentTurn > 0, and deletes any buffer
       // with countWay == 0 at the next turn refresh. The old curTurn: -1
@@ -17278,25 +17295,37 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       // (expiresRound MAX_SAFE_INTEGER), so the remaining-turn display is
       // the 99-turn sentinel — the client never counts down, so it reads
       // as "always on".
+      //
+      // Cosmos DefaultSkills (skillMeta present) are passive ATTRIBUTES,
+      // not active buffs: their statuses still apply (the flat/percent
+      // values ride in the fight), but they get NO client buffer — the
+      // 9633077 fix made them visible with curTurn 99 and the player saw
+      // six Cosmos icons on his buff bar with wrong values (the client
+      // renders value x level and the prepare buffers carried level 1, so
+      // a 30% heal showed as 3% and a +20% crit rate as +2%). Runes,
+      // talent auras and monster passives (no skillMeta) still get their
+      // buffer.
       const countWay = clientBufferCountWay(template);
-      clientBuffers.push({
-        bufferId: templateId,
-        templateId,
-        sourceId: source,
-        targetId: source,
-        curTurn: PERMANENT_BUFF_TURNS,
-        execFrame: 0,
-        seeType: 1,
-        exeWay: Number(template.AttackWay) || 1,
-        pressedNum: Math.max(1, Number(template.PressCount) || 1),
-        damage: [],
-        maxTurn: -1,
-        unSkillIds: [],
-        isPermanent: true,
-        curRound: countWay,
-        maxRound: countWay,
-        level: 1,
-      });
+      if (!meta) {
+        clientBuffers.push({
+          bufferId: templateId,
+          templateId,
+          sourceId: source,
+          targetId: source,
+          curTurn: PERMANENT_BUFF_TURNS,
+          execFrame: 0,
+          seeType: 1,
+          exeWay: Number(template.AttackWay) || 1,
+          pressedNum: Math.max(1, Number(template.PressCount) || 1),
+          damage: [],
+          maxTurn: -1,
+          unSkillIds: [],
+          isPermanent: true,
+          curRound: countWay,
+          maxRound: countWay,
+          level: 1,
+        });
+      }
       if (attackType === 34) {
         const shieldHp = Math.floor(Math.max(0, Number(maxHp) || 0)
           * Math.max(0, Number(template.ValuePercent) || 0) / 100);
@@ -17360,7 +17389,7 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       activeStatuses.push(status);
     }
   }
-  return { clientBuffers, activeStatuses, activeShields };
+  return { clientBuffers, activeStatuses, activeShields, procPassives };
 }
 
 function equippedStarStatBonuses(account) {
@@ -17384,7 +17413,9 @@ function equippedStarStatBonuses(account) {
 
     // SublimationSkill bonuses (see sublimationSkillBonuses in
     // star-system.js): grades 11-20 keep the flat part from the level-10
-    // row scaled by grade, plus the current row's percent part.
+    // row scaled by grade ONLY when the current grade's rows have no flat
+    // row of their own — the real data's 11-20 rows already carry the
+    // correctly-scaled flat value, so restoring it again would double it.
     const sublimation = sublimationSkillBonuses(
       template, grade, fashionSkillPropertyRowsById);
     for (const key of Object.keys(sublimation.flatStats)) {
@@ -21944,6 +21975,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   };
   const passiveSkillStatuses = [];
   const passiveSkillShields = [];
+  const passiveSkillProcs = [];
   const seedPassiveRole = (role, includeClientBuffers = true) => {
     if (!role || !Array.isArray(role.skillId)) return;
     // Equipped Cosmos (Astral) DefaultSkills are passive combat effects of
@@ -21969,6 +22001,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     if (includeClientBuffers) role.buffers = effects.clientBuffers;
     passiveSkillStatuses.push(...effects.activeStatuses);
     passiveSkillShields.push(...effects.activeShields);
+    passiveSkillProcs.push(...(effects.procPassives || []));
   };
   for (const role of payload.heros || []) seedPassiveRole(role);
   for (const role of payload.guards || []) seedPassiveRole(role);
@@ -22009,6 +22042,14 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   }
   Object.defineProperty(payload, '_passiveSkillStatuses', {
     value: passiveSkillStatuses,
+    enumerable: false,
+  });
+  // Chance-based talent procs (Perspicácia 20251, ...): rolled by the
+  // battle loop after each strike, not seeded as permanent statuses.
+  // Non-enumerable like _passiveSkillStatuses: runtime combat state, not
+  // BattlePrepareMsg.
+  Object.defineProperty(payload, '_passiveSkillProcs', {
+    value: passiveSkillProcs,
     enumerable: false,
   });
   // "On act" pet passives (Tensão Instável 722201, ...), resolved once
@@ -27848,10 +27889,19 @@ function tutorialBattleAttack(
       // AttackType 20 is the original "damage +X%" passive (Crueldade
       // Cosmos 80201/80202 and other damage buffs); AttackType 32 (Vontade
       // Destrutiva 80501/80502) carries the same damage bonus on a buffer
-      // whose other half disables crits, so both are summed here.
+      // whose other half disables crits, so both are summed here. A
+      // status counts when it is ON the attacker (targetId) as well as
+      // when it comes FROM the attacker (sourceId): a damage debuff on
+      // the attacker — e.g. the Perspicácia 20251 proc, source = the
+      // hero who cast it, target = this attacker — must reduce the
+      // attacker's damage, and a buff a teammate cast on the attacker
+      // must raise it. Before this fix only sourceId was read, so every
+      // AT20 debuff on an enemy was silently ignored (the hero's own
+      // Perspicácia, wrongly permanent on himself, was the only AT20
+      // that ever "worked" — against the hero himself).
       percentModifier += activeBuffers.filter((entry) =>
         (Number(entry.attackType) === 20 || Number(entry.attackType) === 32)
-        && Number(entry.sourceId) === livingId)
+        && (Number(entry.sourceId) === livingId || Number(entry.targetId) === livingId))
         .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
     } else {
       percentModifier += activeBuffers.filter((entry) => Number(entry.attackType) === 14
@@ -28165,6 +28215,33 @@ function tutorialBattleAttack(
     healResult.order = damageResults.length;
     damageResults.push(healResult);
   }
+  // Chance-based combat passives (talent procs): Perspicácia 20251
+  // (Archer, on attack: 10% to cut the target's damage by 30% for 3
+  // turns), Coração Raivoso 10251 (Warrior, when attacked), Coração
+  // Elemental 30251 (Mage, on attack), Mestre Tático 12151 (Warrior, on
+  // block) and the like. They used to be seeded as permanent self-auras
+  // (Perspicácia sat on the hero as a permanent -30% damage status with
+  // a red "DANO -30%" icon); now they only exist for ValidCount turns
+  // after the roll hits, on the right target — the debuff shows on the
+  // enemy's bar, where the other player can see it and dispel it.
+  // Placed after the skill-buffer resolution and the star triggers so the
+  // proc buffers do not leak into sylphBufferTargets and the heal
+  // results ride in the same AttackOrderMsg as the strike.
+  const procTargetId = Number(damageResults.find((result) => result.isHarmful
+    && Number(result.damageValue) > 0)?.livingId) || 0;
+  const procOutcome = applyBattleProcPassives(battle, {
+    actorId: livingId,
+    targetId: procTargetId,
+    actorDealtDamage: procTargetId > 0,
+    targetWasAttacked: procTargetId > 0,
+    targetBlocked: procTargetId > 0 && damageResults.some((result) => result.isParry
+      && Number(result.livingId) === procTargetId),
+  });
+  for (const healResult of procOutcome.healResults) {
+    healResult.order = damageResults.length;
+    damageResults.push(healResult);
+  }
+  buffers.push(...procOutcome.buffers);
   for (const event of starTrigger.events) {
     addEvent('tutorial-battle-star-trigger', {
       userId: Number(account.userId) || 0,
@@ -29266,6 +29343,8 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
       ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
     activeSkillShields: Array.isArray(payload._passiveSkillShields)
       ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
+    procPassives: Array.isArray(payload._passiveSkillProcs)
+      ? payload._passiveSkillProcs.map((proc) => ({ ...proc })) : [],
     sylphOnActPassives: Array.isArray(payload._sylphOnActPassives)
       ? payload._sylphOnActPassives.map((trigger) => ({ ...trigger })) : [],
     heroGp: Number(node.HeroGP) || 0,

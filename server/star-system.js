@@ -617,14 +617,27 @@ function sublimationSkillBonuses(template, grade, skillPropertyRowsById) {
       addStat(target, key, row[key]);
     }
   }
-  // Levels 11-20 have no flat row of their own: restore the flat part from
-  // the level-10 row scaled by grade (540 x 11/10 = 594, 540 x 20/10 = 1080).
+  // Levels 11-20: restore the flat part from the level-10 row scaled by
+  // grade (540 x 11/10 = 594, 540 x 20/10 = 1080) — but ONLY when the
+  // current grade's rows have no flat row of their own. The 5bce35e fix
+  // assumed levels 11-20 were percent-only, and its test fixtures model
+  // them that way. The real data is not: every sublimation family's
+  // grade 11-20 rows already carry the correctly-scaled flat value
+  // (grade 11: 594, grade 20: 1080 — verified across all 10 families in
+  // the official 4.2 data), so restoring the level-10 flat on top of it
+  // DOUBLED the flat stats at grade 20 (ATQ 2160 instead of the panel's
+  // 1080, PV 20000 instead of 10000). With real data the restoration is
+  // a no-op and the current row alone matches the panel.
   if (level > 10) {
-    const flatRowSkillId = Number(skills[9]) || 0;
-    if (flatRowSkillId && flatRowSkillId !== currentSkillId) {
-      const flatRows = rowsById.get(flatRowSkillId) || [];
-      const isFlatRow = flatRows.some((row) => Number(row && row.AddType) === 1);
-      if (isFlatRow) aggregate(flatRowSkillId, flatStats, level / 10);
+    const hasCurrentFlatRow = currentRows.some((row) => row && typeof row === 'object'
+      && Number(row.AddType) === 1);
+    if (!hasCurrentFlatRow) {
+      const flatRowSkillId = Number(skills[9]) || 0;
+      if (flatRowSkillId && flatRowSkillId !== currentSkillId) {
+        const flatRows = rowsById.get(flatRowSkillId) || [];
+        const isFlatRow = flatRows.some((row) => Number(row && row.AddType) === 1);
+        if (isFlatRow) aggregate(flatRowSkillId, flatStats, level / 10);
+      }
     }
   }
   return { flatStats, percentStats };

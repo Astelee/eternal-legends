@@ -1,0 +1,298 @@
+'use strict';
+
+// Unit tests for server/battle-proc-passives.js — the chance-based combat
+// passives (talent procs) behind Diego's Cosmos report (30/12):
+//
+//  - Perspicácia 20251 (Archer talent, grade 5) was seeded as a PERMANENT
+//    self-aura: Dex permanently dealt 30% less damage and showed a red
+//    "DANO -30% / Turnos: 99" icon on his own buff bar. It is a proc:
+//    10% on attack, -30% damage on the TARGET for 3 turns.
+//  - The same shape exists for the other classes (Coração Raivoso 10251,
+//    Coração Elemental 30251, Mestre Tático 12151) and for the block/
+//    on-act procs.
+//  - Auras (Random 100, e.g. Aptidão para Batalha 20551) stay permanent
+//    self-statuses; Cosmos DefaultSkills with an event trigger (the AT33
+//    heals, Ilusão) are not procs either.
+//
+// Proven here against the real official 4.2 tables (the ones the server
+// reads) plus synthetic battles for the applier, including the AT33 heal
+// at the correct value (30% of max HP, never overhealing) and the
+// damage-path rule that an AT20 debuff ON the attacker counts (the
+// tutorialBattleAttack filter now reads sourceId OR targetId).
+// Run: node --test server/battle-proc-passives.test.js
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const {
+  applyBattleProcPassives,
+  classifyPassiveProc,
+} = require('./battle-proc-passives');
+const { applyStarBattleTriggers } = require('./star-battle');
+
+const CONFIG_DIR = path.join(__dirname, '..', 'artifacts', 'official-4.2-2026-11-24', 'release-config');
+
+function table(name) {
+  const data = JSON.parse(fs.readFileSync(path.join(CONFIG_DIR, `${name}.json`), 'utf8'));
+  return Array.isArray(data) ? data : data[name];
+}
+
+const skillTemplates = new Map(
+  table('t_s_skilltemplate').map((row) => [Number(row.TemplateId), row]),
+);
+const bufferRowsById = new Map(
+  table('t_s_skillbuffertemplate').map((row) => [Number(row.Id), row]),
+);
+
+function classifyReal(skillId, hasSkillTrigger = false) {
+  const skill = skillTemplates.get(Number(skillId));
+  assert.ok(skill, `skill ${skillId} must exist in the official 4.2 data`);
+  const bufferIds = String(skill.BufferIds || '').split(/[|,;]/)
+    .map(Number).filter((id) => Number.isInteger(id) && id > 0);
+  assert.equal(bufferIds.length, 1, `skill ${skillId} must have exactly one buffer`);
+  const template = bufferRowsById.get(bufferIds[0]);
+  assert.ok(template, `buffer ${bufferIds[0]} must exist`);
+  return classifyPassiveProc({ skill, template, hasSkillTrigger });
+}
+
+test('Perspicácia 20251 is an on-attack proc: 10%, -30% damage on the enemy for 3 turns', () => {
+  const proc = classifyReal(20251);
+  assert.ok(proc, 'Perspicácia must classify as a proc');
+  assert.equal(proc.trigger, 'onAttack');
+  assert.equal(proc.target, 'enemy');
+  assert.equal(proc.chance, 10);
+  assert.equal(proc.durationRounds, 3);
+  assert.equal(proc.attackType, 20);
+  assert.equal(proc.valuePercent, -30);
+});
+
+test('Coração Raivoso 10251 is an on-attacked self proc (+30% damage, 3 turns)', () => {
+  const proc = classifyReal(10251);
+  assert.ok(proc, 'Coração Raivoso must classify as a proc');
+  assert.equal(proc.trigger, 'onAttacked');
+  assert.equal(proc.target, 'self');
+  assert.equal(proc.chance, 10);
+  assert.equal(proc.durationRounds, 3);
+  assert.equal(proc.attackType, 20);
+  assert.equal(proc.valuePercent, 30);
+});
+
+test('Coração Elemental 30251 is an on-attack proc on the enemy', () => {
+  const proc = classifyReal(30251);
+  assert.ok(proc, 'Coração Elemental must classify as a proc');
+  assert.equal(proc.trigger, 'onAttack');
+  assert.equal(proc.target, 'enemy');
+  assert.equal(proc.chance, 10);
+  assert.equal(proc.durationRounds, 3);
+  assert.equal(proc.attackType, 15);
+  // "aumentar o DANO Sofrido pelos alvos em 30%": the enemy takes 30%
+  // MORE damage (AT15, target = enemy, read by targetId in
+  // damageTakenPercentForTarget).
+  assert.equal(proc.valuePercent, 30);
+});
+
+test('Mestre Tático 12151 is an on-block self proc (-30% damage taken, 2 turns)', () => {
+  const proc = classifyReal(12151);
+  assert.ok(proc, 'Mestre Tático must classify as a proc');
+  assert.equal(proc.trigger, 'onBlock');
+  assert.equal(proc.target, 'self');
+  assert.equal(proc.chance, 20);
+  assert.equal(proc.durationRounds, 2);
+  assert.equal(proc.attackType, 15);
+  assert.equal(proc.valuePercent, -30);
+});
+
+test('Aptidão para Batalha 20551 (Random 100) is an aura, not a proc', () => {
+  assert.equal(classifyReal(20551), null,
+    'a Random-100 skill must stay a permanent self-aura');
+});
+
+test('Cosmos DefaultSkills are not procs: auras (Random 100) and triggered heals', () => {
+  // 80202 DANO +30%, 80702 crit +20%, 81102 damage taken -30%: auras.
+  assert.equal(classifyReal(80202), null);
+  assert.equal(classifyReal(80702), null);
+  assert.equal(classifyReal(81102), null);
+  // 80603 (heal on attack) and 81203 (heal on block) have Random < 100
+  // but a Cosmos event trigger — star-battle.js owns them, not the proc
+  // mechanism. Without the trigger flag they WOULD classify as procs,
+  // which is why the flag exists.
+  assert.equal(classifyReal(80603, true), null);
+  assert.equal(classifyReal(81203, true), null);
+  assert.ok(classifyReal(80603, false),
+    'without a trigger flag the heal skill classifies as a proc (guard)');
+});
+
+const HERO_ID = 1;
+const ENEMY_ID = 99;
+
+function perspicaciaProc(owner = HERO_ID) {
+  return {
+    ownerLivingId: owner,
+    skillId: 20251,
+    templateId: 20251,
+    trigger: 'onAttack',
+    target: 'enemy',
+    chance: 10,
+    durationRounds: 3,
+    attackType: 20,
+    valuePercent: -30,
+    valueAdd: 0,
+    countWay: -1,
+  };
+}
+
+test('Perspicácia fires on a hit roll: temp -30% status on the enemy + client buffer', () => {
+  const battle = {
+    round: 5,
+    activeSkillBuffers: [],
+    procPassives: [perspicaciaProc()],
+  };
+  const { buffers, healResults } = applyBattleProcPassives(battle, {
+    actorId: HERO_ID,
+    targetId: ENEMY_ID,
+    actorDealtDamage: true,
+    random: () => 0.05,
+  });
+  assert.deepEqual(healResults, []);
+  assert.equal(buffers.length, 1, 'one client buffer for the debuff');
+  const buffer = buffers[0];
+  assert.equal(buffer.templateId, 20251);
+  assert.equal(buffer.targetId, ENEMY_ID, 'the debuff is ON the enemy, not the hero');
+  assert.equal(buffer.sourceId, HERO_ID);
+  assert.equal(buffer.curTurn, 3);
+  assert.equal(buffer.maxTurn, 3);
+  assert.ok(buffer.bufferId >= 100000000, 'cast/stack buffer ids never collide with template ids');
+  const status = battle.activeSkillBuffers.find((entry) => Number(entry.templateId) === 20251);
+  assert.ok(status, 'the temp status is in the battle');
+  assert.equal(status.targetId, ENEMY_ID);
+  assert.equal(status.sourceId, HERO_ID);
+  assert.equal(status.attackType, 20);
+  assert.equal(status.valuePercent, -30);
+  assert.equal(status.expiresRound, 7, 'round 5 + 3 turns - 1');
+  assert.equal(status.clientBufferId, buffer.bufferId, 'status links to its client buffer for sync');
+  // Nothing on the hero himself: no self-debuff, no red icon.
+  assert.ok(!battle.activeSkillBuffers.some((entry) => Number(entry.targetId) === HERO_ID),
+    'the hero must not carry his own Perspicácia debuff');
+});
+
+test('Perspicácia does not fire when the roll misses or the hero dealt no damage', () => {
+  const missed = {
+    round: 5, activeSkillBuffers: [], procPassives: [perspicaciaProc()],
+  };
+  assert.deepEqual(applyBattleProcPassives(missed, {
+    actorId: HERO_ID, targetId: ENEMY_ID, actorDealtDamage: true, random: () => 0.5,
+  }).buffers, [], 'a 50 roll misses a 10% proc');
+  assert.deepEqual(missed.activeSkillBuffers, []);
+
+  const noDamage = {
+    round: 5, activeSkillBuffers: [], procPassives: [perspicaciaProc()],
+  };
+  assert.deepEqual(applyBattleProcPassives(noDamage, {
+    actorId: HERO_ID, targetId: ENEMY_ID, actorDealtDamage: false, random: () => 0.01,
+  }).buffers, [], 'a pure buff / missed attack rolls no on-attack proc');
+  assert.deepEqual(noDamage.activeSkillBuffers, []);
+});
+
+test('on-attacked and on-block procs fire on the defender, not the attacker', () => {
+  const battle = {
+    round: 2,
+    activeSkillBuffers: [],
+    procPassives: [
+      {
+        ownerLivingId: ENEMY_ID, skillId: 10251, templateId: 10251,
+        trigger: 'onAttacked', target: 'self', chance: 10, durationRounds: 3,
+        attackType: 20, valuePercent: 30, valueAdd: 0, countWay: -1,
+      },
+      {
+        ownerLivingId: ENEMY_ID, skillId: 12151, templateId: 12151,
+        trigger: 'onBlock', target: 'self', chance: 20, durationRounds: 3,
+        attackType: 15, valuePercent: -15, valueAdd: 0, countWay: -1,
+      },
+    ],
+  };
+  // The hero hits the enemy (no block): only the on-attacked proc rolls.
+  const hit = applyBattleProcPassives(battle, {
+    actorId: HERO_ID, targetId: ENEMY_ID,
+    actorDealtDamage: true, targetWasAttacked: true, targetBlocked: false,
+    random: () => 0.05,
+  });
+  assert.equal(hit.buffers.length, 1);
+  assert.equal(hit.buffers[0].templateId, 10251);
+  assert.equal(hit.buffers[0].targetId, ENEMY_ID, 'the self-buff lands on the attacked enemy');
+  // The hero hits the enemy and the enemy blocks: the on-block proc rolls too.
+  const blocked = applyBattleProcPassives(battle, {
+    actorId: HERO_ID, targetId: ENEMY_ID,
+    actorDealtDamage: true, targetWasAttacked: true, targetBlocked: true,
+    random: () => 0.05,
+  });
+  assert.ok(blocked.buffers.some((buffer) => buffer.templateId === 12151),
+    'the on-block proc fires when the defender blocks');
+});
+
+test('AT33 proc heals immediately at the correct value and never overheals', () => {
+  const battle = {
+    round: 3,
+    heroHp: 5000,
+    heroMaxHp: 10000,
+    activeSkillBuffers: [],
+    procPassives: [
+      {
+        ownerLivingId: HERO_ID, skillId: 310, templateId: 310,
+        trigger: 'onAct', target: 'self', chance: 10, durationRounds: 1,
+        attackType: 33, valuePercent: 10, valueAdd: 0, countWay: -1,
+      },
+    ],
+  };
+  const { buffers, healResults } = applyBattleProcPassives(battle, {
+    actorId: HERO_ID, random: () => 0.05,
+  });
+  assert.deepEqual(buffers, [], 'a heal proc sends no client buffer of its own');
+  assert.equal(healResults.length, 1);
+  assert.equal(healResults[0].livingId, HERO_ID);
+  assert.equal(healResults[0].damageValue, -1000, '10% of 10000 max HP');
+  assert.equal(healResults[0].leftValue, 6000);
+  assert.equal(battle.heroHp, 6000, 'the battle HP is updated immediately');
+  // A full-HP hero gets nothing.
+  const full = {
+    round: 3, heroHp: 10000, heroMaxHp: 10000, activeSkillBuffers: [],
+    procPassives: battle.procPassives,
+  };
+  assert.deepEqual(applyBattleProcPassives(full, {
+    actorId: HERO_ID, random: () => 0.05,
+  }).healResults, []);
+});
+
+test('Cosmos heal on attack fires at 30% (not 3%) when the hero is damaged', () => {
+  // The 80603 status battlePassiveSkillEffects builds for a grade-20
+  // Blessed Health star: valuePercent already level-scaled (3 x 10).
+  const battle = {
+    round: 4,
+    heroHp: 7000,
+    heroMaxHp: 10000,
+    activeSkillBuffers: [
+      {
+        templateId: 80603, sourceId: HERO_ID, targetId: HERO_ID,
+        attackType: 33, valuePercent: 30, expiresRound: Number.MAX_SAFE_INTEGER,
+        permanent: true, healTrigger: 'afterAttack', healChance: 10,
+        healCooldownRounds: 5, nextAvailableRound: 0,
+      },
+    ],
+  };
+  const { healResults, events } = applyStarBattleTriggers(battle, {
+    heroId: HERO_ID, heroMaxHp: 10000, heroDealtDamage: true, random: () => 0.05,
+  });
+  assert.equal(healResults.length, 1, 'the heal fires on a hit roll');
+  assert.equal(healResults[0].damageValue, -3000, '30% of 10000 max HP — not 3%');
+  assert.equal(healResults[0].leftValue, 10000, 'capped at max HP');
+  assert.equal(events[0].type, 'star-heal');
+  assert.equal(events[0].heal, 3000);
+  // A full-HP hero never sees the heal — that is why Diego "never saw it
+  // activate" in the Chimera fight, where he blocks/mitigates everything
+  // and stays at full HP.
+  const fullHpBattle = { ...battle, heroHp: 10000, activeSkillBuffers: battle.activeSkillBuffers.map((s) => ({ ...s, nextAvailableRound: 0 })) };
+  assert.deepEqual(applyStarBattleTriggers(fullHpBattle, {
+    heroId: HERO_ID, heroMaxHp: 10000, heroDealtDamage: true, random: () => 0.05,
+  }).healResults, [], 'no heal at full HP');
+});

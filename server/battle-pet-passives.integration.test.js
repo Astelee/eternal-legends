@@ -374,15 +374,18 @@ test('pet passives apply, stack and show: Salpico aura at start, Tensão 1→2�
   // buffer with curRound == 0 at the next turn refresh. The auras used to
   // be sent with curTurn: -1 — present in the packet, invisible on
   // screen. The Cosmos Crueldade passive (80702, from the grade-10
-  // Cruelty star) had the same defect.
+  // Cruelty star) is NOT in the prepare buffers anymore: Cosmos
+  // passives are passive attributes, not active buffs — Diego's Cosmos
+  // report (2026-12-30) says they must stay hidden during battle (the
+  // 9633077 fix had made them visible). Only the pet auras show here.
   for (const buffer of hero.buffers || []) {
     assert.ok(Number(buffer.curTurn) > 0,
       `prepare buffer ${Number(buffer.templateId)} must carry a positive curTurn to render (got ${JSON.stringify(buffer)})`);
     assert.notEqual(Number(buffer.curRound), 0,
       `prepare buffer ${Number(buffer.templateId)} must not carry curRound 0 (got ${JSON.stringify(buffer)})`);
   }
-  assert.ok(heroBufferTemplates.includes(80702),
-    `Crueldade (+20% crit, Cosmos DefaultSkill 80702) must be in the hero's BattlePrepare buffers (got [${heroBufferTemplates.join(',')}])`);
+  assert.ok(!heroBufferTemplates.includes(80702),
+    `Crueldade (+20% crit, Cosmos DefaultSkill 80702) must NOT be in the hero's BattlePrepare buffers (got [${heroBufferTemplates.join(',')}])`);
 
   // Tensão Instável stacks on the hero's own attack orders: 1 after the
   // first hero action, then 3 once the pet's interleaved turn has added

@@ -263,8 +263,13 @@ test('tutorial path: Cosmos crit passives reach the crit roll', {
       // reaches the sheet — the question is whether the passive also
       // reaches the roll.
       assert.equal(Number(hero.forceHit), 3250, 'Vantagem ForceHit reaches the hero sheet');
-      assert.ok((hero.buffers || []).some((buffer) => Number(buffer.bufferId ?? buffer.templateId) === 80702),
-        'Crueldade DefaultSkill is displayed in the hero buffers');
+      // The Cosmos passive is NOT displayed (buffer 80702): Cosmos
+      // passives are passive attributes, not active buffs — Diego's
+      // Cosmos report (2026-12-30) says they must stay hidden during
+      // battle. Its VALUE must still reach the crit roll (the chance
+      // below is the real assertion).
+      assert.ok(!(hero.buffers || []).some((buffer) => Number(buffer.bufferId ?? buffer.templateId) === 80702),
+        'Crueldade DefaultSkill must NOT be displayed in the hero buffers');
       client.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
       await client.waitFor('battle start 156', (pk) => pk.slice(mark).some((p) => p.code === 156), 10000);
       await client.waitFor('battle finish 154', (pk) => pk.slice(mark).some((p) => p.code === 154), 30000);

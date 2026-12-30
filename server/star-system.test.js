@@ -476,6 +476,39 @@ test('sublimation skill flat restoration covers the PV and DEF families', () => 
   });
 });
 
+test('sublimation skill does not double the flat bonus when the grade row already carries it', () => {
+  // The real data (official 4.2, all 10 sublimation families): grades
+  // 11-20 carry BOTH the correctly-scaled flat value (grade 11: 594 =
+  // 540 x 11/10; grade 20: 1080 = 540 x 20/10) and the percent row. The
+  // 5bce35e restoration assumed 11-20 were percent-only, so at grade 20
+  // it added the level-10 flat scaled by 2 on top of the row's own flat
+  // (ATQ 2160 instead of the panel's 1080, PV 20000 instead of 10000).
+  // The restoration must only fire when the current grade's rows have no
+  // flat row at all (the fixture above models that shape).
+  const rows = new Map();
+  const add = (skillId, addType, stats) => {
+    rows.set(skillId, [{ TemplateId: skillId, AddType: addType, ...stats }]);
+  };
+  // ATQ family, real-data shape: flat 54/level at 1-10, flat scaled +
+  // percent at 11-20 (two rows under the same skill id).
+  for (let level = 1; level <= 10; level += 1) {
+    add(40100100 + level, 1, { Attack: 54 * level, MagicAttack: 54 * level });
+  }
+  for (let level = 11; level <= 20; level += 1) {
+    rows.set(40100100 + level, [
+      { TemplateId: 40100100 + level, AddType: 1, Attack: 54 * level, MagicAttack: 54 * level },
+      { TemplateId: 40100100 + level, AddType: 0, Live: Math.floor((level - 9) / 2) },
+    ]);
+  }
+  const template = sublimationTemplate(401);
+  assert.deepEqual(sublimationSkillBonuses(template, 11, rows), {
+    flatStats: { Attack: 594, MagicAttack: 594 }, percentStats: { Live: 1 },
+  });
+  assert.deepEqual(sublimationSkillBonuses(template, 20, rows), {
+    flatStats: { Attack: 1080, MagicAttack: 1080 }, percentStats: { Live: 5 },
+  });
+});
+
 test('equipped Cosmos DefaultSkills are listed with grade-capped levels', () => {
   const starTemplates = new Map([
     [1001, { TemplateId: 1001, MasterType: 101, Profile: 6, DefaultSkill: 80701, DefaultSkillLimit: 10 }],

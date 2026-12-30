@@ -347,17 +347,17 @@ test('Brutality rune cast shows the buff on the hero and boosts damage', {
     `the Brutality buffer must not carry curRound 0 (got ${JSON.stringify(brutalityBuffer)})`);
   t.diagnostic(`Brutality cast order full buffer: ${JSON.stringify(castBuffers[0])}`);
 
-  // The BattlePrepareMsg auras must be displayable too: the old
-  // curTurn: -1 hid every passive (Cosmos DefaultSkills) from the buff
-  // bar even though the packet carried them.
+  // The BattlePrepareMsg must NOT carry the Cosmos passives anymore:
+  // they are passive attributes, not active buffs — Diego's Cosmos
+  // report (2026-12-30) says they must stay hidden during battle, only
+  // the rune shows. (The 9633077 fix made them visible with curTurn 99;
+  // the Cosmos-values fix reverted exactly that part, keeping the
+  // statuses applied server-side.)
   const prepareBuffers = (prepare.heros || [])
     .flatMap((entry) => entry.buffers || []);
   const cosmosBuffer = prepareBuffers.find((buffer) => Number(buffer.templateId) === 80702);
-  assert.ok(cosmosBuffer, 'the Cosmos Crueldade passive (80702) must be in the BattlePrepare buffers');
-  assert.ok(Number(cosmosBuffer.curTurn) > 0,
-    `the Cosmos buffer must carry a positive curTurn to render (got ${JSON.stringify(cosmosBuffer)})`);
-  assert.notEqual(Number(cosmosBuffer.curRound), 0,
-    `the Cosmos buffer must not carry curRound 0 (got ${JSON.stringify(cosmosBuffer)})`);
+  assert.ok(!cosmosBuffer,
+    `the Cosmos Crueldade passive (80702) must NOT be in the BattlePrepare buffers (got ${JSON.stringify(prepareBuffers.map((b) => Number(b.templateId)))})`);
 
   // Remaining-turn refresh and expiry removal: later orders must carry
   // the same Brutality buffer (same bufferId) with curTurn 1 once a round
