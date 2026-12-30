@@ -789,7 +789,8 @@ const {
   makeDamageRageStatus,
   triggerDamageRage,
 } = require('./advanced-talent-battle');
-const { targetHasDamageImmunity } = require('./battle-immunities');
+const { targetHasDamageImmunity, rerouteImmuneSingleTarget } = require('./battle-immunities');
+const { enemyHeroDisplayName } = require('./enemy-display-name');
 const {
   resolveSymbiosisRevives,
   symbiosisCarriersFromRoles,
@@ -22032,7 +22033,26 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
         // Type 1 is a player hero, which can still be targeted in combat but
         // leaves campaign bosses invisible in the battle scene.
         type: 3,
-        nickName: String(node.NodeName_en || node.NodeName || 'Wulfgar'),
+        // Cylon Twins (Diego's report, 2026-12-30): the name comes from
+        // the template, not the node — both twins used to share the
+        // node's English name ("[Symbiosis] Ice Spirit Cylon"), so
+        // nothing said which twin is immune to what. The template's
+        // Portuguese name carries the immunity ("Imunidade Física -
+        // Cylon" / "Imune à Magia - Cylon"); the same rule gives every
+        // other boss its own Portuguese name in battle (Wulfgar,
+        // Tollo, Sam...) instead of the node's English one. The
+        // multiLanNickName entries make the client pick the Portuguese
+        // name on a pt-BR client (lan 5) and the English one otherwise.
+        ...(() => {
+          const names = enemyHeroDisplayName(template, node);
+          return {
+            nickName: names.pt,
+            multiLanNickName: [
+              { lan: 5, param: names.pt },
+              { lan: 3, param: names.en },
+            ],
+          };
+        })(),
         grade,
         side: 2,
         pos: encounterBossPositions[bossIndex] || bossPositions[bossPositions.length - 1],
@@ -22246,7 +22266,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     watchHeros: [],
     guards: sylphExpeditionBattle ? [] : [...guardPayload, ...opponentGuardPayload],
     redTeamName: account.nickName,
-    blueTeamName: String(node.NodeName_en || node.NodeName || 'Huntera'),
+    blueTeamName: String(node.NodeName_pt || node.NodeName_en || node.NodeName || 'Huntera'),
     curTurn: 0,
     enemyTemplateKinds: guardArenaBattle
       ? opponentGuardPayload.map(() => 'guard') : enemyTemplateKinds,
@@ -27455,8 +27475,14 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           // value. This is the same model the marriage-bleed special case
           // below already uses (baseAttack * bleedPercent / 100); for a
           // strike skill the base is the strike's damage.
-          status.damagePerTick = Math.max(1, Math.floor(
-            (Number(targetDamage?.damageValue) || 0) * (Number(template.ValuePercent) || 0) / 100));
+          // Cylon Twins (Diego's report, 2026-12-30, problem 3): the
+          // tick base is the damage the originating strike dealt — but
+          // an immunized strike deals 0, so a bleed applied by it (the
+          // pet's Bleed Lv. 6 on the magic-immune twin) ticked 1
+          // forever. Base the tick on the damage the strike would have
+          // dealt without immunity (preImmunityDamage, recorded on the
+          // damage result by the damage loop); without immunity it
+          // equals the dealt damage, so other fights are unchanged.
           // P6: the god-skill baseAttack override that used to sit here
           // (tick = baseAttack x ValuePercent for TemplateId 7010000–
           // 7070000) is gone — it made the tick BIGGER than the hit that
@@ -27464,30 +27490,11 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           // 162,418 = 40% of baseAttack 406,045 vs the applying hit
           // 135,395, 78% resisted). The general rule above stands for
           // every skill: the tick is ValuePercent% of the damage the
-          // strike actually dealt.
-        }
-        if (attackType === 501) {
-          status.remainingTriggers = validCount;
-          const poisonSource = Number(sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
-            ? battle.guardActor : null;
-          status.damagePerTick = poisonSource
-            ? Math.max(1, Math.floor((Number(poisonSource.phyAttack) || 0)
-              * Number(template.ValuePercent) / 100)) : 0;
-        }
-        if (attackType === 50) {
-          const factor = 1 - Number(template.ValuePercent) / 100;
-          if (factor > 0 && factor !== 1) {
-            status.hpScaleFactor = factor;
-            const targetHp = battleRoleHp(battle, targetId);
-            if (targetHp) {
-              setBattleRoleHp(battle, targetId,
-                Math.floor(targetHp.hp * factor), Math.floor(targetHp.maxHp * factor));
-              if (battle.guardActor
-                && Number(battle.guardActor.livingId) === Number(targetId)) {
-                syncGuardExpeditionActorToParty(battle, battle.guardActor);
-              }
-            }
-          }
+          // strike actually dealt (or would have dealt without immunity).
+          const strikeBase = Math.max(Number(targetDamage?.damageValue) || 0,
+            Number(targetDamage?.preImmunityDamage) || 0);
+          status.damagePerTick = Math.max(1, Math.floor(
+            strikeBase * (Number(template.ValuePercent) || 0) / 100));
         }
         applied.push(status);
         if (attackType === 51 && !options.applyTalentState
@@ -28827,7 +28834,9 @@ function tutorialBattleAttack(
   const isPureBuffSkill = !isEnemy && !isBattleEffectSkill && !isSylphHeal
     && !skillHasDamageClause
     && Number(skill.Parameter1) <= 0 && Number(skill.Parameter2) <= 0;
-  const targets = isUnMorphRequest
+  // `let`: the Cylon routing below may swap the single picked target
+  // for the nearest living enemy that is not immune to this hit.
+  let targets = isUnMorphRequest
     ? []
     : isTroopHeal ? troopHealTargets
     : isPureBuffSkill ? []
@@ -28886,6 +28895,21 @@ function tutorialBattleAttack(
   const attackIsMagic = Boolean(sylphMagicSkill)
     || (Number(attackerCombatStats && attackerCombatStats.magicAttack) || 0)
       > (Number(attackerCombatStats && attackerCombatStats.attack) || 0);
+  // Cylon Twins (Diego's report, 2026-12-30, problem 2): UseSkillMsg
+  // carries no target field, so a single-target attack always struck
+  // the first living enemy — on the twins, exactly the twin immune to
+  // that attack's type, while the vulnerable twin stood untouched.
+  // Route the hit to the nearest living enemy that is not immune to
+  // it; when every living enemy is immune (or the pick is already
+  // vulnerable) the target is unchanged and immunity still shows 0.
+  // Only player-side single-target attacks reroute; multi-target
+  // skills and enemy attacks are untouched. The crit roll above
+  // already used the pre-route defender's CriticalResistance — the
+  // twins share near-identical stats, so the chance is unaffected in
+  // practice.
+  if (!isEnemy && !isUnMorphRequest) {
+    targets = rerouteImmuneSingleTarget(battle, targets, attackIsMagic);
+  }
   // P10 (Sam's passive 2801436, guard Instinct/Mastery talents): the
   // AttackType 1 (PATK) / 3 (MATK) percent buffers ride on the attacker
   // as live statuses. The enemy's baseAttack comes straight from the
@@ -28950,6 +28974,13 @@ function tutorialBattleAttack(
       }
     }
   }
+  // Cylon Twins (Diego's report, 2026-12-30, problem 4 — freeze):
+  // carriers revived by this attack, for AttackOrderMsg.waitRevives
+  // below. The client only plays a revive (reliveRole) for roles
+  // listed there; without it a revived twin stays dead on screen
+  // (isLiving=false, buffers cleaned) while the server keeps fighting
+  // with it — the two views diverge and the fight stalls.
+  const symbiosisRevived = [];
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -29087,8 +29118,16 @@ function tutorialBattleAttack(
     // damage result still carries 0 (the client shows a 0, not a miss).
     // Heals and rune percent-of-max-HP damage are never immunized: the
     // first is not damage, the second bypasses mitigation by design.
+    // The pre-immunity damage is recorded on the damage result (never
+    // sent to the wire — the AttackOrderMsg mapping picks explicit
+    // fields): a bleed applied by this strike bases its per-tick damage
+    // on the strike's dealt damage, and an immunized strike deals 0, so
+    // without this the pet's Bleed Lv. 6 on the immune twin ticked 1
+    // forever (Cylon Twins, Diego's report 2026-12-30, problem 3).
+    let preImmunityDamage = 0;
     if (!isHealingTarget && !isRunePercentDamage && damage > 0 && hasDamagingTarget
       && targetHasDamageImmunity(battle, targetLivingId, attackIsMagic)) {
+      preImmunityDamage = damage;
       damage = 0;
     }
     // P10: flat damage-taken reduction (passive 1000, "DMG Taken -200":
@@ -29301,6 +29340,10 @@ function tutorialBattleAttack(
       resistValue: resistedDamage,
       resistType,
       resistPercent: resistPercentValue,
+      // Internal only (never mapped to the wire): the damage this hit
+      // would have dealt before the immunity zeroed it — the bleed
+      // base for an immunized strike (see the immunity branch above).
+      preImmunityDamage,
     });
   }
   // Reflect (AT24, guard Reverse Attack, P7): when a target carrying a
@@ -29486,6 +29529,7 @@ function tutorialBattleAttack(
       const maxHp = Math.max(1, Number(carrier && carrier.maxHp) || 1);
       if (battleActorHp(battle, revive.livingId) > 0) continue;
       if (!setBattleActorHp(battle, revive.livingId, revive.reviveHp)) continue;
+      symbiosisRevived.push({ livingId: revive.livingId, reviveHp: revive.reviveHp });
       damageResults.push({
         livingId: revive.livingId,
         damageValue: -revive.reviveHp,
@@ -30165,7 +30209,19 @@ function tutorialBattleAttack(
     cdTime: 0,
     awake: 0,
     awakeAdd: 0,
-    waitRevives: [],
+    // Symbiosis revives (Cylon Twins, Diego's report 2026-12-30,
+    // problem 4 — freeze): the client only revives a role listed in
+    // waitRevives (WaitReviveMsg {battleId, livingId, sp, hp} feeds
+    // reliveInfo/reliveRole). This was always sent empty, so a revived
+    // twin stayed dead on screen while the server kept fighting with
+    // it — the fight stalled. sp 0: the revived carrier returns with no
+    // rage (its HP is restored by the heal damage entry above).
+    waitRevives: symbiosisRevived.map((revive) => ({
+      battleId: battle.battleId,
+      livingId: revive.livingId,
+      sp: 0,
+      hp: revive.reviveHp,
+    })),
     curTurn,
   };
   if (isMorphRequest) {

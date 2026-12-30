@@ -12,9 +12,12 @@ const {
   PHYSICAL_IMMUNITY_ATTACK_TYPE,
   MAGICAL_IMMUNITY_ATTACK_TYPE,
   targetHasDamageImmunity,
+  rerouteImmuneSingleTarget,
 } = require('./battle-immunities');
 
 const TARGET = 5001;
+const TWIN_PHYS = 5001; // Physical Immune (4131)
+const TWIN_MAGIC = 5002; // Magic Immune (4132)
 
 function battleWith(statuses, round = 0) {
   return { round, activeSkillBuffers: statuses };
@@ -88,4 +91,82 @@ test('no statuses means no immunity', () => {
   assert.equal(targetHasDamageImmunity(battleWith([]), TARGET, false), false);
   assert.equal(targetHasDamageImmunity(battleWith([]), TARGET, true), false);
   assert.equal(targetHasDamageImmunity(null, TARGET, false), false);
+});
+
+// Smart single-target routing (Cylon Twins): a hit whose picked target
+// is immune to its type moves to the nearest living enemy that is not
+// immune, so a physical attacker can reach the Magic Immune twin while
+// the Physical Immune twin still lives (and vice versa).
+function twinsBattle() {
+  return {
+    round: 0,
+    enemyHp: [5000000, 5000000],
+    enemyLivingIds: [TWIN_PHYS, TWIN_MAGIC],
+    activeSkillBuffers: [
+      immunityStatus(69, -100, { targetId: TWIN_PHYS }),
+      immunityStatus(70, -100, { targetId: TWIN_MAGIC }),
+    ],
+  };
+}
+
+test('routing: a physical hit on the Physical Immune twin moves to the Magic Immune twin', () => {
+  const battle = twinsBattle();
+  const routed = rerouteImmuneSingleTarget(battle,
+    [{ livingId: TWIN_PHYS, index: 0, isEnemy: true }], false);
+  assert.equal(routed.length, 1);
+  assert.equal(routed[0].livingId, TWIN_MAGIC);
+  assert.equal(routed[0].index, 1);
+});
+
+test('routing: a magical hit on the Magic Immune twin moves to the Physical Immune twin', () => {
+  const battle = twinsBattle();
+  const routed = rerouteImmuneSingleTarget(battle,
+    [{ livingId: TWIN_MAGIC, index: 1, isEnemy: true }], true);
+  assert.equal(routed.length, 1);
+  assert.equal(routed[0].livingId, TWIN_PHYS);
+  assert.equal(routed[0].index, 0);
+});
+
+test('routing: a hit on the vulnerable twin stays put', () => {
+  const battle = twinsBattle();
+  const physical = rerouteImmuneSingleTarget(battle,
+    [{ livingId: TWIN_MAGIC, index: 1, isEnemy: true }], false);
+  assert.equal(physical[0].livingId, TWIN_MAGIC);
+  const magical = rerouteImmuneSingleTarget(battle,
+    [{ livingId: TWIN_PHYS, index: 0, isEnemy: true }], true);
+  assert.equal(magical[0].livingId, TWIN_PHYS);
+});
+
+test('routing: when every living enemy is immune to the type, the pick is unchanged', () => {
+  const battle = twinsBattle();
+  battle.enemyHp = [5000000, 0]; // only the Physical Immune twin lives
+  const routed = rerouteImmuneSingleTarget(battle,
+    [{ livingId: TWIN_PHYS, index: 0, isEnemy: true }], false);
+  assert.equal(routed[0].livingId, TWIN_PHYS);
+});
+
+test('routing: a dead non-immune twin is never picked', () => {
+  const battle = twinsBattle();
+  battle.enemyHp = [5000000, 0];
+  const routed = rerouteImmuneSingleTarget(battle,
+    [{ livingId: TWIN_PHYS, index: 0, isEnemy: true }], false);
+  assert.equal(routed[0].livingId, TWIN_PHYS);
+  assert.equal(routed[0].index, 0);
+});
+
+test('routing: multi-target skills, non-enemy targets and no-immunity fights are untouched', () => {
+  const battle = twinsBattle();
+  const multi = [
+    { livingId: TWIN_PHYS, index: 0, isEnemy: true },
+    { livingId: TWIN_MAGIC, index: 1, isEnemy: true },
+  ];
+  assert.equal(rerouteImmuneSingleTarget(battle, multi, false), multi);
+  const ally = [{ livingId: 1, index: -1, isEnemy: false }];
+  assert.equal(rerouteImmuneSingleTarget(battle, ally, false), ally);
+  const plain = battleWith([]);
+  plain.enemyHp = [100, 100];
+  plain.enemyLivingIds = [TWIN_PHYS, TWIN_MAGIC];
+  const single = [{ livingId: TWIN_PHYS, index: 0, isEnemy: true }];
+  assert.equal(rerouteImmuneSingleTarget(plain, single, false), single);
+  assert.equal(rerouteImmuneSingleTarget(null, single, false), single);
 });

@@ -48,9 +48,49 @@ function targetHasDamageImmunity(battle, targetLivingId, isMagicHit) {
   return total <= IMMUNITY_VALUE_PERCENT;
 }
 
+// Single-target rerouting (Cylon Twins, Diego's report 2026-12-30).
+//
+// UseSkillMsg carries no target field — the client cannot tell the
+// server which twin it tapped — so a player-side single-target attack
+// always struck the first living enemy (battle.enemyHp.findIndex).
+// On the twins that made the fight unwinnable in practice: a physical
+// attacker kept hitting the Physical Immune twin for 0 while the Magic
+// Immune twin stood untouched behind it (and vice versa for a magical
+// attacker), because the first living twin is exactly the one immune
+// to that attack's type.
+//
+// When the picked target is immune to this attack's type and another
+// living enemy is not immune to it, route the hit to the nearest such
+// enemy (first in enemyHp order). When every living enemy is immune,
+// or the picked target is not immune, the targets come back unchanged
+// — immunity still shows 0, and fights without immunities (the
+// overwhelming majority) behave exactly as before. Multi-target
+// skills never reach this helper: the caller only applies it when the
+// skill picked exactly one enemy target. Enemy attacks are never
+// rerouted (their targets are the hero's side, where this does not
+// apply).
+function rerouteImmuneSingleTarget(battle, targets, isMagicHit) {
+  if (!battle || !Array.isArray(targets) || targets.length !== 1) return targets;
+  const picked = targets[0];
+  if (!picked || !picked.isEnemy) return targets;
+  const pickedLivingId = Number(picked.livingId) || 0;
+  if (!targetHasDamageImmunity(battle, pickedLivingId, isMagicHit)) return targets;
+  const enemyHp = Array.isArray(battle.enemyHp) ? battle.enemyHp : [];
+  const enemyLivingIds = Array.isArray(battle.enemyLivingIds) ? battle.enemyLivingIds : [];
+  for (let index = 0; index < enemyHp.length; index += 1) {
+    if (Number(enemyHp[index]) <= 0) continue;
+    const livingId = Number(enemyLivingIds[index]) || 0;
+    if (!livingId || livingId === pickedLivingId) continue;
+    if (targetHasDamageImmunity(battle, livingId, isMagicHit)) continue;
+    return [{ ...picked, livingId, index }];
+  }
+  return targets;
+}
+
 module.exports = {
   PHYSICAL_IMMUNITY_ATTACK_TYPE,
   MAGICAL_IMMUNITY_ATTACK_TYPE,
   IMMUNITY_VALUE_PERCENT,
   targetHasDamageImmunity,
+  rerouteImmuneSingleTarget,
 };

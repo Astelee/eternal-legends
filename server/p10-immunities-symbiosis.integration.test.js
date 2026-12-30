@@ -358,7 +358,7 @@ function collectOrderDamage(order, out) {
 // prepare packet plus a damage collector that keeps running until `stop`
 // is called. `until` stops the fight early (a predicate over the damage
 // entries collected so far); otherwise the fight runs to its end.
-async function fightHoHNode(client, nodeId, mapId, fixX, fixY, { until = null, timeoutMs = 120000, spamNuke = true, spamMs = 700 } = {}) {
+async function fightHoHNode(client, nodeId, mapId, fixX, fixY, { until = null, timeoutMs = 120000, spamNuke = true, spamMs = 700, skillCycle = null } = {}) {
   const campaignId = CAMPAIGN_BY_MAP[mapId];
   // The room was already created by connectWithSeededRun and re-attached
   // on the second login; only enter the campaign (5039), which resumes
@@ -394,8 +394,14 @@ async function fightHoHNode(client, nodeId, mapId, fixX, fixY, { until = null, t
       const tick = spamIndex++;
       // Basics only when spamNuke is false: the fight lasts longer and
       // every hero tick is the same skill, so per-skill samples accumulate
-      // (the Sam test compares clean basics on both twins).
-      const skillId = (spamNuke && tick % 5 === 4 ? nukeSkillId : skillIds[0]) || 0;
+      // (the Sam test compares clean basics on both twins). A skillCycle
+      // overrides the rotation: the spam cycles its entries by tick, so
+      // a test can mix in an area skill (the Cylon tests fire Lunatic
+      // Fire / Rain of Fire every 5th tick to probe the immune twin,
+      // which single-target skills can no longer reach — see below).
+      const skillId = (Array.isArray(skillCycle) && skillCycle.length
+        ? skillCycle[tick % skillCycle.length]
+        : (spamNuke && tick % 5 === 4 ? nukeSkillId : skillIds[0])) || 0;
       if (skillId) client.send(10008, gameProto.battle.UseSkillMsg, { battleId: prepare.battleId, heroId: 1, skillId });
     } catch {}
   }, spamMs);
@@ -505,36 +511,63 @@ test('P10 immunity: physical hits deal exactly 0 to the Physical Immune Cylon, r
   await adminMax(baseUrl, account.userId, 'equipment', 'max-forge-refine');
   const client = await connectWithSeededRun(port, dataDir, account.userId, 2281, 'p10-imm-phys');
   try {
+    // Cylon Twins fix: single-target attacks ROUTE to the nearest living
+    // enemy that is not immune to their type, so the Archer's Arrow
+    // Strike (20751, random single enemy) never lands on the Physical
+    // Immune twin (4131) while the Magic Immune twin (4132) lives — it
+    // lands on 4132 for real damage instead. The old assertion (3+
+    // hero hits ON 4131) described the pre-routing behaviour and is
+    // gone. The immune twin's 0 is now proven by an AREA skill:
+    // Lunatic Fire (20951, all enemies) hits both twins in one order,
+    // 0 on 4131 and real damage on 4132.
     const fight = await fightHoHNode(client, 228104, 2281, 1510, 2890, {
-      // Stop as soon as the property is proven: 3+ hits on the immune
-      // twin and a real damaging hit on the vulnerable one. Waiting for
-      // a twin to die races the hero's own death (the hero died first
-      // in one run) and flakes the test.
+      spamNuke: false,
+      skillCycle: [20751, 20751, 20751, 20751, 20951],
       until: (damage, ctx) => {
         const phys = (ctx && ctx.enemyHeros || []).find((h) => Number(h.tempId) === 4131);
         const magic = (ctx && ctx.enemyHeros || []).find((h) => Number(h.tempId) === 4132);
         if (!phys || !magic) return false;
-        const onPhys = damage.filter((e) => e.livingId === Number(phys.livingId) && e.isHarmful);
-        const onMagic = damage.filter((e) => e.livingId === Number(magic.livingId) && e.isHarmful);
-        return onPhys.length >= 3 && onMagic.some((e) => e.damage > 0);
+        const heroId = ctx.heroId;
+        const basicOnPhys = damage.filter((e) => e.attacker === heroId
+          && e.skillId === ctx.basicSkillId && e.livingId === Number(phys.livingId) && e.isHarmful);
+        const basicOnMagic = damage.filter((e) => e.attacker === heroId
+          && e.skillId === ctx.basicSkillId && e.livingId === Number(magic.livingId) && e.isHarmful);
+        const aoeOnPhys = damage.filter((e) => e.skillId === 20951
+          && e.livingId === Number(phys.livingId) && e.isHarmful);
+        const aoeOnMagic = damage.filter((e) => e.skillId === 20951
+          && e.livingId === Number(magic.livingId) && e.isHarmful);
+        return basicOnPhys.length === 0 && basicOnMagic.length >= 6
+          && basicOnMagic.every((e) => e.damage > 0)
+          && aoeOnPhys.some((e) => e.damage === 0)
+          && aoeOnMagic.some((e) => e.damage > 0);
       },
       timeoutMs: 120000,
     });
     const physTwin = fight.enemyHeros.find((h) => Number(h.tempId) === 4131);
     const magicTwin = fight.enemyHeros.find((h) => Number(h.tempId) === 4132);
     assert.ok(physTwin && magicTwin, 'both Cylon twins must be in the fight');
+    assert.ok(fight.skillIds.includes(20951), 'the hero must own Lunatic Fire (20951)');
     const physId = Number(physTwin.livingId);
     const magicId = Number(magicTwin.livingId);
-    const hitsOnPhys = fight.damage.filter((e) => e.livingId === physId && e.isHarmful);
-    const hitsOnMagic = fight.damage.filter((e) => e.livingId === magicId && e.isHarmful);
-    assert.ok(hitsOnPhys.length >= 2, `the hero must hit the Physical Immune twin at least twice (got ${hitsOnPhys.length})`);
-    assert.ok(hitsOnMagic.length >= 1, `the hero must hit the Magic Immune twin at least once (got ${hitsOnMagic.length})`);
-    assert.ok(hitsOnPhys.every((e) => e.damage === 0),
-      `every physical hit on the Physical Immune twin must deal 0; got ${JSON.stringify(hitsOnPhys.map((e) => e.damage))}`);
-    assert.ok(hitsOnMagic.some((e) => e.damage > 0),
-      `the Magic Immune twin must take real physical damage; got ${JSON.stringify(hitsOnMagic.map((e) => e.damage))}`);
-    assert.ok(hitsOnMagic.some((e) => e.damage > 0 && e.leftValue < e.hpLimit),
+    const heroBasicOn = (id) => fight.damage.filter((e) => e.attacker === fight.heroId
+      && e.skillId === fight.basicSkillId && e.livingId === id && e.isHarmful);
+    const basicOnPhys = heroBasicOn(physId);
+    const basicOnMagic = heroBasicOn(magicId);
+    assert.equal(basicOnPhys.length, 0,
+      `no hero basic may land on the Physical Immune twin while its partner lives (routing); got ${basicOnPhys.length}`);
+    assert.ok(basicOnMagic.length >= 6,
+      `the hero must land 6+ basics on the Magic Immune twin (got ${basicOnMagic.length})`);
+    assert.ok(basicOnMagic.every((e) => e.damage > 0),
+      `every routed physical basic on the Magic Immune twin must deal real damage; got ${JSON.stringify(basicOnMagic.map((e) => e.damage))}`);
+    assert.ok(basicOnMagic.some((e) => e.damage > 0 && e.leftValue < e.hpLimit),
       'the vulnerable twin must lose HP from the hero\'s hits (its HP drops below max)');
+    const aoeOnPhys = fight.damage.filter((e) => e.skillId === 20951 && e.livingId === physId && e.isHarmful);
+    const aoeOnMagic = fight.damage.filter((e) => e.skillId === 20951 && e.livingId === magicId && e.isHarmful);
+    assert.ok(aoeOnPhys.length >= 1, 'Lunatic Fire must hit the Physical Immune twin at least once');
+    assert.ok(aoeOnPhys.every((e) => e.damage === 0),
+      `every Lunatic Fire hit on the Physical Immune twin must deal 0; got ${JSON.stringify(aoeOnPhys.map((e) => e.damage))}`);
+    assert.ok(aoeOnMagic.some((e) => e.damage > 0),
+      `Lunatic Fire must deal real physical damage to the Magic Immune twin; got ${JSON.stringify(aoeOnMagic.map((e) => e.damage))}`);
   } finally {
     client.disconnect();
   }
@@ -556,34 +589,56 @@ test('P10 immunity: magical hits deal exactly 0 to the Magic Immune Cylon, real 
   await adminMax(baseUrl, account.userId, 'equipment', 'max-forge-refine');
   const client = await connectWithSeededRun(port, dataDir, account.userId, 2281, 'p10-imm-magic');
   try {
+    // Mirror of the physical test: the Mage's Lightning Bolt (30751,
+    // random single enemy) routes to the Physical Immune twin (4131),
+    // never to the Magic Immune twin (4132) while 4131 lives; Rain of
+    // Fire (30851, all enemies) proves the 0 on 4132 in one order.
     const fight = await fightHoHNode(client, 228104, 2281, 1510, 2890, {
-      // Stop as soon as the property is proven (see the physical test):
-      // 3+ hits on the immune twin and a real damaging hit on the
-      // vulnerable one. Waiting for a twin to die races the hero's
-      // own death and flakes the test.
+      spamNuke: false,
+      skillCycle: [30751, 30751, 30751, 30751, 30851],
       until: (damage, ctx) => {
         const phys = (ctx && ctx.enemyHeros || []).find((h) => Number(h.tempId) === 4131);
         const magic = (ctx && ctx.enemyHeros || []).find((h) => Number(h.tempId) === 4132);
         if (!phys || !magic) return false;
-        const onPhys = damage.filter((e) => e.livingId === Number(phys.livingId) && e.isHarmful);
-        const onMagic = damage.filter((e) => e.livingId === Number(magic.livingId) && e.isHarmful);
-        return onMagic.length >= 3 && onPhys.some((e) => e.damage > 0);
+        const heroId = ctx.heroId;
+        const basicOnMagic = damage.filter((e) => e.attacker === heroId
+          && e.skillId === ctx.basicSkillId && e.livingId === Number(magic.livingId) && e.isHarmful);
+        const basicOnPhys = damage.filter((e) => e.attacker === heroId
+          && e.skillId === ctx.basicSkillId && e.livingId === Number(phys.livingId) && e.isHarmful);
+        const aoeOnMagic = damage.filter((e) => e.skillId === 30851
+          && e.livingId === Number(magic.livingId) && e.isHarmful);
+        const aoeOnPhys = damage.filter((e) => e.skillId === 30851
+          && e.livingId === Number(phys.livingId) && e.isHarmful);
+        return basicOnMagic.length === 0 && basicOnPhys.length >= 6
+          && basicOnPhys.every((e) => e.damage > 0)
+          && aoeOnMagic.some((e) => e.damage === 0)
+          && aoeOnPhys.some((e) => e.damage > 0);
       },
       timeoutMs: 120000,
     });
     const physTwin = fight.enemyHeros.find((h) => Number(h.tempId) === 4131);
     const magicTwin = fight.enemyHeros.find((h) => Number(h.tempId) === 4132);
     assert.ok(physTwin && magicTwin, 'both Cylon twins must be in the fight');
+    assert.ok(fight.skillIds.includes(30851), 'the hero must own Rain of Fire (30851)');
     const physId = Number(physTwin.livingId);
     const magicId = Number(magicTwin.livingId);
-    const hitsOnPhys = fight.damage.filter((e) => e.livingId === physId && e.isHarmful);
-    const hitsOnMagic = fight.damage.filter((e) => e.livingId === magicId && e.isHarmful);
-    assert.ok(hitsOnMagic.length >= 2, `the hero must hit the Magic Immune twin at least twice (got ${hitsOnMagic.length})`);
-    assert.ok(hitsOnPhys.length >= 1, `the hero must hit the Physical Immune twin at least once (got ${hitsOnPhys.length})`);
-    assert.ok(hitsOnMagic.every((e) => e.damage === 0),
-      `every magical hit on the Magic Immune twin must deal 0; got ${JSON.stringify(hitsOnMagic.map((e) => e.damage))}`);
-    assert.ok(hitsOnPhys.some((e) => e.damage > 0),
-      `the Physical Immune twin must take real magical damage; got ${JSON.stringify(hitsOnPhys.map((e) => e.damage))}`);
+    const heroBasicOn = (id) => fight.damage.filter((e) => e.attacker === fight.heroId
+      && e.skillId === fight.basicSkillId && e.livingId === id && e.isHarmful);
+    const basicOnMagic = heroBasicOn(magicId);
+    const basicOnPhys = heroBasicOn(physId);
+    assert.equal(basicOnMagic.length, 0,
+      `no hero basic may land on the Magic Immune twin while its partner lives (routing); got ${basicOnMagic.length}`);
+    assert.ok(basicOnPhys.length >= 6,
+      `the hero must land 6+ basics on the Physical Immune twin (got ${basicOnPhys.length})`);
+    assert.ok(basicOnPhys.every((e) => e.damage > 0),
+      `every routed magical basic on the Physical Immune twin must deal real damage; got ${JSON.stringify(basicOnPhys.map((e) => e.damage))}`);
+    const aoeOnMagic = fight.damage.filter((e) => e.skillId === 30851 && e.livingId === magicId && e.isHarmful);
+    const aoeOnPhys = fight.damage.filter((e) => e.skillId === 30851 && e.livingId === physId && e.isHarmful);
+    assert.ok(aoeOnMagic.length >= 1, 'Rain of Fire must hit the Magic Immune twin at least once');
+    assert.ok(aoeOnMagic.every((e) => e.damage === 0),
+      `every Rain of Fire hit on the Magic Immune twin must deal 0; got ${JSON.stringify(aoeOnMagic.map((e) => e.damage))}`);
+    assert.ok(aoeOnPhys.some((e) => e.damage > 0),
+      `Rain of Fire must deal real magical damage to the Physical Immune twin; got ${JSON.stringify(aoeOnPhys.map((e) => e.damage))}`);
   } finally {
     client.disconnect();
   }
