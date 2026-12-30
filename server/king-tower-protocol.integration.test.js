@@ -771,3 +771,151 @@ test('King Tower: confirming pulls every other player in the room into the fight
     assert.ok(hero, `${label}: the player's own hero is in the battle payload`);
   }
 });
+
+function decodeOrders(packets) {
+  return packets.filter((packet) => packet.code === 153)
+    .map((packet) => gameProto.battle.AttackOrderMsg.decode(packet.body));
+}
+
+// Amnesia (AttackType 39, audit Fase 1): the Amnesia Rune disables N of
+// the target's skills (AttackValue) for ValidCount turns — only the
+// disabled skills fall back to the basic attack, the rest keep firing.
+//
+// The hero casts Amnesia Rune 9703 (100% chance, ValidCount 2, disables
+// 3 skills — "disables 3 of the target's skills (including Holy Seal and
+// Runes) for 2 turns (ineffective on BOSS)") on the King Tower floor-1
+// trio and the test watches the orders:
+//   - the cast order carries buffer 9703 on some bot, curTurn 2 — the
+//     rune targets a RANDOM enemy (AcceptObject 1), so the amnesiac is
+//     read from the cast order, not assumed;
+//   - the amnesiac bot's first 2 orders are its basic attack (the rune
+//     disables 3 actives and the bots only register 2, Slasher + Ultimate
+//     — so every skill but the default is gone);
+//   - a NON-amnesiac BACK-ROW bot's 2nd order is an active (Arrow Strike
+//     20711 / Lightning Bolt 30711): the control proving the bots do cast
+//     actives on their 2nd turn and only the amnesiac is silenced.
+//
+// The hero fights ungeared (inventory []) so the front Warrior survives
+// two rounds of hero basics even if the rune lands on him. No auto-fight:
+// LoadOver without AttackMode, later hero turns resolve through the
+// 400 ms idle timer with the basic attack.
+//
+// LIMITATION (boss exclusion): same as stun/confusion — no boss detector,
+// so the rune would land on a boss too. The test proves the
+// disable/expire mechanics, not the exclusion. No 3rd-order resumption
+// assertion: expiry is covered by the shared consumption code + unit
+// tests. The 10% max-HP companion damage (buffer 9700, AT33 AW4 VP=-10)
+// is Commit 4's feature, not asserted here.
+test('King Tower: Amnesia Rune 9703 silences one bot for 2 turns, the others keep casting', { timeout: 240000 }, async (t) => {
+  const { baseUrl, port, databasePath } = await startServer(t, 'king-tower-amnesia');
+  const userId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-amnesia-${Date.now()}`, {
+    skillTree: { 11: 9703 },
+    inventory: [],
+  });
+  const client = new Client('king-tower-amnesia', port);
+  await client.connect(userId);
+  t.after(() => client.disconnect());
+
+  // Enter Easy.
+  let mark = client.received.length;
+  client.send(5038, gameProto.campaign.CampaignReqMsg, { paraInt1: 8200 });
+  await client.waitFor('map preload (5038)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 5038));
+  client.send(5039, gameProto.campaign.CampaignReqMsg, { paraInt2: 8200 });
+  await client.waitFor('tower entry node list (127)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 127));
+
+  const before = client.received.length;
+  const prepare = await confirmAndStartFloor(client, userId, 820002, before);
+  assert.equal(Number(prepare.battleType), 290, 'King Tower battle type');
+  const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
+  assert.equal(enemies.length, 3, 'three defenders fight at once');
+  const botLivingId = new Map(enemies.map((hero) => [Number(hero.job), Number(hero.livingId)]));
+
+  // Manual mode: LoadOver WITHOUT AttackMode, so the hero's turn waits
+  // for taps and later turns resolve through the 400 ms idle timer.
+  client.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
+  const sendSkillOrder = () => {
+    try {
+      client.send(10008, gameProto.battle.UseSkillMsg, {
+        battleId: prepare.battleId, heroId: 1, skillId: 9703,
+      });
+    } catch {}
+  };
+  sendSkillOrder();
+  const orderRetry = setInterval(sendSkillOrder, 700);
+
+  // Wait for: the hero's Amnesia cast, then 2 orders from every bot
+  // (the amnesiac's 2 silenced basics + the control's basic + active).
+  const waitDeadline = Date.now() + 120000;
+  let heroCastIndex = -1;
+  let amnesiacLivingId = 0;
+  let amnesiacJob = 0;
+  let ordersByBot = new Map();
+  while (Date.now() < waitDeadline) {
+    const orders = decodeOrders(client.received.slice(before));
+    if (heroCastIndex < 0) {
+      heroCastIndex = orders.findIndex((order) => Number(order.livingId) === 1
+        && Number(order.orderId) === 9703);
+      if (heroCastIndex >= 0) {
+        clearInterval(orderRetry);
+        const cast = orders[heroCastIndex];
+        const buffer = (cast.buffers || [])
+          .find((entry) => Number(entry.templateId ?? entry.bufferId) === 9703);
+        if (buffer) {
+          amnesiacLivingId = Number(buffer.targetId) || 0;
+          const target = enemies.find((hero) => Number(hero.livingId) === amnesiacLivingId);
+          amnesiacJob = target ? Number(target.job) : 0;
+        }
+      }
+    }
+    if (heroCastIndex >= 0) {
+      ordersByBot = new Map();
+      for (const order of orders.slice(heroCastIndex + 1)) {
+        const livingId = Number(order.livingId) || 0;
+        if (!enemies.some((hero) => Number(hero.livingId) === livingId)) continue;
+        if (!ordersByBot.has(livingId)) ordersByBot.set(livingId, []);
+        ordersByBot.get(livingId).push(order);
+      }
+      const allHaveTwo = enemies.every((hero) => (ordersByBot.get(Number(hero.livingId)) || []).length >= 2);
+      if (allHaveTwo) break;
+    }
+    await sleep(500);
+  }
+  clearInterval(orderRetry);
+  assert.ok(heroCastIndex >= 0, 'the hero must cast Amnesia Rune (orderId 9703)');
+  assert.ok(amnesiacLivingId > 0, 'the cast order must carry the 9703 buffer on some bot');
+  assert.ok(amnesiacJob >= 1 && amnesiacJob <= 3, 'the amnesiac bot must be one of the trio');
+
+  const orders = decodeOrders(client.received.slice(before));
+  const heroCast = orders[heroCastIndex];
+  const firstHeroOrder = orders.find((order) => Number(order.livingId) === 1);
+  assert.equal(Number(firstHeroOrder.orderId), 9703,
+    `Amnesia must fire on the hero's first turn, got first hero orderId ${Number(firstHeroOrder.orderId)}`);
+  const amnesiaBuffer = (heroCast.buffers || [])
+    .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 9703
+      && Number(buffer.targetId) === amnesiacLivingId);
+  assert.ok(amnesiaBuffer, `the 9703 buffer must be on the amnesiac bot; got ${JSON.stringify(heroCast.buffers)}`);
+  assert.equal(Number(amnesiaBuffer.curTurn), 2, 'the amnesia lasts 2 turns');
+
+  // (b) The amnesiac bot's first 2 orders are its basic attack.
+  const basicByJob = { 1: 10000, 2: 20000, 3: 30000 };
+  const amnesiacOrders = ordersByBot.get(amnesiacLivingId) || [];
+  assert.ok(amnesiacOrders.length >= 2, `need 2 orders from the amnesiac bot, got ${amnesiacOrders.length}`);
+  for (const [index, order] of amnesiacOrders.slice(0, 2).entries()) {
+    assert.equal(Number(order.orderId), basicByJob[amnesiacJob],
+      `amnesiac bot order ${index + 1} must be its basic attack ${basicByJob[amnesiacJob]}, got ${Number(order.orderId)}`);
+  }
+
+  // (c) Control: a non-amnesiac BACK-ROW bot's 2nd order is an active —
+  // the bots do cast actives on their 2nd turn; only the amnesiac is
+  // silenced. (Back-row: the front Warrior takes hero basics; a back-row
+  // bot takes none, so it cannot have died before its 2nd order.)
+  const activeByJob = { 1: 10711, 2: 20711, 3: 30711 };
+  const controlJob = [2, 3].find((job) => job !== amnesiacJob);
+  const controlLivingId = botLivingId.get(controlJob);
+  const controlOrders = ordersByBot.get(controlLivingId) || [];
+  assert.ok(controlOrders.length >= 2, `need 2 orders from the control bot, got ${controlOrders.length}`);
+  assert.equal(Number(controlOrders[1].orderId), activeByJob[controlJob],
+    `control bot (job ${controlJob}) 2nd order must be its active ${activeByJob[controlJob]}, got ${Number(controlOrders[1].orderId)}`);
+});

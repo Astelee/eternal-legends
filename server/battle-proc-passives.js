@@ -138,6 +138,9 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
     valuePercent: Number(template.ValuePercent) || 0,
     valueAdd: VALUE_ADD_ATTACK_TYPES.has(attackType)
       ? Number(template.AttackValue) || 0 : 0,
+    // Amnesia (39): the disabled-skill count is the buffer's AttackValue
+    // (1 or 3) — carried separately because 39 is not a valueAdd type.
+    disabledCount: attackType === 39 ? Math.max(0, Number(template.AttackValue) || 0) : 0,
     countWay: clientBufferCountWay(template),
   };
 }
@@ -552,8 +555,11 @@ function applyBattleProcPassives(battle, {
     if (VALUE_ADD_ATTACK_TYPES.has(Number(proc.attackType))) {
       status.valueAdd = Number(proc.valueAdd) || 0;
     }
-    if (Number(proc.attackType) === 38) status.remainingUses = 1;
-    if (Number(proc.attackType) === 39) status.remainingTurns = duration;
+    if (Number(proc.attackType) === 38) status.remainingUses = duration;
+    if (Number(proc.attackType) === 39) {
+      status.remainingTurns = duration;
+      status.disabledCount = Math.max(0, Number(proc.disabledCount) || 0);
+    }
     if (Number(proc.attackType) === 15 && Number(proc.countWay) > 0) {
       status.remainingTriggers = Math.floor(Number(proc.countWay));
     }

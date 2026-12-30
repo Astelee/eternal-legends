@@ -95,10 +95,15 @@ function enemyActiveSkillIds(template, skillTemplates) {
 // Pick one skill for an enemy turn from [defaultSkillId, ...activeSkillIds].
 // Returns the default attack when there are no actives (pawns, bosses),
 // when every active is on cooldown, or when none is affordable — so the
-// turn always resolves.
+// turn always resolves. `disabledSkillIds` (amnesia, AttackType 39)
+// removes those actives from the rotation BEFORE the pick, so an
+// amnesiac enemy cycles its remaining skills instead of "picking" a
+// disabled one and falling back to basic every turn; the default attack
+// is never disabled and is always in the list.
 function pickEnemySkill({
   defaultSkillId = 0,
   activeSkillIds = [],
+  disabledSkillIds = [],
   currentRage = 0,
   skillTemplates,
   now = Date.now(),
@@ -106,9 +111,11 @@ function pickEnemySkill({
   cooldowns = {},
   rotationCursor = 0,
 } = {}) {
-  const skillIds = [...new Set([Number(defaultSkillId) || 0,
+  const disabled = new Set((Array.isArray(disabledSkillIds) ? disabledSkillIds : []).map(Number));
+  const defaultId = Number(defaultSkillId) || 0;
+  const skillIds = [...new Set([defaultId,
     ...(Array.isArray(activeSkillIds) ? activeSkillIds : []).map(Number)])]
-    .filter((id) => Number.isInteger(id) && id > 0);
+    .filter((id) => Number.isInteger(id) && id > 0 && (id === defaultId || !disabled.has(id)));
   if (!skillIds.length) return 0;
   // The rotation cursor stored on the battle grows without bound (one
   // increment per action), but selectAutoFightSkill's rotation distance

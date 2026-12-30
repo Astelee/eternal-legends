@@ -193,6 +193,29 @@ test('enemy rage: AttackType 7 sums with AttackType 6 per action; AttackType 22 
   assert.equal(oneShot.remainingTriggers, 1);
 });
 
+test('pickEnemySkill: amnesia-disabled actives are excluded from the rotation', () => {
+  const warrior = heroTemplates.get(1);
+  const actives = enemyActiveSkillIds(warrior, skillTemplates);
+  assert.deepEqual(actives, [10711, 10811]);
+  const now = Date.now();
+  // Rune 9701 disables 1 skill (Slasher): the rotation is basic ->
+  // Ultimate, never Slasher — the turn still resolves every time.
+  assert.equal(pickEnemySkill({
+    defaultSkillId: 10000, activeSkillIds: actives, disabledSkillIds: [10711],
+    currentRage: 50, skillTemplates, now, actorId: 7, cooldowns: {}, rotationCursor: 1,
+  }), 10811);
+  // Rune 9703 disables 3 (both actives): only the default remains.
+  assert.equal(pickEnemySkill({
+    defaultSkillId: 10000, activeSkillIds: actives, disabledSkillIds: [10711, 10811],
+    currentRage: 50, skillTemplates, now, actorId: 7, cooldowns: {}, rotationCursor: 2,
+  }), 10000);
+  // The default is never disabled, even if listed.
+  assert.equal(pickEnemySkill({
+    defaultSkillId: 10000, activeSkillIds: actives, disabledSkillIds: [10000, 10711, 10811],
+    currentRage: 50, skillTemplates, now, actorId: 7, cooldowns: {}, rotationCursor: 0,
+  }), 10000);
+});
+
 test('enemy rage: initial rage (AT23), per-action rage (AT6) and the -50% discount (AT11)', () => {
   const livingId = 7;
   const status = (attackType, fields) => ({

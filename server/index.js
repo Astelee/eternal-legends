@@ -808,6 +808,7 @@ const {
 const { targetHasDamageImmunity, rerouteImmuneSingleTarget } = require('./battle-immunities');
 const { enemyHeroDisplayName } = require('./enemy-display-name');
 const { consumeStunTurn } = require('./battle-stun');
+const { amnesiaDisabledSkillIds } = require('./battle-amnesia');
 const {
   resolveSymbiosisRevives,
   symbiosisCarriersFromRoles,
@@ -17528,6 +17529,17 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       };
       if (attackType === 38) status.remainingUses = Number.MAX_SAFE_INTEGER;
       if (attackType === 39) status.remainingTurns = Number.MAX_SAFE_INTEGER;
+      // Amnesia (39): the disabled-skill count is the buffer's
+      // AttackValue (1 or 3). The passive seeding keeps the permanent
+      // duration (MAX_SAFE_INTEGER) — a UseWay-2 amnesia aura has no
+      // cast duration; the ValidCount-based duration applies to CAST
+      // statuses (tutorialSylphSkillBuffers) and procs. No UseWay-2
+      // skill carries 38/39 in the 4.2 data (the Chaos/Amnesia runes
+      // are UseWay-1 casts), so this is a fallback shape, not a live
+      // vector.
+      if (attackType === 39) {
+        status.disabledCount = Math.max(0, Number(template.AttackValue) || 0);
+      }
       // Stun (19): the duration is the buffer's ValidCount (1-3 turns),
       // never permanent — a missing/invalid count defaults to 1 turn.
       if (attackType === 19) {
@@ -27391,8 +27403,22 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         const firstEnemy = (opposingPetHp || []).findIndex((hp) => Number(hp) > 0);
         targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
       }
-    } else if (templateTargetsAllies
+    } else if ((templateTargetsAllies && !templateTargetsEnemies)
       || (!templateTargetsEnemies && skillTargetsAllies)) {
+      // A buffer whose name mentions BOTH allies and enemies
+      // ("Indiscriminate attacks against both allies and enemies",
+      // Chaos Rune 9601–9610 and the other AT38 madness buffers) describes
+      // the EFFECT — the bearer attacks indiscriminately — not the target
+      // side. The old allies branch fired on the "allies" word alone and
+      // retargeted the whole debuff onto the caster's own team: casting
+      // Chaos Rune on a random enemy confused the HERO, his troop and his
+      // guard instead. With both words present the allies branch is
+      // skipped and the enemies branch below routes by the skill's own
+      // target (perspective-aware: for a boss-cast madness the "enemies"
+      // are the players). The skill-description half of this branch is
+      // unchanged: hybrid skills (700402 Water Loot) still send their
+      // ally-half buffers to the allies even though the description also
+      // mentions enemies.
       targetIds = defaultTargets.filter((id) => allyIds.includes(id));
       // livingFriendlyIds is the same liveness check (hero/guard/sylph/
       // ally — or, for an enemy caster, the enemy roster) that the
@@ -27647,8 +27673,14 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         if (attackType === 15 && /\[burn\]/i.test(`${name} ${descriptions}`)) {
           status.onlyVsBurnAttacker = true;
         }
-        if (attackType === 38) status.remainingUses = 1;
-        if (attackType === 39) status.remainingTurns = validCount;
+        if (attackType === 38) status.remainingUses = validCount;
+        if (attackType === 39) {
+          status.remainingTurns = validCount;
+          // Amnesia (39): the disabled-skill count is the buffer's
+          // AttackValue (runes 9701/9702 disable 1 skill, 9703-9705
+          // disable 3) — read by the skill pick / rejection below.
+          status.disabledCount = Math.max(0, Number(template.AttackValue) || 0);
+        }
         // Stun (19): the duration is the buffer's ValidCount — the
         // stunned actor loses that many turns (consumeStunTurn in
         // battle-stun.js, at the start of the actor's turn).
@@ -28644,9 +28676,14 @@ function tutorialBattleAttack(
     || (!sylphArenaEnemyDriver && isEnemy))) return false;
   if (isGuardAwakening && (Number(requestedSkillId) !== guardSkillId
     || guardSkillId !== Number(battle.guardAwakeningSkillId))) return false;
-  const amnesiaStatus = isEnemy
-    ? tutorialBattleActiveStatuses(battle, livingId, 39)[0] || null
-    : null;
+  // Amnesia (AttackType 39, audit Fase 1): disables N of the actor's
+  // skills (AttackValue: 1 or 3, stored as disabledCount on the status)
+  // for ValidCount turns. It used to apply to enemies only and force a
+  // basic attack for ANY skill — now every actor can be amnesiac, and
+  // only the first N non-default actives are disabled (see
+  // amnesiaDisabledSkillIds in battle-amnesia.js); the default attack
+  // is never disabled.
+  const amnesiaStatus = tutorialBattleActiveStatuses(battle, livingId, 39)[0] || null;
 
   let attackerTemplate = isHero
     ? playerTemplateForAccount(account)
@@ -28819,7 +28856,22 @@ function tutorialBattleAttack(
   const autoFightEnabled = Boolean(sylphArenaAllyDriver || sylphArenaEnemyDriver)
     || (isHero && Boolean(autoFightMode & AUTO_FIGHT))
     || (isSylph && Boolean(autoFightMode & AUTO_PETS));
-  const automaticSkillIds = availableSkills.filter((id) => !runeSkillIds.includes(Number(id)));
+  // Amnesia (39): the auto-pick never selects a disabled skill. The
+  // disabled list is computed from the actor's own skill list here for
+  // the hero/Sylph (availableSkills); the guard's pick was already made
+  // above and the enemy's is filtered at its own pick below — both fall
+  // back to the basic attack through the skill override if needed.
+  const autoAmnesiaDisabledIds = amnesiaStatus && (isHero || isSylph || sylphPetDriver)
+    ? amnesiaDisabledSkillIds({
+      skillIds: availableSkills,
+      defaultSkillId: regularSylphDriver
+        ? regularSylphDefaultSkillId
+        : sylphPetDriver ? sylphExpeditionDriverDefaultSkillId
+        : Number(attackerTemplate.DefaultSkill) || 0,
+      disabledCount: amnesiaStatus.disabledCount,
+    }) : [];
+  const automaticSkillIds = availableSkills.filter((id) => !runeSkillIds.includes(Number(id))
+    && !autoAmnesiaDisabledIds.includes(Number(id)));
   // The auto-pick rotation cursor is per-actor, like the guard's own
   // skillCursor: the hero's pick must not rotate on the Sylph's cursor.
   // The Sylph's cursor used to advance on EVERY battle action (hero,
@@ -28880,6 +28932,15 @@ function tutorialBattleAttack(
     ? pickEnemySkill({
       defaultSkillId,
       activeSkillIds: enemyActives,
+      // Amnesia (39): the pick skips the disabled actives (first N,
+      // see amnesiaDisabledSkillIds) instead of "picking" one and
+      // falling back to basic every turn.
+      disabledSkillIds: amnesiaStatus
+        ? amnesiaDisabledSkillIds({
+          skillIds: enemyActives,
+          defaultSkillId,
+          disabledCount: amnesiaStatus.disabledCount,
+        }) : [],
       currentRage: enemyCurrentRage,
       skillTemplates,
       now: Date.now(),
@@ -28938,7 +28999,8 @@ function tutorialBattleAttack(
           ? requestedSkill
           : autoFightEnabled && availableSkills.includes(autoSkillId)
             ? autoSkillId
-            : (availableHeroSkills.find((id) => !runeSkillIds.includes(Number(id)))
+            : (availableHeroSkills.find((id) => !runeSkillIds.includes(Number(id))
+              && !autoAmnesiaDisabledIds.includes(Number(id)))
               || defaultSkillId)
     : isGuard ? guardSkillId
       : enemyIsGuard ? enemyGuardSkillId || defaultSkillId
@@ -28990,22 +29052,46 @@ function tutorialBattleAttack(
     }
     skillId = fallback;
   }
+  // Amnesia (39): the disabled skills for THIS actor, from its own skill
+  // list. An explicit player tap on a disabled skill is rejected with
+  // reason 'amnesia' (mirroring the cooldown rejection) instead of
+  // silently swapping to another skill; automatic actions fall through
+  // to the basic-attack override below.
+  const amnesiaDisabledIds = amnesiaStatus ? amnesiaDisabledSkillIds({
+    skillIds: (isHero || isSylph || sylphPetDriver) ? availableSkills
+      : isGuard ? guardSkillIds
+      : isEnemy ? (enemyIsGuard ? [enemyGuardSkillId] : enemyActives)
+      : isTroop ? [troopHighSkillId] : [],
+    defaultSkillId,
+    disabledCount: amnesiaStatus.disabledCount,
+  }) : [];
+  if (isExplicitPlayerRequest && amnesiaDisabledIds.includes(Number(skillId))) {
+    battle.lastSkillRejection = {
+      reason: 'amnesia',
+      skillId: Number(requestedSkill) || 0,
+      at: Date.now(),
+    };
+    return false;
+  }
   const selectedSkill = skillTemplates.get(skillId) || skillTemplates.get(Number(attackerTemplate.DefaultSkill));
   if (!selectedSkill) return false;
   const sylphArenaDriver = sylphArenaAllyDriver || sylphArenaEnemyDriver;
   const heroRune = isHero
     ? equippedHeroRunes.find((rune) => Number(rune.skillTemplateId) === skillId) || null
     : null;
-  // When Amnesia silences an enemy, use the baseline attack and no special
-  // buffers so the enemy still takes its turn.
-  const skill = amnesiaStatus
+  // When Amnesia disables the resolved skill, use the baseline attack
+  // and no special buffers so the actor still takes its turn. Only the
+  // disabled skills are replaced — the old code forced a basic attack
+  // for ANY skill while amnesiac, even the ones the rune did not disable.
+  const skill = amnesiaStatus && amnesiaDisabledIds.includes(Number(skillId))
     ? { ...selectedSkill, Parameter1: 100, Parameter2: 0, BufferIds: '', Description_en: 'Basic attack.' }
     : selectedSkill;
   // A troop HighSkill heal (Restoration 71 / Spirit Spike 96): the
   // selected skill restores HP on the caster's own side. Amnesia replaces
-  // the skill with a basic attack, so a silenced Angel attacks instead
-  // of healing — isTroopHeal is read off the resolved skill, not the pick.
-  const isTroopHeal = isTroopAttacker && !amnesiaStatus
+  // a DISABLED heal skill with a basic attack, so a silenced Angel attacks
+  // instead of healing — isTroopHeal is read off the resolved skill, not
+  // the pick (a non-disabled heal still heals while amnesiac).
+  const isTroopHeal = isTroopAttacker
     && Number(skillId) === troopHighSkillId
     && Number(skill.Parameter1) < 0
     && /\b(?:restore|restores|heal|heals)\b/i.test(tutorialBattleSkillDescription(skill));
@@ -29531,8 +29617,13 @@ function tutorialBattleAttack(
     Number(entry.expiresRound) >= Number(battle.round)
       && (entry.remainingTurns == null || Number(entry.remainingTurns) > 0));
   const activeBuffers = battle.activeSkillBuffers;
-  const confusionTargets = isEnemy
-    && tutorialBattleActiveStatuses(battle, livingId, 38).length
+  // Confusion (AttackType 38, audit Fase 1): a confused actor's attack
+  // is indiscriminate — it hits a random living target on EITHER side,
+  // including its own allies. This used to apply to enemies only; the
+  // hero (or a troop/guard/Sylph) kept aiming at the enemy while
+  // confused. Heals, pure buffs and unmorphs are not attacks and are
+  // not redirected (see the targets chain below).
+  const confusionTargets = tutorialBattleActiveStatuses(battle, livingId, 38).length
     ? tutorialBattleConfusionTarget(battle, livingId) : [];
   // A pure buff (no damage clause in its description, Parameter1/2 <= 0,
   // not a heal and not an effect skill) is not an attack: without this it
@@ -29554,8 +29645,8 @@ function tutorialBattleAttack(
     : isPureBuffSkill ? []
     : isBattleEffectSkill && !isSylphDamage && !isSylphHeal ? []
       : isSylphHeal ? sylphTargets
-        : isEnemy && confusionTargets.length ? confusionTargets
-          : isBattleEffectSkill ? sylphTargets : isEnemy ? normalEnemyTargets
+        : confusionTargets.length ? confusionTargets
+        : isBattleEffectSkill ? sylphTargets : isEnemy ? normalEnemyTargets
             : normalTargetIndexes.map((index) => ({
       index,
       livingId: Number(battle.enemyLivingIds[index]) || 0,
@@ -31100,15 +31191,14 @@ function tutorialBattleAttack(
   // a 305 status on the hero or an ally now ticks on their actions (see the
   // DoT block above), so it must also consume one trigger per action, or it
   // would tick every round until its rounds ran out instead of ValidCount
-  // times. Types 38/39 keep their enemy/arena-only consumption — their
-  // counters were never decremented for the hero's side and this change
-  // must not alter them.
+  // times. Types 38/39 consume for every actor too (audit Fase 1): a
+  // confused/amnesiac hero loses the same count as a confused/amnesiac
+  // enemy — the old enemy/arena-only guard left hero-side counters
+  // frozen, so a confusion cast on the hero lasted forever.
   for (const status of tutorialBattleActiveStatuses(battle, livingId)) {
-    if (Number(status.attackType) === 38 && status.remainingUses != null
-      && (isEnemy || sylphArenaBattle)) {
+    if (Number(status.attackType) === 38 && status.remainingUses != null) {
       status.remainingUses = Math.max(0, Number(status.remainingUses) - 1);
-    } else if (Number(status.attackType) === 39 && status.remainingTurns != null
-      && (isEnemy || sylphArenaBattle)) {
+    } else if (Number(status.attackType) === 39 && status.remainingTurns != null) {
       status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
     } else if (Number(status.attackType) === 305 && status.remainingTriggers != null) {
       status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
