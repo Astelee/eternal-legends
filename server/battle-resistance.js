@@ -104,8 +104,22 @@ const ELEMENT_RESIST_KEYS = {
 const ELEMENT_KEYWORDS = [
   [/fire|flame|burning|inferno/i, 'fire'],
   [/water|aqua|tide|frost|ice|glacier/i, 'water'],
-  [/wind|storm|gale|tempest/i, 'wind'],
+  // Electric is checked BEFORE wind: "Thunderstorm" (Thor's skill
+  // 7034001) carries both words, and it is a thunder skill — Thor is the
+  // god of thunder, and the electric rule already claims thunder /
+  // lightning. The wind match was an artifact of list order. This is the
+  // only name in the release data with both a wind and an electric
+  // keyword (verified: 1 skill, 0 pawns), so the reorder changes exactly
+  // one classification. Decided together with the boss-resistance
+  // verdict below: the bosses' resistance passives follow their BUFFERS
+  // (Scarlett: Fire +100% / Water -100%), not their descriptions — the
+  // buffer AttackType and the icon name agree in 4/4 bosses and only the
+  // description text disagrees — so Thunderstorm-as-electric keeps its
+  // element consistent with the boss it faces (Toby resists it, Borboleta
+  // is weak to it) instead of silently flipping ~4.5x if the buffers
+  // were ever realigned to the descriptions.
   [/electric|thunder|lightning|volt|spark/i, 'electric'],
+  [/wind|storm|gale|tempest/i, 'wind'],
   [/dark|shadow|doom|scourge|curse|condemn/i, 'dark'],
   [/light|holy|sacred|radiant|divine/i, 'light'],
 ];

@@ -652,9 +652,22 @@ const {
 } = require('./battle-buff-visibility');
 const {
   applyBattleProcPassives,
+  battleRoleHp,
   classifyPassiveProc,
   resolveSylphProcPassives,
+  setBattleRoleHp,
 } = require('./battle-proc-passives');
+const {
+  guardBattlePassiveSkillIds,
+  guardPassiveBattleEffects,
+  guardSkillTalentEffectRows,
+  guardTalentEffectTriggerChance,
+  guardExecuteDamageBonus,
+  guardPoisonDamageBonus,
+  guardReflectPercent,
+  guardOnStrikeTalentEffects,
+  WIND_MARK_SKILL_ID,
+} = require('./guard-passives');
 const {
   shouldRecordUnhandledPacket,
   unhandledPacketSummary,
@@ -17355,8 +17368,20 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // 69/70 are the damage immunities (69 physical, 70 magical):
   // 65999/66000 and 2801448/2801458 carry ValuePercent -100. They were
   // excluded, so an immune target took full damage of that type.
-  const supportedAttackTypes = new Set([1, 2, 3, 4, 14, 15, 16, 17, 20, 31, 32, 33, 34, 38, 39, 43,
-    44, 45, 46, 47, 48, 49, 69, 70]);
+  // 1/3/521/50 are the guard star passives' stat auras (PATK%, MATK%,
+  // PDEF+MDEF%, Max HP% — AT50 ValuePercent is stored negated) and
+  // 71/53 are the guard meter passives (Max Rage +AttackValue, awakening
+  // consumption). Their NUMBERS are folded into the guard payload at
+  // build time (guardBattlePayloadFor reads the same buffer rows: the
+  // combat core reads ATK/DEF/HP from the payload, never from statuses),
+  // so these statuses are markers + buff-bar icons — the real effect is
+  // the folded stat, never applied twice. 21 (lifesteal), 24 (reflect),
+  // 506 (execute) and 522 (vs [Poisoned]) are the guard's conditional
+  // mechanics, read by the damage path / proc applier from these
+  // statuses. 506 carries its HP threshold (buffer Param1) on the
+  // status; 71/53 carry AttackValue like 16/31/43.
+  const supportedAttackTypes = new Set([1, 2, 3, 4, 14, 15, 16, 17, 20, 21, 24, 31, 32, 33, 34, 38, 39, 43,
+    44, 45, 46, 47, 48, 49, 50, 53, 69, 70, 71, 506, 521, 522]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
     const skill = skillTemplates.get(skillId);
@@ -17468,6 +17493,17 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       // ValuePercent-based and already rides on valuePercent.
       if (attackType === 16 || attackType === 31) {
         status.valueAdd = (Number(template.AttackValue) || 0) * level;
+      }
+      // Guard meter passives (Rage Cap 71, awakening consumption 53)
+      // are AttackValue-based too.
+      if (attackType === 71 || attackType === 53) {
+        status.valueAdd = (Number(template.AttackValue) || 0) * level;
+      }
+      // Guard execute (Deterrence, 506): the HP threshold lives on the
+      // buffer's Param1 (35 = below 35% max HP). The damage path reads
+      // it from the status — it cannot look the buffer row up mid-strike.
+      if (attackType === 506) {
+        status.thresholdPercent = Number(template.Param1) || 0;
       }
       if (attackType === 305) status.remainingTriggers = Number.MAX_SAFE_INTEGER;
       // AttackType 32 (Vontade Destrutiva): the attacker cannot crit, in
@@ -21195,6 +21231,32 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0, start
   }
   const stat = (attributeId, minimum = 0) => Math.max(minimum,
     Math.round(attributes.get(attributeId) || 0));
+  // Guard star passives (P7): the learned UseWay-2 skills. Their stat
+  // auras (AT1 PATK%, AT3 MATK%, AT521 PDEF+MDEF%, AT50 Max HP%,
+  // AT71 Max Rage) are folded into the payload HERE — the combat core
+  // reads ATK/DEF/HP from the payload, never from statuses, so a status
+  // alone would be a visible icon with no effect. The fold uses the same
+  // buffer rows battlePassiveSkillEffects seeds as statuses, so the icon
+  // and the number always agree, and the number is never applied twice
+  // (nothing in the damage path reads AT1/3/50/521/71 statuses).
+  // The passive ids ride on the payload as `passiveSkillIds` (kept OUT
+  // of `skillId`: the skill rotation, cooldown slots and the client
+  // skill bar must never try to cast a passive) for seedPassiveRole.
+  const passiveSkillIds = guardBattlePassiveSkillIds(guard, template, skillTemplates);
+  const passiveEffects = guardPassiveBattleEffects(
+    passiveSkillIds, skillTemplates, sylphSkillBufferRowsById);
+  const foldPercent = (attributeId, percent) => {
+    if (!percent) return;
+    const base = attributes.get(attributeId) || 0;
+    if (base > 0) attributes.set(attributeId, base * (1 + percent / 100));
+  };
+  foldPercent(6, passiveEffects.fold.phyAttackPercent);
+  foldPercent(8, passiveEffects.fold.magAttackPercent);
+  foldPercent(7, passiveEffects.fold.phyDefencePercent);
+  foldPercent(9, passiveEffects.fold.magDefencePercent);
+  foldPercent(10, passiveEffects.fold.maxHpPercent);
+  const passiveRageCapBonus = Math.max(0,
+    Math.floor(Number(passiveEffects.fold.rageCapBonus) || 0));
   const activeSkills = guardBattleSkillIds(guard, template);
   const defaultAttack = guardDefaultAttackSkill(template);
   const defaultAttackId = Number(defaultAttack && defaultAttack.TemplateId) || 0;
@@ -21227,7 +21289,11 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0, start
     sp: defaultAttackId
       ? Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(startingRage) || 0)))
       : 0,
-    spMax: defaultAttackId ? MAX_TUTORIAL_RAGE : 0,
+    // Rage Aura / Awakened Mastery (AT71, +30) raises the cap the
+    // starting rage clamps against: the payload fold above adds the
+    // bonus to spMax, while `sp` still clamps to the base cap (a carried
+    // rage can never exceed what the guard had before learning it).
+    spMax: defaultAttackId ? MAX_TUTORIAL_RAGE + passiveRageCapBonus : 0,
     ragePerAction: defaultAttackId ? Math.max(1, Number(defaultAttack.Cost) || 5) : 0,
     // Guard EX meter: the payload used to hard-code upaniValue: 0, so the
     // guard's awakening (EX) meter zeroed at the start of EVERY fight even
@@ -21273,6 +21339,12 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0, start
     criticalResistance: stat(24),
     parryPenetration: stat(25),
     skillId: skillIds,
+    // Learned UseWay-2 passives (P7): seeded into battle by
+    // seedPassiveRole, never cast. `passiveExtraStatuses` are the
+    // description-sourced effects with no buffer row (Crusade Will's
+    // +35% healing received, AT14) — seeded as statuses, no icon.
+    passiveSkillIds,
+    passiveExtraStatuses: passiveEffects.extraStatuses,
     awakeningSkillId: awakeningId,
     headId: Number(template.Icon) || account.headId,
     isShow: false,
@@ -21326,6 +21398,12 @@ function guardActorStateFromPayload(entry) {
     awakenPerAction: Math.max(0, Number(entry && entry.awakenPerAction) || 0),
     skillIds,
     skillCursor: 0,
+    // Learned UseWay-2 passives, carried from the payload for the
+    // talent-effect hook in tutorialBattleAttack (Delphic modifiers,
+    // Smite, Inspire, Poison Arrow). The seeded statuses/procs
+    // themselves live on battle.activeSkillBuffers / procPassives.
+    passiveSkillIds: [...new Set((Array.isArray(entry && entry.passiveSkillIds)
+      ? entry.passiveSkillIds : []).map(Number).filter((id) => id > 0))],
     awakeningSkillId,
     defaultAttackSkillId: (Array.isArray(entry && entry.skillId) ? entry.skillId : [])
       .map((id) => skillTemplates.get(Number(id)))
@@ -21349,6 +21427,8 @@ function setGuardActorForBattle(battle, index = 0) {
   battle.guardActor = actor;
   battle.guardActorIndex = index;
   battle.guardSkillIds = actor.skillIds;
+  battle.guardPassiveSkillIds = Array.isArray(actor.passiveSkillIds)
+    ? [...actor.passiveSkillIds] : [];
   battle.guardAwakeningSkillId = actor.awakeningSkillId;
   battle.guardSkillCursor = Number(actor.skillCursor) || 0;
   return actor;
@@ -22174,12 +22254,34 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       : role.skillId;
     const skillMeta = starDefaultSkills.length
       ? new Map(starDefaultSkills.map((entry) => [entry.skillId, entry])) : null;
+    // Guard star passives (P7): the payload carries them separately from
+    // skillId (the rotation/bar must never cast a passive), so merge
+    // them here — this is the step that was missing, and the only reason
+    // no guard passive ever reached battlePassiveSkillEffects.
+    const guardPassiveIds = Array.isArray(role.passiveSkillIds)
+      ? role.passiveSkillIds.map(Number).filter((id) => id > 0) : [];
+    const seededSkillIds = guardPassiveIds.length
+      ? [...new Set([...skillIds, ...guardPassiveIds])] : skillIds;
     const effects = battlePassiveSkillEffects(
-      skillIds, role.livingId, role.maxHp, skillMeta);
+      seededSkillIds, role.livingId, role.maxHp, skillMeta);
     if (includeClientBuffers) role.buffers = effects.clientBuffers;
     passiveSkillStatuses.push(...effects.activeStatuses);
     passiveSkillShields.push(...effects.activeShields);
     passiveSkillProcs.push(...(effects.procPassives || []));
+    // Description-sourced guard effects with no buffer row (Crusade
+    // Will's +35% healing received): server-side statuses, no icon.
+    for (const extra of Array.isArray(role.passiveExtraStatuses)
+      ? role.passiveExtraStatuses : []) {
+      passiveSkillStatuses.push({
+        templateId: Number(extra.templateId) || 0,
+        sourceId: role.livingId,
+        targetId: role.livingId,
+        attackType: Number(extra.attackType) || 0,
+        valuePercent: Number(extra.valuePercent) || 0,
+        expiresRound: Number.MAX_SAFE_INTEGER,
+        permanent: true,
+      });
+    }
   };
   for (const role of payload.heros || []) seedPassiveRole(role);
   for (const role of payload.guards || []) seedPassiveRole(role);
@@ -26680,6 +26782,39 @@ function tutorialBattleActiveStatuses(battle, targetId, attackType = 0) {
       && (entry.remainingTriggers == null || Number(entry.remainingTriggers) > 0));
 }
 
+// Reverse expired temporary Max-HP scaling (guard Battle Instinct,
+// AT50 +60% for 3 turns, applied by tutorialSylphSkillBuffers): a
+// status that scaled a role's maxHp/hp by hpScaleFactor scales them back
+// down proportionally when it expires ("HP will be deducted
+// proportionally upon expiration"). Runs before every strike's damage
+// resolution, so no strike ever reads a stale boosted max HP (the
+// per-target damage ceiling is maxHp-based). Statuses without
+// hpScaleFactor — including the seeded permanent AT50 auras, whose
+// numbers live in the payload fold — are untouched.
+function revertExpiredHpScalingStatuses(battle) {
+  if (!battle || !Array.isArray(battle.activeSkillBuffers)) return;
+  const round = Math.max(0, Number(battle.round) || 0);
+  const remaining = [];
+  for (const status of battle.activeSkillBuffers) {
+    const factor = Number(status && status.hpScaleFactor) || 0;
+    if (!factor || factor <= 0 || Number(status.expiresRound) >= round) {
+      remaining.push(status);
+      continue;
+    }
+    const targetId = Number(status.targetId) || 0;
+    const hp = battleRoleHp(battle, targetId);
+    if (hp) {
+      setBattleRoleHp(battle, targetId,
+        Math.max(0, Math.floor(hp.hp / factor)),
+        Math.max(1, Math.floor(hp.maxHp / factor)));
+    }
+    if (battle.guardActor && Number(battle.guardActor.livingId) === targetId) {
+      syncGuardExpeditionActorToParty(battle, battle.guardActor);
+    }
+  }
+  battle.activeSkillBuffers = remaining;
+}
+
 function tutorialBattleConfusionTarget(battle, attackerId) {
   const targets = [];
   if (Number(battle.heroHp) > 0 && Number(attackerId) !== LOCAL_BATTLE_PLAYER_HERO_ID) {
@@ -26905,7 +27040,17 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
         }
       }
-    } else if (([16, 17, 20, 21, 32, 43, 509, 510].includes(attackType)
+    } else if ((([16, 17, 20, 32, 43].includes(attackType)
+        // A beneficial combat buff (positive magnitude) that lands on
+        // the damage targets is a self-buff the caster meant for
+        // himself — but a NEGATIVE one is a debuff meant for the enemy
+        // (guard Inspire's AT20 -20% damage on the target). The old
+        // branch retargeted both, so every damage debuff applied through
+        // skill buffers landed on the caster instead. Magnitude uses
+        // AttackValue for 16/43 and ValuePercent for the rest.
+        && ([16, 43].includes(attackType)
+          ? Number(template.AttackValue) : Number(template.ValuePercent)) > 0)
+      || [21, 509, 510].includes(attackType)
       || (attackType === 15 && (Number(template.ValuePercent) < 0 || Number(template.AttackValue) < 0)))
       && targetIds.length && targetIds.every((id) => enemyIds.has(Number(id)))) {
       // A beneficial combat buff (Crit Rate / Crit DMG / Damage / Block
@@ -27061,7 +27206,16 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // 7042001): stored so the resolver can heal a share of the damage
       // dealt. 28 is defence-ignore (Darkness Enshroud 7053001): stored
       // for the buff bar; the ignore itself is applied pre-damage.
-      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 21, 28, 31, 38, 39, 43, 51, 305, 508, 509, 510, 525].includes(attackType)
+      // 50 is Max HP% (ValuePercent stored negated: -60 means +60%):
+      // guard Battle Instinct's temporary +60% HP, and the Max-HP
+      // buffs on hero skills. The target's max HP / HP are scaled now
+      // and scaled back when the status expires
+      // (revertExpiredHpScalingStatuses).
+      // 501 is [Poisoned] (guard Poison Arrow): "Take True Damage equal
+      // to 15% of PATK each action". The per-tick damage is fixed at
+      // application from the applying guard's PATK; the tick itself runs
+      // in tutorialBattleAttack next to the bleed tick.
+      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 21, 28, 31, 38, 39, 43, 50, 51, 305, 501, 508, 509, 510, 525].includes(attackType)
         && (Number(template.ValuePercent) || [38, 39, 305].includes(attackType)
           || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
             || attackType === 15)
@@ -27136,6 +27290,29 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
             && Number(template.ValuePercent) > 0 && Number(options.baseAttack) > 0) {
             status.damagePerTick = Math.max(1,
               Math.floor(Number(options.baseAttack) * Number(template.ValuePercent) / 100));
+          }
+        }
+        if (attackType === 501) {
+          status.remainingTriggers = validCount;
+          const poisonSource = Number(sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
+            ? battle.guardActor : null;
+          status.damagePerTick = poisonSource
+            ? Math.max(1, Math.floor((Number(poisonSource.phyAttack) || 0)
+              * Number(template.ValuePercent) / 100)) : 0;
+        }
+        if (attackType === 50) {
+          const factor = 1 - Number(template.ValuePercent) / 100;
+          if (factor > 0 && factor !== 1) {
+            status.hpScaleFactor = factor;
+            const targetHp = battleRoleHp(battle, targetId);
+            if (targetHp) {
+              setBattleRoleHp(battle, targetId,
+                Math.floor(targetHp.hp * factor), Math.floor(targetHp.maxHp * factor));
+              if (battle.guardActor
+                && Number(battle.guardActor.livingId) === Number(targetId)) {
+                syncGuardExpeditionActorToParty(battle, battle.guardActor);
+              }
+            }
           }
         }
         applied.push(status);
@@ -27524,6 +27701,9 @@ function tutorialBattleAttack(
   if (!session || !account || !battle || battle.state !== 'active'
     || battle.actionPending || session.socket.destroyed) return false;
   syncGuardExpeditionActorsFromParty(battle);
+  // Expired temporary Max-HP scaling (guard Battle Instinct) is reversed
+  // before any damage is computed for this strike.
+  revertExpiredHpScalingStatuses(battle);
   const guardOnlyBattle = isGuardOnlyBattle(battle);
 
   const isHero = attackerType === 'hero';
@@ -27890,6 +28070,35 @@ function tutorialBattleAttack(
       talentEffectTemplateById,
     ) : [];
   const talentEffectTotals = skillTalentEffectTotals(talentEffectRows);
+  // Guard star passives, linked talent effects (P7): when the acting
+  // guard (allied or enemy) casts a skill, its learned passives whose
+  // TalentEffIds resolve to this SonType add their EffBufferIds to the
+  // cast (Delphic Enhancement, Meteor armor, Divine Blessing, Pray,
+  // Dwarf's Wrath, Battle Instinct, Holy Smite, Poison Arrow) and their
+  // EffDamPercent to the damage. Each row fires on the chance its marker
+  // buffer carries (Poison Arrow 35%, Delphic markers 100%). Wind Mark
+  // adds +20% damage on Delphic casts (no effect row exists for it).
+  // Guard rage never pays a skill Cost (it only gains ragePerAction),
+  // so EffSpPercent is irrelevant here, as it is 0 on every guard row.
+  const guardPassiveIdsForCast = isGuard
+    ? (Array.isArray(battle.guardActor && battle.guardActor.passiveSkillIds)
+      ? battle.guardActor.passiveSkillIds
+      : (Array.isArray(battle.guardPassiveSkillIds) ? battle.guardPassiveSkillIds : []))
+    : enemyIsGuard && attackerTemplate
+      ? (Array.isArray(attackerTemplate.passiveSkillIds) ? attackerTemplate.passiveSkillIds : [])
+      : [];
+  const guardTalentEffectRows = (isGuard || enemyIsGuard) && guardPassiveIdsForCast.length
+    ? guardSkillTalentEffectRows(guardPassiveIdsForCast, skillSonType, skillTemplates,
+      sylphSkillBufferRowsById, talentEffectTemplateById)
+      .filter((row) => Math.random() * 100
+        < guardTalentEffectTriggerChance(row, sylphSkillBufferRowsById))
+    : [];
+  const guardTalentEffectTotals = skillTalentEffectTotals(guardTalentEffectRows);
+  // NOTE: Wind Mark (guard 6, +20% Delphic damage) needs NO extra line
+  // here — its talent-effect row 10060802 already carries EffDamPercent
+  // 20 and flows through skillTalentEffectTotals above. An earlier
+  // draft added it a second time via guardWindMarkDelphicBonus and
+  // would have dealt +40% on Delphic casts.
   const rageFreeStatus = isHero && !sylphPetDriver
     ? tutorialBattleActiveStatuses(battle, livingId, 916360).find((entry) =>
       Number(entry.rageFreeSkillType) === skillSonType) || null
@@ -28164,6 +28373,7 @@ function tutorialBattleAttack(
       (baseAttack * (Number(skill.Parameter1) || 100) / 100) + (Number(skill.Parameter2) || 0),
     ));
   if (isHero && !sylphPetDriver) rawDamage = adjustedSkillDamage(rawDamage, talentEffectTotals);
+  if (isGuard || enemyIsGuard) rawDamage = adjustedSkillDamage(rawDamage, guardTalentEffectTotals);
   // Per-strike ceiling (Diego's Forest report, 2026-12-30, problem 1b):
   // the old ceiling was computed ONCE per attack from the HERO's max HP
   // (heroMaxHp / 5) and applied to every target, so when the raw damage
@@ -28514,6 +28724,16 @@ function tutorialBattleAttack(
         (Number(entry.attackType) === 20 || Number(entry.attackType) === 32)
         && (Number(entry.sourceId) === livingId || Number(entry.targetId) === livingId))
         .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
+      // Guard passives (P7): Deterrence (AT506, +30% vs targets below
+      // 35% max HP) and Lethal Poison (AT522, +20% vs [Poisoned]
+      // targets). The seeded auras sit on the guard (source and target
+      // are the guard), so the same source-or-target filter as AT20
+      // applies; the poison marker is a status ON the target.
+      const attackerStatuses = activeBuffers.filter((entry) =>
+        Number(entry.sourceId) === livingId || Number(entry.targetId) === livingId);
+      percentModifier += guardExecuteDamageBonus(attackerStatuses, currentHp / maxHp);
+      percentModifier += guardPoisonDamageBonus(attackerStatuses,
+        tutorialBattleActiveStatuses(battle, targetLivingId));
     } else {
       percentModifier += activeBuffers.filter((entry) => Number(entry.attackType) === 14
         && Number(entry.targetId) === Number(target.livingId))
@@ -28775,6 +28995,48 @@ function tutorialBattleAttack(
       resistPercent: resistPercentValue,
     });
   }
+  // Reflect (AT24, guard Reverse Attack, P7): when a target carrying a
+  // live reflect status takes damage, a percent of the damage taken
+  // bounces back to the attacker as true damage (no mitigation, block
+  // or resistance — it is already post-everything damage). Single pass
+  // over the strike's results: reflected damage never reflects again.
+  // Placed before the damage-rage loop so reflected damage to the hero
+  // feeds his rage like any other hit he takes.
+  for (const result of damageResults.slice()) {
+    if (!result.isHarmful || Number(result.damageValue) <= 0) continue;
+    const targetLivingId = Number(result.livingId) || 0;
+    if (!targetLivingId || targetLivingId === Number(livingId)) continue;
+    const reflectPercent = guardReflectPercent(
+      tutorialBattleActiveStatuses(battle, targetLivingId));
+    if (reflectPercent <= 0) continue;
+    const reflected = Math.max(1, Math.floor(
+      Number(result.damageValue) * reflectPercent / 100));
+    const attackerHp = battleRoleHp(battle, livingId);
+    if (!attackerHp) continue;
+    const attackerHpAfter = Math.max(0, attackerHp.hp - reflected);
+    setBattleRoleHp(battle, livingId, attackerHpAfter);
+    // The guard's HP is dual-booked in guard-only battles (guardActor
+    // plus the party array); keep the party copy in sync or the next
+    // strike's syncGuardExpeditionActorsFromParty would undo the hit.
+    if (battle.guardActor && Number(battle.guardActor.livingId) === Number(livingId)) {
+      syncGuardExpeditionActorToParty(battle, battle.guardActor);
+    }
+    damageResults.push({
+      livingId: Number(livingId),
+      damageValue: reflected,
+      absorbedValue: 0,
+      leftValue: attackerHpAfter,
+      hpLimit: attackerHp.maxHp,
+      order: damageResults.length,
+      index: 0,
+      isHarmful: true,
+      isCrit: false,
+      isParry: false,
+      resistValue: 0,
+      resistType: 0,
+      resistPercent: 0,
+    });
+  }
   for (const result of damageResults) {
     if (Number(result.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID
       && Number(result.damageValue) > 0) {
@@ -28813,6 +29075,51 @@ function tutorialBattleAttack(
         ? battle.allyLivingIds : battle.enemyLivingIds;
       const dotVictimId = Number((dotVictimIds || [])[damageOverTimeIndex]) || 0;
       if (dotVictimId > 0) symbiosisDeaths.push(dotVictimId);
+    }
+    damageResults.push({
+      livingId,
+      damageValue: tickDamage,
+      absorbedValue: 0,
+      leftValue: hpAfterTick,
+      hpLimit: Math.max(1, Number((sylphArenaBattle && !isEnemy
+        ? battle.allyMaxHp : battle.enemyMaxHp)[damageOverTimeIndex]) || 1),
+      order: damageResults.length,
+      index: 0,
+      isHarmful: true,
+    });
+  }
+  // [Poisoned] (AT501, guard Poison Arrow): "Take True Damage equal to
+  // 15% of PATK each action, lasts 3 turns". Same shape as the bleed
+  // tick above — the poisoned attacker takes its tick when it acts. The
+  // per-tick damage was fixed at application (15% of the applying
+  // guard's PATK, on the status as damagePerTick). Wind Mark (guard 6)
+  // raises the detonation/tick damage by 20% when the poison came from
+  // that guard. True damage: no mitigation, block or resistance.
+  const poisonOverTime = isEnemy || sylphArenaBattle
+    ? tutorialBattleActiveStatuses(battle, livingId, 501)[0] || null
+    : null;
+  if (poisonOverTime && damageOverTimeIndex >= 0
+    && Number(damageOverTimeHp[damageOverTimeIndex]) > 0
+    && Number(poisonOverTime.damagePerTick) > 0) {
+    const hpBeforeTick = Number(damageOverTimeHp[damageOverTimeIndex]) || 0;
+    const windMarkBonus = battle.guardActor
+      && Number(poisonOverTime.sourceId) === Number(battle.guardActor.livingId)
+      && (Array.isArray(battle.guardActor.passiveSkillIds)
+        ? battle.guardActor.passiveSkillIds
+        : (Array.isArray(battle.guardPassiveSkillIds) ? battle.guardPassiveSkillIds : []))
+        .map(Number).includes(WIND_MARK_SKILL_ID) ? 1.2 : 1;
+    const tickDamage = Math.min(hpBeforeTick, Math.max(1, Math.floor(
+      Number(poisonOverTime.damagePerTick) * windMarkBonus)));
+    const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
+    damageOverTimeHp[damageOverTimeIndex] = hpAfterTick;
+    // P10: like the bleed tick above, a Symbiosis carrier killed by
+    // this poison tick died in the same attack as the strike, so it
+    // counts for the revive decision below.
+    if (hpAfterTick === 0 && hpBeforeTick > 0) {
+      const poisonVictimIds = (sylphArenaBattle && !isEnemy)
+        ? battle.allyLivingIds : battle.enemyLivingIds;
+      const poisonVictimId = Number((poisonVictimIds || [])[damageOverTimeIndex]) || 0;
+      if (poisonVictimId > 0) symbiosisDeaths.push(poisonVictimId);
     }
     damageResults.push({
       livingId,
@@ -28867,8 +29174,7 @@ function tutorialBattleAttack(
         reviveHp: Number(revive.reviveHp) || 0,
         maxHp,
       });
-    }
-  }
+    }  }
   const sylphBufferTargets = damageResults.length ? damageResults : sylphTargets;
   const marriageBufferIds = isMarriageSkill
     ? String(skill.BufferIds || '').split(/[|,;]/).map(Number).filter((id) => {
@@ -28958,6 +29264,23 @@ function tutorialBattleAttack(
       useTemplateTargets: true,
     }));
   }
+  // Guard linked passives (P7): the same mechanism for the acting guard
+  // (allied or enemy) — its Delphic gains the extra buffers its star-2
+  // passive promises (damage-taken -30%, PDEF/MDEF -50%, ally shield,
+  // resurrect shield, HP restore, +60% HP), its Shield Protection gains
+  // the reflect, and its arrow skills gain [Poisoned]. The totals were
+  // already chance-filtered at cast time (Poison Arrow 35%).
+  if ((isGuard || enemyIsGuard) && guardTalentEffectTotals.EffBufferIds.length) {
+    buffers.push(...tutorialSylphSkillBuffers({
+      ...skill,
+      BufferIds: guardTalentEffectTotals.EffBufferIds.join(','),
+    }, sylphBufferTargets, battle, livingId, skillId, {
+      applyTalentState: true,
+      damageResults,
+      respectRandom: true,
+      useTemplateTargets: true,
+    }));
+  }
   if (rageFreeStatus) {
     battle.activeSkillBuffers = (battle.activeSkillBuffers || [])
       .filter((entry) => entry !== rageFreeStatus);
@@ -29008,7 +29331,11 @@ function tutorialBattleAttack(
     actorCrit: damageResults.some((result) => result.isCrit
       && Number(result.damageValue) > 0),
     maxAwaken: MAX_BATTLE_AWAKEN,
-  });
+    // Lifesteal (AT21, guard Bloodthirsty Blade) heals a percent of the
+    // damage this strike dealt — the total harmful damage in the order.
+    damageDealt: damageResults
+      .filter((result) => result.isHarmful)
+      .reduce((sum, result) => sum + Math.max(0, Number(result.damageValue) || 0), 0),  });
   for (const healResult of procOutcome.healResults) {
     healResult.order = damageResults.length;
     damageResults.push(healResult);
@@ -29283,6 +29610,35 @@ function tutorialBattleAttack(
       }
     }
   }
+  // A proc heal on the guard is dual-booked in guard-only battles
+  // (guardActor plus the party array); keep the party copy in sync or
+  // the next strike would undo the heal.
+  if (battle.guardActor && procOutcome.healResults.some((result) =>
+    Number(result.livingId) === Number(battle.guardActor.livingId))) {
+    syncGuardExpeditionActorToParty(battle, battle.guardActor);
+  }
+  // Guard on-hit passives (P7): Smite (EffSkillType -1, guard 4 star 3)
+  // — "After dealing a critical hit, cause the target to receive an
+  // additional 30% reduction in healing received for 3 rounds" — and
+  // Inspire (EffSkillType -2, guard 7 star 4) — "30% chance to reduce
+  // target's Attack by 20% and increase own Attack by 18% on hit".
+  // Neither is tied to a cast SonType, so they fire here, after the
+  // strike, from the acting guard's learned passives.
+  if ((isGuard || enemyIsGuard) && guardPassiveIdsForCast.length
+    && damageResults.some((result) => result.isHarmful
+      && Number(result.damageValue) > 0)) {
+    const critTargets = damageResults
+      .filter((result) => result.isHarmful && result.isCrit
+        && Number(result.damageValue) > 0);
+    for (const onStrike of guardOnStrikeTalentEffects(guardPassiveIdsForCast,
+      skillTemplates, sylphSkillBufferRowsById, talentEffectTemplateById)) {
+      if (onStrike.trigger === 'onCrit' && !critTargets.length) continue;
+      if (Math.random() * 100 >= Number(onStrike.chance)) continue;
+      buffers.push(...tutorialSylphSkillBuffers({
+        ...skill, BufferIds: onStrike.bufferIds.join(','),
+      }, onStrike.trigger === 'onCrit' ? critTargets : sylphBufferTargets,
+      battle, livingId, skillId, { useTemplateTargets: true }));    }
+  }
   for (const event of starTrigger.events) {
     addEvent('tutorial-battle-star-trigger', {
       userId: Number(account.userId) || 0,
@@ -29303,7 +29659,9 @@ function tutorialBattleAttack(
   battle.skillCooldowns ||= {};
   const skillCooldownMs = isHero && !sylphPetDriver
     ? adjustedSkillCooldown(selectedSkill.CoolDown, talentEffectTotals)
-    : Math.max(0, Number(selectedSkill.CoolDown) || 0);
+    : (isGuard || enemyIsGuard)
+      ? adjustedSkillCooldown(selectedSkill.CoolDown, guardTalentEffectTotals)
+      : Math.max(0, Number(selectedSkill.CoolDown) || 0);
   if (skillCooldownMs > 0) {
     battle.skillCooldowns[`${livingId}:${skillId}`] = Date.now() + skillCooldownMs;
   }
@@ -30260,6 +30618,9 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
             MagicAttack: Math.max(0, Number(entry.magAttack) || 0),
             DefaultSkill: Number(defaultAttack && defaultAttack.TemplateId) || 0,
             skillIds: guardActor.skillIds,
+            // Learned UseWay-2 passives, for the talent-effect hook when
+            // this enemy guard casts (Delphic modifiers, Smite, Inspire).
+            passiveSkillIds: guardActor.passiveSkillIds,
             lastSkillId: 0,
             // Crit/block stats from the guard payload, so enemy guards
             // roll crits and blocks like any other attacker/defender.

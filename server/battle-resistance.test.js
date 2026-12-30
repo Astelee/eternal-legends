@@ -164,3 +164,22 @@ test('applyElementalResistance: wrong element does not resist (fire resi vs wate
   assert.equal(result.damage, 50000);
   assert.equal(result.resistType, 0);
 });
+
+test('Thunderstorm (7034001, Thor sylph skill) is ELECTRIC, not wind — P6/P7 coupled decision', () => {
+  // The boss-resistance passives are authoritative as BUFFERS (P6 probe:
+  // 4/4 bosses, buffer AttackType and icon agree, only the description
+  // text disagrees — e.g. Scarlett buffers Fire +100%/Water -100% vs
+  // description Electro +100%/Wind -100%). Thunderstorm's element must
+  // be decided in the same commit, because it flips ~4.5x if the
+  // buffers were ever realigned to the descriptions: as wind it would
+  // be resisted 0% (Toby: Wind -100%) vs 88% electric; as electric it
+  // is resisted like every other electric skill (Toby Electro +100%,
+  // Borboleta Electro -100%). Thor is the thunder god; "thunder" heads
+  // the compound and the electric rule already claims thunder/lightning.
+  assert.equal(elementFromSkillTemplate({ TemplateName_en: 'Thunderstorm' }), 14);
+  assert.equal(elementFromName('Thunderstorm'), 14);
+  // Pure wind names are unaffected by the reorder.
+  assert.equal(elementFromName('Wind Elemental Prana'), 15);
+  assert.equal(elementFromName('Stormwind'), 15);
+  assert.equal(elementFromName('Thunder Bolt'), 14);
+});

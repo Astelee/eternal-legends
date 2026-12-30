@@ -58,8 +58,11 @@ const {
 
 // Combat AttackTypes that can be a chance-based proc. 32 (crit disabled)
 // is a permanent flag, 34 is a shield and 305 (bleed) needs an
-// originating strike — none of them is a proc.
-const PROC_ATTACK_TYPES = new Set([14, 15, 16, 17, 20, 31, 33, 38, 39, 43]);
+// originating strike — none of them is a proc. 21 is the guard's
+// Bloodthirsty Blade lifesteal (heal a percent of the damage just dealt):
+// it is an onAttack proc whose heal needs the strike's damage, passed to
+// applyBattleProcPassives as damageDealt.
+const PROC_ATTACK_TYPES = new Set([14, 15, 16, 17, 20, 21, 31, 33, 38, 39, 43]);
 
 // AttackValue-based types (the modifier rides on valueAdd, not
 // valuePercent) — the same split battlePassiveSkillEffects uses.
@@ -118,10 +121,16 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
   if (!(chance > 0 && chance < 100)) return null;
   const durationRounds = Math.max(1, Number(template.ValidCount) || 1);
   const attackData = Number(template.AttackData) || 0;
+  // Lifesteal (AT21) only makes sense after a damaging strike, so it
+  // rolls as onAttack even though its buffer carries AttackData 1 (the
+  // description-based default would be onAct, which fires before any
+  // damage exists to heal from).
+  const trigger = attackType === 21
+    ? 'onAttack' : classifyProcTrigger(skill, attackData);
   return {
     skillId: Number(skill.TemplateId) || 0,
     templateId: Number(template.Id) || Number(template.TemplateId) || 0,
-    trigger: classifyProcTrigger(skill, attackData),
+    trigger,
     target: attackData === 2 ? 'enemy' : 'self',
     chance,
     durationRounds,
@@ -134,8 +143,10 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
 }
 
 // Current / max HP of a battle role, for the AT33 proc heal (and for
-// the lowest-HP-ally target). Covers the hero, the pet, the guard, the
-// allied troops and the enemies.
+// the lowest-HP-ally target) and the AT21 lifesteal. Covers the hero,
+// the pet, the guard, the allied troops and the enemies. The Sylph
+// actor carries its HP on battle.sylphActor (hp/maxHp) in the main
+// battle state, like the guard.
 function battleRoleHp(battle, livingId) {
   if (!battle || typeof battle !== 'object') return null;
   const id = Number(livingId) || 0;
@@ -180,33 +191,42 @@ function battleRoleHp(battle, livingId) {
 // Sets a battle role's current HP. The damage loop already ran by the
 // time procs roll, so — like applyStarBattleTriggers — a proc heal must
 // write the new HP here; the order's damage results are only read after
-// this point, never re-applied.
-function setBattleRoleHp(battle, livingId, hp) {
+// this point, never re-applied. `maxHp` is optional: the AT50 temporary
+// Max-HP scaling (guard Battle Instinct) writes hp and maxHp together.
+function setBattleRoleHp(battle, livingId, hp, maxHp = null) {
   if (!battle || typeof battle !== 'object') return;
   const id = Number(livingId) || 0;
   if (!id) return;
   const value = Math.max(0, Number(hp) || 0);
+  const maxValue = Number.isFinite(Number(maxHp)) ? Math.max(1, Number(maxHp)) : null;
   if (id === 1) {
     battle.heroHp = value;
+    if (maxValue !== null) battle.heroMaxHp = maxValue;
     return;
   }
   const sylph = battle.sylphActor;
   if (sylph && Number(sylph.livingId) === id) {
     sylph.hp = value;
+    if (maxValue !== null) sylph.maxHp = maxValue;
     return;
   }
   const guard = battle.guardActor;
   if (guard && Number(guard.livingId) === id) {
     guard.hp = value;
+    if (maxValue !== null) guard.maxHp = maxValue;
     return;
   }
   const allyIndex = (battle.allyLivingIds || []).findIndex((entry) => Number(entry) === id);
   if (allyIndex >= 0) {
     battle.allyHp[allyIndex] = value;
+    if (maxValue !== null) battle.allyMaxHp[allyIndex] = maxValue;
     return;
   }
   const enemyIndex = (battle.enemyLivingIds || []).findIndex((entry) => Number(entry) === id);
-  if (enemyIndex >= 0) battle.enemyHp[enemyIndex] = value;
+  if (enemyIndex >= 0) {
+    battle.enemyHp[enemyIndex] = value;
+    if (maxValue !== null) battle.enemyMaxHp[enemyIndex] = maxValue;
+  }
 }
 
 function procApplies(proc, { actorId, targetId, actorDealtDamage, targetWasAttacked, targetBlocked, actorCrit }) {
@@ -338,9 +358,11 @@ function resolveSylphProcPassives(passiveSkillIds, {
 
 // Rolls every applicable proc for one strike and applies the ones that
 // fire. `random` defaults to Math.random; tests pass a deterministic
-// function. Returns { buffers, healResults, awakenResults, fired }: the
+// function. `damageDealt` is the total harmful damage the actor dealt
+// with this strike (0 when it dealt none) — the AT21 lifesteal heals a
+// percent of it. Returns { buffers, healResults, awakenResults, fired }: the
 // client-buffer entries for the AttackOrderMsg, the immediate heal
-// results (AT33 procs) to merge into the order's damageResults — the
+// results (AT33/AT21 procs) to merge into the order's damageResults — the
 // same shape the Cosmos heal uses (negative damageValue = healing) —
 // the awakening points added (AT51 onCrit procs) for the caller to
 // surface in an event, and the procs that fired (skill/template/target)
@@ -353,6 +375,7 @@ function applyBattleProcPassives(battle, {
   targetBlocked = false,
   actorCrit = false,
   maxAwaken = 3000,
+  damageDealt = 0,
   random = Math.random,
 } = {}) {
   const buffers = [];
@@ -393,6 +416,30 @@ function applyBattleProcPassives(battle, {
       if (ratio < bestRatio) { bestRatio = ratio; best = id; }
     }
     return best;
+  };
+  // Immediate heal for an owner, capped at the missing HP. A full-HP
+  // owner gets nothing (and the roll is still consumed). Returns the
+  // heal result to merge into the order, or null.
+  const healOwner = (owner, amount) => {
+    const hp = battleRoleHp(battle, owner);
+    if (!hp) return null;
+    const missing = hp.maxHp - hp.hp;
+    if (missing <= 0) return null;
+    const heal = Math.min(missing, Math.max(1, Math.floor(Number(amount) || 0)));
+    if (heal <= 0) return null;
+    setBattleRoleHp(battle, owner, hp.hp + heal);
+    return {
+      livingId: owner,
+      damageValue: -heal,
+      absorbedValue: 0,
+      leftValue: hp.hp + heal,
+      hpLimit: hp.maxHp,
+      order: 0,
+      index: 0,
+      isHarmful: false,
+      isCrit: false,
+      isParry: false,
+    };
   };
   for (const proc of procs) {
     if (!proc || typeof proc !== 'object') continue;
@@ -471,6 +518,17 @@ function applyBattleProcPassives(battle, {
         isCrit: false,
         isParry: false,
       });
+      continue;
+    }
+    // AttackType 21 (lifesteal, Bloodthirsty Blade): heal a percentage
+    // of the damage this strike dealt, never overhealing. No damage
+    // dealt means nothing to steal from.
+    if (Number(proc.attackType) === 21) {
+      const dealt = Math.max(0, Number(damageDealt) || 0);
+      if (dealt <= 0) continue;
+      const healed = healOwner(owner,
+        Math.floor(dealt * Number(proc.valuePercent || 0) / 100));
+      if (healed) healResults.push(healed);
       continue;
     }
     const status = {

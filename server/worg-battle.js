@@ -113,10 +113,17 @@ function createWorgBattleState({ battleId, node, payload } = {}) {
       ragePerAction: Math.max(0, Number(localGuard.ragePerAction) || 0),
       awaken: Math.max(0, Number(localGuard.upaniValue) || 0),
       awakenPerAction: Math.max(0, Number(localGuard.awakenPerAction) || 0),
+      // Learned UseWay-2 passives, carried from the payload for the
+      // talent-effect hook in tutorialBattleAttack (the worg battle
+      // builds its guard actor inline, not via guardActorStateFromPayload).
+      passiveSkillIds: Array.isArray(localGuard.passiveSkillIds)
+        ? [...localGuard.passiveSkillIds] : [],
     } : null,
     guardSkillIds: localGuard && Array.isArray(localGuard.skillId)
       ? [...new Set(localGuard.skillId.map(Number)
         .filter((id) => id > 0 && id !== guardAwakeningSkillId))] : [],
+    guardPassiveSkillIds: localGuard && Array.isArray(localGuard.passiveSkillIds)
+      ? [...new Set(localGuard.passiveSkillIds.map(Number).filter((id) => id > 0))] : [],
     guardAwakeningSkillId,
     guardSkillCursor: 0,
     queuedGuardAwakeningSkillId: 0,

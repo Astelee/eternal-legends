@@ -296,3 +296,59 @@ test('Cosmos heal on attack fires at 30% (not 3%) when the hero is damaged', () 
     heroId: HERO_ID, heroMaxHp: 10000, heroDealtDamage: true, random: () => 0.05,
   }).healResults, [], 'no heal at full HP');
 });
+
+test('Bloodthirsty Blade 10050901 is an on-attack lifesteal proc: 30% chance, 30% of damage dealt', () => {
+  const proc = classifyReal(10050901);
+  assert.ok(proc, 'Bloodthirsty Blade must classify as a proc');
+  assert.equal(proc.trigger, 'onAttack', 'lifesteal rolls after the strike, not onAct');
+  assert.equal(proc.target, 'self');
+  assert.equal(proc.chance, 30);
+  assert.equal(proc.attackType, 21);
+  assert.equal(proc.valuePercent, 30);
+});
+
+test('AT21 lifesteal heals 30% of the damage dealt and never overheals', () => {
+  // The guard actor: livingId 0x20000000 + guardId (5 = Bloody Berserker).
+  const GUARD_ID = 0x20000000 + 5;
+  const battle = {
+    round: 3,
+    guardActor: { livingId: GUARD_ID, hp: 7000, maxHp: 10000 },
+    activeSkillBuffers: [],
+    procPassives: [
+      {
+        ownerLivingId: GUARD_ID, skillId: 10050901, templateId: 10050901,
+        trigger: 'onAttack', target: 'self', chance: 30, durationRounds: 1,
+        attackType: 21, valuePercent: 30, valueAdd: 0, countWay: -1,
+      },
+    ],
+  };
+  const { buffers, healResults } = applyBattleProcPassives(battle, {
+    actorId: GUARD_ID, actorDealtDamage: true, damageDealt: 10000, random: () => 0.05,
+  });
+  assert.deepEqual(buffers, [], 'a lifesteal proc sends no client buffer of its own');
+  assert.equal(healResults.length, 1);
+  assert.equal(healResults[0].livingId, GUARD_ID);
+  assert.equal(healResults[0].damageValue, -3000, '30% of 10000 damage dealt');
+  assert.equal(healResults[0].leftValue, 10000, 'capped at max HP');
+  assert.equal(battle.guardActor.hp, 10000, 'the guard HP is updated immediately');
+  // No damage dealt means nothing to steal from, even on a hit roll.
+  const noDamage = {
+    round: 3,
+    guardActor: { livingId: GUARD_ID, hp: 7000, maxHp: 10000 },
+    activeSkillBuffers: [],
+    procPassives: battle.procPassives,
+  };
+  assert.deepEqual(applyBattleProcPassives(noDamage, {
+    actorId: GUARD_ID, actorDealtDamage: true, damageDealt: 0, random: () => 0.05,
+  }).healResults, []);
+  // A full-HP guard gets nothing.
+  const full = {
+    round: 3,
+    guardActor: { livingId: GUARD_ID, hp: 10000, maxHp: 10000 },
+    activeSkillBuffers: [],
+    procPassives: battle.procPassives,
+  };
+  assert.deepEqual(applyBattleProcPassives(full, {
+    actorId: GUARD_ID, actorDealtDamage: true, damageDealt: 10000, random: () => 0.05,
+  }).healResults, []);
+});
