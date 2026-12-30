@@ -14,15 +14,29 @@
 // Wander targets are deterministic per 10 s slot (a hash of nodeId + slot),
 // so every player in a shared multiplayer run sees the same positions
 // without any shared server state. A target is either a PatrolPos point
-// from the data (within 5 cells of the spawn) or a pseudo-random point in
-// the 5-cell box around the spawn. The 5-cell radius keeps the wander
-// inside the 160-unit mob arrival radius (8 cells), so walking up to a
-// wandered monster still triggers its battle — the server's arrival check
-// measures against the spawn FixX/FixY, and a player standing at the mob
-// is at most 5 cells (100 units) from it.
+// from the data — the mob's real patrol route, which the original walks in
+// full (up to 26 cells from the spawn in the shipped data: e.g. the
+// Elemental Forest mobs patrol 12–17 cells out, node 225103 patrols 26) —
+// or, for nodes with no usable patrol points (most tutorial mobs ship with
+// an empty PatrolPos), a pseudo-random point on a 2–3 cell ring around the
+// spawn. Diego clarified (2026-12-30): the weaker monsters exist all over
+// the map, right up to the final Boss, and they all have to walk — the
+// wander is per node, around each mob's own point, not just near the map
+// entry. The four Elemental Forest mobs (227102/227103 before the Cylon,
+// 227105/227106 past it, near the Chaotic Gate) all wander their routes.
+//
+// The patrol route is NOT clamped to the spawn any more. The first version
+// of this module (611e8bb) kept every target within 5 cells of the spawn
+// because the server's arrival check measured the player's distance to the
+// node's FixX/FixY with a 160-unit radius: a mob 17 cells out would have
+// looked reachable but never started its fight. The arrival check now
+// measures against the mob's current position instead (see
+// campaignNodeArrivalDistance below): the player standing at the wandered
+// mob is within the radius of where the mob actually stands, so the fight
+// still triggers wherever the mob is on its route.
 
 const WANDER_SLOT_MS = 10_000;
-const WANDER_MAX_CELLS = 5;
+const CAMPAIGN_NODE_CELL_SIZE = 20;
 
 function hasReleaseCampaignComposition(value) {
   return String(value || '').split('|').some((group) => {
@@ -59,13 +73,9 @@ function parsePatrolPoints(row) {
 
 function spawnCell(row) {
   return {
-    x: Math.floor((Number(row && row.FixX) || 0) / 20),
-    y: Math.floor((Number(row && row.FixY) || 0) / 20),
+    x: Math.floor((Number(row && row.FixX) || 0) / CAMPAIGN_NODE_CELL_SIZE),
+    y: Math.floor((Number(row && row.FixY) || 0) / CAMPAIGN_NODE_CELL_SIZE),
   };
-}
-
-function withinWanderBox(spawn, point) {
-  return Math.max(Math.abs(point.x - spawn.x), Math.abs(point.y - spawn.y)) <= WANDER_MAX_CELLS;
 }
 
 // Small deterministic hash (FNV-1a over the decimal text) so the wander
@@ -82,9 +92,14 @@ function hashSlot(nodeId, slot) {
 
 function wanderCandidates(row) {
   const spawn = spawnCell(row);
+  // The data's own patrol route, in full: every PatrolPos point except the
+  // spawn itself is a stop on the route, however far out it is (the
+  // Elemental Forest routes run 12–17 cells from the spawn; some campaigns
+  // run 26). Clamping them to a 5-cell box — as the first version did —
+  // threw the route away for 289 of the 463 wanderable mobs and left them
+  // shuffling on the ring instead of walking where the original walks them.
   const fromPatrol = parsePatrolPoints(row)
-    .filter((point) => withinWanderBox(spawn, point)
-      && !(point.x === spawn.x && point.y === spawn.y));
+    .filter((point) => !(point.x === spawn.x && point.y === spawn.y));
   if (fromPatrol.length) return { spawn, candidates: fromPatrol };
   // No usable patrol points in the data (most tutorial mobs ship with an
   // empty PatrolPos): eight ring offsets around the spawn, radius 2–3
@@ -181,13 +196,56 @@ function recordWanderEntriesSent(session, entries) {
   }
 }
 
+// Where a node currently stands for one session, in world units: the last
+// cell sent to that session on packet 4253, or null when the session has
+// not received a wander update for it yet (a fresh session renders every
+// node at its FixX/FixY until the first tick moves it).
+function wanderedNodeWorldPosition(session, nodeId) {
+  const current = session && session.localCampaignWanderCurrent instanceof Map
+    ? session.localCampaignWanderCurrent.get(Number(nodeId)) : null;
+  if (!current || !Number.isFinite(Number(current.x)) || !Number.isFinite(Number(current.y))) {
+    return null;
+  }
+  return {
+    x: Number(current.x) * CAMPAIGN_NODE_CELL_SIZE,
+    y: Number(current.y) * CAMPAIGN_NODE_CELL_SIZE,
+  };
+}
+
+// Distance from a player position to a campaign node, for the arrival
+// checks (the position-sync handler and U_C_CAMPAIGN_ARRIVE). A wandered
+// mob is fought where it actually stands, not where it was born: the
+// distance is the nearer of the spawn (FixX/FixY) and the last-sent wander
+// position. Without this, a mob on a far patrol point — 17 cells out in
+// the Elemental Forest — would look reachable but never start its fight,
+// because the player standing at the mob is ~340 units from its spawn
+// while the combat radius is 160. Sessions that never received a wander
+// update for the node (or nodes that never wander, like Bosses) measure
+// against the spawn exactly as before.
+function campaignNodeArrivalDistance(session, node, position) {
+  if (!node || !position || !Number.isFinite(Number(position.x))
+    || !Number.isFinite(Number(position.y))) return Infinity;
+  const spawnDistance = Math.hypot(
+    Number(position.x) - Number(node.FixX),
+    Number(position.y) - Number(node.FixY),
+  );
+  const wandered = wanderedNodeWorldPosition(session, Number(node.Id));
+  if (!wandered) return spawnDistance;
+  return Math.min(spawnDistance, Math.hypot(
+    Number(position.x) - wandered.x,
+    Number(position.y) - wandered.y,
+  ));
+}
+
 module.exports = {
   WANDER_SLOT_MS,
-  WANDER_MAX_CELLS,
+  CAMPAIGN_NODE_CELL_SIZE,
   isWanderableCampaignNode,
   parsePatrolPoints,
   wanderTargetForNode,
   wanderRefreshEntries,
   wanderEntriesForSession,
   recordWanderEntriesSent,
+  wanderedNodeWorldPosition,
+  campaignNodeArrivalDistance,
 };

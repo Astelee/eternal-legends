@@ -942,6 +942,7 @@ const {
 } = require('./release-campaign');
 const {
   WANDER_SLOT_MS, wanderEntriesForSession, recordWanderEntriesSent,
+  campaignNodeArrivalDistance,
 } = require('./campaign-node-wander');
 const {
   KING_TOWER_SHADOW_SOUL_TEMPLATE_ID,
@@ -58847,9 +58848,12 @@ function handleGamePacket(session, packet) {
                       ? (releaseCampaignContext(session.localReleaseCampaign.campaignId)?.nodes || [])
                       : tutorialAllCampaignNodes;
         const targetNode = activeNodeRows.find((row) => Number(row.Id) === targetId);
+        // The distance is to where the node currently stands, not just
+        // where it was born: a wandered mob is fought at its patrol point
+        // (see server/campaign-node-wander.js). Sessions with no wander
+        // update for the node measure against its spawn, as before.
         const targetDistance = targetNode
-          ? Math.hypot(session.localTutorialPosition.x - Number(targetNode.FixX),
-            session.localTutorialPosition.y - Number(targetNode.FixY))
+          ? campaignNodeArrivalDistance(session, targetNode, session.localTutorialPosition)
           : Infinity;
         // Walking the wrong way after killing all the phase-1 monsters:
         // Dinah stops the player with her Mystic Gate line (dialogue 27).
@@ -59170,8 +59174,12 @@ function handleGamePacket(session, packet) {
         }
         persistTutorialPosition(account, session.localTutorialPosition);
         const position = session.localTutorialPosition;
+        // The distance is to where the node currently stands, not just
+        // where it was born: a wandered mob is fought at its patrol point
+        // (see server/campaign-node-wander.js). Sessions with no wander
+        // update for the node measure against its spawn, as before.
         const distance = position && Number(position.mapId) === mapId
-          ? Math.hypot(Number(position.x) - Number(node.FixX), Number(position.y) - Number(node.FixY))
+          ? campaignNodeArrivalDistance(session, node, position)
           : Infinity;
         addEvent('release-campaign-node-arrival', {
           userId: account.userId,

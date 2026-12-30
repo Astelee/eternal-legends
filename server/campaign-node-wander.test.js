@@ -10,6 +10,8 @@ const {
   wanderRefreshEntries,
   wanderEntriesForSession,
   recordWanderEntriesSent,
+  wanderedNodeWorldPosition,
+  campaignNodeArrivalDistance,
 } = require('./campaign-node-wander');
 
 // Elemental Forest map 2271, real rows: four small mobs (MasterType 42,
@@ -35,18 +37,81 @@ test('campaign node wander: only the weaker monsters wander, bosses stand still'
     'the four small mobs wander; the Cylon (MT66), the Chaotic Gate (MT41), the entry and the tomb do not');
 });
 
-test('campaign node wander: patrol points are parsed and clamped to the 5-cell box', () => {
+test('campaign node wander: patrol points are the mob\'s real route, however far out', () => {
   const nodes = forestNodes();
   const dacia = nodes.find((row) => Number(row.Id) === 227102);
   assert.deepEqual(parsePatrolPoints(dacia),
     [{ x: 60, y: 206 }, { x: 61, y: 194 }, { x: 73, y: 203 }]);
-  // Spawn cell is (60, 206): the (73, 203) point is 13 cells away, outside
-  // the 5-cell arrival-safe box, so the wander never sends the mob there.
-  const target = wanderTargetForNode(dacia, 1_700_000_000_000);
-  assert.ok(target, 'a target is picked');
-  assert.ok(Math.max(Math.abs(target.x - 60), Math.abs(target.y - 206)) <= 5,
-    'the target stays within 5 cells of the spawn');
-  assert.ok(!(target.x === 73 && target.y === 203), 'the far patrol point is never used');
+  // Spawn cell is (60, 206): the (73, 203) point is 13 cells away. The
+  // first version of the wander clamped every target to a 5-cell box, so
+  // this point — and the whole data route — was never used: 289 of the 463
+  // wanderable mobs had their patrol points entirely outside the box. The
+  // route is walked in full now; the arrival check measures against the
+  // mob's current position, so the fight still triggers out there.
+  const seen = new Set();
+  for (let step = 0; step < 24; step += 1) {
+    const target = wanderTargetForNode(dacia, 1_700_000_000_000 + step * WANDER_SLOT_MS);
+    seen.add(`${target.x},${target.y}`);
+  }
+  assert.ok(seen.has('73,203'), 'the far patrol point is walked, not discarded');
+  assert.ok(seen.has('61,194'), 'the middle patrol point is walked too');
+});
+
+test('campaign node wander: the mobs near the final Boss walk their routes too', () => {
+  const nodes = forestNodes();
+  // 227105 sits past the Cylon (227104), near the Chaotic Gate (227107):
+  // spawn cell (91, 117), patrol (91, 117)|(84, 102) — 15 cells out.
+  // Diego's clarification (2026-12-30): the weaker monsters exist all over
+  // the map, right up to the final Boss, and they all have to walk — the
+  // wander is per node, not just near the map entry.
+  const nearBoss = nodes.find((row) => Number(row.Id) === 227105);
+  // Thread the last-sent position through the slots, as the ticker does:
+  // a mob with a single patrol point oscillates between the point and
+  // its spawn instead of freezing on the point.
+  const seen = new Set();
+  let current = null;
+  for (let step = 0; step < 12; step += 1) {
+    const target = wanderTargetForNode(nearBoss, 1_700_000_000_000 + step * WANDER_SLOT_MS, current);
+    seen.add(`${target.x},${target.y}`);
+    current = { x: target.x, y: target.y };
+  }
+  assert.ok(seen.has('84,102'), 'the mob near the final Boss walks to its far patrol point');
+  assert.ok(seen.size > 1, 'it actually moves between stops instead of standing still');
+
+  // The other near-boss mob, 227106: spawn (65, 83), patrol (65, 83)|(52, 72).
+  const other = nodes.find((row) => Number(row.Id) === 227106);
+  const otherSeen = new Set();
+  let otherCurrent = null;
+  for (let step = 0; step < 12; step += 1) {
+    const target = wanderTargetForNode(other, 1_700_000_000_000 + step * WANDER_SLOT_MS, otherCurrent);
+    otherSeen.add(`${target.x},${target.y}`);
+    otherCurrent = { x: target.x, y: target.y };
+  }
+  assert.ok(otherSeen.has('52,72'), 'the second near-boss mob walks its far patrol point too');
+});
+
+test('campaign node wander: far patrol routes in other campaigns are walked too', () => {
+  // Real rows from the shipped data: node 225103 (map 2251) patrols 26
+  // cells out; node 111102 (map 1111) patrols 14 cells out.
+  const far26 = {
+    Id: 225103, CampaignId: 2251, MasterType: 42, SonType: 2250, NodeState: 1,
+    Heros: 0, Soldiers: '4131,2', FixX: 1009, FixY: 829, PatrolPos: '50,41|76,40',
+  };
+  const far14 = {
+    Id: 111102, CampaignId: 1111, MasterType: 42, SonType: 2250, NodeState: 1,
+    Heros: 0, Soldiers: '4131,2', FixX: 988, FixY: 1629, PatrolPos: '51,81|35,77',
+  };
+  assert.equal(isWanderableCampaignNode(far26), true);
+  assert.equal(isWanderableCampaignNode(far14), true);
+  const seen26 = new Set();
+  const seen14 = new Set();
+  for (let step = 0; step < 12; step += 1) {
+    const now = 1_700_000_000_000 + step * WANDER_SLOT_MS;
+    seen26.add(`${wanderTargetForNode(far26, now).x},${wanderTargetForNode(far26, now).y}`);
+    seen14.add(`${wanderTargetForNode(far14, now).x},${wanderTargetForNode(far14, now).y}`);
+  }
+  assert.ok(seen26.has('76,40'), 'the 26-cell patrol point is walked');
+  assert.ok(seen14.has('35,77'), 'the 14-cell patrol point is walked');
 });
 
 test('campaign node wander: the target is deterministic per slot and moves over time', () => {
@@ -55,10 +120,14 @@ test('campaign node wander: the target is deterministic per slot and moves over 
   const slot = 1_700_000_000_000;
   assert.deepEqual(wanderTargetForNode(dacia, slot), wanderTargetForNode(dacia, slot),
     'the same slot always yields the same target, so every player in a shared run sees the same spot');
+  // Thread the last-sent position through, as the ticker does: 227103 has
+  // a single patrol point off its spawn, so it oscillates point <-> spawn.
   const seen = new Set();
+  let current = null;
   for (let step = 0; step < 12; step += 1) {
-    const target = wanderTargetForNode(dacia, slot + step * WANDER_SLOT_MS);
+    const target = wanderTargetForNode(dacia, slot + step * WANDER_SLOT_MS, current);
     seen.add(`${target.x},${target.y}`);
+    current = { x: target.x, y: target.y };
   }
   assert.ok(seen.size > 1, 'the mob actually moves across slots instead of standing still');
 });
@@ -149,4 +218,55 @@ test('campaign node wander: session entries pause during battle and skip destroy
   const idle = { socket: {} };
   assert.deepEqual(wanderEntriesForSession(idle, { userId: 1 }, resolvers, now), [],
     'a session on no map gets nothing');
+});
+
+test('campaign node wander: arrival is measured against the mob\'s current position', () => {
+  const nodes = forestNodes();
+  // 227105 near the final Boss: spawn (1829, 2351), far patrol cell
+  // (84, 102) -> world (1680, 2040), ~340 units from the spawn. A player
+  // standing at the wandered mob is ~340 units from the spawn — outside
+  // the 160-unit combat radius — so measuring against the spawn alone
+  // would never start the fight out there.
+  const nearBoss = nodes.find((row) => Number(row.Id) === 227105);
+  const session = { socket: {}, localCampaignWanderCurrent: new Map([[227105, { x: 84, y: 102 }]]) };
+  assert.deepEqual(wanderedNodeWorldPosition(session, 227105), { x: 1680, y: 2040 },
+    'the last-sent cell converts to world units (cell * 20)');
+  assert.equal(wanderedNodeWorldPosition(session, 227103), null,
+    'a node with no wander update has no wandered position');
+  assert.equal(wanderedNodeWorldPosition({}, 227105), null,
+    'a session with no wander map has no wandered position');
+
+  // Player standing at the wandered mob: within radius of the mob.
+  const atMob = campaignNodeArrivalDistance(session, nearBoss, { x: 1680, y: 2040 });
+  assert.ok(atMob <= 160, `at the wandered mob the distance is ${atMob}, inside the 160 combat radius`);
+  // Player standing at the spawn: within radius of the spawn.
+  const atSpawn = campaignNodeArrivalDistance(session, nearBoss, { x: 1829, y: 2351 });
+  assert.ok(atSpawn <= 160, `at the spawn the distance is ${atSpawn}, inside the radius`);
+  // Player far from both: outside the radius.
+  const far = campaignNodeArrivalDistance(session, nearBoss, { x: 100, y: 100 });
+  assert.ok(far > 160, `far from both the distance is ${Math.round(far)}, outside the radius`);
+  // No wander update: falls back to the spawn distance exactly.
+  const fresh = campaignNodeArrivalDistance({}, nearBoss, { x: 1829, y: 2351 });
+  assert.equal(fresh, 0, 'with no wander update the spawn distance is used');
+  const freshFar = campaignNodeArrivalDistance({}, nearBoss, { x: 1680, y: 2040 });
+  assert.ok(freshFar > 160, 'with no wander update the far patrol point is out of range of the spawn');
+  // Missing inputs stay safe.
+  assert.equal(campaignNodeArrivalDistance(session, null, { x: 0, y: 0 }), Infinity);
+  assert.equal(campaignNodeArrivalDistance(session, nearBoss, null), Infinity);
+  assert.equal(campaignNodeArrivalDistance(session, nearBoss, { x: NaN, y: 0 }), Infinity);
+});
+
+test('campaign node wander: a tutorial mob on the ring still triggers its fight', () => {
+  // Tutorial combat radius is 80; the ring offsets are 2–3 cells
+  // (40–60 units). The player at the wandered mob measures ~0 to the
+  // wandered position, so the fight triggers.
+  const bear = {
+    Id: 1000103, CampaignId: 10001, MasterType: 42, SonType: 2101, NodeState: 1,
+    Heros: 0, Soldiers: '2001,5', FixX: 911, FixY: 1170, PatrolPos: '',
+  };
+  const target = wanderTargetForNode(bear, 1_700_000_000_000);
+  const session = { socket: {}, localCampaignWanderCurrent: new Map([[1000103, { x: target.x, y: target.y }]]) };
+  const atMob = campaignNodeArrivalDistance(session, bear,
+    { x: target.x * 20, y: target.y * 20 });
+  assert.ok(atMob <= 80, `at the wandered tutorial mob the distance is ${atMob}, inside the 80 tutorial radius`);
 });
