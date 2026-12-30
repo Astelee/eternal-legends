@@ -665,13 +665,16 @@ test('bundled bag packets use items and manage live inventory state', {
       count: 1,
     }, 67);
     await waitFor(() => received.slice(levelGateUseStart).some((packet) => packet.clientId === 67 && packet.code === 111),
-      child, diagnostics, 'level requirement notification');
+      child, diagnostics, 'Double Honor Scroll activation notification');
     const levelGateNotice = gameProto.chat.ChatChannelMsg.decode(
       received.slice(levelGateUseStart).find((packet) => packet.clientId === 67 && packet.code === 111).body,
     );
-    assert.match(String(levelGateNotice.encodeMsg), /não está disponível neste servidor/i);
-    assert.match(String(levelGateNotice.encodeMsg), /Pergaminho de Honra em Dobro/);
-    assert.match(String(levelGateNotice.encodeMsg), /não foi consumido/);
+    // The scroll used to be refused here as an unavailable Battleground
+    // effect; the Warfield settlement now pays its Insignia, so the
+    // scroll activates — and the notice must name the honor effect, not
+    // the old EXP fallback.
+    assert.match(String(levelGateNotice.encodeMsg),
+      /Honra no Campo de Batalha aumentada em 100% por \d+ minutos/);
     const afterLevelGateUse = readSavedState(databasePath, account.userId);
     const gradeDb = new DatabaseSync(databasePath, { readOnly: true });
     const testCharacterGrade = gradeDb.prepare('SELECT grade FROM accounts WHERE user_id = ?')
@@ -679,10 +682,14 @@ test('bundled bag packets use items and manage live inventory state', {
     gradeDb.close();
     assert.equal(Number(testCharacterGrade), 80,
       'the test character meets the level-70 Guard activation card requirement');
-    assert.equal(Number(afterLevelGateUse.inventory.find((entry) =>
-      Number(entry.templateId) === LEVEL_GATED_HONOR_SCROLL_TEMPLATE_ID).count), 1,
-    'the server retains an item when the character has not reached its required level');
-    assert.equal(socket.readyState, WebSocket.OPEN, 'a level-gated use does not disconnect the client');
+    assert.equal(Number((afterLevelGateUse.inventory.find((entry) =>
+      Number(entry.templateId) === LEVEL_GATED_HONOR_SCROLL_TEMPLATE_ID) || {}).count || 0), 0,
+    'the used scroll is consumed');
+    const honorBuff = (afterLevelGateUse.itemBuffs || []).find((entry) =>
+      Number(entry.propertyType) === 2048);
+    assert.ok(honorBuff, 'the Double Honor Scroll leaves an active 2048 buff in the save');
+    assert.equal(Number(honorBuff.grade), 100);
+    assert.equal(socket.readyState, WebSocket.OPEN, 'using the scroll does not disconnect the client');
 
     const titleGrantResponse = await fetch(`${adminBase}/api/admin/grants`, {
       method: 'POST',

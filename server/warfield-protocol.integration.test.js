@@ -140,8 +140,11 @@ function readGameState(databasePath, userId) {
 
 // Start an isolated server and log a fresh character in, returning the
 // live session and the packet helpers. The caller owns closing the socket
-// and killing the child (via `cleanup`).
-async function startWarfieldSession(t) {
+// and killing the child (via `cleanup`). options.seed, when given, runs
+// against the isolated database after registration and before the game
+// socket logs in, so the test can raise the grade or seed gameState
+// (the gateway login loads the account from the database).
+async function startWarfieldSession(t, options = {}) {
   const tempRoot = createTestWorkspace(t, 'warfield-protocol');
   const dataDir = path.join(tempRoot, 'data');
   const logDir = path.join(tempRoot, 'logs');
@@ -203,6 +206,7 @@ async function startWarfieldSession(t) {
   assert.equal(response.status, 200);
   const account = (await response.json()).account;
   assert.ok(account);
+  if (typeof options.seed === 'function') options.seed(databasePath, account);
 
   const socket = new WebSocket(`ws://127.0.0.1:${port}/ws/game`);
   socket.binaryType = 'arraybuffer';
@@ -245,6 +249,7 @@ async function startWarfieldSession(t) {
 
   return {
     account, received, packetErrors, child, diagnostics, databasePath, send, cleanup, socket,
+    adminBase: `http://127.0.0.1:${adminPort}`,
     waitForPackets: (predicate, label, timeoutMs) => waitForPackets(
       received, predicate, child, diagnostics, label, timeoutMs,
     ),
@@ -359,4 +364,277 @@ test('the local Warfield answers the attempt check, starts a bot battle, and set
   } finally {
     await session.cleanup(session.socket);
   }
+});
+
+// Item-buff audit (Dec 2026): the Double Honor Scroll (2048) was refused
+// as "unsupported-battleground-effect" on the claim that no local
+// Battleground reward loop exists — but the Warfield settlement pays
+// Insignia (208001) on every battle, so the scroll doubles that grant.
+test('Double Honor Scroll doubles the Warfield Insignia settlement', {
+  timeout: 60000,
+}, async (t) => {
+  const session = await startWarfieldSession(t, {
+    seed: (databasePath, account) => {
+      const db = new DatabaseSync(databasePath);
+      try {
+        const row = db.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
+        const gameState = JSON.parse(row.game_state || '{}');
+        gameState.tutorialCompletedAt = Date.now();
+        db.prepare('UPDATE accounts SET grade = 30, has_character = 1, game_state = ? WHERE user_id = ?')
+          .run(JSON.stringify(gameState), account.userId);
+      } finally { db.close(); }
+    },
+  });
+  try {
+    // Grant the scroll, claim it from the mail, and use it from the bag.
+    const grant = await fetch(`${session.adminBase}/api/admin/grants`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        accountId: session.account.userId,
+        characterId: session.account.userId,
+        realmId: 'ragezone',
+        item: { templateId: 2014801, count: 1 },
+      }),
+    });
+    assert.equal(grant.status, 200, await grant.text());
+    const mail = (session.gameState().mailbox || []).find((entry) => (entry.attachments || [])
+      .some((attachment) => Number(attachment.templateId) === 2014801));
+    assert.ok(mail, 'the Double Honor Scroll arrives as a mail attachment');
+    session.send(5022, gameProto.mail.MailMsg, { reqType: 0, mailsIdArray: [mail.id] });
+    await session.waitForPackets((packets) => packets.some((packet) => packet.code === 114),
+      'mail claim response', 10000);
+    const claimed = session.gameState();
+    const scroll = (claimed.inventory || []).find((entry) => Number(entry.templateId) === 2014801);
+    assert.ok(scroll, 'claiming the mail places the scroll in the bag');
+    session.send(5006, gameProto.item.ItemUseMsg, {
+      bagType: Number(scroll.bagType) || 1, pos: Number(scroll.pos), count: 1,
+    });
+    const deadline = Date.now() + 10000;
+    let buffed = null;
+    while (Date.now() < deadline) {
+      buffed = session.gameState();
+      if ((buffed.itemBuffs || []).some((buff) => Number(buff.propertyType) === 2048)) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok((buffed.itemBuffs || []).some((buff) => Number(buff.propertyType) === 2048),
+      'using the scroll records an active 2048 buff');
+
+    // Enter the Warfield and fast-forward the bot battle.
+    const enterClientId = session.send(8332, gameProto.worldmap.WorldBossMsg, { param1: 4001 });
+    await session.waitForPackets((packets) => packets.some((packet) => packet.clientId === enterClientId
+      && packet.code === 157), 'Warfield battle preparation', 15000);
+    const prepare = gameProto.battle.BattlePrepareMsg.decode(session.received.find((packet) => packet.clientId === enterClientId
+      && packet.code === 157).body);
+    session.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
+    await session.waitForPackets((packets) => packets.some((packet) => packet.code === 156),
+      'Warfield battle start');
+    session.send(10508, gameProto.battle.BattleReqMsg, { battleId: prepare.battleId, otherObj: 0 });
+    await session.waitForPackets((packets) => packets.some((packet) => packet.code === 4103
+      && String(gameProto.battle.BattleReportMsg.decode(packet.body).battleId) === String(prepare.battleId)),
+    'Warfield battle report', 30000);
+    const report = gameProto.battle.BattleReportMsg.decode(session.received.find((packet) => packet.code === 4103
+      && String(gameProto.battle.BattleReportMsg.decode(packet.body).battleId) === String(prepare.battleId)).body);
+    const finishedEvent = await session.waitForEvent(
+      (name, details) => name === 'warfield-finished'
+        && Number(details.userId) === session.account.userId,
+      'Warfield finished event');
+    const victory = Number(report.battleResult) === 1;
+    const expectedHonor = victory ? 320 : 120;
+    const expectedHonorItem = victory ? 18 : 6;
+    assert.equal(Number(session.gameState().warfield.honor), expectedHonor,
+      'the Double Honor Scroll doubles the Insignia in the settlement');
+    assert.equal(String(finishedEvent.rewards), `208001x${expectedHonor}|2032202x${expectedHonorItem}`,
+      'only the Insignia doubles; the other settlement item is untouched');
+    assert.deepEqual(session.packetErrors, []);
+  } finally {
+    await session.cleanup(session.socket);
+  }
+});
+
+// Item buffs + mighty weapons in the real battle payload (Dec 2026 audit):
+// the percent/flat scrolls must reach the hero sheet the fight uses, and
+// a mighty weapon equipped on the guard must reach the guard's payload —
+// before this fix only the guard's displayed Battle Rating saw the weapon.
+function seedPayloadHero(databasePath, account, { weapons, buffs }) {
+  const db = new DatabaseSync(databasePath);
+  try {
+    const row = db.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    gameState.tutorialCompletedAt = Date.now();
+    gameState.guardMasteryGuards = [{
+      guardId: 3, guardStar: 5, guardStage: 4, talentLv: 30, isFight: true,
+      guardName: 'Battle Cleric', equipInfos: [],
+      skills: '10030110,10030210,10030310,10030410,10030510,10030610,10030701,10030801,10030901,10031001,10031101',
+    }];
+    if (weapons) gameState.rareWeaponInfo = weapons;
+    if (buffs) gameState.itemBuffs = buffs;
+    db.prepare('UPDATE accounts SET job = 2, sex = 0, grade = 160, has_character = 1, game_state = ? WHERE user_id = ?')
+      .run(JSON.stringify(gameState), account.userId);
+  } finally { db.close(); }
+}
+
+async function warfieldPrepare(session) {
+  const enterClientId = session.send(8332, gameProto.worldmap.WorldBossMsg, { param1: 4001 });
+  await session.waitForPackets((packets) => packets.some((packet) => packet.clientId === enterClientId
+    && packet.code === 157), 'Warfield battle preparation', 15000);
+  const prepare = gameProto.battle.BattlePrepareMsg.decode(session.received.find((packet) => packet.clientId === enterClientId
+    && packet.code === 157).body);
+  const hero = (prepare.heros || []).find((entry) => Number(entry.side) === 1);
+  const guard = (prepare.guards || []).find((entry) => Number(entry.side) === 1);
+  assert.ok(hero, 'the prepare carries the player hero');
+  assert.ok(guard, 'the prepare carries the fighting guard');
+  return {
+    hero: {
+      phyAttack: Number(hero.phyAttack), magAttack: Number(hero.magAttack),
+      maxHp: Number(hero.maxHp), phyDefence: Number(hero.phyDefence),
+      magDefence: Number(hero.magDefence),
+    },
+    guard: {
+      phyAttack: Number(guard.phyAttack), magAttack: Number(guard.magAttack),
+      maxHp: Number(guard.maxHp), phyDefence: Number(guard.phyDefence),
+      magDefence: Number(guard.magDefence),
+    },
+  };
+}
+
+// Item buffs + mighty weapons in the real battle payload (Dec 2026 audit).
+//
+// Two stat paths feed a fight, and the audit found the buffs in only one
+// of them: heroInfoPayload (character sheet, Battle Rating and the damage
+// core — battleHeroCombatStats) and the battle payload builder
+// (tutorialBattlePayload), which builds the hero's HP pool from its own
+// totals. The guard payload (guardBattlePayloadFor) saw a mighty weapon
+// only as Battle Rating capacity, never as combat stats. This test
+// measures all three over the real protocol:
+//   - the SimpleHeroInfoMsg sheet (113) carries the buffed totals,
+//   - the BattlePrepare hero HP pool carries the HP scroll,
+//   - the BattlePrepare guard payload carries the equipped weapon.
+// Three isolated accounts keep every comparison exact: A and B differ
+// only in the guard weapon (same hero, so the guard resonance base is
+// identical), C adds the buffs on top of B.
+function seedPayloadHero(databasePath, account, { weapons, buffs }) {
+  const db = new DatabaseSync(databasePath);
+  try {
+    const row = db.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    gameState.tutorialCompletedAt = Date.now();
+    gameState.guardMasteryGuards = [{
+      guardId: 3, guardStar: 5, guardStage: 4, talentLv: 30, isFight: true,
+      guardName: 'Battle Cleric', equipInfos: [],
+      skills: '10030110,10030210,10030310,10030410,10030510,10030610,10030701,10030801,10030901,10031001,10031101',
+    }];
+    if (weapons) gameState.rareWeaponInfo = weapons;
+    if (buffs) gameState.itemBuffs = buffs;
+    db.prepare('UPDATE accounts SET job = 2, sex = 0, grade = 160, has_character = 1, game_state = ? WHERE user_id = ?')
+      .run(JSON.stringify(gameState), account.userId);
+  } finally { db.close(); }
+}
+
+async function readPayloadSheetAndPrepare(session) {
+  session.send(8224, gameProto.player.PlayerDataMsg, { army: true, bag: true });
+  await session.waitForPackets((packets) => packets.some((packet) => packet.code === 113),
+    'hero info sheet', 15000);
+  const sheet = gameProto.army.SimpleHeroInfoMsg.decode(
+    session.received.find((packet) => packet.code === 113).body);
+  const enterClientId = session.send(8332, gameProto.worldmap.WorldBossMsg, { param1: 4001 });
+  await session.waitForPackets((packets) => packets.some((packet) => packet.clientId === enterClientId
+    && packet.code === 157), 'Warfield battle preparation', 15000);
+  const prepare = gameProto.battle.BattlePrepareMsg.decode(session.received.find((packet) => packet.clientId === enterClientId
+    && packet.code === 157).body);
+  const hero = (prepare.heros || []).find((entry) => Number(entry.side) === 1);
+  const guard = (prepare.guards || []).find((entry) => Number(entry.side) === 1);
+  assert.ok(hero, 'the prepare carries the player hero');
+  assert.ok(guard, 'the prepare carries the fighting guard');
+  return {
+    sheet: {
+      totalPhyAttack: Number(sheet.totalPhyAttack),
+      totalMagicAttack: Number(sheet.totalMagicAttack),
+      totalMagicDefence: Number(sheet.totalMagicDefence),
+      totalLive: Number(sheet.totalLive),
+    },
+    hero: { maxHp: Number(hero.maxHp) },
+    guard: {
+      phyAttack: Number(guard.phyAttack), magAttack: Number(guard.magAttack),
+      maxHp: Number(guard.maxHp), phyDefence: Number(guard.phyDefence),
+      magDefence: Number(guard.magDefence),
+    },
+  };
+}
+
+test('item buffs and mighty weapons reach the hero sheet, HP pool and guard payload', {
+  timeout: 180000,
+}, async (t) => {
+  const now = Date.now();
+  const buffs = [
+    { templateId: 2014101, propertyType: 2041, grade: 5, startedAt: now, expiresAt: now + 30 * 60_000 },
+    { templateId: 2013806, propertyType: 2138, grade: 200, startedAt: now, expiresAt: now + 60 * 60_000 },
+    { templateId: 2014501, propertyType: 2045, grade: 5, startedAt: now, expiresAt: now + 30 * 60_000 },
+  ];
+  const playerWeapon = { tempId: 505, type: 5, level: 350, index: 0, holePos: -1 };
+  const guardWeapon = { tempId: 405, type: 4, level: 350, index: 3, holePos: -1 };
+  const guardWeaponOff = { tempId: 405, type: 4, level: 350, index: -1, holePos: -1 };
+
+  // A: player weapon on, guard weapon off, no buffs.
+  const sessionA = await startWarfieldSession(t, {
+    seed: (databasePath, account) => seedPayloadHero(databasePath, account, {
+      weapons: [playerWeapon, guardWeaponOff],
+    }),
+  });
+  let a;
+  try { a = await readPayloadSheetAndPrepare(sessionA); } finally { await sessionA.cleanup(sessionA.socket); }
+
+  // B: same hero, guard weapon on, no buffs.
+  const sessionB = await startWarfieldSession(t, {
+    seed: (databasePath, account) => seedPayloadHero(databasePath, account, {
+      weapons: [playerWeapon, guardWeapon],
+    }),
+  });
+  let b;
+  try { b = await readPayloadSheetAndPrepare(sessionB); } finally { await sessionB.cleanup(sessionB.socket); }
+
+  // C: same as B, plus the three buffs.
+  const sessionC = await startWarfieldSession(t, {
+    seed: (databasePath, account) => seedPayloadHero(databasePath, account, {
+      weapons: [playerWeapon, guardWeapon],
+      buffs,
+    }),
+  });
+  let c;
+  try { c = await readPayloadSheetAndPrepare(sessionC); } finally { await sessionC.cleanup(sessionC.socket); }
+
+  // The guard: A and B share the hero, so the resonance base is
+  // identical — the whole delta is the equipped weapon's own properties
+  // (level 350 + star 5). Before this fix the guard payload never saw
+  // them: only the displayed Battle Rating did.
+  assert.equal(b.guard.phyAttack, a.guard.phyAttack + 18928,
+    'guard weapon Attack reaches the guard payload');
+  assert.equal(b.guard.magAttack, a.guard.magAttack + 18928,
+    'guard weapon MagicAttack reaches the guard payload');
+  assert.equal(b.guard.phyDefence, a.guard.phyDefence + 15143,
+    'guard weapon Defence reaches the guard payload');
+  assert.equal(b.guard.magDefence, a.guard.magDefence + 15143,
+    'guard weapon MagicDefence reaches the guard payload');
+  assert.equal(b.guard.maxHp, a.guard.maxHp + 378575,
+    'guard weapon Live reaches the guard payload');
+  assert.deepEqual(b.sheet, a.sheet, 'the guard weapon does not touch the hero sheet');
+
+  // The hero sheet (113): PATK scroll +5% scales the sheet attack, the
+  // Intellect potion +200 adds +800 MATK / +200 MDEF, the HP scroll +5%
+  // scales the sheet HP. The sheet feeds the damage core, so these are
+  // the numbers the fight actually uses.
+  assert.equal(c.sheet.totalPhyAttack, Math.floor(b.sheet.totalPhyAttack * 1.05),
+    'PATK Scroll +5% on the sheet attack');
+  assert.equal(c.sheet.totalMagicAttack, b.sheet.totalMagicAttack + 800,
+    'Intellect potion +200 is +800 MATK on the sheet');
+  assert.equal(c.sheet.totalMagicDefence, b.sheet.totalMagicDefence + 200,
+    'Intellect potion +200 is +200 MDEF on the sheet');
+  assert.equal(c.sheet.totalLive, Math.floor(b.sheet.totalLive * 1.05),
+    'HP Scroll +5% on the sheet HP');
+
+  // The battle HP pool: the HP scroll scales the HP the fight starts
+  // with (the payload builder computes it from its own totals).
+  assert.equal(c.hero.maxHp, Math.floor(b.hero.maxHp * 1.05),
+    'HP Scroll +5% on the battle HP pool');
+  assert.deepEqual(c.guard, b.guard, 'the scrolls do not touch the guard payload');
 });

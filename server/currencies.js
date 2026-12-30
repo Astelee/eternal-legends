@@ -1,5 +1,10 @@
 'use strict';
 
+const {
+  itemBuffPopulationBonusPercent,
+  itemBuffGoldStorageBonusPercent,
+} = require('./item-buffs');
+
 const MAX_PROTO_INT = 0x7fffffff;
 const CASTLE_YIELD_UPDATE_CODE = 109;
 const CASTLE_UPDATE_REQUEST_CODE = 5015;
@@ -53,6 +58,21 @@ function castleYieldFields({ gameState = {}, buildings = [], buildingTemplates =
   const guildGoldBonus = Math.max(0, Number(guildGoldProductionPercent) || 0);
   if (goldYield > 0 && guildGoldBonus > 0) {
     goldYield = Math.floor(goldYield * (100 + guildGoldBonus) / 100);
+  }
+
+  // Temporary capacity scrolls (SonType 201): the Population Expansion
+  // Scroll (2005) raises the housing cap the troop-recruitment check
+  // enforces, and the Gold Expansion Scroll (2008) raises the Treasury
+  // cap the client sees. Both last 24 h (grade = percent).
+  const populationBonus = itemBuffPopulationBonusPercent(gameState);
+  if (maxPopulation > 0 && populationBonus > 0) {
+    maxPopulation = Math.floor(maxPopulation * (100 + populationBonus) / 100);
+  }
+  if (goldMax > 0) {
+    const goldStorageBonus = itemBuffGoldStorageBonusPercent(gameState);
+    if (goldStorageBonus > 0) {
+      goldMax = Math.floor(goldMax * (100 + goldStorageBonus) / 100);
+    }
   }
 
   const occupiedWildYields = Array.isArray(wildYield) ? wildYield : [];

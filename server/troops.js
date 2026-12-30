@@ -1,5 +1,7 @@
 'use strict';
 
+const { itemBuffPopulationBonusPercent } = require('./item-buffs');
+
 const MAX_REQUESTED_PAWNS = 10000;
 
 function nonNegativeInt(value) {
@@ -175,13 +177,20 @@ function armyTroopPayload(account, pawnTemplates, allowRecruitSlot = true, build
   return recruitable ? [pawnInfo(account, recruitable, 0, 0)] : [];
 }
 
-function maximumPopulation(buildings, buildingTemplates) {
+// Housing capacity from the SonType 1201 buildings, raised by an active
+// Population Expansion Scroll (item buff 2005, grade = percent, 24 h).
+// The third argument is the account's gameState; without it the plain
+// building total is returned, as before.
+function maximumPopulation(buildings, buildingTemplates, gameState = null) {
   const templates = templateMap(buildingTemplates);
-  return (Array.isArray(buildings) ? buildings : []).reduce((total, building) => {
+  const base = (Array.isArray(buildings) ? buildings : []).reduce((total, building) => {
     const template = templates.get(Number(building && building.templateId));
     if (Number(template && template.SonType) !== 1201) return total;
     return total + nonNegativeInt(template.Property2);
   }, 0);
+  if (!base) return 0;
+  const bonus = itemBuffPopulationBonusPercent(gameState || {});
+  return bonus > 0 ? Math.floor(base * (100 + bonus) / 100) : base;
 }
 
 function updateRecruitQuestProgress(account, pawnTemplate, count, questConditions) {
@@ -237,7 +246,7 @@ function recruitPawn(account, request, pawnTemplates, buildingTemplates, questCo
 
   const requiredPopulation = nonNegativeInt(template.NeedPopulation) * count;
   const currentPopulation = nonNegativeInt(gameState.curPopulation ?? gameState.population);
-  const populationCap = maximumPopulation(buildings, buildingsByTemplate);
+  const populationCap = maximumPopulation(buildings, buildingsByTemplate, gameState);
   if (requiredPopulation && (!populationCap || currentPopulation + requiredPopulation > populationCap)) {
     return { ok: false, reason: 'not-enough-population-capacity' };
   }

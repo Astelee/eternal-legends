@@ -11,6 +11,8 @@ const {
   warfieldBracketForGrade,
   parseWarfieldRewardList,
   warfieldSettlementRewards,
+  WARFIELD_HONOR_ITEM_ID,
+  applyWarfieldHonorBonus,
   warfieldBotPick,
 } = require('./warfield');
 const { campaignTypeHasHeroEnemies } = require('./campaign-battle');
@@ -123,4 +125,27 @@ test('warfield bot pick is deterministic and varies across attempts', () => {
   assert.equal(typeof first.name, 'string');
   assert.ok(first.name.length > 0);
   assert.notDeepEqual(first, second);
+});
+
+test('Double Honor Scroll doubles only the Insignia in the Warfield settlement', () => {
+  assert.equal(WARFIELD_HONOR_ITEM_ID, 208001);
+  const victory = [
+    { itemId: 208001, count: 160 },
+    { itemId: 2032202, count: 18 },
+  ];
+  assert.deepEqual(applyWarfieldHonorBonus(victory, 100), [
+    { itemId: 208001, count: 320 },
+    { itemId: 2032202, count: 18 },
+  ]);
+  const loss = [
+    { itemId: 208001, count: 60 },
+    { itemId: 2032202, count: 6 },
+  ];
+  assert.deepEqual(applyWarfieldHonorBonus(loss, 100), [
+    { itemId: 208001, count: 120 },
+    { itemId: 2032202, count: 6 },
+  ]);
+  assert.deepEqual(applyWarfieldHonorBonus(victory, 0), victory);
+  assert.deepEqual(applyWarfieldHonorBonus(victory, undefined), victory);
+  assert.notEqual(applyWarfieldHonorBonus(victory, 100)[0], victory[0]);
 });

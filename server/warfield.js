@@ -126,6 +126,21 @@ function warfieldSettlementRewards(won, releaseConfigGet) {
   return parseWarfieldRewardList(get(key));
 }
 
+// Insignia (208001) is the Battleground honor reward: 160 on a win,
+// 60 on a loss (Battlefield_Victory/FailSettlementRewards). The Double
+// Honor Scroll (item buff 2048, grade 100 = +100%) doubles that Insignia
+// grant; the other settlement items are not honor and are untouched.
+const WARFIELD_HONOR_ITEM_ID = 208001;
+
+function applyWarfieldHonorBonus(rewards, honorBonusPercent) {
+  const bonus = Math.max(0, Math.floor(Number(honorBonusPercent) || 0));
+  const list = (Array.isArray(rewards) ? rewards : []).map((reward) => ({ ...reward }));
+  if (!bonus) return list;
+  return list.map((reward) => (Number(reward.itemId) === WARFIELD_HONOR_ITEM_ID
+    ? { ...reward, count: Math.floor(Number(reward.count) * (100 + bonus) / 100) }
+    : reward));
+}
+
 function warfieldBotPick(userId, grade, attemptIndex) {
   const seed = Math.max(0, Math.floor(Number(userId) || 0))
     + Math.max(0, Math.floor(Number(attemptIndex) || 0)) * 7
@@ -147,5 +162,7 @@ module.exports = {
   warfieldBracketForGrade,
   parseWarfieldRewardList,
   warfieldSettlementRewards,
+  WARFIELD_HONOR_ITEM_ID,
+  applyWarfieldHonorBonus,
   warfieldBotPick,
 };

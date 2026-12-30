@@ -367,3 +367,32 @@ test('a recruit quest cannot be claimed until its bundled condition target is re
   player.gameState.questProgress.active = [];
   assert.equal(recruitQuestComplete(player, 52, recruitQuestConditions), false);
 });
+
+test('Population Expansion Scroll raises the recruitment cap while active', () => {
+  const now = Date.now();
+  const buff = (grade) => ({
+    propertyType: 2005, grade, startedAt: now, expiresAt: now + 1440 * 60_000,
+  });
+  const buildings = [{ templateId: 120101 }, { templateId: 40201 }, { templateId: 120101 }];
+  assert.equal(maximumPopulation(buildings, buildingTemplates), 1800);
+  assert.equal(maximumPopulation(buildings, buildingTemplates, { itemBuffs: [buff(25)] }), 2250);
+  assert.equal(
+    maximumPopulation(buildings, buildingTemplates, { itemBuffs: [{ ...buff(25), expiresAt: 1 }] }),
+    1800,
+    'expired scroll leaves the cap alone',
+  );
+
+  // At full housing (900/900) recruitment is rejected — unless the
+  // scroll is active, in which case the cap is 1125.
+  const fullHousing = account({ curPopulation: 900 });
+  assert.equal(recruitPawn(fullHousing, { tempateId: 10101, ownPawns: 1 }, pawnTemplates,
+    buildingTemplates).reason, 'not-enough-population-capacity');
+  const scrolled = account({
+    curPopulation: 900,
+    itemBuffs: [buff(25)],
+  });
+  const result = recruitPawn(scrolled, { tempateId: 10101, ownPawns: 200 }, pawnTemplates,
+    buildingTemplates, recruitQuestConditions);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(scrolled.gameState.curPopulation, 1100);
+});

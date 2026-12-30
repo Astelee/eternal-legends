@@ -592,6 +592,25 @@ function rareWeaponGuardCapacities(account, templateRows = [], upgradeRows = [],
   return capacities;
 }
 
+// The equipped weapon's own properties (self + resonance from weapons
+// socketed into it) for a guard's battle payload. The capacity above is
+// only the guard's displayed Battle Rating — without this the weapon's
+// Attack/Defence/HP never reached the guard's strikes or its damage
+// taken, so a maxed weapon on a guard changed the number on the panel
+// and nothing in the fight. Same level-81 gate and slot rule as the
+// capacities: the weapon must be activated (level >= 0) and equipped on
+// this guard (index === guardId); the player's weapon (index 0) and
+// unequipped weapons (index -1) contribute nothing here.
+function rareWeaponBattlePropertiesForGuard(account, guardId, templateRows = [], upgradeRows = [], resonanceRows = []) {
+  if (!account || int(account.grade) < 81 || int(guardId) <= 0) return new Map();
+  const templates = new Map(templateRows.map((row) => [int(row.TemplateId), row]));
+  const upgrades = new Map(upgradeRows.map((row) => [`${int(row.Type)}:${int(row.Level)}`, row]));
+  const info = normalizeRareWeaponInfo(account.gameState || {}, templateRows);
+  const weapon = info.find((entry) => entry.level >= 0 && entry.index === int(guardId));
+  if (!weapon) return new Map();
+  return rareWeaponTotalProperties(weapon, info, templates, upgrades, resonanceRows);
+}
+
 function rareWeaponPlayerOtherAddProperties(account, templateRows = [], upgradeRows = [], resonanceRows = [], baseRates = {}) {
   if (!account || int(account.grade) < 81) return {};
   const templates = new Map(templateRows.map((row) => [int(row.TemplateId), row]));
@@ -647,6 +666,7 @@ module.exports = {
   performRareWeaponDrawOperation,
   rareWeaponBonuses,
   rareWeaponGuardCapacities,
+  rareWeaponBattlePropertiesForGuard,
   rareWeaponPlayerOtherAddProperties,
   parsePairs,
   consumeCosts,

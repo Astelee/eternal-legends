@@ -209,7 +209,14 @@ const {
   campaignRewardAttemptState,
   consumeCampaignRewardAttempt,
 } = require('./campaign-reward-attempts');
-const { itemBuffExperienceBonus, itemBuffIntellectBonus } = require('./item-buffs');
+const {
+  itemBuffActivationMessage,
+  itemBuffExperienceBonus,
+  itemBuffFlatStatBonus,
+  itemBuffHonorBonusPercent,
+  itemBuffIntellectBonus,
+  itemBuffPercentBonuses,
+} = require('./item-buffs');
 const {
   applyPlayerSetting,
   savedPlayerSettings,
@@ -257,6 +264,7 @@ const {
   performRareWeaponDrawOperation,
   rareWeaponBonuses,
   rareWeaponGuardCapacities,
+  rareWeaponBattlePropertiesForGuard,
   rareWeaponPlayerOtherAddProperties,
   parsePairs,
   consumeCosts,
@@ -1190,6 +1198,7 @@ const {
   warfieldRemaining,
   warfieldBracketForGrade,
   warfieldSettlementRewards,
+  applyWarfieldHonorBonus,
   warfieldBotPick,
 } = require('./warfield');
 const {
@@ -17704,36 +17713,50 @@ function heroInfoPayload(account, options = {}) {
     + (Number(sylph[name]) || 0) + (Number(dragonSoul[name]) || 0)
     + (Number(academy[name]) || 0) + (Number(marriage[name]) || 0)
     + (Number(troopEnlightenment[name]) || 0);
-  const power = total('Power');
-  const agility = total('Agility');
-  const intellect = total('Intellect') + itemBuffIntellectBonus(account.gameState || {});
-  const captain = total('Captain');
-  const physique = total('Physique');
+  // Temporary item buffs (SonType 201, server/item-buffs.js): the flat
+  // core-stat potions add to the sheet like Intellect already did, and
+  // the percent scrolls scale the derived totals — PATK/MATK/PDEF/MDEF/
+  // HP/Troop Count/Crit and the Agility ("armor rating") food. Because
+  // the sheet feeds the character panel, Battle Rating and combat
+  // (battleHeroCombatStats), the scrolls apply everywhere at once.
+  const gameStateForBuffs = account.gameState || {};
+  const itemBuffPercents = itemBuffPercentBonuses(gameStateForBuffs);
+  const scaleItemBuffPercent = (value, key) => Math.floor(
+    Math.max(0, Number(value) || 0)
+    * (100 + Math.max(0, Number(itemBuffPercents[key]) || 0)) / 100,
+  );
+  const power = total('Power') + itemBuffFlatStatBonus(gameStateForBuffs, 2135);
+  const agility = scaleItemBuffPercent(
+    total('Agility') + itemBuffFlatStatBonus(gameStateForBuffs, 2137), 'agility',
+  );
+  const intellect = total('Intellect') + itemBuffIntellectBonus(gameStateForBuffs);
+  const captain = total('Captain') + itemBuffFlatStatBonus(gameStateForBuffs, 2139);
+  const physique = total('Physique') + itemBuffFlatStatBonus(gameStateForBuffs, 2140);
   // Official General help conversions: Strength -> +4 PATK/+1 PDEF,
   // Armor -> +4 PDEF/+4 MDEF, Intellect -> +4 MATK/+1 MDEF,
   // Endurance -> +20 HP. The same values are sent to battle and the sheet.
-  const attack = Math.floor((total('Attack') + power * 4)
-    );
-  const defence = Math.floor((total('Defence') + power + agility * 4)
-    );
-  const magicAttack = Math.floor((total('MagicAttack') + intellect * 4)
-    );
-  const magicDefence = Math.floor((total('MagicDefence') + intellect + agility * 4)
-    );
-  const forceHit = total('ForceHit');
+  const attack = scaleItemBuffPercent(Math.floor((total('Attack') + power * 4)
+  ), 'attack');
+  const defence = scaleItemBuffPercent(Math.floor((total('Defence') + power + agility * 4)
+  ), 'defence');
+  const magicAttack = scaleItemBuffPercent(Math.floor((total('MagicAttack') + intellect * 4)
+  ), 'magicAttack');
+  const magicDefence = scaleItemBuffPercent(Math.floor((total('MagicDefence') + intellect + agility * 4)
+  ), 'magicDefence');
+  const forceHit = scaleItemBuffPercent(total('ForceHit'), 'forceHit');
   const parry = total('Parry');
   // Charisma adds one point of Troop Count per point. The shipped level-1
   // hero template stores Charisma as Captain and leaves its derived `conat`
   // field at zero, so include both sources for the client UI.
-  const conat = captain + stat('conat') + (Number(bonus.Conat) || 0)
+  const conat = scaleItemBuffPercent(captain + stat('conat') + (Number(bonus.Conat) || 0)
     + (Number(passive.Conat) || 0) + (Number(mount.Conat) || 0)
     + (Number(sylph.Conat) || 0) + (Number(dragonSoul.Conat) || 0)
     + (Number(academy.Conat) || 0) + (Number(marriage.Conat) || 0)
-    + (Number(troopEnlightenment.Conat) || 0);
+    + (Number(troopEnlightenment.Conat) || 0), 'conat');
   const liveBase = STARTER_HERO_HP + (Number(bonus.Live) || 0) + (Number(passive.Live) || 0)
     + (Number(sylph.Live) || 0) + (Number(academy.Live) || 0) + (Number(dragonSoul.Live) || 0)
     + (Number(marriage.Live) || 0) + (Number(troopEnlightenment.Live) || 0) + physique * 20;
-  const live = Math.floor(liveBase);
+  const live = scaleItemBuffPercent(Math.floor(liveBase), 'live');
 
   // U_C_HERO_INFO initializes the class template used by the bundled TaskWnd
   // when it filters the active quest's reward items by the player's Job.
@@ -21229,6 +21252,21 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0, start
     const id = Number(property.type);
     attributes.set(id, (attributes.get(id) || 0) + (Number(property.value) || 0));
   }
+  // Mighty weapon equipped on this guard (index === guardId): its own
+  // properties — Attack/Defence/HP from its level plus its star bonus,
+  // with resonance from any weapon socketed into it — fight with the
+  // guard. Before this, only the weapon's Battle Rating capacity reached
+  // the guard (guardComputedProperties), so a maxed weapon changed the
+  // number on the panel and nothing in the fight. Same level-81 gate
+  // and slot rule as the capacities; the player's weapon (index 0)
+  // never lands here because it is not equipped on a guard. (Type 23
+  // DefensePenetration rides the rating only, exactly like the hero's:
+  // the combat core has no defensePenetration term.)
+  for (const [type, value] of rareWeaponBattlePropertiesForGuard(
+    account, guard.guardId, rareWeaponTemplates, rareWeaponUpgradeRows, rareWeaponResonanceRows,
+  )) {
+    attributes.set(type, (attributes.get(type) || 0) + value);
+  }
   const stat = (attributeId, minimum = 0) => Math.max(minimum,
     Math.round(attributes.get(attributeId) || 0));
   // Guard star passives (P7): the learned UseWay-2 skills. Their stat
@@ -21669,6 +21707,22 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       + (Number(mount.Live) || 0) + academy.Live
       + (Number(troopEnlightenment.Live) || 0)
       + (Number(sylphPassiveStatValues.Live) || 0));
+  }
+  // Temporary item buffs (SonType 201) on the battle HP pool: the sheet
+  // (heroInfoPayload) carries them into the damage core, but this payload
+  // builds the hero's HP from its own totals — without this, an HP scroll
+  // or an Endurance potion would raise the sheet and change nothing in
+  // the fight. Flat Endurance adds its +20 HP per point (the sheet's
+  // conversion); the HP percent scales the pool. This is the final
+  // assignment of heroHp in this builder, so it covers both branches
+  // above.
+  {
+    const buffPercents = itemBuffPercentBonuses(account.gameState || {});
+    const livePercent = Math.max(0, Number(buffPercents.live) || 0);
+    heroHp = Math.floor(
+      (heroHp + itemBuffFlatStatBonus(account.gameState || {}, 2140) * 20)
+      * (100 + livePercent) / 100,
+    );
   }
   const activeBattleSylphPhysicalAttack = activeBattleSylphInfo
     ? Math.floor(1.8 * (Number(activeBattleSylphInfo.power) || 0)
@@ -24058,7 +24112,12 @@ function finishWarfieldBattle(session, account, battle, clientId) {
   const victory = Number(battle.result) === 1;
   const opponent = battle.warfieldOpponent && typeof battle.warfieldOpponent === 'object'
     ? battle.warfieldOpponent : {};
-  const rewards = warfieldSettlementRewards(victory, releaseConfig);
+  // Double Honor Scroll (item buff 2048): the Battleground honor is the
+  // Insignia in the settlement — doubled while the scroll is active.
+  const rewards = applyWarfieldHonorBonus(
+    warfieldSettlementRewards(victory, releaseConfig),
+    itemBuffHonorBonusPercent(account.gameState || {}),
+  );
   const granted = rewards.length
     ? grantEmbattleDrops(account, rewards.map((reward) => ({
       itemId: Number(reward.itemId), count: Number(reward.count),
@@ -62935,12 +62994,8 @@ function handleGamePacket(session, packet) {
         }, packet.clientId);
       }
       if (result.resource === 'item-buff' && result.itemBuff) {
-        const amount = Number(result.itemBuff.grade) || 0;
-        const duration = Math.max(0, Math.floor((Number(result.itemBuff.expiresAt) - Date.now()) / 60_000));
-        const message = Number(result.itemBuff.propertyType) === 2138
-          ? `Intelecto aumentado em ${amount} por ${duration} minutos.`
-          : `EXP de masmorra aumentado em ${amount}% por ${duration} minutos.`;
-        sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, { encodeMsg: message }, packet.clientId);
+        sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg,
+          { encodeMsg: itemBuffActivationMessage(result.itemBuff) }, packet.clientId);
       }
       if (Array.isArray(result.rewardItems) && result.rewardItems.length) {
         const rewards = result.rewardItems.map((reward) => {

@@ -9,6 +9,8 @@ const {
   performRareWeaponOperation,
   performRareWeaponDrawOperation,
   rareWeaponBonuses,
+  rareWeaponGuardCapacities,
+  rareWeaponBattlePropertiesForGuard,
 } = require('./rare-weapons');
 
 const configDir = path.resolve(__dirname, '../res/release/config');
@@ -293,4 +295,123 @@ test('draw rejects unavailable operations without cost and exchanges configured 
   }] } });
   assert.equal(performRareWeaponDrawOperation(timed, { op: 2, tempId: 4 }, drawConfig).reason,
     'draw-speed-unconfigured');
+});
+
+// Dex's live state (Dec 30, 2026): all four weapons 5-star / level 350,
+// Moer Attack (type 5) on the player, Geiboruga (4) on guard 3,
+// Geiboriga (6) on guard 1, Geigarig (10) on guard 4, none socketed.
+function dexAccount(overrides = {}) {
+  return accountWith({
+    grade: 160,
+    gameState: {
+      rareWeaponInfo: [
+        { tempId: 405, type: 4, level: 350, index: 3, holePos: -1 },
+        { tempId: 505, type: 5, level: 350, index: 0, holePos: -1 },
+        { tempId: 605, type: 6, level: 350, index: 1, holePos: -1 },
+        { tempId: 1005, type: 10, level: 350, index: 4, holePos: -1 },
+      ],
+      ...overrides,
+    },
+  });
+}
+
+test('Dex maxed weapons: only the player-equipped weapon feeds the hero sheet', () => {
+  const bonuses = rareWeaponBonuses(dexAccount(), templates, upgrades, resonance);
+  // Level-350 upgrade rows plus the star-5 Starpro, for the type-5 weapon.
+  assert.deepEqual(bonuses, {
+    Attack: 18928,
+    MagicAttack: 18928,
+    Defence: 15143,
+    MagicDefence: 15143,
+    Live: 378575,
+    DefensePenetration: 7571,
+  });
+});
+
+test('Dex maxed weapons: each guard-equipped weapon pays its Battle Rating capacity', () => {
+  const capacities = rareWeaponGuardCapacities(dexAccount(), templates, upgrades, resonance);
+  // Attack + MagicAttack + Defence + MagicDefence + Live/5 + 2 x DefensePenetration.
+  assert.deepEqual(capacities, { 1: 158999, 3: 158999, 4: 158999 });
+});
+
+test('Dex maxed weapons: guard battle properties carry the weapon into the fight', () => {
+  // Before this fix the capacity above was the whole story: the guard's
+  // payload never saw the weapon's Attack/Defence/HP, so a maxed weapon
+  // on a guard changed the panel number and nothing in combat.
+  for (const guardId of [1, 3, 4]) {
+    const properties = rareWeaponBattlePropertiesForGuard(
+      dexAccount(), guardId, templates, upgrades, resonance,
+    );
+    assert.deepEqual([...properties.entries()], [
+      [6, 18928], [8, 18928], [7, 15143], [9, 15143], [10, 378575], [23, 7571],
+    ]);
+  }
+  assert.deepEqual(
+    [...rareWeaponBattlePropertiesForGuard(dexAccount(), 2, templates, upgrades, resonance)],
+    [],
+    'guard 2 has no weapon equipped',
+  );
+  assert.deepEqual(
+    [...rareWeaponBattlePropertiesForGuard(dexAccount(), 0, templates, upgrades, resonance)],
+    [],
+    'the player weapon (index 0) is not a guard weapon',
+  );
+});
+
+test('rare weapon bonuses respect the level-81 gate and the equip slot', () => {
+  // SystemID 134 (Mighty Weapon) opens at ShowGrades 81 in t_s_systemopen.
+  assert.deepEqual(rareWeaponBonuses(dexAccount(), templates, upgrades, resonance).Attack, 18928);
+  assert.deepEqual(rareWeaponBonuses({ ...dexAccount(), grade: 80 }, templates, upgrades, resonance), {});
+  assert.deepEqual(rareWeaponGuardCapacities({ ...dexAccount(), grade: 80 }, templates, upgrades, resonance), {});
+  assert.deepEqual(
+    [...rareWeaponBattlePropertiesForGuard({ ...dexAccount(), grade: 80 }, 3, templates, upgrades, resonance)],
+    [],
+  );
+
+  // Unequipped weapons pay nothing anywhere.
+  const unequipped = dexAccount({
+    rareWeaponInfo: [
+      { tempId: 505, type: 5, level: 350, index: -1, holePos: -1 },
+      { tempId: 605, type: 6, level: 350, index: -1, holePos: -1 },
+    ],
+  });
+  assert.deepEqual(rareWeaponBonuses(unequipped, templates, upgrades, resonance), {});
+  assert.deepEqual(rareWeaponGuardCapacities(unequipped, templates, upgrades, resonance), {});
+  // A locked (never activated) weapon pays nothing even when "equipped".
+  const locked = dexAccount({
+    rareWeaponInfo: [{ tempId: 505, type: 5, level: -1, index: 0, holePos: -1 }],
+  });
+  assert.deepEqual(rareWeaponBonuses(locked, templates, upgrades, resonance), {});
+});
+
+test('socketed donor weapons resonate into the host at the configured 25% (slot 1 only)', () => {
+  const donor = dexAccount({
+    rareWeaponInfo: [
+      { tempId: 405, type: 4, level: 350, index: -1, holePos: 51 },
+      { tempId: 505, type: 5, level: 350, index: 0, holePos: -1 },
+    ],
+  });
+  assert.deepEqual(rareWeaponBonuses(donor, templates, upgrades, resonance), {
+    Attack: 23660,
+    MagicAttack: 23660,
+    Defence: 18928,
+    MagicDefence: 18928,
+    Live: 473218,
+    DefensePenetration: 9463,
+  });
+  // The single resonance row is Number 1: a slot-2 socket has no row.
+  const slotTwo = dexAccount({
+    rareWeaponInfo: [
+      { tempId: 405, type: 4, level: 350, index: -1, holePos: 52 },
+      { tempId: 505, type: 5, level: 350, index: 0, holePos: -1 },
+    ],
+  });
+  assert.deepEqual(rareWeaponBonuses(slotTwo, templates, upgrades, resonance), {
+    Attack: 18928,
+    MagicAttack: 18928,
+    Defence: 15143,
+    MagicDefence: 15143,
+    Live: 378575,
+    DefensePenetration: 7571,
+  });
 });

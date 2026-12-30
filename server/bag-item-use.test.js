@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { useBagItemForAccount } = require('./bag-item-use');
-const { activeItemBuffsFor } = require('./item-buffs');
+const { activeItemBuffsFor, itemBuffHonorBonusPercent } = require('./item-buffs');
 const {
   GUARD_WAR_CAMPAIGN_ID,
   campaignRewardAttemptDayKey,
@@ -576,22 +576,23 @@ test('unsupported remote item functions and overflowing rewards leave the save u
   assert.deepEqual(cappedAccount.gameState, cappedBefore);
 });
 
-test('Battleground honor scroll reports its unavailable local mode and preserves the item', () => {
+test('Double Honor Scroll activates its 2048 buff and doubles Warfield honor', () => {
   const account = accountHolding(2014801, 2, { geste: 0 });
   account.grade = 30;
-  const before = structuredClone(account.gameState);
+  const nowMs = Date.parse('2026-10-28T12:00:00.000Z');
   const result = useBagItemForAccount(account, {
     bagType: 1, pos: 0, count: 1,
-  }, itemTemplates, playerGradeExp, 5000, {
-    nowMs: Date.parse('2026-10-28T12:00:00.000Z'),
-  });
-  assert.equal(result.ok, false);
-  assert.equal(result.reason, 'unsupported-battleground-effect');
-  assert.deepEqual(account.gameState, before);
-  assert.equal(activeItemBuffsFor({ itemBuffs: [{
-    propertyType: 2048, grade: 100, expiresAt: Date.parse('2026-10-28T13:00:00.000Z'),
-  }] }, Date.parse('2026-10-28T12:00:00.000Z')).length, 0,
-  'a stale honor flag is not reported as an active effect without a Battleground reward path');
+  }, itemTemplates, playerGradeExp, 5000, { nowMs });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(account.gameState.inventory[0].count, 1, 'one scroll is consumed');
+  const active = activeItemBuffsFor(account.gameState, nowMs);
+  assert.equal(active.length, 1);
+  assert.equal(active[0].propertyType, 2048);
+  assert.equal(active[0].grade, 100);
+  assert.equal(active[0].expiresAt - active[0].startedAt, 30 * 60_000,
+    'the scroll lasts 30 minutes, per its template');
+  assert.equal(itemBuffHonorBonusPercent(account.gameState, nowMs), 100,
+    'the active buff doubles the Warfield Insignia settlement');
 });
 
 test('The Empire Crusade adds Hall reward attempts and is consumed only when the grant succeeds', () => {
