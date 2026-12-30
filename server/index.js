@@ -925,6 +925,7 @@ const {
   isHallOfHeroesOptionalEncounterNode,
   isHallOfHeroesBossNode,
   isHallOfHeroesFinalBossNode,
+  hallOfHeroesBlockingNodeIds,
   isReleaseCampaignFloorSequence,
   releaseCampaignRoute: releaseCampaignRouteGeneric,
   releaseCampaignExitPortal,
@@ -1442,7 +1443,12 @@ const CAMPAIGN_NODE_CELL_SIZE = 20;
 const CAMPAIGN_COMBAT_MIN_ACTION_RADIUS = 160;
 
 function campaignNodeActionRadius(row) {
-  if (![41, 42].includes(Number(row && row.MasterType))) {
+  // MasterType 66 is a combat boss like 41/42 (the Elemental Forest
+  // Cylon): it gets the same 160-unit combat minimum, not the 80-unit
+  // contact radius. The client's arrival message fires while the hero is
+  // still up to 100 units out, so an 80-unit server radius could reject a
+  // legitimate arrival at a boss the player is already standing next to.
+  if (![41, 42, 66].includes(Number(row && row.MasterType))) {
     return TUTORIAL_NODE_ARRIVAL_RADIUS;
   }
   const configuredCells = Math.max(0, Number(row && row.HandlerRange) || 0);
@@ -19100,6 +19106,42 @@ function sendReleaseCampaignConsumedPortalUpdates(session, context, consumedPort
   return true;
 }
 
+// A Hall of Heroes boss the player walked up to while its road is not
+// cleared yet used to fail in silence: the arrival was logged and nothing
+// was sent back, so the hero stood next to the boss with no fight and no
+// explanation — while the client's engagement zone kept cancelling every
+// step the player took near it (Diego's Forest report, 2026-12-30,
+// problem 2). Tell the player which encounters still block the boss, in
+// pt-BR. Throttled per boss (10 s): the client re-sends the arrival about
+// once a second while the hero stands in the zone, and the chat must not
+// be flooded with the same line.
+const HALL_OF_HEROES_BOSS_LOCKED_NOTICE_COOLDOWN_MS = 10_000;
+
+function sendHallOfHeroesBossLockedNotice(session, account, context, node, clientId) {
+  if (!session || !account || !context || !node || session.socket.destroyed) return false;
+  const now = Date.now();
+  const lastNotice = session.localHallBossLockedNotice;
+  if (lastNotice && Number(lastNotice.nodeId) === Number(node.Id)
+    && now - Number(lastNotice.at || 0) < HALL_OF_HEROES_BOSS_LOCKED_NOTICE_COOLDOWN_MS) {
+    return false;
+  }
+  session.localHallBossLockedNotice = { nodeId: Number(node.Id), at: now };
+  const run = releaseCampaignState(account.gameState || {}, context.campaignId).activeRun;
+  const blockingIds = hallOfHeroesBlockingNodeIds(run, context.nodes, context.mapId, node);
+  const blockingNames = [...new Set(blockingIds.map((nodeId) => {
+    const blocking = (Array.isArray(context.nodes) ? context.nodes : [])
+      .find((row) => Number(row.Id) === Number(nodeId));
+    return String((blocking && (blocking.NodeName_pt || blocking.NodeName_en
+      || blocking.NodeName)) || '').trim();
+  }).filter(Boolean))];
+  const bossName = String(node.NodeName_pt || node.NodeName_en || node.NodeName || 'o chefe').trim();
+  const message = blockingNames.length
+    ? `O ${bossName} ainda está selado. Derrote primeiro: ${blockingNames.join(', ')}.`
+    : `O ${bossName} ainda não pode ser enfrentado.`;
+  sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, { encodeMsg: message }, clientId);
+  return true;
+}
+
 function sendReleaseCampaignAutoPathTarget(session, account, context, clientId, requestedNodeId = 0) {
   if (!session || !account || !context || session.socket.destroyed) return false;
   // Hall of Heroes movement is manual. Never inject a sequential node target
@@ -25113,7 +25155,9 @@ function finishTutorialBattle(session, account, battle, clientId) {
         (mazeIndex >= 0 || isReleaseCampaignFloorSequence(releaseContext.nodes,
           releaseContext.mapId) || isHallOfHeroesCampaign(releaseContext.campaignId)
           || isKingTowerCampaign(releaseContext.campaignId))
-          ? { terminalMasterTypes: [41, 42] } : undefined,
+          // MasterType 66 is a boss like 41/42 (the Elemental Forest
+          // Cylon): a route that ends on it completes the campaign too.
+          ? { terminalMasterTypes: [41, 42, 66] } : undefined,
       );
     if (progression.ok) {
       account.gameState = progression.gameState;
@@ -59333,6 +59377,10 @@ function handleGamePacket(session, packet) {
             mapId,
             nodeId,
           });
+          // The arrival used to fail in silence (see
+          // sendHallOfHeroesBossLockedNotice): the player saw the boss,
+          // walked up to it and nothing happened. Name what still blocks it.
+          sendHallOfHeroesBossLockedNotice(session, account, context, node, packet.clientId);
         } else if (isTempleDakanOptionalBoss(context.campaignId, node)
           && canFightReleaseCampaignNode(account.gameState || {},
             context.campaignId, node, context.nodes)) {

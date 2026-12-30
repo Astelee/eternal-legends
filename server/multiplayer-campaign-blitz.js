@@ -193,7 +193,9 @@ function planMultiplayerBlitzRun({
       );
       const completionOptions = Array.isArray(terminalMasterTypes)
         ? { terminalMasterTypes }
-        : useBossTerminalTypes ? { terminalMasterTypes: [41, 42] } : {};
+        // MasterType 66 is a boss like 41/42 (the Elemental Forest
+        // Cylon): a route that ends on it completes the campaign too.
+        : useBossTerminalTypes ? { terminalMasterTypes: [41, 42, 66] } : {};
       const completion = completeReleaseCampaignNode(
         nextGameState, campaignId, target, nodes, completionOptions,
       );

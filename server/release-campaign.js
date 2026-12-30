@@ -200,21 +200,54 @@ function hallOfHeroesActiveCombatNodes(run, nodes, mapId, clearedNodeIds = run &
   });
 }
 
-function hallOfHeroesSmallMobsCleared(run, bossNode, nodes) {
-  if (!run || run.status !== 'active'
-    || Number(run.mapId) !== Number(bossNode && bossNode.CampaignId)) return false;
-  const cleared = new Set(run.clearedNodeIds);
-  const smallMobs = hallOfHeroesActiveCombatNodes(run, nodes, run.mapId)
-    .filter(isHallOfHeroesSmallMob);
-  return smallMobs.every((node) => cleared.has(Number(node.Id)));
+function hallOfHeroesCombatNodeOrder(run, nodes, mapId) {
+  // The order a Hall of Heroes map is fought in: the active combat nodes
+  // by distance from the map entry, nearest first (ties break by node id).
+  // The shipped data carries no route links for these maps (NextNodeIds and
+  // Param4 are empty), so the route is the road itself: the entry node is
+  // where the player spawns, and the encounters lie along the road away
+  // from it. Gating on this order — instead of on the node's class — is
+  // what keeps the route walkable: a boss never waits for a mob that lies
+  // BEYOND it.
+  //
+  // The class-staged rule it replaces (all small mobs, then all mini-bosses,
+  // then the final boss) deadlocked the Elemental Forest: the Cylon
+  // (227104) sits mid-map, with the Wind Elemental mobs 227105/227106
+  // past it, so it waited for mobs the player could only reach by walking
+  // past the Cylon itself. The client's engagement zone cancels the hero's
+  // path on every step within 2 cells of an unfightable boss and re-sends
+  // the arrival the server silently drops, so the hero looked stuck next
+  // to the boss and could never reach the mobs that would unlock it
+  // (Diego's Forest report, 2026-12-30, problem 2). The same inversion
+  // exists on most Hall maps — e.g. 2091 (mini-boss 209104 between mobs
+  // 209102/209103) and 2054 (the final boss nearest the entry). Distance
+  // from the entry orders every one of them along its road.
+  const rows = hallOfHeroesActiveCombatNodes(run, nodes, mapId);
+  const entry = releaseCampaignEntryNode(nodes, mapId);
+  const originX = Number(entry && entry.FixX);
+  const originY = Number(entry && entry.FixY);
+  const hasOrigin = Number.isFinite(originX) && Number.isFinite(originY);
+  return [...rows].sort((left, right) => {
+    if (hasOrigin) {
+      const leftDistance = Math.hypot(Number(left.FixX) - originX, Number(left.FixY) - originY);
+      const rightDistance = Math.hypot(Number(right.FixX) - originX, Number(right.FixY) - originY);
+      if (leftDistance !== rightDistance) return leftDistance - rightDistance;
+    }
+    return Number(left.Id) - Number(right.Id);
+  });
 }
 
-function hallOfHeroesMiniBossesCleared(run, nodes, mapId) {
-  if (!run || run.status !== 'active' || Number(run.mapId) !== Number(mapId)) return false;
+// The uncleared combat nodes on the road before `node`: the encounters
+// that still block it. Empty when the node is the next fight on the route.
+function hallOfHeroesBlockingNodeIds(run, nodes, mapId, node) {
+  if (!run || run.status !== 'active' || Number(run.mapId) !== Number(mapId)) return [];
   const cleared = new Set(run.clearedNodeIds);
-  const miniBosses = hallOfHeroesActiveCombatNodes(run, nodes, mapId)
-    .filter(isHallOfHeroesMiniBossNode);
-  return miniBosses.every((node) => cleared.has(Number(node.Id)));
+  const order = hallOfHeroesCombatNodeOrder(run, nodes, mapId);
+  const index = order.findIndex((entry) => Number(entry.Id) === Number(node && node.Id));
+  if (index < 0) return [];
+  return order.slice(0, index)
+    .filter((entry) => !cleared.has(Number(entry.Id)))
+    .map((entry) => Number(entry.Id));
 }
 
 function hallOfHeroesCombatNodesCleared(run, nodes, mapId, clearedNodeIds = run && run.clearedNodeIds) {
@@ -283,7 +316,12 @@ function releaseCampaignRoute(nodes, mapId) {
   // client otherwise gets routed straight to the exit and never reaches a
   // battle. Use the visible primary encounters as a stable fallback sequence;
   // leave maps with an explicit route in the exact order supplied by release data.
-  return rows.filter((node) => [41, 42].includes(Number(node.MasterType))
+  // MasterType 66 is a boss like 41/42 (the Elemental Forest Cylon): the
+  // Hell map (2341) has no Hall classification, so without it the Cylon
+  // never joins the route and can never be fought (Diego's Forest report,
+  // 2026-12-30, problem 2). MasterType 66 exists only in the three Cylon
+  // nodes, so this is scoped to them.
+  return rows.filter((node) => [41, 42, 66].includes(Number(node.MasterType))
     && ![8, 9].includes(Number(node.NodeState))
     && isReleaseCampaignCombatNode(node))
     .sort((left, right) => Number(left.Id) - Number(right.Id));
@@ -654,17 +692,15 @@ function nextReleaseCampaignTarget(gameState, campaignId, nodes) {
   const run = state.activeRun;
   if (!run || run.status !== 'active') return null;
   if (isHallOfHeroesCampaign(campaignId)) {
-    const rows = hallOfHeroesActiveCombatNodes(run, nodes, run.mapId);
+    // The next fight is the nearest uncleared encounter on the road from
+    // the entry — the route order, not the node's class. See
+    // hallOfHeroesCombatNodeOrder: the class-staged order (all small mobs,
+    // then mini-bosses, then the final boss) pointed past bosses the
+    // player had not fought yet.
+    const order = hallOfHeroesCombatNodeOrder(run, nodes, run.mapId);
     const cleared = new Set(run.clearedNodeIds);
-    const nextMob = rows.find((node) => isHallOfHeroesSmallMob(node)
-      && !cleared.has(Number(node.Id)));
-    if (nextMob) return Number(nextMob.Id);
-    const nextMiniBoss = rows.find((node) => isHallOfHeroesMiniBossNode(node)
-      && !cleared.has(Number(node.Id)));
-    if (nextMiniBoss) return Number(nextMiniBoss.Id);
-    const nextFinalBoss = rows.find((node) => isHallOfHeroesFinalBossNode(node)
-      && !cleared.has(Number(node.Id)));
-    if (nextFinalBoss) return Number(nextFinalBoss.Id);
+    const nextCombat = order.find((node) => !cleared.has(Number(node.Id)));
+    if (nextCombat) return Number(nextCombat.Id);
     if (run.mapIndex < run.mapIds.length - 1) {
       const portal = releaseCampaignExitPortal(nodes, run.mapId, run.mapIds[run.mapIndex + 1]);
       return portal ? Number(portal.Id) : null;
@@ -695,15 +731,13 @@ function canFightReleaseCampaignNode(gameState, campaignId, node, nodes) {
     const optionalEncounterNodeIds = hallOfHeroesOptionalEncounterNodeIds(nodes, run.mapId);
     if (optionalEncounterNodeIds.has(Number(node.Id))) return true;
     if (!isHallOfHeroesCombatNode(node)) return false;
-    if (isHallOfHeroesSmallMob(node)) return true;
-    if (isHallOfHeroesMiniBossNode(node)) {
-      return hallOfHeroesSmallMobsCleared(run, node, nodes);
-    }
-    if (isHallOfHeroesFinalBossNode(node)) {
-      return hallOfHeroesSmallMobsCleared(run, node, nodes)
-        && hallOfHeroesMiniBossesCleared(run, nodes, run.mapId);
-    }
-    return false;
+    // A Hall encounter is fightable once every encounter nearer the entry
+    // on the road is cleared — mobs, mini-bosses and the final boss alike.
+    // The old class rule (mini-bosses wait for ALL small mobs, the final
+    // waits for ALL mini-bosses) gated bosses on mobs beyond them on the
+    // map, which the player could only reach by walking past the boss
+    // itself (see hallOfHeroesCombatNodeOrder).
+    return hallOfHeroesBlockingNodeIds(run, nodes, run.mapId, node).length === 0;
   }
   if (isTempleDakanOptionalBoss(campaignId, node)) return true;
   return Number(nextReleaseCampaignTarget(gameState, campaignId, nodes)) === Number(node.Id);
@@ -793,6 +827,8 @@ module.exports = {
   isHallOfHeroesOptionalEncounterNode,
   isHallOfHeroesFinalBossNode,
   isHallOfHeroesBossNode,
+  hallOfHeroesCombatNodeOrder,
+  hallOfHeroesBlockingNodeIds,
   isReleaseCampaignFloorSequence,
   releaseCampaignRoute,
   releaseCampaignEntryNode,
