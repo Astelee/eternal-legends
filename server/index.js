@@ -639,6 +639,12 @@ const {
   selectAutoFightAction,
 } = require('./auto-fight');
 const {
+  applyEnemyRage,
+  enemyActiveSkillIds,
+  enemyInitialRage,
+  pickEnemySkill,
+} = require('./enemy-skill-pick');
+const {
   BATTLE_BACK_ROW,
   BATTLE_MIDDLE_ROW,
   BATTLE_FRONT_ROW,
@@ -995,6 +1001,8 @@ const {
   kingTowerBotTrioForDifficulty,
   kingTowerTrioFromCandidates,
   kingTowerFormationOrder,
+  kingTowerBotStarDefaultSkills,
+  kingTowerBotRageStatuses,
   kingTowerRoomEntryPosition,
   kingTowerRecordEntry,
   kingTowerIsNoGainsRun,
@@ -28039,6 +28047,39 @@ function tutorialBattleAttack(
   const defaultSkillId = regularSylphDriver
     ? regularSylphDefaultSkillId
     : sylphPetDriver ? sylphExpeditionDriverDefaultSkillId : Number(attackerTemplate.DefaultSkill) || 0;
+  // Enemy actives (audit, 2026-12-30): regular enemies (not guards — they
+  // have their own pick — and not Sylph-arena drivers) used to pick ONLY
+  // attackerTemplate.DefaultSkill, so a template that registered actives
+  // in SkillScript never fired them. The pick below reuses the guard
+  // rotation (selectAutoFightSkill): the enemy cycles its skills in data
+  // order on a per-actor cursor, skips skills on cooldown, and never picks
+  // a rage-consuming skill it cannot afford; the default attack is always
+  // in the list and has no cooldown, so the turn always resolves. In the
+  // release data the only templates that register UseWay-1 actives are the
+  // three class templates the King Tower bots fight with (Slasher/Arrow
+  // Strike/Lightning Bolt + ultimates) — pawns have no SkillScript and no
+  // campaign boss registers an active, so no other fight changes.
+  // Enemy rage is tracked per livingId on the battle state and seeded from
+  // AttackType 23 ("Initial Rage") statuses when first seen.
+  const enemyActives = isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver
+    ? enemyActiveSkillIds(attackerTemplate, skillTemplates) : [];
+  const enemyCurrentRage = isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver
+    ? (battle.enemyRageByLivingId && battle.enemyRageByLivingId[livingId] != null
+      ? Number(battle.enemyRageByLivingId[livingId]) || 0
+      : enemyInitialRage(battle, livingId))
+    : 0;
+  const enemyPickedSkillId = enemyActives.length
+    ? pickEnemySkill({
+      defaultSkillId,
+      activeSkillIds: enemyActives,
+      currentRage: enemyCurrentRage,
+      skillTemplates,
+      now: Date.now(),
+      actorId: livingId,
+      cooldowns: battle.skillCooldowns || {},
+      rotationCursor: Number(battle.enemySkillCursors && battle.enemySkillCursors[livingId]) || 0,
+    })
+    : 0;
   let skillId = isSylph
     ? requestedSkill > 0 && availableSkills.includes(requestedSkill)
       ? (isMorphRequest ? morphSkillId : unMorphSkillId)
@@ -28068,7 +28109,8 @@ function tutorialBattleAttack(
             : (availableHeroSkills.find((id) => !runeSkillIds.includes(Number(id)))
               || defaultSkillId)
     : isGuard ? guardSkillId
-      : enemyIsGuard ? enemyGuardSkillId || defaultSkillId : defaultSkillId;
+      : enemyIsGuard ? enemyGuardSkillId || defaultSkillId
+        : enemyPickedSkillId || defaultSkillId;
   const cooldownKey = `${livingId}:${skillId}`;
   const skillCooldownUntil = Math.max(0, Number(battle.skillCooldowns
     && battle.skillCooldowns[cooldownKey]) || 0);
@@ -28194,6 +28236,14 @@ function tutorialBattleAttack(
       })()
       : isSylph
         ? updateTutorialRage(regularSylphDriver.sp, skill, MAX_TUTORIAL_RAGE)
+      : isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver
+        // Enemy rage (audit, 2026-12-30): regular enemies used to have no
+        // rage at all ({ rage: 0 }), so a registered active with a negative
+        // Cost could never be afforded even if picked. They now share the
+        // hero economy — pay the (possibly AT11-discounted) cost, then
+        // restore the per-action rage (AT6) — starting from the initial
+        // rage (AT23) when first seen.
+        ? applyEnemyRage({ battle, livingId, skill, currentRage: enemyCurrentRage })
       : { rage: 0, spAdded: 0, canUse: true };
   if (heroRune && skillSonType === 9001) {
     const current = Math.max(0, Number(battle.heroSp) || 0);
@@ -29751,6 +29801,17 @@ function tutorialBattleAttack(
     }
   }
   if (isHero && !sylphArenaAllyDriver) battle.heroSp = rage.rage;
+  if (isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver) {
+    // Store the enemy's rage and advance its skill rotation cursor, like
+    // the guard's own cursor above. Per livingId, so each defender in a
+    // tower trio (and each enemy in a multiplayer instance) tracks
+    // independently.
+    battle.enemyRageByLivingId = { ...(battle.enemyRageByLivingId || {}) };
+    battle.enemyRageByLivingId[livingId] = rage.rage;
+    battle.enemySkillCursors = { ...(battle.enemySkillCursors || {}) };
+    battle.enemySkillCursors[livingId] =
+      (Number(battle.enemySkillCursors[livingId]) || 0) + 1;
+  }
   if (sylphArenaDriver) {
     sylphArenaDriver.sp = rage.rage;
     sylphArenaDriver.skillCursor = (Number(sylphArenaDriver.skillCursor) || 0) + 1;
@@ -31833,10 +31894,80 @@ function applyKingTowerDefenderToHero(enemy, defender) {
     enemy.magDefence = Number(defender.magDefence) || 0;
     enemy.forceHit = Number(defender.forceHit) || 0;
     enemy.parry = Number(defender.parry) || 0;
-    enemy.skillId = [Number(defender.defaultSkillId) || 0].filter((id) => id > 0);
+    // Suite + Cosmos skills ride in skillId like every other role's
+    // passives: the payload seeder (seedPassiveRole, in
+    // tutorialBattlePayload) runs BEFORE this apply step, so they are
+    // seeded by seedKingTowerDefenderPassives in
+    // applyKingTowerDefendersToPayload below. The default attack stays
+    // first — it is the fallback the enemy picker returns to.
+    const starSkillIds = (defender.starSkills || []).map((entry) => Number(entry.skillId) || 0);
+    enemy.skillId = [...new Set([
+      Number(defender.defaultSkillId) || 0,
+      ...(defender.suiteSkills || []),
+      ...starSkillIds,
+    ].map(Number))].filter((id) => id > 0);
     for (const [field, value] of Object.entries(defender.avatar || {})) {
       if (value) enemy[field] = value;
     }
+  }
+  return true;
+}
+
+// Seed one bot defender's Suite + Cosmos passives into the battle. This
+// runs AFTER tutorialBattlePayload (which seeds every other role), because
+// the defender's skillId is only attached by applyKingTowerDefenderToHero
+// above — before this fix the suite skills and the Cosmos DefaultSkills
+// never reached battlePassiveSkillEffects at all: the bot fought with no
+// set bonuses and no Cosmos, while the payload builder had already seeded
+// nothing for it (its DefaultSkill is a UseWay-3 basic attack, so the
+// builder's passive seeding skipped it entirely).
+//
+//  - Suite skills (UseWay 2) seed like any passive: their buffers become
+//    statuses in payload._passiveSkillStatuses (and client buffers on the
+//    defender's HP bar), so the damage-taken / receive-crit effects apply
+//    and can be dispelled. The flat-damage suite skills (+500/+1000,
+//    AttackType 20 with ValuePercent 0) seed a 0% status — the engine has
+//    no flat-damage-bonus consumption anywhere (see
+//    kingTowerBotRageStatuses), a known limitation, not a tower gap.
+//  - Cosmos DefaultSkills seed with grade scaling (skillMeta, level =
+//    min(grade, DefaultSkillLimit)) exactly like the player's equipped
+//    stars, so 80502/81102/81402 apply at the bot's star grades. Like the
+//    player's Cosmos they get NO client buffer (battlePassiveSkillEffects
+//    withholds it when skillMeta is present — the client would render the
+//    value x level wrong).
+//  - The rage trio (AttackTypes 6/11/23) is seeded by
+//    kingTowerBotRageStatuses as explicit statuses, because
+//    battlePassiveSkillEffects drops those types for every actor.
+function seedKingTowerDefenderPassives(payload, enemy, defender) {
+  if (!payload || !enemy || !defender || defender.kind !== 'bot') return false;
+  const skillIds = [...new Set((Array.isArray(enemy.skillId) ? enemy.skillId : [])
+    .map(Number))].filter((id) => id > 0);
+  if (!skillIds.length) return false;
+  const starDefaults = kingTowerBotStarDefaultSkills(defender, {
+    templateFor: (templateId) => starTemplates.get(Number(templateId)),
+    bufferFor: (bufferId) => sylphSkillBufferRowsById.get(Number(bufferId)),
+  });
+  const skillMeta = starDefaults.length
+    ? new Map(starDefaults.map((entry) => [entry.skillId, entry])) : null;
+  const effects = battlePassiveSkillEffects(
+    skillIds, Number(enemy.livingId) || 0, Number(enemy.maxHp) || 0, skillMeta);
+  if (effects.clientBuffers.length) enemy.buffers = effects.clientBuffers;
+  if (Array.isArray(payload._passiveSkillStatuses)) {
+    payload._passiveSkillStatuses.push(...effects.activeStatuses);
+  }
+  if (Array.isArray(payload._passiveSkillShields)) {
+    payload._passiveSkillShields.push(...effects.activeShields);
+  }
+  if (Array.isArray(payload._passiveSkillProcs)) {
+    payload._passiveSkillProcs.push(...(effects.procPassives || []));
+  }
+  const rageStatuses = kingTowerBotRageStatuses(defender, {
+    skillFor: (skillId) => skillTemplates.get(Number(skillId)),
+    bufferFor: (bufferId) => sylphSkillBufferRowsById.get(Number(bufferId)),
+    sourceId: Number(enemy.livingId) || 0,
+  });
+  if (rageStatuses.length && Array.isArray(payload._passiveSkillStatuses)) {
+    payload._passiveSkillStatuses.push(...rageStatuses);
   }
   return true;
 }
@@ -31850,7 +31981,13 @@ function applyKingTowerDefendersToPayload(payload, defenders) {
   if (enemies.length !== defenders.length) return false;
   let applied = 0;
   for (let index = 0; index < defenders.length; index += 1) {
-    if (applyKingTowerDefenderToHero(enemies[index], defenders[index])) applied += 1;
+    if (applyKingTowerDefenderToHero(enemies[index], defenders[index])) {
+      // Suite + Cosmos passives were never seeded for bot defenders (the
+      // payload builder ran before the defender's skills were attached) —
+      // seed them here, after the defender is in place.
+      seedKingTowerDefenderPassives(payload, enemies[index], defenders[index]);
+      applied += 1;
+    }
   }
   return applied === defenders.length && applied > 0;
 }

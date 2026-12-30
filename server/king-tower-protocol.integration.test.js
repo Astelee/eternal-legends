@@ -402,6 +402,27 @@ test('King Tower Easy: one visible floor, bot trio battle, reward straight to th
       assert.equal(Number(enemy.grade), expected.grade);
       assert.equal(Number(enemy.hp), expected.live);
       assert.equal(Number(enemy.maxHp), expected.live);
+      // Suite + Cosmos reach the fight (audit, 2026-12-30): the defender's
+      // skillId carries the default attack, the five SuiteSkills and the
+      // Cosmos DefaultSkills — before the fix it carried only the default
+      // attack, so the bots fought with no set bonuses and no Cosmos.
+      // Easy trio (Orders 10-12) all share suite 1082|1084|1142|1242|4010;
+      // stars: Warrior 81102+81402, Archer 81102+81402, Mage 80502+81102.
+      const expectedSkillIds = {
+        1: [10000, 1082, 1084, 1142, 1242, 4010, 81102, 81402],
+        2: [20000, 1082, 1084, 1142, 1242, 4010, 81102, 81402],
+        3: [30000, 1082, 1084, 1142, 1242, 4010, 80502, 81102],
+      }[expected.job];
+      assert.deepEqual((enemy.skillId || []).map(Number), expectedSkillIds,
+        `job-${expected.job} defender carries suite + Cosmos skills`);
+      // The seeded suite passives show as buff icons on the defender's HP
+      // bar: 1082 (DMG Dealt +500) and 1242 (Chance of Taking Crit -10%).
+      // 1084/1142/4010 seed as rage statuses (AT6/AT11/AT23) with no
+      // client buffer — battlePassiveSkillEffects drops those types — and
+      // the Cosmos DefaultSkills get no icon by the hero-Cosmos
+      // convention (the client would render value x level wrong).
+      assert.deepEqual((enemy.buffers || []).map((buffer) => Number(buffer.templateId)).sort((a, b) => a - b),
+        [1082, 1242], `job-${expected.job} defender shows the suite buff icons`);
     }
     client.send(10020, gameProto.battle.AttackModeMsg, {
       battleId: prepare.battleId,

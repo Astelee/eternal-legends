@@ -233,6 +233,14 @@ function kingTowerBotDefender(row) {
     forceHit: Number(row && row.TotalForceHit) || 0,
     suiteSkills: String(row && row.SuiteSkill || '').split('|')
       .map((value) => Number(value)).filter((id) => id > 0),
+    // Cosmos (Astral) stars: StarDefaultSkill / StarTemplateId / StarGrade
+    // are parallel '|' lists. Each entry is one equipped star with the
+    // DefaultSkill it grants in battle (80502 Vontade Destrutiva, 81102
+    // Bênção da Deusa, 81402 Determinação) and the grade that scales it.
+    // kingTowerBotDefender used to drop these entirely, so the defenders
+    // fought without any of their Cosmos — the same family of bug as the
+    // guard passives (Dec 30). See kingTowerBotStarDefaultSkills below.
+    starSkills: zipStarSkills(row),
     avatar: {
       slotAvata: at(0),
       hairPath: at(1),
@@ -243,6 +251,136 @@ function kingTowerBotDefender(row) {
       wingAvata: at(11),
     },
   };
+}
+
+// Zip the three parallel Cosmos lists of a t_s_kingtowerboss row into
+// [{ skillId, templateId, grade }] — one entry per equipped star whose
+// DefaultSkill is set. Entries with no DefaultSkill (0) carry no combat
+// effect and are dropped, but their template/grade slots still occupy a
+// position in the parallel lists, so the zip is by index, not by filter.
+function zipStarSkills(row) {
+  const skills = String(row && row.StarDefaultSkill || '').split('|')
+    .map((value) => Number(value));
+  const templates = String(row && row.StarTemplateId || '').split('|')
+    .map((value) => Number(value));
+  const grades = String(row && row.StarGrade || '').split('|')
+    .map((value) => Number(value));
+  return skills
+    .map((skillId, index) => ({
+      skillId: Number(skillId) || 0,
+      templateId: Number(templates[index]) || 0,
+      grade: Math.max(0, Number(grades[index]) || 0),
+    }))
+    .filter((entry) => entry.skillId > 0);
+}
+
+// AttackTypes of Cosmos DefaultSkill buffers that are combat effects
+// (mirrors STAR_DEFAULT_SKILL_COMBAT_ATTACK_TYPES in star-system.js).
+const KING_TOWER_STAR_COMBAT_ATTACK_TYPES = new Set([15, 16, 17, 20, 31, 32, 33, 43]);
+
+// Cosmos DefaultSkills of one bot defender, with the level the battle code
+// must scale the buffer by — the same rule as equippedStarDefaultSkills
+// (server/star-system.js): the client displays the buffer value x
+// min(grade, DefaultSkillLimit), so the server scales by the same factor.
+// `templateFor` maps a star template id to its t_s_startemplate row (or
+// null); a star whose template cannot be found still counts at the
+// default limit of 10, like the player-side helper. Only skills whose
+// buffer is a combat effect (AttackTypes 15/16/17/20/31/32/33/43) are
+// returned; `bufferFor` maps a buffer id to its t_s_skillbuffertemplate
+// row (or null). Returns [{ skillId, level, trigger }] (trigger is always
+// null for tower bots — none of their stars is an event-trigger skill).
+function kingTowerBotStarDefaultSkills(defender, { templateFor, bufferFor } = {}) {
+  const skills = [];
+  for (const star of (defender && Array.isArray(defender.starSkills) ? defender.starSkills : [])) {
+    const skillId = Number(star && star.skillId) || 0;
+    if (!skillId) continue;
+    const buffer = typeof bufferFor === 'function' ? bufferFor(skillId) : null;
+    if (!buffer || !KING_TOWER_STAR_COMBAT_ATTACK_TYPES.has(Number(buffer.AttackType))) continue;
+    // The owning star template is the row whose DefaultSkill lists this
+    // skill; its DefaultSkillLimit caps the level. Fall back to 10.
+    let limit = 10;
+    if (typeof templateFor === 'function' && Number(star.templateId) > 0) {
+      const own = templateFor(Number(star.templateId));
+      if (own && Number(own.DefaultSkillLimit) > 0) limit = Math.floor(Number(own.DefaultSkillLimit));
+    }
+    const grade = Math.max(0, Math.floor(Number(star.grade) || 0));
+    if (!grade) continue;
+    skills.push({ skillId, level: Math.min(grade, Math.max(1, limit)), trigger: null });
+  }
+  return skills;
+}
+
+// Rage-economy statuses of one bot defender's SuiteSkills that the
+// passive seeder cannot express: battlePassiveSkillEffects only handles
+// AttackTypes 14-17/20/31-34/38/39/43-49, so the rage trio is dropped
+// there — and without it the suite's rage effects would be visible
+// nowhere. These statuses ride in battle.activeSkillBuffers next to the
+// seeded ones and are consumed by the enemy rage path
+// (server/enemy-skill-pick.js):
+//  - AttackType 23 (Initial Rage, e.g. 71310 "+10" from SuiteSkill 4010):
+//    the enemy starts the fight with that much rage instead of 0.
+//  - AttackType 6 (Rage per turn, e.g. 1094/1084 "+10" — "Restores 10
+//    Rage per turn"): +AttackValue rage on each of the enemy's own
+//    actions (one action per round, so per-action IS per-turn here).
+//  - AttackType 11 (Next skill's Rage Consumption -50%, e.g. 1142):
+//    the next rage-consuming skill costs half (rounded up); one trigger.
+// `skillFor` maps a skill id to its t_s_skilltemplate row; `bufferFor`
+// maps a buffer id to its t_s_skillbuffertemplate row. Returns statuses
+// shaped like battlePassiveSkillEffects' own (templateId, sourceId,
+// targetId, attackType, valueAdd/valuePercent, expiresRound, permanent).
+// The flat damage suite skills (1092/1082, AttackType 20 with
+// AttackValue 1000/500 and ValuePercent 0) are NOT covered here: the
+// engine has no flat-damage-bonus consumption anywhere (the damage path
+// sums valuePercent for AttackType 20), so +1000 flat is unmodelled for
+// every actor, hero included — a known engine limitation, not a tower
+// gap. The percent part of those skills still seeds normally.
+function kingTowerBotRageStatuses(defender, { skillFor, bufferFor, sourceId } = {}) {
+  const statuses = [];
+  const source = Math.max(0, Number(sourceId) || 0);
+  for (const skillId of (defender && Array.isArray(defender.suiteSkills) ? defender.suiteSkills : [])) {
+    const skill = typeof skillFor === 'function' ? skillFor(Number(skillId)) : null;
+    if (!skill) continue;
+    for (const rawBufferId of String(skill.BufferIds || '').split(/[|,;]/)) {
+      const bufferId = Number(rawBufferId);
+      if (!Number.isInteger(bufferId) || bufferId <= 0) continue;
+      const buffer = typeof bufferFor === 'function' ? bufferFor(bufferId) : null;
+      if (!buffer) continue;
+      const attackType = Number(buffer.AttackType) || 0;
+      if (attackType === 23) {
+        statuses.push({
+          templateId: bufferId,
+          sourceId: source,
+          targetId: source,
+          attackType: 23,
+          valueAdd: Number(buffer.AttackValue) || 0,
+          expiresRound: Number.MAX_SAFE_INTEGER,
+          permanent: true,
+        });
+      } else if (attackType === 6) {
+        statuses.push({
+          templateId: bufferId,
+          sourceId: source,
+          targetId: source,
+          attackType: 6,
+          valueAdd: Number(buffer.AttackValue) || 0,
+          expiresRound: Number.MAX_SAFE_INTEGER,
+          permanent: true,
+        });
+      } else if (attackType === 11) {
+        statuses.push({
+          templateId: bufferId,
+          sourceId: source,
+          targetId: source,
+          attackType: 11,
+          valuePercent: Number(buffer.ValuePercent) || 0,
+          remainingTriggers: 1,
+          expiresRound: Number.MAX_SAFE_INTEGER,
+          permanent: true,
+        });
+      }
+    }
+  }
+  return statuses;
 }
 
 function utcDayString(date = new Date()) {
@@ -407,6 +545,8 @@ module.exports = {
   kingTowerTrioFromCandidates,
   kingTowerFormationOrder,
   kingTowerBotDefender,
+  kingTowerBotStarDefaultSkills,
+  kingTowerBotRageStatuses,
   kingTowerRoomEntryPosition,
   utcDayString,
   kingTowerState,

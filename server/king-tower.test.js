@@ -26,6 +26,8 @@ const {
   kingTowerTrioFromCandidates,
   kingTowerFormationOrder,
   kingTowerBotDefender,
+  kingTowerBotStarDefaultSkills,
+  kingTowerBotRageStatuses,
   kingTowerRoomEntryPosition,
   kingTowerState,
   kingTowerRecordEntry,
@@ -297,4 +299,97 @@ test('Daily state: entries, floor clears and one reward per floor per day', () =
   assert.equal(kingTowerIsFloorRewarded(gameState, 8200, 1, tomorrow), false);
   assert.equal(kingTowerRemainingRewardAttempts(gameState, 8200, tomorrow), 1);
   assert.equal(kingTowerIsNoGainsRun(gameState, 8200, tomorrow), false);
+});
+
+test('Bot defender parses the Cosmos (Astral) stars: skill, template and grade', () => {
+  // Easy floor, OrderId 12 (mage): stars 80502 (Will Destroyer, template
+  // 905, grade 8) and 81102 (Goddess Blessing, template 1305, grade 8).
+  // The five 0 slots carry no combat skill and are dropped, but their
+  // template/grade slots still occupy a position in the parallel lists.
+  const order12 = kingTowerBotDefender(bossRows.find((row) => Number(row.OrderId) === 12));
+  assert.deepEqual(order12.starSkills, [
+    { skillId: 80502, templateId: 905, grade: 8 },
+    { skillId: 81102, templateId: 1305, grade: 8 },
+  ]);
+  // Heroic floor, OrderId 1 (warrior): 81102 grade 6, 80502 grade 9.
+  const order1 = kingTowerBotDefender(bossRows.find((row) => Number(row.OrderId) === 1));
+  assert.deepEqual(order1.starSkills, [
+    { skillId: 81102, templateId: 1305, grade: 6 },
+    { skillId: 80502, templateId: 905, grade: 9 },
+  ]);
+  // Easy trio, OrderId 10 (warrior): 81102 grade 8 and 81402
+  // (Determination, template 1605, grade 9).
+  const order10 = kingTowerBotDefender(bossRows.find((row) => Number(row.OrderId) === 10));
+  assert.deepEqual(order10.starSkills, [
+    { skillId: 81102, templateId: 1305, grade: 8 },
+    { skillId: 81402, templateId: 1605, grade: 9 },
+  ]);
+});
+
+test('Cosmos DefaultSkills of a bot defender scale with the star grade', () => {
+  const bufferRows = new Map(loadLooseConfig('t_s_skillbuffertemplate-')
+    .map((row) => [Number(row.Id), row]));
+  const starRows = new Map(loadLooseConfig('t_s_startemplate-')
+    .map((row) => [Number(row.TemplateId), row]));
+  const order12 = kingTowerBotDefender(bossRows.find((row) => Number(row.OrderId) === 12));
+  const skills = kingTowerBotStarDefaultSkills(order12, {
+    templateFor: (templateId) => starRows.get(templateId),
+    bufferFor: (bufferId) => bufferRows.get(bufferId),
+  });
+  // 80502 (DMG +5% per grade, crit disabled) and 81102 (DMG Taken -3%
+  // per grade), both at grade 8 with DefaultSkillLimit 10.
+  assert.deepEqual(skills, [
+    { skillId: 80502, level: 8, trigger: null },
+    { skillId: 81102, level: 8, trigger: null },
+  ]);
+  // A star whose template cannot be found still counts at the default
+  // limit of 10, like the player-side helper.
+  const unknown = kingTowerBotStarDefaultSkills(
+    { starSkills: [{ skillId: 81102, templateId: 999999, grade: 12 }] },
+    {
+      templateFor: () => undefined,
+      bufferFor: (bufferId) => bufferRows.get(bufferId),
+    });
+  assert.deepEqual(unknown, [{ skillId: 81102, level: 10, trigger: null }]);
+  // A skill whose buffer is not a combat effect is dropped.
+  const dropped = kingTowerBotStarDefaultSkills(
+    { starSkills: [{ skillId: 999999, templateId: 1305, grade: 8 }] },
+    {
+      templateFor: (templateId) => starRows.get(templateId),
+      bufferFor: () => undefined,
+    });
+  assert.deepEqual(dropped, []);
+});
+
+test('Suite rage statuses: initial rage, per-action rage and the -50% discount', () => {
+  const skillRows = new Map(loadLooseConfig('t_s_skilltemplate-')
+    .map((row) => [Number(row.TemplateId), row]));
+  const bufferRows = new Map(loadLooseConfig('t_s_skillbuffertemplate-')
+    .map((row) => [Number(row.Id), row]));
+  // Easy trio, OrderId 10: suite 1082|1084|1142|1242|4010.
+  const order10 = kingTowerBotDefender(bossRows.find((row) => Number(row.OrderId) === 10));
+  assert.deepEqual(order10.suiteSkills, [1082, 1084, 1142, 1242, 4010]);
+  const statuses = kingTowerBotRageStatuses(order10, {
+    skillFor: (skillId) => skillRows.get(skillId),
+    bufferFor: (bufferId) => bufferRows.get(bufferId),
+    sourceId: 7,
+  });
+  // Only the rage trio is covered here: 1084 -> AT6 +10 per action,
+  // 1142 -> AT11 -50% next skill, 4010 -> AT23 +10 initial rage.
+  // 1082 (flat +500 damage, AttackType 20 with ValuePercent 0) and 1242
+  // (receive-crit -10%, AttackType 31) seed through
+  // battlePassiveSkillEffects instead — 1242 is a supported type there,
+  // and the flat +500 is unmodelled engine-wide (see king-tower.js).
+  assert.deepEqual(statuses.map((entry) => entry.attackType).sort((a, b) => a - b), [6, 11, 23]);
+  const byType = new Map(statuses.map((entry) => [entry.attackType, entry]));
+  assert.equal(byType.get(6).valueAdd, 10);
+  assert.equal(byType.get(23).valueAdd, 10);
+  assert.equal(byType.get(11).valuePercent, -50);
+  assert.equal(byType.get(11).remainingTriggers, 1);
+  for (const entry of statuses) {
+    assert.equal(entry.targetId, 7);
+    assert.equal(entry.sourceId, 7);
+    assert.equal(entry.expiresRound, Number.MAX_SAFE_INTEGER);
+    assert.equal(entry.permanent, true);
+  }
 });
