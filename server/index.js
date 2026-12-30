@@ -17437,7 +17437,7 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // remainingTurns = ValidCount (the stunned actor loses that many
   // turns — see consumeStunTurn in battle-stun.js). A stun with no
   // ValidCount defaults to 1 turn, never permanent.
-  const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 31, 32, 33, 34, 38, 39, 43,
+  const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 28, 29, 31, 32, 33, 34, 38, 39, 40, 43,
     44, 45, 46, 47, 48, 49, 50, 53, 69, 70, 71, 506, 521, 522,
     // Bleed family (300-309/400-409): only the "Bleed Lv." infliction
     // markers (see the gate below) — a bleed needs an originating strike
@@ -17588,6 +17588,25 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       // ValuePercent-based and already rides on valuePercent.
       if (attackType === 16 || attackType === 31) {
         status.valueAdd = (Number(template.AttackValue) || 0) * level;
+      }
+      // Penetration (28 PDEF / 29 MDEF): the flat ignore is AttackValue
+      // (UseWay-2 rows 1044/1054/1074: 1000/1500/2000 PDEF; 3044/3054/
+      // 3074: 1000/1500/2000 MDEF); the percent ignore rides on
+      // valuePercent (skill-cast rows 21611-21651: 10-30%). The damage
+      // path reads both. 40 ("DMG dealt reduce by 30%") rides on
+      // valuePercent like 20 and is summed into the damage-dealt
+      // modifier there — no valueAdd.
+      if (attackType === 28 || attackType === 29) {
+        status.valueAdd = (Number(template.AttackValue) || 0) * level;
+      }
+      // AttackType 20 speed rows ("Speed -50%", "Speed +100%"): the
+      // name, not the number, says speed — flag them so the damage sum
+      // below does not count a speed change as a damage change. No
+      // speed-based turn order exists in this engine (fixed roster
+      // order), so the flag only separates the two meanings; the speed
+      // itself is recorded, not applied — see the Fase 1 report.
+      if (attackType === 20 && /speed/i.test(String(template.BufferName_en || ''))) {
+        status.isSpeed = true;
       }
       // Guard meter passives (Rage Cap 71, awakening consumption 53)
       // are AttackValue-based too.
@@ -27728,12 +27747,12 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // ("All resistances increase 200%", "Controlled", "Engulf
       // Minions", "Take 0 DMG each action") store nothing — their percent
       // is 0 and the old code would have ticked them for 1.
-      if (!isImmediateHealBuffer && ([14, 15, 16, 17, 19, 20, 21, 28, 31, 38, 39, 43, 50, 51, 501, 508, 509, 510, 525].includes(attackType)
+      if (!isImmediateHealBuffer && ([14, 15, 16, 17, 19, 20, 21, 28, 29, 31, 38, 39, 40, 43, 50, 51, 501, 508, 509, 510, 525].includes(attackType)
         || isBleedAttackType(attackType))
         && (Number(template.ValuePercent) || [19, 38, 39].includes(attackType)
           || isBleedAttackType(attackType)
           || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
-            || attackType === 15)
+            || attackType === 15 || attackType === 28 || attackType === 29)
             && Number(template.AttackValue))
           || ((attackType === 509 || attackType === 510) && Number(template.AttackValue)))) {
         const validCount = Math.max(1, Number(template.ValidCount) || 1);
@@ -27745,8 +27764,12 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           attackType,
           valuePercent: Number(template.ValuePercent),
           ...((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
-            || attackType === 15)
+            || attackType === 15 || attackType === 28 || attackType === 29)
             ? { valueAdd: Number(template.AttackValue) || 0 } : {}),
+          // AttackType 20 speed rows (see battlePassiveSkillEffects):
+          // flagged so the damage sum does not count a speed change as
+          // a damage change.
+          ...(attackType === 20 && /speed/i.test(String(name || '')) ? { isSpeed: true } : {}),
           expiresRound: Number(battle.round) + validCount - 1,
         };
         if (attackType === 509 || attackType === 510) {
@@ -30006,6 +30029,32 @@ function tutorialBattleAttack(
   // (isLiving=false, buffers cleaned) while the server keeps fighting
   // with it — the two views diverge and the fight stalls.
   const symbiosisRevived = [];
+  // Passive penetration (AttackType 28 PDEF / 29 MDEF, audit Fase 1):
+  // live statuses on the attacker — the UseWay-2 rows 1044/1054/1074
+  // (flat 1000/1500/2000 PDEF) and 3044/3054/3074 (flat 1000/1500/2000
+  // MDEF), seeded at battle start. Percent ignores ride on valuePercent
+  // (skill rows 21611-21651: 10-30%), flat ignores on valueAdd. AT28
+  // applies only to physical hits, AT29 only to magical ones — the
+  // split is per target (isMagicHit), so both sums are computed here and
+  // the loop picks the matching one. The current skill's own buffer ids
+  // are excluded: a skill-cast AT28 already rides in
+  // sylphDefenceIgnoreSources above, and counting its stored status
+  // again would double the ignore (the cast status is stored after the
+  // strike, so it is live for the rest of the round).
+  const currentSkillBufferIds = new Set(String(skill.BufferIds || '').split(/[|,;]/)
+    .map(Number).filter((id) => Number.isInteger(id) && id > 0));
+  const passiveDefenceIgnore = (attackType) => {
+    let percent = 0;
+    let flat = 0;
+    for (const status of tutorialBattleActiveStatuses(battle, livingId, attackType)) {
+      if (currentSkillBufferIds.has(Number(status.templateId) || 0)) continue;
+      percent += Number(status.valuePercent) || 0;
+      flat += Number(status.valueAdd) || 0;
+    }
+    return { percent, flat };
+  };
+  const passivePhysicalIgnore = passiveDefenceIgnore(28);
+  const passiveMagicIgnore = passiveDefenceIgnore(29);
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -30072,26 +30121,40 @@ function tutorialBattleAttack(
       // Cosmos 80201/80202 and other damage buffs); AttackType 32 (Vontade
       // Destrutiva 80501/80502) carries the same damage bonus on a buffer
       // whose other half disables crits, so both are summed here. A
-      // status counts when it is ON the attacker (targetId) as well as
-      // when it comes FROM the attacker (sourceId): a damage debuff on
-      // the attacker — e.g. the Perspicácia 20251 proc, source = the
-      // hero who cast it, target = this attacker — must reduce the
-      // attacker's damage, and a buff a teammate cast on the attacker
-      // must raise it. Before this fix only sourceId was read, so every
-      // AT20 debuff on an enemy was silently ignored (the hero's own
-      // Perspicácia, wrongly permanent on himself, was the only AT20
-      // that ever "worked" — against the hero himself).
+      // status counts when it is ON the attacker (targetId): a buff a
+      // teammate cast on the attacker raises it, and a damage debuff an
+      // enemy put on the attacker — e.g. the Perspicácia 20251 proc,
+      // source = the hero who cast it, target = this attacker — lowers
+      // it. The old filter ALSO counted statuses the attacker CAST on
+      // someone else (sourceId === livingId), so a debuff the hero put
+      // on an enemy (Perspicácia, AT40 617601) reduced the HERO's own
+      // damage too — the hero's attack carried -30% from their own AT40
+      // on the Chimera (proven live, Commit 5 debug). Only the bearer
+      // (targetId) counts, matching battleCombatModifiers (crit/block),
+      // which already reads statuses on the attacker only.
+      // AttackType 20 SPEED rows ("Speed -50%", "Speed +100%") are NOT
+      // damage: they used to be summed here too, so a speed debuff the
+      // hero put on an enemy (sourceId = hero) cut the hero's own damage
+      // by 50% on every later attack. They carry isSpeed (set at seeding
+      // in battlePassiveSkillEffects / tutorialSylphSkillBuffers / the
+      // proc path) and are excluded — no speed-based turn order exists
+      // in this engine (fixed roster order), so the speed itself is
+      // recorded, not applied.
+      // AttackType 40 ("DMG dealt reduce by 30%", 617601) is a
+      // damage-dealt reduction on the bearer, summed like a negative
+      // AT20 with the same targetId filter.
       percentModifier += activeBuffers.filter((entry) =>
-        (Number(entry.attackType) === 20 || Number(entry.attackType) === 32)
-        && (Number(entry.sourceId) === livingId || Number(entry.targetId) === livingId))
+        ((Number(entry.attackType) === 20 && !entry.isSpeed)
+          || Number(entry.attackType) === 32 || Number(entry.attackType) === 40)
+        && Number(entry.targetId) === livingId)
         .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
       // Guard passives (P7): Deterrence (AT506, +30% vs targets below
       // 35% max HP) and Lethal Poison (AT522, +20% vs [Poisoned]
       // targets). The seeded auras sit on the guard (source and target
-      // are the guard), so the same source-or-target filter as AT20
-      // applies; the poison marker is a status ON the target.
+      // are the guard), so the targetId filter below reads them; the
+      // poison marker is a status ON the target.
       const attackerStatuses = activeBuffers.filter((entry) =>
-        Number(entry.sourceId) === livingId || Number(entry.targetId) === livingId);
+        Number(entry.targetId) === livingId);
       percentModifier += guardExecuteDamageBonus(attackerStatuses, currentHp / maxHp);
       percentModifier += guardPoisonDamageBonus(attackerStatuses,
         tutorialBattleActiveStatuses(battle, targetLivingId));
@@ -30202,7 +30265,7 @@ function tutorialBattleAttack(
           return sum;
         }
         return sum + Number(source.percent || 0);
-      }, 0);
+      }, 0) + (isMagicHit ? passiveMagicIgnore.percent : passivePhysicalIgnore.percent);
       const defenceIgnoreFlat = sylphDefenceIgnoreSources.reduce((sum, source) => {
         if (Number(source.conditionTemplateId) > 0
           && !tutorialBattleActiveStatuses(battle, targetLivingId, 305)
@@ -30210,7 +30273,7 @@ function tutorialBattleAttack(
           return sum;
         }
         return sum + Number(source.flat || 0);
-      }, 0);
+      }, 0) + (isMagicHit ? passiveMagicIgnore.flat : passivePhysicalIgnore.flat);
       // Assigns to the hoisted `let defenderDefence` (73b3518): the block
       // event below records the defence the hit was actually mitigated by.
       defenderDefence = skillIgnoresDefence ? 0

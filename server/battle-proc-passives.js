@@ -141,6 +141,10 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
     // Amnesia (39): the disabled-skill count is the buffer's AttackValue
     // (1 or 3) — carried separately because 39 is not a valueAdd type.
     disabledCount: attackType === 39 ? Math.max(0, Number(template.AttackValue) || 0) : 0,
+    // AttackType 20 speed rows ("Speed -50%", "Speed +100%"): flagged
+    // so the damage sum does not count a speed change as a damage
+    // change — the proc status is a speed effect, not a damage buff.
+    isSpeed: attackType === 20 && /speed/i.test(String(template.BufferName_en || '')),
     countWay: clientBufferCountWay(template),
   };
 }
@@ -563,6 +567,7 @@ function applyBattleProcPassives(battle, {
     if (Number(proc.attackType) === 15 && Number(proc.countWay) > 0) {
       status.remainingTriggers = Math.floor(Number(proc.countWay));
     }
+    if (proc.isSpeed) status.isSpeed = true;
     const bufferId = nextClientBufferId(battle);
     status.clientBufferId = bufferId;
     status.clientMaxTurn = duration;

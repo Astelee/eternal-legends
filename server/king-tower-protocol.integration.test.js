@@ -795,8 +795,9 @@ function decodeOrders(packets) {
 //     20711 / Lightning Bolt 30711): the control proving the bots do cast
 //     actives on their 2nd turn and only the amnesiac is silenced.
 //
-// The hero fights ungeared (inventory []) so the front Warrior survives
-// two rounds of hero basics even if the rune lands on him. No auto-fight:
+// The hero fights with HP-only equipment (no weapon, so the front
+// Warrior survives two rounds of hero basics even if the rune lands
+// on him) — see equipHpOnly below. No auto-fight:
 // LoadOver without AttackMode, later hero turns resolve through the
 // 400 ms idle timer with the basic attack.
 //
@@ -812,6 +813,14 @@ test('King Tower: Amnesia Rune 9703 silences one bot for 2 turns, the others kee
     skillTree: { 11: 9703 },
     inventory: [],
   });
+  // HP-only equipment: the ungeared hero (270 HP) dies after 5 bot
+  // hits of 54 (the maxHp/5 ceiling) — before the last-acting Mage
+  // gets its 2nd order — so the test passed or failed on the random
+  // rune target (proven: the identical heroHpTrace [216,162,108,54,0]
+  // on the clean Commit 4 tree and on Commit 5, i.e. no damage
+  // regression — the test was just racy). Attack stays ~0, so the
+  // front Warrior still survives two rounds of hero basics.
+  equipHpOnly(userId, databasePath);
   const client = new Client('king-tower-amnesia', port);
   await client.connect(userId);
   t.after(() => client.disconnect());
@@ -918,4 +927,148 @@ test('King Tower: Amnesia Rune 9703 silences one bot for 2 turns, the others kee
   assert.ok(controlOrders.length >= 2, `need 2 orders from the control bot, got ${controlOrders.length}`);
   assert.equal(Number(controlOrders[1].orderId), activeByJob[controlJob],
     `control bot (job ${controlJob}) 2nd order must be its active ${activeByJob[controlJob]}, got ${Number(controlOrders[1].orderId)}`);
+});
+
+// AT40 (audit Fase 1, Commit 5): "DMG dealt reduce by 30%" (617601) is a
+// damage-dealt reduction on the bearer, summed into the attack's
+// percentModifier like a negative AT20. The Wilds cannot prove it — the
+// per-target strike ceiling (maxHp/20) flattens the Chimera's 1.8M base
+// damage to 7,267 on the troop whether or not AT40 is live (the mechanism
+// was proven working by a debug log: pm -30, 1.26M vs 1.8M pre-ceiling).
+// The King Tower is the venue: the ceiling is maxHp/5, the floor-1 bots
+// deal a few thousand damage to the ungeared hero, and the hero's cast
+// puts AT40 on ALL three bots (AO 3), so the Warrior bot's first two
+// attacks (basic 10000, then active 10711 — both inside the 2-turn
+// window) must deal ~30% less than in the control fight.
+//
+// Two fights run in one test (control, then AT40) with the same ungeared
+// hero; the Warrior bot (job 1, front row, most HP) is the measured
+// attacker. The server is NOT deterministic-random here, so crit (5%
+// base) can inflate one hit — the assertion compares the SUM of the
+// first two attacks with a wide band (0.45–0.95 of control) around the
+// expected 0.70.
+// HP-only equipment (no weapon, no attack, no defence): the ungeared
+// hero has 270 HP, so the per-target strike ceiling (maxHp/5 = 54)
+// caps every bot hit at 54 and the hero dies after 5 hits — before the
+// last-acting bot (the Mage) gets its 2nd order, so any test that needs
+// 2 orders from every bot fails whenever the Mage is the amnesiac or
+// the control (a coin flip on the random rune target). These four Live
+// items (2019206 +6420, 2019217/2019227 +3710 each, 1180010 +30000, all
+// at +160) raise the hero's HP into the hundreds of thousands, so the
+// ceiling sits far above the bots' damage and the hero survives the
+// 2 rounds. Attack stays ~0 (no weapon), so the hero cannot kill a
+// bot before it acts twice, and defence stays 0, so the bots' damage
+// is unmitigated and maximal. Call after seedKingTowerArcher, before
+// the client connects (the server reads game_state at login).
+function equipHpOnly(userId, databasePath) {
+  const hpOnlyEquipment = [2019206, 2019217, 2019227, 1180010];
+  const equipDb = new DatabaseSync(databasePath);
+  try {
+    const row = equipDb.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    gameState.inventory = hpOnlyEquipment.map((templateId, index) => ({
+      id: 9100 + index,
+      templateId,
+      count: 1,
+      bagType: 4,
+      objectId: userId,
+      pos: index,
+      strengthenGrade: 160,
+      bind: true,
+    }));
+    equipDb.prepare('UPDATE accounts SET game_state = ? WHERE user_id = ?')
+      .run(JSON.stringify(gameState), userId);
+  } finally {
+    equipDb.close();
+  }
+}
+
+async function runTowerFight(t, label, extraGameState, skillIdToCast) {
+  const { baseUrl, port, databasePath } = await startServer(t, label);
+  const userId = await seedKingTowerArcher(baseUrl, databasePath, `at40-${label.slice(0, 8)}-${Date.now()}`, {
+    inventory: [],
+    ...extraGameState,
+  });
+  equipHpOnly(userId, databasePath);
+  const client = new Client(`king-tower-at40-${label}`, port);
+  await client.connect(userId);
+  t.after(() => client.disconnect());
+
+  let mark = client.received.length;
+  client.send(5038, gameProto.campaign.CampaignReqMsg, { paraInt1: 8200 });
+  await client.waitFor('map preload (5038)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 5038));
+  client.send(5039, gameProto.campaign.CampaignReqMsg, { paraInt2: 8200 });
+  await client.waitFor('tower entry node list (127)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 127));
+
+  const before = client.received.length;
+  const prepare = await confirmAndStartFloor(client, userId, 820002, before);
+  const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
+  const warrior = enemies.find((hero) => Number(hero.job) === 1);
+  assert.ok(warrior, 'the floor-1 trio must include the Warrior bot (job 1)');
+  const warriorLivingId = Number(warrior.livingId);
+
+  client.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
+  let orderRetry = null;
+  if (skillIdToCast) {
+    const sendSkillOrder = () => {
+      try {
+        client.send(10008, gameProto.battle.UseSkillMsg, {
+          battleId: prepare.battleId, heroId: 1, skillId: skillIdToCast,
+        });
+      } catch {}
+    };
+    sendSkillOrder();
+    orderRetry = setInterval(sendSkillOrder, 700);
+  }
+
+  // Wait for the Warrior bot's first 2 orders (basic, then active).
+  const waitDeadline = Date.now() + 120000;
+  let warriorOrders = [];
+  let heroCastIndex = -1;
+  while (Date.now() < waitDeadline) {
+    const orders = decodeOrders(client.received.slice(before));
+    if (skillIdToCast && heroCastIndex < 0) {
+      heroCastIndex = orders.findIndex((order) => Number(order.livingId) === 1
+        && Number(order.orderId) === skillIdToCast);
+      if (heroCastIndex >= 0 && orderRetry) clearInterval(orderRetry);
+    }
+    warriorOrders = orders.filter((order) => Number(order.livingId) === warriorLivingId);
+    if (warriorOrders.length >= 2) break;
+    await sleep(500);
+  }
+  if (orderRetry) clearInterval(orderRetry);
+  assert.ok(warriorOrders.length >= 2, `need 2 orders from the Warrior bot, got ${warriorOrders.length}`);
+  const orders = decodeOrders(client.received.slice(before));
+  return { orders, warriorOrders, warriorLivingId, heroCastIndex };
+}
+
+function damageToHero(order) {
+  return (order.damages || [])
+    .filter((entry) => Number(entry.livingId) === 1)
+    .reduce((sum, entry) => sum + Number(entry.damageValue || 0), 0);
+}
+
+test('King Tower: AT40 617601 reduces the debuffed bots damage by 30%', { timeout: 480000 }, async (t) => {
+  const control = await runTowerFight(t, 'at40-control', {}, 0);
+  const controlDamage = control.warriorOrders.slice(0, 2)
+    .reduce((sum, order) => sum + damageToHero(order), 0);
+  assert.ok(controlDamage > 0, `the Warrior bot must damage the hero in the control fight, got ${controlDamage}`);
+
+  const debuffed = await runTowerFight(t, 'at40-debuffed', { skillTree: { 11: 617601 } }, 617601);
+  assert.ok(debuffed.heroCastIndex >= 0, 'the hero must cast 617601');
+  const cast = debuffed.orders[debuffed.heroCastIndex];
+  const at40Buffer = (cast.buffers || [])
+    .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 617601
+      && Number(buffer.targetId) === debuffed.warriorLivingId);
+  assert.ok(at40Buffer, `the 617601 buffer must be on the Warrior bot; got ${JSON.stringify(cast.buffers)}`);
+  assert.equal(Number(at40Buffer.curTurn), 2, 'AT40 lasts 2 turns (ValidCount 2)');
+
+  const debuffedDamage = debuffed.warriorOrders.slice(0, 2)
+    .reduce((sum, order) => sum + damageToHero(order), 0);
+  assert.ok(debuffedDamage > 0, `the Warrior bot must damage the hero in the AT40 fight, got ${debuffedDamage}`);
+  const ratio = debuffedDamage / controlDamage;
+  assert.ok(ratio < 0.95 && ratio > 0.45,
+    `the Warrior bot's first two attacks must deal ~30% less under AT40 (ratio ${ratio.toFixed(2)}: control ${controlDamage}, debuffed ${debuffedDamage})`);
 });

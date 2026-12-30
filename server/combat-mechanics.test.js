@@ -604,3 +604,37 @@ test('combat-stats readers carry attack, defence and tenacity', () => {
   assert.equal(pawn.magicDefence, 3000);
   assert.equal(pawn.tenacity, 5);
 });
+
+// Crit is rolled ONCE per attack, from the FIRST damaging target (audit
+// Fase 1, §3 — documented, not changed). tutorialBattleAttack rolls
+// rollCrit(attacker, firstDefender) a single time and multiplies the
+// whole attack's baseDamage by the result, so every target of a
+// multi-target attack shares the same crit outcome. No official rule
+// was found for per-target crit, so the per-attack roll is preserved
+// (audit rule 6: preserve working mechanics). This test pins the two
+// facts that make the distinction observable: the chance DOES depend on
+// the defender's CriticalResistance (a per-target roll would give
+// different outcomes per target), and the roll itself is deterministic
+// for a given (attacker, defender, random) — the engine's single roll
+// is the whole attack's roll.
+test('crit is per attack, not per target: chance varies by defender, the roll is single', () => {
+  const attacker = { ...freshHero, forceHit: 3000 };
+  const softTarget = { ...commonPawn, criticalResistance: 0 };
+  const hardTarget = { ...commonPawn, criticalResistance: 3000 };
+  const softChance = critChancePercent(attacker, softTarget);
+  const hardChance = critChancePercent(attacker, hardTarget);
+  // 5% base + 3000/150 = 20% -> 25% vs the soft target; the hard
+  // target's 3000 CriticalResistance cancels the whole net.
+  assert.equal(softChance, 25);
+  assert.equal(hardChance, 5);
+  assert.ok(softChance > hardChance,
+    'a per-target roll would crit the soft target more often than the hard one');
+  // One fixed random value, one roll: the first target's outcome is the
+  // attack's outcome. A roll of 0.10 crits the soft target (25%) but
+  // not the hard one (5%) — the engine uses the FIRST target's roll.
+  assert.equal(rollCrit(attacker, softTarget, { randomFn: () => 0.10 }).isCrit, true);
+  assert.equal(rollCrit(attacker, hardTarget, { randomFn: () => 0.10 }).isCrit, false);
+  // And the same (attacker, defender, random) always rolls the same.
+  assert.equal(rollCrit(attacker, softTarget, { randomFn: () => 0.10 }).isCrit,
+    rollCrit(attacker, softTarget, { randomFn: () => 0.10 }).isCrit);
+});

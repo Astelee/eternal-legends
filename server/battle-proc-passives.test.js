@@ -418,3 +418,24 @@ test('battleRoleHp handles the Sylph (audit §2: the periodic path reads battle.
   assert.deepEqual(battleRoleHp(battle, 6), { hp: 7000, maxHp: 10000 });
   assert.equal(battleRoleHp(battle, 999), null, 'an unknown livingId reads nothing');
 });
+
+test('AT20 speed rows are flagged isSpeed in the proc path, damage rows are not', () => {
+  // No UseWay-2 skill in the 4.2 data carries a speed buffer with a
+  // chance roll (the speed rows ride on UseWay-1 casts), so the flag is
+  // proven here with a synthetic UseWay-2 skill carrying the real
+  // buffer rows — the flag logic is what the test pins, not a live
+  // vector. Buffer 40162: "Speed -50%", R 40, VC 2.
+  const speedTemplate = bufferRowsById.get(40162);
+  assert.ok(speedTemplate, 'buffer 40162 must exist in the official 4.2 data');
+  assert.equal(Number(speedTemplate.AttackType), 20);
+  const speedProc = classifyPassiveProc({
+    skill: { TemplateId: 40162, UseWay: 2, BufferIds: '40162', Description_en: '' },
+    template: speedTemplate,
+  });
+  assert.ok(speedProc, 'a 40% AT20 speed buffer classifies as a proc');
+  assert.equal(speedProc.isSpeed, true, 'the speed proc is flagged, so the damage sum skips it');
+  // A damage AT20 proc (Perspicácia 20251, -30%) is not flagged.
+  const damageProc = classifyReal(20251);
+  assert.ok(damageProc, 'Perspicácia 20251 must classify as a proc');
+  assert.equal(damageProc.isSpeed, false, 'a damage AT20 proc is not a speed row');
+});
