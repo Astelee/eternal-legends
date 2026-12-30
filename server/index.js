@@ -458,6 +458,14 @@ const {
   adminMaxAllTalents,
 } = require('./admin-talents');
 const {
+  adminMaxAllRealms,
+  adminRealmSummary,
+} = require('./admin-realms');
+const {
+  adminAstrologySummary,
+  adminMaxAstrology,
+} = require('./admin-astrology');
+const {
   STAR_WISH_ITEM_ID,
   stargazingResponse,
   stargazingStatBonuses,
@@ -65220,6 +65228,214 @@ async function handleApi(req, res, url) {
       if (liveSession) {
         liveSession.account = account;
         sendTalentInfo(liveSession, account, 0);
+        sendPlayerInfo(liveSession, account, 0);
+        sendHeroInfo(liveSession, account, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+      });
+    }
+    // Realms (Reinos / rune holes) admin: the in-game flows open one
+    // slot, upgrade one hole grade and strengthen one gem one grade at
+    // a time, each attempt costing Realm Drills (template 4010001) or
+    // Jewel Shards (runeNum) — bringing every hole to max that way
+    // would take hundreds of drills and tens of thousands of shards
+    // the player does not have. These routes use the realm system's own
+    // rules (server/admin-realms.js) and the same admin gate as every
+    // other /api/admin/* route above (loopback or ?adminToken=/Bearer).
+    // They set every open hole to grade 10 with all 5 positions open
+    // and one Legendary (SonType 425) gem of each requested type at
+    // strengthen grade 50 — Attack 4155006, Crit 4155011, Block
+    // 4155012, Defence 4155008, MagicDefence 4155009 (the 7 attributes
+    // Diego listed collapse to these 5 distinct types: a hole has 5
+    // slots and the game forbids two gems of the same type in one
+    // hole) — plus the best engraved skill the maxed stats activate.
+    // Holes above the character grade stay locked and untouched.
+    // Nothing is consumed.
+    if (req.method === 'GET' && url.pathname === '/api/admin/realms') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/realms?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminRealmSummary(account, {
+          ...runeHoleOptions(account),
+          strengthenRows: runeGemStrengthenRows,
+        }),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/realms') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...realmBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/realms', realmBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-all') {
+        result = adminMaxAllRealms(account, {
+          ...runeHoleOptions(account),
+          strengthenRows: runeGemStrengthenRows,
+        });
+      } else {
+        return sendJson(res, 400, { error: 'Choose a realm action: max-all.' });
+      }
+      if (!result.ok) {
+        const message = ({
+          'realm-max-config-unavailable': 'The realm max levels are unavailable in the bundled config. Nothing was changed.',
+          'realm-target-gem-missing': 'A Legendary realm gem is missing from the bundled item table. Nothing was changed.',
+          'realm-no-open-hole': 'No realm is unlocked for this character yet. Nothing was changed.',
+        })[result.reason] || 'The realm change could not be applied.';
+        return sendJson(res, 400, { error: message, reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-realms', {
+        userId: account.userId,
+        action,
+        changed: result.changed.length,
+        alreadyMax: result.alreadyMax.length,
+      });
+      const summary = adminRealmSummary(account, {
+        ...runeHoleOptions(account),
+        strengthenRows: runeGemStrengthenRows,
+      });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendRuneHoleInfo(liveSession, account, 0);
+        sendPlayerInfo(liveSession, account, 0);
+        sendHeroInfo(liveSession, account, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+        holes: summary.holes,
+      });
+    }
+    // Astrology (Mapa Estelar / Potencial Estelar) admin: the in-game
+    // Aprimorar flow advances one sign one template at a time for sign
+    // materials plus gold, and the Encantar flow only succeeds with a
+    // 50% chance (plus accumulated luck) per attempt — bringing all 12
+    // signs to the top of both tabs that way would take hundreds of
+    // attempts, thousands of materials and billions of gold the player
+    // does not have. These routes use the astrology system's own rules
+    // (server/admin-astrology.js) and the same admin gate as every other
+    // /api/admin/* route above (loopback or ?adminToken=/Bearer). They
+    // set every sign to map (18, 5, 9) and formation (1, 5, 9), luck 0.
+    // The Desejo Estelar tab has no level to max and is untouched, as
+    // is the daily dig. Nothing is consumed.
+    if (req.method === 'GET' && url.pathname === '/api/admin/astrology') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({ accountId: String(accountId), characterId: String(characterId) });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/astrology?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminAstrologySummary(account, {
+          mapRows: stargazingMapRows,
+          formationRows: stargazingFormationRows,
+        }),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/astrology') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...astrologyBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/astrology', astrologyBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      let result;
+      if (action === 'max-all' || action === 'max-map' || action === 'max-formation') {
+        result = adminMaxAstrology(account, {
+          mapRows: stargazingMapRows,
+          formationRows: stargazingFormationRows,
+        }, action === 'max-all' ? 'all' : action === 'max-map' ? 'map' : 'formation');
+      } else {
+        return sendJson(res, 400, { error: 'Choose an astrology action: max-all, max-map or max-formation.' });
+      }
+      if (!result.ok) {
+        return sendJson(res, 400, { error: 'The astrology change could not be applied.', reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-astrology', {
+        userId: account.userId,
+        action,
+        mapMaxed: result.map.maxed.length,
+        formationMaxed: result.formation.maxed.length,
+      });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendGamePacket(liveSession, 275, gameProto.stargazing.StargazingResponseMsg,
+          stargazingResponse(account.gameState, 0, stargazingMapRows, stargazingFormationRows), 0);
         sendPlayerInfo(liveSession, account, 0);
         sendHeroInfo(liveSession, account, 0);
       }
