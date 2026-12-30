@@ -235,7 +235,7 @@ function applyTattooRequest(gameState, request, options = {}) {
     if (available < cost) return fail('insufficient-tattoo-material', { available, required: cost });
     const currentHole = state.holes[holeIndex];
     const currentMax = tattooMaxForStep(state.coreStep, options);
-    if (opType === 2 && currentHole.active.addingValue >= currentMax) {
+    if ((opType === 2 || opType === 6) && currentHole.active.addingValue >= currentMax) {
       return fail('tattoo-attribute-max', { maximum: currentMax });
     }
     const nextInventory = consumeTattooMaterial(inventory, itemId, cost);

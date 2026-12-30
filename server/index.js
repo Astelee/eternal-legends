@@ -37327,7 +37327,12 @@ function handleDragonTattooRequest(session, packet) {
   sendGamePacket(session, 274, gameProto.player.TattooHoleRspMsg, response, packet.clientId);
   if (result.inventoryChanged) sendBagUpdate(session, account, packet.clientId);
   if (result.currencyChanged) sendPlayerInfo(session, account, packet.clientId);
-  if (result.ok && [2, 3].includes(Number(request.opType))) {
+  // Any operation that changes the active hole values must refresh the live
+  // hero stats: the client only learns the new Battle Rating from PlayerMsg
+  // (3) / SimpleHeroInfoMsg (113). OpType 6 (advanced improvement) was
+  // missing here, so upgrading with Pure Dragon Glass changed the saved
+  // tattoo but the displayed power never moved until some other refresh.
+  if (result.ok && [2, 3, 6].includes(Number(request.opType))) {
     sendPlayerInfo(session, account, packet.clientId);
     sendHeroInfo(session, account, packet.clientId);
   }
