@@ -615,9 +615,9 @@ test('bundled bag packets use items and manage live inventory state', {
     const capNotice = gameProto.chat.ChatChannelMsg.decode(
       received.slice(capUseStart).find((packet) => packet.clientId === 65 && packet.code === 111).body,
     );
-    assert.match(String(capNotice.encodeMsg), /Stamina limit reached/);
-    assert.match(String(capNotice.encodeMsg), /5,000 stamina/);
-    assert.match(String(capNotice.encodeMsg), /at most 0 potion/);
+    assert.match(String(capNotice.encodeMsg), /Limite de energia atingido/);
+    assert.match(String(capNotice.encodeMsg), /5\.000 de energia/);
+    assert.match(String(capNotice.encodeMsg), /no máximo 0 poção/);
     assert.equal(socket.readyState, WebSocket.OPEN, 'rejecting an over-cap use keeps the client connected');
 
     const afterCapUseStateResponse = await fetch(`${gameBase}/api/game/save`, {
@@ -648,8 +648,9 @@ test('bundled bag packets use items and manage live inventory state', {
       (entry.attachments || []).some((attachment) => Number(attachment.templateId)
         === LEVEL_GATED_HONOR_SCROLL_TEMPLATE_ID));
     assert.ok(levelGatedMail, 'the level-gated item is delivered through game mail');
+    const levelGateClaimStart = received.length;
     send(5022, gameProto.mail.MailMsg, { reqType: 0, mailsIdArray: [levelGatedMail.id] }, 66);
-    await waitFor(() => received.some((packet) => packet.clientId === 66 && packet.code === 114),
+    await waitFor(() => received.slice(levelGateClaimStart).some((packet) => packet.clientId === 66 && packet.code === 114),
       child, diagnostics, 'claim level-gated item attachment');
 
     const beforeLevelGateUse = readSavedState(databasePath, account.userId);
@@ -668,9 +669,9 @@ test('bundled bag packets use items and manage live inventory state', {
     const levelGateNotice = gameProto.chat.ChatChannelMsg.decode(
       received.slice(levelGateUseStart).find((packet) => packet.clientId === 67 && packet.code === 111).body,
     );
-    assert.match(String(levelGateNotice.encodeMsg), /not available on this local server/i);
-    assert.match(String(levelGateNotice.encodeMsg), /Double Honor Scroll/);
-    assert.match(String(levelGateNotice.encodeMsg), /not consumed/);
+    assert.match(String(levelGateNotice.encodeMsg), /não está disponível neste servidor/i);
+    assert.match(String(levelGateNotice.encodeMsg), /Pergaminho de Honra em Dobro/);
+    assert.match(String(levelGateNotice.encodeMsg), /não foi consumido/);
     const afterLevelGateUse = readSavedState(databasePath, account.userId);
     const gradeDb = new DatabaseSync(databasePath, { readOnly: true });
     const testCharacterGrade = gradeDb.prepare('SELECT grade FROM accounts WHERE user_id = ?')
@@ -700,8 +701,9 @@ test('bundled bag packets use items and manage live inventory state', {
     const titleMail = (titleMailState.mailbox || []).find((entry) =>
       (entry.attachments || []).some((attachment) => Number(attachment.templateId) === TITLE_CARD_TEMPLATE_ID));
     assert.ok(titleMail, 'the title card grant arrives through in-game mail');
+    const titleClaimStart = received.length;
     send(5022, gameProto.mail.MailMsg, { reqType: 0, mailsIdArray: [titleMail.id] }, 68);
-    await waitFor(() => received.some((packet) => packet.clientId === 68 && packet.code === 114),
+    await waitFor(() => received.slice(titleClaimStart).some((packet) => packet.clientId === 68 && packet.code === 114),
       child, diagnostics, 'claim the title card attachment');
     const titleMailClaim = gameProto.mail.MailPickupRspMsg.decode(
       received.find((packet) => packet.clientId === 68 && packet.code === 114).body,
@@ -745,6 +747,14 @@ test('bundled bag packets use items and manage live inventory state', {
     );
     assert.deepEqual(panelTitles.appells.map((entry) => Number(entry.appellId)), [1364]);
 
+    // Item uses (Crusade, Guard cards) change hero stats but only push
+    // PlayerMsg (code 3); the last 113 is still the login-era snapshot.
+    // Refresh the hero model before the equip so the before/after delta
+    // measures the title alone.
+    const heroRefreshStart = received.length;
+    send(8224, gameProto.player.PlayerDataMsg, { army: true }, 84);
+    await waitFor(() => received.slice(heroRefreshStart).some((packet) => packet.clientId === 84 && packet.code === 113),
+      child, diagnostics, 'refresh hero info before equipping the title');
     const heroBeforeTitle = gameProto.army.SimpleHeroInfoMsg.decode(
       received.filter((packet) => packet.code === 113).at(-1).body,
     );
@@ -1022,12 +1032,14 @@ test('bundled bag packets use items and manage live inventory state', {
     const storedRod = storedState.inventory.find((entry) => Number(entry.templateId) === SOCKETING_ROD_TEMPLATE_ID
       && Number(entry.bagType) === 7);
     assert.ok(storedRod, 'batch move persists the item in storage');
-    const storageUpdate = gameProto.item.ItemMovedListMsg.decode(
-      received.slice(batchMoveStart).find((packet) => packet.clientId === 84 && packet.code === 115).body,
-    );
-    assert.ok(storageUpdate.moved.some((entry) => entry.item && Number(entry.item.bagType) === 7
-      && Number(entry.item.templateId) === SOCKETING_ROD_TEMPLATE_ID),
-    'batch move sends a live keyed storage update');
+    // The full-snapshot bag update is chunked when the bag is large, so
+    // the moved rod may arrive in a later 115 chunk, not the first.
+    const storageUpdateHasRod = received.slice(batchMoveStart)
+      .filter((packet) => packet.clientId === 84 && packet.code === 115)
+      .some((packet) => gameProto.item.ItemMovedListMsg.decode(packet.body).moved
+        .some((entry) => entry.item && Number(entry.item.bagType) === 7
+          && Number(entry.item.templateId) === SOCKETING_ROD_TEMPLATE_ID));
+    assert.ok(storageUpdateHasRod, 'batch move sends a live keyed storage update');
 
     const removeStart = received.length;
     send(8346, gameProto.item.ItemRemoveMsg, { bagType: 7, pos: Number(storedRod.pos) }, 85);
@@ -1234,7 +1246,7 @@ test('bundled item-use packets open both Cosmos chests and update the live bag',
       const notices = received.slice(start)
         .filter((packet) => packet.clientId === clientId && packet.code === 111)
         .map((packet) => String(gameProto.chat.ChatChannelMsg.decode(packet.body).encodeMsg || ''));
-      assert.equal(notices.some((message) => /needs a game feature that is not available/i.test(message)), false,
+      assert.equal(notices.some((message) => /precisa de um recurso do jogo que não está disponível/i.test(message)), false,
         `Cosmos chest ${chestId} does not return the unsupported-feature rejection`);
       assert.equal(socket.readyState, WebSocket.OPEN, 'opening Cosmos chests keeps the client connection open');
     }

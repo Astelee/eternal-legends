@@ -983,6 +983,7 @@ const {
   CAMPAIGN_BLITZ_TYPE,
   CAMPAIGN_BLITZ_STAMINA_COST,
   CAMPAIGN_BLITZ_STATUS,
+  campaignBlitzDropItems,
   startCampaignBlitz,
   completeCampaignBlitz,
   cancelCampaignBlitz,
@@ -2526,10 +2527,20 @@ const SUPPORT_UID_SECRET = Buffer.from(
 if (SUPPORT_UID_SECRET.length !== 32) throw new Error('The shared support UID key is invalid.');
 
 const db = new DatabaseSync(DB_FILE);
+// Single-realm fallback for the Mithril Mine: when no cross-realm
+// coordinator is configured (or this realm is in no shared group), the mine
+// runs locally in this realm's own room instead of failing every request
+// with "not connected to its shared mine group". The local group only ever
+// matches this realm; a configured coordinator group still wins whenever
+// one exists (see handleMithrilMinePacket).
+const LOCAL_MITHRIL_GROUP_ID = 'local';
 const mithrilMineService = createMithrilMineService({
   db,
   realms: REALM_DIRECTORY,
-  groups: Array.isArray(REALM_DIRECTORY_CONFIG.groups) ? REALM_DIRECTORY_CONFIG.groups : [],
+  groups: [
+    ...(Array.isArray(REALM_DIRECTORY_CONFIG.groups) ? REALM_DIRECTORY_CONFIG.groups : []),
+    { id: LOCAL_MITHRIL_GROUP_ID, realmIds: [REALM_ID] },
+  ],
   configDir: RELEASE_CONFIG_DIR,
 });
 db.exec(`
@@ -8148,19 +8159,19 @@ function handleLocalGuildPacket(session, packet) {
     const current = localGuildChamberSnapshot(guild, timestamp);
     if (!current.canSummon) {
       return reject(current.active
-        ? 'The Guild Tree is already active for 15 minutes.'
+        ? 'A Árvore da Guilda já está ativa por 15 minutos.'
         : 'The Guild Tree has already been summoned today.');
     }
     const summon = localGuildChamberStartTree(guild.guild_id, uid, timestamp);
     if (summon.status !== 'started') {
       const refreshed = localGuildChamberSnapshot(localGuildForUser(uid), timestamp);
       return reject(summon.status === 'active' || refreshed && refreshed.active
-        ? 'The Guild Tree is already active for 15 minutes.'
+        ? 'A Árvore da Guilda já está ativa por 15 minutos.'
         : summon.status === 'already-called' || refreshed && !refreshed.canSummon
           ? 'The Guild Tree has already been summoned today.'
           : 'The Guild Tree could not be summoned. Refresh Guild Chamber state and try again.');
     }
-    notify(session, 'The Guild Tree has been summoned and will remain for 15 minutes.');
+    notify(session, 'A Árvore da Guilda foi invocada e permanecerá por 15 minutos.');
     return true;
   }
 
@@ -18153,7 +18164,7 @@ function cloudCitySylphAppearance(account) {
     // The official RoomPlayerMsg field uses this spelling and expects the
     // Sylph quality score (for example 36), not the derived display tier.
     petQuqlity: Math.max(1, Math.floor(Number(active.quality) || Number(template.Quality) || 1)),
-    petName: String(active.petName || template.TemplateName_en || template.TemplateName || 'Sylph'),
+    petName: String(active.petName || template.TemplateName_en || template.TemplateName || 'Silfo'),
   };
 }
 
@@ -18992,10 +19003,10 @@ function openWorgTreasureChest(session, account, node, clientId) {
   account.gameState = { ...(account.gameState || {}), worgLair: prepared.state };
   saveAccount(account);
   session.account = account;
-  const chestName = String(node.NodeName_en || 'Bronze Treasure Chest');
+  const chestName = String(node.NodeName_pt || node.NodeName_en || 'Baú de Tesouro de Bronze');
   sendGamePacket(session, 5033, gameProto.campaign.CampaignConfirmMsg, {
     title: chestName,
-    body: `The chest contains ${prepared.rewardGold.toLocaleString('en-US')} Gold. Claim it?`,
+    body: `O baú contém ${prepared.rewardGold.toLocaleString('pt-BR')} Ouro. Resgatar?`,
     mapId: WORG_MAP_ID,
     nodeId: Number(node.Id),
     itemTempId: CAMPAIGN_GOLD_ITEM_ID,
@@ -19064,13 +19075,13 @@ function openInnerTempleSilverChest(session, account, node, clientId) {
   const itemTemplate = reward.itemId === CAMPAIGN_GOLD_ITEM_ID
     ? null : itemTemplates.get(Number(reward.itemId));
   const rewardName = reward.itemId === CAMPAIGN_GOLD_ITEM_ID
-    ? 'Gold'
-    : String(itemTemplate && (itemTemplate.TemplateName_en || itemTemplate.TemplateName)
-      || `Item ${reward.itemId}`);
-  const chestName = String(node.NodeName_en || 'Silver Treasure Chest');
+    ? 'Ouro'
+    : String(itemTemplate && (itemTemplate.TemplateName_pt || itemTemplate.TemplateName_en
+      || itemTemplate.TemplateName) || `Item ${reward.itemId}`);
+  const chestName = String(node.NodeName_pt || node.NodeName_en || 'Baú de Tesouro de Prata');
   sendGamePacket(session, 5033, gameProto.campaign.CampaignConfirmMsg, {
     title: chestName,
-    body: `The chest contains ${Number(reward.count).toLocaleString('en-US')} ${rewardName}. Claim it?`,
+    body: `O baú contém ${Number(reward.count).toLocaleString('pt-BR')} ${rewardName}. Resgatar?`,
     mapId: INNER_TEMPLE_MAP_ID,
     nodeId: Number(node.Id),
     itemTempId: Number(reward.itemId),
@@ -19221,7 +19232,7 @@ function openReleaseCampaignChest(session, account, node, clientId) {
   if (keyItemId > 0 && !pending && playerBagCount(account, keyItemId) < 1) {
     const keyName = String(itemTemplates.get(keyItemId)?.TemplateName_en
       || itemTemplates.get(keyItemId)?.TemplateName || `Item ${keyItemId}`);
-    sendCampaignRewardToast(session, `${keyName} is required to open this chest.`, clientId, mapId);
+    sendCampaignRewardToast(session, `É necessário ${keyName} para abrir este baú.`, clientId, mapId);
     addEvent('release-campaign-chest-open-rejected', {
       userId: account.userId, campaignId, mapId, nodeId: Number(node.Id),
       reason: 'required-item-missing', itemId: keyItemId,
@@ -19233,8 +19244,8 @@ function openReleaseCampaignChest(session, account, node, clientId) {
   );
   if (!prepared.ok) {
     sendCampaignRewardToast(session,
-      prepared.reason === 'already-claimed' ? 'This chest has already been opened.'
-        : 'This chest has no available reward right now.', clientId, mapId);
+      prepared.reason === 'already-claimed' ? 'Este baú já foi aberto.'
+        : 'Este baú não tem recompensa disponível agora.', clientId, mapId);
     addEvent('release-campaign-chest-open-rejected', {
       userId: account.userId, campaignId, mapId, nodeId: Number(node.Id),
       reason: prepared.reason,
@@ -19244,20 +19255,16 @@ function openReleaseCampaignChest(session, account, node, clientId) {
   account.gameState = writeReleaseCampaignState(account.gameState || {}, campaignId, prepared.state);
   saveAccount(account);
   session.account = account;
-  const name = String(node.NodeName_en || node.NodeName || 'Treasure Chest');
+  const name = String(node.NodeName_pt || node.NodeName_en || node.NodeName || 'Baú do Tesouro');
   const requiredItem = consumeItems[0];
   const requiredName = requiredItem
-    ? String(itemTemplates.get(requiredItem.itemId)?.TemplateName_en
-      || itemTemplates.get(requiredItem.itemId)?.TemplateName || 'required item') : '';
-  const preview = prepared.drops.map((drop) => {
-    if (Number(drop.itemId) === CAMPAIGN_GOLD_ITEM_ID) return `${drop.count.toLocaleString('en-US')} Gold`;
-    const template = itemTemplates.get(Number(drop.itemId));
-    return `${drop.count.toLocaleString('en-US')} ${template?.TemplateName_en
-      || template?.TemplateName || `Item ${drop.itemId}`}`;
-  }).join(', ');
+    ? String(itemTemplates.get(requiredItem.itemId)?.TemplateName_pt
+      || itemTemplates.get(requiredItem.itemId)?.TemplateName_en
+      || itemTemplates.get(requiredItem.itemId)?.TemplateName || 'item necessário') : '';
+  const preview = formatGainRewardsText(prepared.drops);
   sendGamePacket(session, 5033, gameProto.campaign.CampaignConfirmMsg, {
     title: name,
-    body: requiredItem ? `Use 1 ${requiredName} to open this chest?` : `Claim ${preview}?`,
+    body: requiredItem ? `Usar 1 ${requiredName} para abrir este baú?` : `Resgatar ${preview.replace(/\+/g, '')}?`,
     mapId,
     nodeId: Number(node.Id),
     itemTempId: requiredItem ? requiredItem.itemId
@@ -19324,10 +19331,10 @@ function claimReleaseCampaignChestRequest(session, account, request, clientId) {
   );
   if (!granted.ok) {
     const message = granted.reason === 'bag-full'
-      ? 'Your bag is full. Make room before claiming this chest.'
+      ? 'Sua mochila está cheia. Libere espaço antes de resgatar este baú.'
       : granted.reason === 'required-item-missing'
-        ? 'The required item is no longer in your bag.'
-        : 'The chest reward could not be added.';
+        ? 'O item necessário não está mais na sua mochila.'
+        : 'A recompensa do baú não pôde ser adicionada.';
     sendCampaignRewardToast(session, message, clientId, mapId);
     addEvent('release-campaign-chest-claim-rejected', {
       userId: account.userId, campaignId, mapId, nodeId,
@@ -19353,16 +19360,10 @@ function claimReleaseCampaignChestRequest(session, account, request, clientId) {
   if (granted.rewards.some((reward) => Number(reward.itemId) !== CAMPAIGN_GOLD_ITEM_ID)) {
     sendBagUpdate(session, account, clientId);
   }
-  const rewardText = granted.rewards.map((reward) => {
-    if (Number(reward.itemId) === CAMPAIGN_GOLD_ITEM_ID) {
-      return `+${Number(reward.count).toLocaleString('en-US')} Gold`;
-    }
-    const template = itemTemplates.get(Number(reward.itemId));
-    return `+${Number(reward.count).toLocaleString('en-US')} ${template?.TemplateName_en
-      || template?.TemplateName || `Item ${reward.itemId}`}`;
-  }).join(', ');
-  const message = `${String(node.NodeName_en || 'Treasure Chest')}: ${rewardText}`;
+  const rewardText = formatGainRewardsText(granted.rewards);
+  const message = `${String(node.NodeName_pt || node.NodeName_en || 'Baú do Tesouro')}: ${rewardText}`;
   sendCampaignRewardToast(session, message, clientId, mapId);
+  sendSystemGainMessage(session, account, message, clientId);
   sendGamePacket(session, 128, gameProto.campaign.CampaignNodeUpdateMsg, {
     nodeId, nodeState: 8, sonType: Number(node.SonType) || 0,
     visitUserIds: [], visitServerName: [], leftFightingTime: 0,
@@ -19442,13 +19443,14 @@ function grantOrcPlainsInlineNodeReward(session, account, node, clientId) {
   const itemTemplate = Number(reward.itemId) === CAMPAIGN_GOLD_ITEM_ID
     ? null : itemTemplates.get(Number(reward.itemId));
   const rewardName = Number(reward.itemId) === CAMPAIGN_GOLD_ITEM_ID
-    ? 'Gold'
-    : String(itemTemplate && (itemTemplate.TemplateName_en || itemTemplate.TemplateName)
-      || `Item ${reward.itemId}`);
+    ? 'Ouro'
+    : String(itemTemplate && (itemTemplate.TemplateName_pt || itemTemplate.TemplateName_en
+      || itemTemplate.TemplateName) || `Item ${reward.itemId}`);
   const message = delivery === 'mail'
-    ? `${String(node.NodeName_en || 'Campaign encounter')}: ${rewardName} sent to Mail.`
-    : `${String(node.NodeName_en || 'Campaign encounter')}: +${Number(reward.count).toLocaleString('en-US')} ${rewardName}`;
+    ? `${String(node.NodeName_pt || node.NodeName_en || 'Encontro de campanha')}: ${rewardName} enviado pelo correio.`
+    : `${String(node.NodeName_pt || node.NodeName_en || 'Encontro de campanha')}: +${Number(reward.count).toLocaleString('pt-BR')} ${rewardName}`;
   sendCampaignRewardToast(session, message, clientId, Number(node.CampaignId));
+  sendSystemGainMessage(session, account, message, clientId);
   addEvent('orc-plains-inline-reward-granted', {
     userId: account.userId,
     nodeId: Number(node.Id),
@@ -19587,7 +19589,7 @@ function claimWorgCampaignCard(session, account, request, clientId) {
     sendGamePacket(session, 4131, gameProto.mail.ReceiveMailMsg, {
       mailInfos: [mailInfoPayload(mail)],
     }, clientId);
-    sendCampaignRewardToast(session, 'Your bag was full, so the Worg Lair reward was sent to mail.',
+    sendCampaignRewardToast(session, 'Sua mochila estava cheia, então a recompensa do Covil do Worg foi enviada pelo correio.',
       clientId, WORG_MAP_ID);
   }
   addEvent('worg-campaign-card-claimed', {
@@ -19757,7 +19759,7 @@ function claimOtherCampaignCard(session, account, request, clientId) {
     sendGamePacket(session, 4131, gameProto.mail.ReceiveMailMsg, {
       mailInfos: [mailInfoPayload(mail)],
     }, clientId);
-    sendCampaignRewardToast(session, 'Your bag was full, so the campaign reward was sent to mail.',
+    sendCampaignRewardToast(session, 'Sua mochila estava cheia, então a recompensa da campanha foi enviada pelo correio.',
       clientId, context.mapId);
   }
   addEvent('campaign-card-claimed', {
@@ -19821,8 +19823,9 @@ function claimWorgTreasureChest(session, account, request, clientId) {
     node: worgCampaignNodesForAccount(account).map(campaignNodePayload),
   }, clientId);
   sendCastleYieldUpdate(session, account, clientId);
-  const rewardMessage = `Bronze Treasure Chest: +${result.rewardGold.toLocaleString('en-US')} Gold`;
+  const rewardMessage = `Baú de Tesouro de Bronze: +${result.rewardGold.toLocaleString('pt-BR')} Ouro`;
   sendCampaignRewardToast(session, rewardMessage, clientId, mapId);
+  sendSystemGainMessage(session, account, rewardMessage, clientId);
   addEvent('worg-chest-reward-toast', {
     userId: account.userId,
     nodeId,
@@ -19879,8 +19882,8 @@ function claimInnerTempleSilverChest(session, account, request, clientId) {
   const granted = grantCampaignDrop(rewardAccount, pendingDrop, itemTemplates, playerBagCapacity(rewardAccount, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE));
   if (!granted.ok) {
     const message = granted.reason === 'bag-full'
-      ? 'Your bag is full. Make room to claim the Silver Treasure Chest.'
-      : 'The Silver Treasure Chest reward could not be added.';
+      ? 'Sua mochila está cheia. Libere espaço para resgatar o Baú de Tesouro de Prata.'
+      : 'A recompensa do Baú de Tesouro de Prata não pôde ser adicionada.';
     sendCampaignRewardToast(session, message, clientId, mapId);
     addEvent('inner-temple-chest-claim-rejected', {
       userId: account.userId,
@@ -19928,11 +19931,12 @@ function claimInnerTempleSilverChest(session, account, request, clientId) {
   const itemTemplate = granted.reward.itemId === CAMPAIGN_GOLD_ITEM_ID
     ? null : itemTemplates.get(Number(granted.reward.itemId));
   const rewardName = granted.reward.itemId === CAMPAIGN_GOLD_ITEM_ID
-    ? 'Gold'
-    : String(itemTemplate && (itemTemplate.TemplateName_en || itemTemplate.TemplateName)
-      || `Item ${granted.reward.itemId}`);
-  const rewardMessage = `Silver Treasure Chest: +${Number(granted.reward.count).toLocaleString('en-US')} ${rewardName}`;
+    ? 'Ouro'
+    : String(itemTemplate && (itemTemplate.TemplateName_pt || itemTemplate.TemplateName_en
+      || itemTemplate.TemplateName) || `Item ${granted.reward.itemId}`);
+  const rewardMessage = `Baú de Tesouro de Prata: +${Number(granted.reward.count).toLocaleString('pt-BR')} ${rewardName}`;
   sendCampaignRewardToast(session, rewardMessage, clientId, mapId);
+  sendSystemGainMessage(session, account, rewardMessage, clientId);
   addEvent('inner-temple-chest-reward-toast', {
     userId: account.userId,
     nodeId,
@@ -19997,7 +20001,7 @@ function openTempleMysteryBox(session, account, node, clientId) {
   }
   if (!run.pendingMysteryBoxDrops
     && playerBagCount(account, TEMPLE_MYSTERY_BOX_KEY_ITEM_ID) < 1) {
-    sendCampaignRewardToast(session, 'A Skeleton Key is required to open this Mystery Box.',
+    sendCampaignRewardToast(session, 'É necessária uma Chave Esqueleto para abrir esta Caixa Misteriosa.',
       clientId, TEMPLE_FIRST_MAP_ID);
     addEvent('temple-mystery-box-open-rejected', {
       userId: account.userId,
@@ -20093,10 +20097,10 @@ function claimTempleMysteryBoxRequest(session, account, request, clientId) {
   );
   if (!granted.ok) {
     const message = granted.reason === 'bag-full'
-      ? 'Your bag is full. Make room before opening the Mystery Box.'
+      ? 'Sua mochila está cheia. Libere espaço antes de abrir a Caixa Misteriosa.'
       : granted.reason === 'required-item-missing'
-        ? 'A Skeleton Key is required to open this Mystery Box.'
-        : 'The Mystery Box rewards could not be added.';
+        ? 'É necessária uma Chave Esqueleto para abrir esta Caixa Misteriosa.'
+        : 'As recompensas da Caixa Misteriosa não puderam ser adicionadas.';
     sendCampaignRewardToast(session, message, clientId, mapId);
     addEvent('temple-mystery-box-claim-rejected', {
       userId: account.userId,
@@ -20137,13 +20141,9 @@ function claimTempleMysteryBoxRequest(session, account, request, clientId) {
     node: templeCampaignNodesForAccount(account, mapId).map(campaignNodePayload),
   }, clientId);
 
-  const rewardMessage = `Mystery Box: ${granted.rewards.map((reward) => {
-    const template = itemTemplates.get(Number(reward.itemId));
-    const name = String(template && (template.TemplateName_en || template.TemplateName)
-      || `Item ${reward.itemId}`);
-    return `+${Number(reward.count).toLocaleString('en-US')} ${name}`;
-  }).join(', ')}`;
+  const rewardMessage = `Caixa Misteriosa: ${formatGainRewardsText(granted.rewards)}`;
   sendCampaignRewardToast(session, rewardMessage, clientId, mapId);
+  sendSystemGainMessage(session, account, rewardMessage, clientId);
   addEvent('temple-mystery-box-reward-toast', {
     userId: account.userId,
     nodeId,
@@ -20178,7 +20178,7 @@ function openInnerTempleMysteryBox(session, account, node, clientId) {
   }
   if (!run.pendingMysteryBoxDrops
     && playerBagCount(account, INNER_TEMPLE_MYSTERY_BOX_KEY_ITEM_ID) < 1) {
-    const message = 'A Skeleton Key is required to open this Mystery Box.';
+    const message = 'É necessária uma Chave Esqueleto para abrir esta Caixa Misteriosa.';
     sendCampaignRewardToast(session, message, clientId, INNER_TEMPLE_MAP_ID);
     addEvent('inner-temple-mystery-box-open-rejected', {
       userId: account.userId,
@@ -20277,10 +20277,10 @@ function claimInnerTempleMysteryBoxRequest(session, account, request, clientId) 
   );
   if (!granted.ok) {
     const message = granted.reason === 'bag-full'
-      ? 'Your bag is full. Make room before opening the Mystery Box.'
+      ? 'Sua mochila está cheia. Libere espaço antes de abrir a Caixa Misteriosa.'
       : granted.reason === 'required-item-missing'
-        ? 'A Skeleton Key is required to open this Mystery Box.'
-        : 'The Mystery Box rewards could not be added.';
+        ? 'É necessária uma Chave Esqueleto para abrir esta Caixa Misteriosa.'
+        : 'As recompensas da Caixa Misteriosa não puderam ser adicionadas.';
     sendCampaignRewardToast(session, message, clientId, mapId);
     addEvent('inner-temple-mystery-box-claim-rejected', {
       userId: account.userId,
@@ -20321,13 +20321,9 @@ function claimInnerTempleMysteryBoxRequest(session, account, request, clientId) 
     node: innerTempleCampaignNodesForAccount(account).map(campaignNodePayload),
   }, clientId);
 
-  const rewardMessage = `Mystery Box: ${granted.rewards.map((reward) => {
-    const template = itemTemplates.get(Number(reward.itemId));
-    const name = String(template && (template.TemplateName_en || template.TemplateName)
-      || `Item ${reward.itemId}`);
-    return `+${Number(reward.count).toLocaleString('en-US')} ${name}`;
-  }).join(', ')}`;
+  const rewardMessage = `Caixa Misteriosa: ${formatGainRewardsText(granted.rewards)}`;
   sendCampaignRewardToast(session, rewardMessage, clientId, mapId);
+  sendSystemGainMessage(session, account, rewardMessage, clientId);
   addEvent('inner-temple-mystery-box-reward-toast', {
     userId: account.userId,
     nodeId,
@@ -20362,7 +20358,7 @@ function openOrcPlainsMysteryBox(session, account, node, clientId) {
   }
   if (!run.pendingMysteryBoxDrops
     && playerBagCount(account, ORC_PLAINS_MYSTERY_BOX_KEY_ITEM_ID) < 1) {
-    sendCampaignRewardToast(session, 'A Skeleton Key is required to open this Mystery Box.',
+    sendCampaignRewardToast(session, 'É necessária uma Chave Esqueleto para abrir esta Caixa Misteriosa.',
       clientId, ORC_PLAINS_MAP_IDS[1]);
     addEvent('orc-plains-mystery-box-open-rejected', {
       userId: account.userId,
@@ -20453,10 +20449,10 @@ function claimOrcPlainsMysteryBoxRequest(session, account, request, clientId) {
   );
   if (!granted.ok) {
     const message = granted.reason === 'bag-full'
-      ? 'Your bag is full. Make room before opening the Mystery Box.'
+      ? 'Sua mochila está cheia. Libere espaço antes de abrir a Caixa Misteriosa.'
       : granted.reason === 'required-item-missing'
-        ? 'A Skeleton Key is required to open this Mystery Box.'
-        : 'The Mystery Box rewards could not be added.';
+        ? 'É necessária uma Chave Esqueleto para abrir esta Caixa Misteriosa.'
+        : 'As recompensas da Caixa Misteriosa não puderam ser adicionadas.';
     sendCampaignRewardToast(session, message, clientId, mapId);
     addEvent('orc-plains-mystery-box-claim-rejected', {
       userId: account.userId,
@@ -20491,13 +20487,9 @@ function claimOrcPlainsMysteryBoxRequest(session, account, request, clientId) {
   sendGamePacket(session, 127, gameProto.campaign.CampaignNodeListMsg, {
     node: orcPlainsCampaignNodesForAccount(account, mapId).map(campaignNodePayload),
   }, clientId);
-  const rewardMessage = `Mystery Box: ${granted.rewards.map((reward) => {
-    const template = itemTemplates.get(Number(reward.itemId));
-    const name = String(template && (template.TemplateName_en || template.TemplateName)
-      || `Item ${reward.itemId}`);
-    return `+${Number(reward.count).toLocaleString('en-US')} ${name}`;
-  }).join(', ')}`;
+  const rewardMessage = `Caixa Misteriosa: ${formatGainRewardsText(granted.rewards)}`;
   sendCampaignRewardToast(session, rewardMessage, clientId, mapId);
+  sendSystemGainMessage(session, account, rewardMessage, clientId);
   addEvent('orc-plains-mystery-box-reward-toast', {
     userId: account.userId,
     nodeId,
@@ -21137,7 +21129,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
         userPics: Number(account.headId) || 0,
         tempId: Number(info.templateId) || Number(pet.templateId) || 0,
         type: 1,
-        nickName: String(info.petName || 'Sylph'),
+        nickName: String(info.petName || 'Silfo'),
         grade: Number(info.curGrade) || 1,
         side: 1,
         pos: position,
@@ -22290,7 +22282,7 @@ function sylphArenaPetActors(account, ownerUserId, ownerName, formation, side, s
       userPics: Number(account && account.headId) || 0,
       tempId: Number(info.templateId) || Number(pet.templateId) || 0,
       type: 1,
-      nickName: String(info.petName || ownerName || 'Sylph'),
+      nickName: String(info.petName || ownerName || 'Silfo'),
       grade: Number(info.curGrade) || 1,
       side,
       pos: Number(placed.position) || 1,
@@ -25144,16 +25136,14 @@ function finishTutorialBattle(session, account, battle, clientId) {
       // its bag delta as a server push so the client applies it even after the
       // original battle action request has completed.
       sendBagUpdate(session, account, 0);
-      const received = granted.rewards.map((reward) => {
-        const template = itemTemplates.get(Number(reward.itemId));
-        const name = String(template && (template.Name_en || template.Name) || 'item');
-        return `${Number(reward.count) || 0} ${name}`;
-      }).join(', ');
+      const received = formatGainRewardsText(granted.rewards).replace(/\+/g, '');
+      const atollMessage = `Recompensa da batalha do Atol dos Silfos coletada: ${received}.`;
       sendCampaignRewardToast(session,
-        `Collected Sylph Atoll battle reward: ${received}.`,
+        atollMessage,
         clientId,
         Number(battleNode && battleNode.CampaignId) || 0,
       );
+      sendSystemGainMessage(session, account, atollMessage, clientId);
       sylphAtollRewardAutoGranted = true;
       battleDrops = [];
       addEvent('sylph-atoll-battle-reward-granted', {
@@ -25195,11 +25185,13 @@ function finishTutorialBattle(session, account, battle, clientId) {
       session.account = account;
       saveAccount(account);
       sendCastleYieldUpdate(session, account, clientId);
+      const battleGoldMessage = `Recebeu ${battleLoot.gold.toLocaleString('pt-BR')} Ouro da batalha.`;
       sendCampaignRewardToast(session,
-        `Received ${battleLoot.gold.toLocaleString('en-US')} Gold from the battle.`,
+        battleGoldMessage,
         clientId,
         Number(battleNode && battleNode.CampaignId) || Number(session.localTutorialMapId) || 0,
       );
+      sendSystemGainMessage(session, account, battleGoldMessage, clientId);
       addEvent('campaign-battle-gold-drop-granted', {
         userId: account.userId,
         mapId: Number(battleNode && battleNode.CampaignId) || Number(session.localTutorialMapId) || 0,
@@ -25431,8 +25423,11 @@ function handleCampaignBattleDropTake(session, packet) {
           })),
         };
         sendCampaignRewardToast(session,
-          'Your bag was full, so the battle loot was sent to your mailbox.',
+          'Sua mochila estava cheia, então a recompensa da batalha foi enviada pelo correio.',
           packet.clientId, pending.mapId);
+        sendSystemGainMessage(session, account,
+          `Recompensa da batalha enviada pelo correio: ${formatGainRewardsText(granted.rewards)}`,
+          packet.clientId);
         addEvent('campaign-battle-drop-claim-mailed', {
           userId: account.userId,
           signId,
@@ -25452,10 +25447,10 @@ function handleCampaignBattleDropTake(session, packet) {
       posY: pending.posY,
     }, packet.clientId);
     sendCampaignRewardToast(session, granted.reason === 'bag-full'
-      ? 'Your bag is full. Make room to collect the campaign battle loot.'
+      ? 'Sua mochila está cheia. Libere espaço para coletar a recompensa da batalha.'
       : granted.reason === 'relic-bag-full'
-        ? 'Your Origin Relic bag is full. Expand it before collecting this relic.'
-      : 'The campaign battle loot could not be collected.', packet.clientId, pending.mapId);
+        ? 'Sua mochila de Relíquia de Origem está cheia. Expanda-a antes de coletar esta relíquia.'
+      : 'A recompensa da batalha não pôde ser coletada.', packet.clientId, pending.mapId);
     addEvent('campaign-battle-drop-claim-rejected', {
       userId: account.userId,
       signId,
@@ -25517,6 +25512,10 @@ function handleCampaignBattleDropTake(session, packet) {
         questObjectiveItemId: 2100025,
     remainingDropCount: pending.drops.length,
   });
+  if (granted.rewards.length) {
+    sendSystemGainMessage(session, rewardAccount,
+      `Recompensa da batalha: ${formatGainRewardsText(granted.rewards)}`, packet.clientId);
+  }
   return true;
 }
 
@@ -26596,7 +26595,7 @@ function tutorialBattleAttack(
       ? sylphPetDriver.skillIds : sylphPetDriver.skillId;
     attackerTemplate = {
       TemplateId: Number(sylphPetDriver.tempId) || 0,
-      NickName: String(sylphPetDriver.nickName || 'Sylph'),
+      NickName: String(sylphPetDriver.nickName || 'Silfo'),
       Attack: Number(sylphPetDriver.phyAttack) || 0,
       MagicAttack: Number(sylphPetDriver.magAttack) || 0,
       DefaultSkill: (Array.isArray(sylphDriverSkillIds) ? sylphDriverSkillIds : [])
@@ -27781,9 +27780,9 @@ function tutorialBattleAttack(
   addEvent('tutorial-battle-action', {
     userId: account.userId,
     battleId: battle.battleId,
-    attacker: sylphArenaAllyDriver ? String(sylphArenaAllyDriver.nickName || 'Sylph')
+    attacker: sylphArenaAllyDriver ? String(sylphArenaAllyDriver.nickName || 'Silfo')
       : sylphArenaEnemyDriver ? String(sylphArenaEnemyDriver.nickName || 'Opponent Sylph')
-    : isHero ? 'hero' : isSylph ? String(regularSylphDriver && regularSylphDriver.nickName || 'Sylph') : isGuard
+    : isHero ? 'hero' : isSylph ? String(regularSylphDriver && regularSylphDriver.nickName || 'Silfo') : isGuard
       ? String(guardActor.nickName || 'Guard')
       : (isTroop ? String(attackerTemplate.PawnName_en || 'Lancer')
         : enemyIsGuard ? String(attackerTemplate.NickName || 'Enemy Guard') : 'enemy'),
@@ -28217,7 +28216,7 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
   const battleId = `local-${account.userId}-${Number(node.Id)}-${startedAt}`;
   // Dinah's blessing at battle start (last monster of phase 1, and the
   // phase-2 Bear as fallback): the bundled client already prompts the
-  // player to use the area skill (30811) in the phase-1 Bear fight, so the
+  // player para usar the area skill (30811) in the phase-1 Bear fight, so the
   // skill must be in the battle payload from the first turn — otherwise
   // the first tap is silently swapped for a basic attack while the grant
   // waits for the first attack to resolve. The 113 unlock and Dinah's
@@ -28464,7 +28463,7 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
           heroId: Number(pet.heroId) || 0,
           livingId: Number(pet.livingId) || 0,
           tempId: Number(pet.tempId) || 0,
-          nickName: String(pet.nickName || 'Sylph'),
+          nickName: String(pet.nickName || 'Silfo'),
           hp: Math.max(0, Number(pet.hp) || 0),
           maxHp: Math.max(1, Number(pet.maxHp) || Number(pet.hp) || 1),
           pos: Number(pet.pos) || 0,
@@ -29789,7 +29788,7 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
     userIds: [account.userId],
   }, clientId);
   sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-    encodeMsg: `${campaign.CampaignName_en} starts in ${Math.ceil(waitSeconds / 60)} minutes. Prepare for the fight!`,
+    encodeMsg: `${campaign.CampaignName_pt || campaign.CampaignName_en} começa em ${Math.ceil(waitSeconds / 60)} minutos. Prepare-se para a luta!`,
   }, clientId);
   const wait = {
     campaignId: Number(campaignId),
@@ -29806,7 +29805,7 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
     if (!liveAccount) return;
     if (!worldBossCampaignIsOpen(wait.campaignId)) {
       sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-        encodeMsg: `${campaign.CampaignName_en} has ended for today.`,
+        encodeMsg: `${campaign.CampaignName_pt || campaign.CampaignName_en} terminou por hoje.`,
       }, wait.clientId);
       return;
     }
@@ -31623,24 +31622,24 @@ function sendInitialMazeTowerInfo(session, account, clientId = 0) {
 function mazeEntryFailureText(result, context) {
   switch (result && result.reason) {
     case 'level-too-low':
-      return `This Maze requires level ${Number(context && context.campaign.MinLevel) || 1}.`;
+      return `Este Labirinto exige o nível ${Number(context && context.campaign.MinLevel) || 1}.`;
     case 'daily-entry-limit':
-      return 'You have used all of your entries for today.';
+      return 'Você já usou todas as suas entradas de hoje.';
     case 'required-entry-item-missing': {
       const item = result.itemRequirement || {};
-      const itemName = Number(item.itemId) === 208037 ? 'Purgatory Stone' : 'Maze Stone';
-      return `This entry requires ${Number(item.count) || 1} ${itemName}${Number(item.count) === 1 ? '' : 's'}.`;
+      const itemName = Number(item.itemId) === 208037 ? 'Pedra do Purgatório' : 'Pedra do Labirinto';
+      return `Esta entrada exige ${Number(item.count) || 1} ${itemName}${Number(item.count) === 1 ? '' : 's'}.`;
     }
     case 'active-run-exists':
-      return 'You already have an active Maze run. Choose Continue to resume it.';
+      return 'Você já tem uma corrida ativa no Labirinto. Escolha Continuar para retomá-la.';
     case 'no-active-run':
-      return 'There is no active Maze run to continue. Choose Start to begin one.';
+      return 'Não há corrida ativa no Labirinto para continuar. Escolha Começar para iniciar uma.';
     case 'maze-complete':
-      return 'You have cleared every floor in this Maze.';
+      return 'Você já limpou todos os andares deste Labirinto.';
     case 'not-enough-stamina':
-      return `This entry requires ${RELEASE_CAMPAIGN_STAMINA_COST} stamina.`;
+      return `Esta entrada exige ${RELEASE_CAMPAIGN_STAMINA_COST} de energia.`;
     default:
-      return 'This Maze cannot be entered right now.';
+      return 'Este Labirinto não pode ser acessado agora.';
   }
 }
 
@@ -31650,7 +31649,7 @@ function enterMaze(session, account, request, clientId) {
   const context = releaseCampaignContext(campaignId);
   if (!session || !account || session.socket.destroyed || index < 0 || !context) {
     if (session && !session.socket.destroyed) {
-      sendCampaignRewardToast(session, 'This Maze is not available in the local realm yet.', clientId);
+      sendCampaignRewardToast(session, 'Este Labirinto ainda não está disponível neste reino.', clientId);
     }
     addEvent('maze-entry-rejected', {
       userId: Number(account && account.userId) || Number(session && session.userId) || 0,
@@ -31689,7 +31688,7 @@ function enterMaze(session, account, request, clientId) {
 
   const nextContext = releaseCampaignContext(campaignId, result.mapId);
   if (!nextContext) {
-    sendCampaignRewardToast(session, 'This Maze floor is unavailable in the local realm.', clientId);
+    sendCampaignRewardToast(session, 'Este andar do Labirinto não está disponível neste reino.', clientId);
     return false;
   }
   account.gameState = result.gameState;
@@ -33131,6 +33130,25 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
     if (blitzUnlocksCampaign) sendCampaignRankList(session, account, clientId);
     sendBagUpdate(session, account, clientId);
     sendCastleYieldUpdate(session, account, clientId);
+    // The reward window shows the loot, but nothing ever reached the
+    // System chat log: log the Blitz gains there too (once — the duplicate
+    // branch below stays silent).
+    {
+      const blitzName = String(campaignTemplates.get(blitzCampaignId)?.CampaignName_pt
+        || campaignTemplates.get(blitzCampaignId)?.CampaignName_en || 'Blitz');
+      const blitzParts = [];
+      if (experienceGranted > 0) {
+        blitzParts.push(`+${Number(experienceGranted).toLocaleString('pt-BR')} EXP`);
+      }
+      const blitzDrops = formatGainRewardsText(campaignBlitzDropItems(settled.sweep));
+      if (blitzDrops) blitzParts.push(blitzDrops);
+      if (settled.mails.length) {
+        blitzParts.push(`${settled.mails.length} ${settled.mails.length === 1 ? 'item enviado' : 'itens enviados'} pelo correio`);
+      }
+      if (blitzParts.length) {
+        sendSystemGainMessage(session, account, `${blitzName}: ${blitzParts.join(', ')}`, clientId);
+      }
+    }
     for (const mail of settled.mails) {
       sendGamePacket(session, 4131, gameProto.mail.ReceiveMailMsg, {
         mailInfos: [mailInfoPayload(mail)],
@@ -38034,7 +38052,7 @@ function handleClassAdvancementPacket(session, packet) {
     } else if (Number(account.grade) < 80 || missingQuestIds.length) {
       sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
         encodeMsg: Number(account.grade) < 80
-          ? 'Reach level 80 and complete the First Class Advancement tasks first.'
+          ? 'Alcance o nível 80 and complete the First Class Advancement tasks first.'
           : 'Complete and claim every First Class Advancement task before changing class.',
       }, packet.clientId);
       addEvent('class-advancement-rejected', {
@@ -38651,10 +38669,10 @@ function handleExtraJobEquipPacket(session, packet, decodedRequest = null) {
   const result = performExtraJobEquipOperation(account, request, extraJobEquipOptions(account));
   const messages = {
     'invalid-equip-type': 'That Amulet slot is unavailable.',
-    'amulet-already-active': 'That Amulet is already activated.',
+    'amulet-already-active': 'Este Amuleto já está ativado.',
     'amulet-not-active': 'Activate this Amulet before upgrading it.',
     'amulet-level-unavailable': 'That Amulet level is unavailable.',
-    'character-level-required': `Reach level ${Number(result.requiredLevel) || 0} to activate or upgrade this Amulet.`,
+    'character-level-required': `Alcance o nível ${Number(result.requiredLevel) || 0} to activate or upgrade this Amulet.`,
     'insufficient-gold': 'You do not have enough Gold for this Amulet upgrade.',
     'insufficient-items': 'You do not have enough Amulet materials for this upgrade.',
     'invalid-cost-item': 'The Amulet upgrade material is unavailable.',
@@ -39366,6 +39384,38 @@ function sendBugleNotice(session, account, message, clientId = 0) {
   }, clientId);
 }
 
+// The bundled client renders ChatChannelMsg channel 2 ("System") in the
+// System tab of the chat window. Gains were only ever shown as a 1-second
+// centered toast (packet 126) or a reward window, so nothing the player
+// earned ever appeared in the chat log. Every player-visible reward
+// delivery below also logs one line here, in Portuguese, using the
+// Portuguese item names from the release data.
+function sendSystemGainMessage(session, account, message, clientId = 0) {
+  if (!session || !message || session.socket.destroyed) return false;
+  sendBugleNotice(session, account, message, clientId);
+  return true;
+}
+
+function ptItemName(templateId) {
+  const template = itemTemplates.get(Number(templateId));
+  return String(template?.TemplateName_pt || template?.TemplateName_en
+    || template?.TemplateName || `Item ${templateId}`);
+}
+
+// "+2 Ouro, +800 Mithril" — accepts grantCampaignDrops rewards
+// ({itemId, count}) and blitz drops ({templateId, count}); gold is the
+// server-only item id -100 (CAMPAIGN_GOLD_ITEM_ID).
+function formatGainRewardsText(rewards) {
+  return (Array.isArray(rewards) ? rewards : []).map((reward) => {
+    const itemId = Number(reward.itemId ?? reward.templateId) || 0;
+    const count = Math.max(0, Math.floor(Number(reward.count) || 0));
+    if (itemId === CAMPAIGN_GOLD_ITEM_ID) {
+      return `+${count.toLocaleString('pt-BR')} Ouro`;
+    }
+    return `+${count.toLocaleString('pt-BR')} ${ptItemName(itemId)}`;
+  }).join(', ');
+}
+
 // Announce a Wilds boss / elite kill to every connected player on the world
 // channel (10), exactly like a world (small-bullhorn) message: code 83
 // ChatChannelMsg built from the killer's account, plus the inter-realm
@@ -39459,7 +39509,7 @@ function handleBugleChat(session, packet, isSmallBugle, options = {}) {
   }
 
   if (!committedAccount) {
-    const notice = failure === 'level-too-low' ? `Reach level ${Number(itemTemplates.get(itemTemplateId)?.NeedGrades) || 0} to use this bullhorn.`
+    const notice = failure === 'level-too-low' ? `Alcance o nível ${Number(itemTemplates.get(itemTemplateId)?.NeedGrades) || 0} para usar this bullhorn.`
       : failure === 'no-bugle-or-free-messages' ? 'No free world messages remain. Use a small bullhorn to send this message.'
         : failure === 'large-bugle-required' ? 'A large bullhorn is required to send this message.'
           : failure === 'message-too-long' ? 'This message is too long.'
@@ -39641,7 +39691,7 @@ function handleCrossBuglePacket(session, packet) {
     const notice = failure === 'cross-bugle-required'
       ? 'You need a Cross-Server Bullhorn to send this message.'
       : failure === 'level-too-low'
-        ? `Reach level ${Number(itemTemplates.get(itemTemplateId)?.NeedGrades) || 0} to use this bullhorn.`
+        ? `Alcance o nível ${Number(itemTemplates.get(itemTemplateId)?.NeedGrades) || 0} para usar this bullhorn.`
         : 'This cross-server message could not be sent.';
     addEvent('cross-bugle-rejected', { userId, reason: failure || 'send-failed' });
     if (!session.socket.destroyed) sendBugleNotice(session, session.account, notice, packet.clientId);
@@ -39772,12 +39822,12 @@ function handlePlayerBagPurchase(session, packet) {
   });
   if (!result.ok) {
     const messages = {
-      'invalid-row-count': 'Choose a valid number of inventory rows.',
-      'invalid-pay-type': 'Choose a valid Balens payment option.',
-      'bag-limit-reached': 'The inventory has reached its maximum size.',
-      'insufficient-balens': 'You do not have enough Balens for those inventory rows.',
+      'invalid-row-count': 'Escolha um número válido de linhas do inventário.',
+      'invalid-pay-type': 'Escolha uma opção válida de pagamento em Balens.',
+      'bag-limit-reached': 'O inventário atingiu o tamanho máximo.',
+      'insufficient-balens': 'Você não tem Balens suficientes para essas linhas do inventário.',
     };
-    sendCampaignRewardToast(session, messages[result.reason] || 'The inventory expansion could not be completed.');
+    sendCampaignRewardToast(session, messages[result.reason] || 'A expansão do inventário não pôde ser concluída.');
     sendPlayerInfo(session, account, packet.clientId);
     addEvent('bag-capacity-purchase-rejected', {
       userId: account.userId,
@@ -39817,12 +39867,12 @@ function handleStarBagExpansion(session, packet) {
     Math.max(1, Number(releaseConfig.get('Star_BagPrice')) || 200));
   if (!result.ok) {
     const messages = {
-      'invalid-pay-type': 'Choose a valid Balens payment option.',
-      'bag-limit-reached': 'The Star bag has reached its maximum of 16 slots.',
-      'insufficient-balens': 'You do not have enough Balens for another four Star slots.',
+      'invalid-pay-type': 'Escolha uma opção válida de pagamento em Balens.',
+      'bag-limit-reached': 'A mochila de Astros atingiu o máximo de 16 espaços.',
+      'insufficient-balens': 'Você não tem Balens suficientes para mais quatro espaços de Astro.',
     };
     sendCampaignRewardToast(session,
-      messages[result.reason] || 'The Star bag expansion could not be completed.', packet.clientId);
+      messages[result.reason] || 'A expansão da mochila de Astros não pôde ser concluída.', packet.clientId);
     sendPlayerInfo(session, account, packet.clientId);
     addEvent('star-bag-expansion-rejected', {
       userId: account.userId,
@@ -44419,7 +44469,7 @@ function sendNavigationSnapshot(session, account, clientId = 0) {
 
 function navigationFailureMessage(reason) {
   const messages = {
-    'boat-limit-reached': 'All five Navigation boats are already activated.',
+    'boat-limit-reached': 'Os cinco barcos de Navegação já estão ativados.',
     'boat-not-found': 'That Navigation boat is unavailable.',
     'boat-not-idle': 'That boat is busy and cannot take this action.',
     'boat-grade-maxed': 'That boat has reached its maximum grade.',
@@ -45619,7 +45669,7 @@ function handleHonorEquipmentPacket(session, packet) {
       'insufficient-gold': 'Not enough Gold to upgrade Honor.',
       'honor-material-required': `Not enough Honor upgrade material (item ${Number(result.itemId) || 0}).`,
       'honor-stage-maxed': 'Honor is already at its maximum rank.',
-      'honor-player-level-required': `Reach level ${Number(result.requiredGrade) || 0} to ascend Honor further.`,
+      'honor-player-level-required': `Alcance o nível ${Number(result.requiredGrade) || 0} to ascend Honor further.`,
       'insufficient-honor': `Need ${Number(result.honorCost) || 0} Honor to ascend (you have ${Number(result.honorAvailable) || 0}).`,
       'unsupported-honor-operation': 'This Honor operation is not supported.',
     };
@@ -49271,28 +49321,73 @@ function mithrilMineConsumeProtection(account, quantity) {
   return true;
 }
 
+// The in-process Mithril Mine service throws English errors; the client
+// shows them verbatim, so translate the known ones to the Portuguese the
+// game runs in. Unknown errors fall back to the generic message.
+const MITHRIL_MINE_ERROR_PT = new Map([
+  ['This realm is not assigned to the requested Mithril Mine group.', 'Este reino não pertence ao grupo da Mina de Mithril.'],
+  ['A valid character is required.', 'É necessário um personagem válido.'],
+  ['Unknown Mithril Mine operation.', 'Operação desconhecida da Mina de Mithril.'],
+  ['No more attempts can be purchased today.', 'Não há mais tentativas para comprar hoje.'],
+  ['Not enough Balens to buy a Mithril Mine attempt.', 'Balens insuficientes para comprar uma tentativa da Mina de Mithril.'],
+  ['No Mithril Mine plunder attempts remain today.', 'Não há mais tentativas de saque da Mina de Mithril hoje.'],
+  ['That mine cannot be plundered.', 'Essa mina não pode ser saqueada.'],
+  ['That mine has expired.', 'Essa mina expirou.'],
+  ['That mine has reached its plunder limit.', 'Essa mina atingiu o limite de saques.'],
+  ['That mine is protected.', 'Essa mina está protegida.'],
+  ['This mine has not produced loot yet.', 'Essa mina ainda não produziu recompensas.'],
+  ['No Mithril Mine occupation attempts remain today.', 'Não há mais tentativas de ocupação da Mina de Mithril hoje.'],
+  ['That mine no longer exists.', 'Essa mina não existe mais.'],
+  ['You already occupy that mine.', 'Você já ocupa essa mina.'],
+  ['You already occupy the maximum number of mines of this size.', 'Você já ocupa o número máximo de minas desse tamanho.'],
+  ['Your Mithril Mine is no longer active.', 'Sua Mina de Mithril não está mais ativa.'],
+  ['This mine is already protected until it expires.', 'Essa mina já está protegida até expirar.'],
+  ['That item cannot protect a Mithril Mine.', 'Esse item não pode proteger uma Mina de Mithril.'],
+]);
+
+function translateMithrilMineError(error) {
+  const text = String(error || '').trim();
+  if (!text) return '';
+  return MITHRIL_MINE_ERROR_PT.get(text) || text;
+}
+
 async function handleMithrilMinePacket(session, packet, request) {
   const account = getAccountById(session.userId) || session.account;
   if (!account) return;
   session.account = account;
-  const group = mithrilMineGroupForCurrentRealm();
-  const fail = (message) => sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg,
-    { encodeMsg: String(message || 'Mithril Mine action failed.') }, packet.clientId);
-  if (!interRealmClient.enabled || !group) {
-    fail('Mithril Mine is unavailable because this realm is not connected to its shared mine group.');
-    return;
-  }
   const op = Number(request.op) || 0;
   const mineId = Math.max(0, Number(request.mineId) || 0);
   const itemId = Math.max(0, Number(request.itemId) || 0);
   const itemCount = Math.max(0, Number(request.itemCount) || 0);
+  // A passive room snapshot (op 0) is requested by the client on every city
+  // entry, so a failure there must never spam the chat: log it and stay
+  // silent. Active operations (occupy/plunder/buy/protect) report the
+  // failure to the player instead.
+  const fail = (message) => {
+    if (op === 0) {
+      addEvent('mithril-mine-snapshot-failed', {
+        userId: Number(account.userId), realmId: REALM_ID, op, mineId,
+        error: String(message || ''),
+      });
+      return;
+    }
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg,
+      { encodeMsg: String(message || 'A ação na Mina de Mithril falhou.') }, packet.clientId);
+  };
+  const group = mithrilMineGroupForCurrentRealm();
+  // No coordinator or no shared group: serve the mine from the in-process
+  // service in this realm's own room (LOCAL_MITHRIL_GROUP_ID). The mine
+  // becomes occupiable on a single-realm server instead of failing every
+  // request — and every city entry — with the "not connected to its shared
+  // mine group" message.
+  const useLocalMine = !interRealmClient.enabled || !group;
   if (op === 8 && itemId === 208201) {
     const available = (Array.isArray(account.gameState && account.gameState.inventory)
       ? account.gameState.inventory : []).reduce((total, entry) => total
         + (Number(entry.templateId) === 208201 && Number(entry.bagType ?? 1) === 1
           ? Math.max(0, Math.floor(Number(entry.count) || 0)) : 0), 0);
     if (available < Math.max(1, itemCount)) {
-      fail('You do not have enough Mithril Mine protection items.');
+      fail('Você não tem itens de proteção da Mina de Mithril suficientes.');
       return;
     }
   }
@@ -49307,8 +49402,8 @@ async function handleMithrilMinePacket(session, packet, request) {
     requestKey = crypto.randomUUID();
     session.mithrilMineRequestKeys.set(operationKey, { requestKey, at: now });
   }
-  const result = await interRealmClient.mithrilMine({
-    groupId: group.id,
+  const operation = {
+    groupId: useLocalMine ? LOCAL_MITHRIL_GROUP_ID : group.id,
     userId: Number(account.userId),
     op,
     mineId,
@@ -49323,13 +49418,24 @@ async function handleMithrilMinePacket(session, packet, request) {
         ?? (account.gameState || {}).giftToken) || 0,
       balens: Number(account.gameState && account.gameState.balens) || 0,
     },
-  });
+  };
+  let result;
+  if (useLocalMine) {
+    try {
+      result = mithrilMineService.run(operation, { id: REALM_ID });
+    } catch (error) {
+      result = { ok: false, error: String(error && error.message || error) };
+    }
+  } else {
+    result = await interRealmClient.mithrilMine(operation);
+  }
   if (!result.ok || !result.room) {
     addEvent('mithril-mine-request-failed', {
       userId: Number(account.userId), realmId: REALM_ID, op, mineId,
       error: String(result.error || 'Coordinator returned no mine state.'),
     });
-    fail(result.error || 'Mithril Mine could not load. Please try again.');
+    fail(translateMithrilMineError(result.error)
+      || 'Não foi possível carregar a Mina de Mithril. Tente novamente.');
     return;
   }
   session.mithrilMineRequestKeys.delete(operationKey);
@@ -49349,14 +49455,24 @@ async function handleMithrilMinePacket(session, packet, request) {
     addEvent('mithril-mine-protection-consume-failed', {
       userId: Number(account.userId), realmId: REALM_ID, mineId, itemCount,
     });
-    fail('The protection item could not be consumed. Refresh the mine and try again.');
+    fail('O item de proteção não pôde ser consumido. Atualize a mina e tente novamente.');
     return;
   }
   const claimResult = mithrilMineApplyClaims(session, account, result.claims);
   if (claimResult.delivered.length) sendBagUpdate(session, claimResult.account, packet.clientId);
   if (claimResult.acknowledge.length) {
-    const acknowledged = await interRealmClient.acknowledgeMithrilMine(
-      claimResult.acknowledge, Number(account.userId));
+    let acknowledged = { ok: true };
+    if (useLocalMine) {
+      try {
+        acknowledged = mithrilMineService.acknowledge(
+          { claimIds: claimResult.acknowledge, userId: Number(account.userId) }, { id: REALM_ID });
+      } catch (error) {
+        acknowledged = { ok: false, error: String(error && error.message || error) };
+      }
+    } else {
+      acknowledged = await interRealmClient.acknowledgeMithrilMine(
+        claimResult.acknowledge, Number(account.userId));
+    }
     if (!acknowledged.ok) addEvent('mithril-mine-claim-ack-failed', {
       userId: Number(account.userId), realmId: REALM_ID,
       claimCount: claimResult.acknowledge.length,
@@ -49384,13 +49500,16 @@ async function handleMithrilMinePacket(session, packet, request) {
       })),
     }, packet.clientId);
   }
-  if (claimResult.delivered.length) sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-    encodeMsg: `Mithril Mine rewards collected: ${claimResult.delivered
-      .map((reward) => `${reward.count} × ${itemTemplates.get(Number(reward.itemId))?.Name || reward.itemId}`)
-      .join(', ')}.`,
-  }, packet.clientId);
+  if (claimResult.delivered.length) {
+    const collected = `Mina de Mithril: ${formatGainRewardsText(claimResult.delivered)}`;
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: collected,
+    }, packet.clientId);
+    sendSystemGainMessage(session, account, collected, packet.clientId);
+  }
   addEvent('mithril-mine-request-completed', {
-    userId: Number(account.userId), realmId: REALM_ID, groupId: group.id, op, mineId,
+    userId: Number(account.userId), realmId: REALM_ID,
+    groupId: useLocalMine ? LOCAL_MITHRIL_GROUP_ID : group.id, op, mineId,
     roomId: roomPayload.roomId,
     outcome: result.outcome || null,
     purchase: result.purchase || null,
@@ -50917,7 +51036,7 @@ function handleSylphExpeditionFriendPacket(session, packet) {
           petFight: pet.isFight ? 1 : 0,
           petQuality: Math.max(1, Number(pet.quality) || 1),
           petType: Math.max(0, Number(template.Property) || 0),
-          petName: String(pet.petName || template.TemplateName_en || template.TemplateName || 'Sylph'),
+          petName: String(pet.petName || template.TemplateName_en || template.TemplateName || 'Silfo'),
           friendName: String(friend.nickName || ''),
           petTempId: Number(pet.templateId) || 0,
         });
@@ -54259,6 +54378,16 @@ function handleGamePacket(session, packet) {
       traceGameProtocol('inbound', session, packet.code, packet.clientId, request);
       const account = session.account || getAccountById(session.userId);
       if (!account) return;
+      // Snapshot the unclaimed attachments first: claimMailAttachments
+      // mutates them in place (claimed=true or a reduced count on partial
+      // claims), so the diff below is the exact list of collected items.
+      const mailClaimBefore = (Array.isArray(account.gameState.mailbox) ? account.gameState.mailbox : [])
+        .flatMap((mail) => (Array.isArray(mail.attachments) ? mail.attachments : [])
+          .filter((attachment) => !attachment.claimed)
+          .map((attachment) => ({
+            attachment,
+            count: Math.max(0, Math.floor(Number(attachment.count) || 0)),
+          })));
       const result = claimMailAttachments(account, request, itemTemplates, playerBagCapacity(account, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE));
       if (result.changedMail) {
         saveAccount(account);
@@ -54294,6 +54423,19 @@ function handleGamePacket(session, packet) {
         sendGamePacket(session, 4131, gameProto.mail.ReceiveMailMsg, {
           mailInfos: result.updatedMails,
         }, packet.clientId);
+      }
+      const claimedMailRewards = [];
+      for (const { attachment, count } of mailClaimBefore) {
+        const remaining = attachment.claimed
+          ? 0 : Math.max(0, Math.floor(Number(attachment.count) || 0));
+        const claimed = count - remaining;
+        if (claimed > 0) {
+          claimedMailRewards.push({ itemId: Number(attachment.templateId), count: claimed });
+        }
+      }
+      if (claimedMailRewards.length) {
+        sendSystemGainMessage(session, account,
+          `Correio: ${formatGainRewardsText(claimedMailRewards)}`, packet.clientId);
       }
       addEvent('mail-attachment-claim', {
         userId: account.userId,
@@ -55246,12 +55388,12 @@ function handleGamePacket(session, packet) {
         const rewardAttempts = campaignRewardAttemptsFor(account, selectedCampaignId);
         if (rewardAttemptSelected && !(rewardAttempts && rewardAttempts.available)) {
           const unavailableMessage = isSpireDungeon(selectedCampaignId)
-            ? `You have no ${Number(selectedCampaignId) === 8205 ? 'Spire Hard' : 'Spire Normal'} reward attempts available today.`
+            ? `Você não tem tentativas de recompensa de ${Number(selectedCampaignId) === 8205 ? 'Spire Hard' : 'Spire Normal'} disponíveis hoje.`
             : isHallOfHeroesCampaign(selectedCampaignId)
-              ? 'You have no Hall of Heroes reward attempts available today. Use The Empire Crusade to add one.'
+              ? 'Você não tem tentativas de recompensa do Salão dos Heróis disponíveis hoje. Use a Cruzada do Império para adicionar uma.'
               : Number(selectedCampaignId) === GUARD_WAR_CAMPAIGN_ID
-                ? 'You have no Guard War reward attempts available today. Use Guard War Crusade to add one.'
-                : 'You have no Demon Dragon Lair reward attempts available today. Use a Demon Dragon Lair Conquest Order to add one.';
+                ? 'Você não tem tentativas de recompensa da Guerra da Guarda disponíveis hoje. Use a Cruzada da Guerra da Guarda para adicionar uma.'
+                : 'Você não tem tentativas de recompensa do Covil do Dragão Demoníaco disponíveis hoje. Use uma Ordem de Conquista do Covil do Dragão Demoníaco para adicionar uma.';
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: unavailableMessage,
           }, packet.clientId);
@@ -55717,12 +55859,12 @@ function handleGamePacket(session, packet) {
         }
         if (wantsRewardAttempt && !(attemptState && attemptState.available)) {
           const unavailableMessage = isSpireDungeon(room.campaignId)
-            ? `You have no ${Number(room.campaignId) === 8205 ? 'Spire Hard' : 'Spire Normal'} reward attempts available today.`
+            ? `Você não tem tentativas de recompensa de ${Number(room.campaignId) === 8205 ? 'Spire Hard' : 'Spire Normal'} disponíveis hoje.`
             : isHallOfHeroesCampaign(room.campaignId)
-              ? 'You have no Hall of Heroes reward attempts available today. Use The Empire Crusade to add one.'
+              ? 'Você não tem tentativas de recompensa do Salão dos Heróis disponíveis hoje. Use a Cruzada do Império para adicionar uma.'
               : Number(room.campaignId) === GUARD_WAR_CAMPAIGN_ID
-                ? 'You have no Guard War reward attempts available today. Use Guard War Crusade to add one.'
-                : 'You have no Demon Dragon Lair reward attempts available today. Use a Demon Dragon Lair Conquest Order to add one.';
+                ? 'Você não tem tentativas de recompensa da Guerra da Guarda disponíveis hoje. Use a Cruzada da Guerra da Guarda para adicionar uma.'
+                : 'Você não tem tentativas de recompensa do Covil do Dragão Demoníaco disponíveis hoje. Use uma Ordem de Conquista do Covil do Dragão Demoníaco para adicionar uma.';
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: unavailableMessage,
           }, packet.clientId);
@@ -59628,129 +59770,129 @@ function handleGamePacket(session, packet) {
         });
         if (result.reason === 'stamina-limit') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: `Stamina limit reached. You can store up to ${result.staminaLimit.toLocaleString()} stamina. This stack can use at most ${result.maxUsableCount} potion(s) right now.`,
+            encodeMsg: `Limite de energia atingido. Você pode guardar até ${result.staminaLimit.toLocaleString('pt-BR')} de energia. Esta pilha pode usar no máximo ${result.maxUsableCount} poção(ões) agora.`,
           }, packet.clientId);
         } else if (result.reason === 'character-level-too-low') {
           const requiredLevel = Math.max(0, Math.floor(Number(template && template.NeedGrades) || 0));
-          const itemName = String(template && (template.TemplateName_en || template.TemplateName) || 'this item');
+          const itemName = String(template && (template.TemplateName_pt || template.TemplateName_en || template.TemplateName) || 'este item');
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: `Reach level ${requiredLevel} to use ${itemName}. The item was not consumed.`,
+            encodeMsg: `Alcance o nível ${requiredLevel} para usar ${itemName}. O item não foi consumido.`,
           }, packet.clientId);
         } else if (result.reason === 'avatar-frame-already-owned') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This avatar frame is already unlocked. The item was not consumed.',
+            encodeMsg: 'Esta moldura de avatar já está desbloqueada. O item não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'avatar-already-owned') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This avatar is already unlocked. The item was not consumed.',
+            encodeMsg: 'Este avatar já está desbloqueado. O item não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'avatar-definition-missing') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This avatar is not defined in the local release data. The item was not consumed.',
+            encodeMsg: 'Este avatar não está definido nos dados locais. O item não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'bag-full') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Your bag is full. Make room before opening this item; it was not consumed.',
+            encodeMsg: 'Sua mochila está cheia. Libere espaço antes de abrir este item; ele não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'mount-already-owned') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This mount is already unlocked. The card was not consumed.',
+            encodeMsg: 'Esta montaria já está desbloqueada. A carta não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'stronger-item-buff-active') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'A stronger effect of this type is already active. The item was not consumed.',
+            encodeMsg: 'Um efeito mais forte deste tipo já está ativo. O item não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'unsupported-battleground-effect') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Double Honor Scroll only works in Battleground, which is not available on this local server. The scroll was not consumed.',
+            encodeMsg: 'O Pergaminho de Honra em Dobro só funciona no Campo de Batalha, que não está disponível neste servidor. O pergaminho não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'selection-required' || result.reason === 'invalid-reward-selection') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Select one of the listed rewards first. The chest was not consumed.',
+            encodeMsg: 'Selecione uma das recompensas listadas primeiro. O baú não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'item-drop-table-missing') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This item has no valid reward data and was not consumed.',
+            encodeMsg: 'Este item não tem dados de recompensa válidos e não foi consumido.',
           }, packet.clientId);
         } else if (['origin-relic-config-unavailable', 'origin-relic-set-unavailable',
           'origin-relic-subattributes-unavailable'].includes(result.reason)) {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This Origin Relic choice has no complete release data and was not consumed.',
+            encodeMsg: 'Esta escolha de Relíquia de Origem não tem dados completos e não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'relic-bag-full') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Your Origin Relic bag is full. The choice item was not consumed.',
+            encodeMsg: 'Sua mochila de Relíquia de Origem está cheia. O item de escolha não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'rune-shard-limit') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Your Jewel Shard balance is at its maximum. The pouch was not consumed.',
+            encodeMsg: 'Seu saldo de Fragmentos de Joia está no máximo. A bolsa não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'daily-honor-limit') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: `You have reached today's Honor limit of ${HONOR_DAILY_LIMIT.toLocaleString()}. The item was not consumed.`,
+            encodeMsg: `Você atingiu o limite de Honra de hoje de ${HONOR_DAILY_LIMIT.toLocaleString()}. O item não foi consumido.`,
           }, packet.clientId);
         } else if (result.reason === 'mount-template-missing') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This mount card has no matching mount data in this release. The card was not consumed.',
+            encodeMsg: 'Esta carta de montaria não tem dados de montaria correspondentes nesta versão. A carta não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'appell-already-owned') {
           const appell = appellTemplates.find((row) => Number(row.TemplateId) === Number(result.appellId));
-          const appellName = String(appell && (appell.Title_en || appell.Title) || 'title');
+          const appellName = String(appell && (appell.Title_pt || appell.Title_en || appell.Title) || 'título');
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: `You already own the ${appellName} title. The card was not consumed.`,
+            encodeMsg: `Você já possui o título ${appellName}. A carta não foi consumida.`,
           }, packet.clientId);
         } else if (result.reason === 'appell-template-missing' || result.reason === 'appell-card-mismatch') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This title card has no matching title data in this release. The card was not consumed.',
+            encodeMsg: 'Esta carta de título não tem dados de título correspondentes nesta versão. A carta não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'orange-bounty-unavailable' || result.reason === 'bounty-list-unavailable') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'No valid bounty offers are available for your level right now. The scroll was not consumed.',
+            encodeMsg: 'Não há ofertas de recompensa válidas para o seu nível agora. O pergaminho não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'attempt-limit') {
           const activityCampaignId = campaignRewardAttemptCampaignIdForItem(template);
           const limitMessage = Number(template && template.TemplateId) === 208058
-            ? 'You have reached the maximum number of extra Sylph Campaign reward attempts. The item was not consumed.'
+            ? 'Você atingiu o número máximo de tentativas extras de recompensa da Campanha dos Silfos. O item não foi consumido.'
             : activityCampaignId === DEMON_DRAGON_LAIR_CAMPAIGN_ID
-            ? 'You have reached the maximum number of extra Demon Dragon Lair reward attempts. The order was not consumed.'
-            : 'You have reached the daily limit for extra Hall of Heroes reward attempts. The item was not consumed.';
+            ? 'Você atingiu o número máximo de tentativas extras de recompensa do Covil do Dragão Demoníaco. A ordem não foi consumida.'
+            : 'Você atingiu o limite diário de tentativas extras de recompensa do Salão dos Heróis. O item não foi consumido.';
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: limitMessage,
           }, packet.clientId);
         } else if (result.reason === 'expedition-attempt-cap') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'You have reached the Guard Expedition extra-attempt storage limit. The order was not consumed.',
+            encodeMsg: 'Você atingiu o limite de armazenamento de tentativas extras da Expedição da Guarda. A ordem não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'arena-attempt-cap') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'The Guard Arena attempt limit has been reached. The order was not consumed.',
+            encodeMsg: 'O limite de tentativas da Arena da Guarda foi atingido. A ordem não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'invalid-guard-card-config'
           || result.reason === 'guard-not-found'
           || result.reason === 'invalid-guard-equipment-config') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This Guard activation card has no complete matching Guard data. The card was not consumed.',
+            encodeMsg: 'Esta carta de ativação de Guarda não tem dados de Guarda correspondentes completos. A carta não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'guard-card-reward-config-missing') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This duplicate Guard card cannot be converted with the current release data. The card was not consumed.',
+            encodeMsg: 'Esta carta de Guarda duplicada não pode ser convertida com os dados atuais. A carta não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'relationship-target-not-found') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Choose a valid friend as the Rose recipient. The item was not consumed.',
+            encodeMsg: 'Escolha um amigo válido como destinatário da Rosa. O item não foi consumido.',
           }, packet.clientId);
         } else if (result.reason === 'unsupported-item-effect') {
-          const itemName = String(template && (template.TemplateName_en || template.TemplateName) || 'This item');
+          const itemName = String(template && (template.TemplateName_pt || template.TemplateName_en || template.TemplateName) || 'Este item');
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: `${itemName} needs a game feature that is not available on this local server. The item was not consumed.`,
+            encodeMsg: `${itemName} precisa de um recurso do jogo que não está disponível neste servidor. O item não foi consumido.`,
           }, packet.clientId);
         } else if (result.reason === 'navigation-currency-cap') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Navigation Coins are at their maximum. The box was not consumed.',
+            encodeMsg: 'As Moedas de Navegação estão no máximo. A caixa não foi consumida.',
           }, packet.clientId);
         } else if (result.reason === 'unsupported-bag-type') {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'Move this item into your main bag before using it. Items staged in the Blacksmith cannot be used directly.',
+            encodeMsg: 'Mova este item para a mochila principal antes de usá-lo. Itens guardados no Ferreiro não podem ser usados diretamente.',
           }, packet.clientId);
         }
         return;
@@ -59797,7 +59939,7 @@ function handleGamePacket(session, packet) {
         sendGamePacket(session, 4950, gameProto.carnival.GuardArenaInfoRes,
           guardArenaInfo(account, config), packet.clientId);
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `${Number(result.count) || 1} Guard Arena challenge attempt(s) added.`,
+          encodeMsg: `${Number(result.count) || 1} tentativa(s) de desafio da Arena da Guarda adicionada(s).`,
         }, packet.clientId);
         addEvent('guard-arena-order-used', {
           userId: Number(account.userId) || 0,
@@ -59810,7 +59952,7 @@ function handleGamePacket(session, packet) {
       if (result.resource === 'navigation-currency') {
         sendNavigationSnapshot(session, account, packet.clientId);
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `${Number(result.currencyAdded) || 0} Navigation Coins added.`,
+          encodeMsg: `${Number(result.currencyAdded) || 0} Moedas de Navegação adicionadas.`,
         }, packet.clientId);
       }
       if (result.resource === 'origin-relic-choice') {
@@ -59857,10 +59999,10 @@ function handleGamePacket(session, packet) {
         sendGuardMasteryInfo(session, account, packet.clientId);
         const guardTemplate = guardMasteryTemplates.find((entry) =>
           Number(entry.TemplateId) === Number(result.activatedGuardId || template.Property1));
-        const guardName = String(guardTemplate && guardTemplate.TemplateName_en || 'Guard');
+        const guardName = String(guardTemplate && (guardTemplate.TemplateName_pt || guardTemplate.TemplateName_en) || 'Guarda');
         const message = Number(result.activatedGuardId) > 0
-          ? `${guardName} activated.`
-          : `${Number(result.shardsGranted) || 0} ${guardName} Soul Shard(s) received.`;
+          ? `${guardName} ativado(a).`
+          : `${Number(result.shardsGranted) || 0} Fragmento(s) de Alma de ${guardName} recebido(s).`;
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
           encodeMsg: message,
         }, packet.clientId);
@@ -59885,13 +60027,13 @@ function handleGamePacket(session, packet) {
           sendGamePacket(recipientSession, 4156, gameProto.simple.FriendRelationList,
             friendRelationListPayload(recipient), 0);
           sendGamePacket(recipientSession, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: `${account.nickName} sent you a Rose. Friendship increased by ${Number(result.friendlinessAdded) || 0}.`,
+            encodeMsg: `${account.nickName} enviou uma Rosa para você. Amizade aumentada em ${Number(result.friendlinessAdded) || 0}.`,
           }, 0);
         }
         sendGamePacket(session, 4156, gameProto.simple.FriendRelationList,
           friendRelationListPayload(account), packet.clientId);
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `Sent ${Number(result.consumed) || 1} Rose(s) to ${recipient.nickName}. Friendship is now ${Number(result.friendshipTotal) || 0}.`,
+          encodeMsg: `Enviou ${Number(result.consumed) || 1} Rosa(s) para ${recipient.nickName}. A amizade agora é ${Number(result.friendshipTotal) || 0}.`,
         }, packet.clientId);
         addEvent('relationship-rose-sent', {
           fromUserId: account.userId, toUserId: recipient.userId,
@@ -59903,7 +60045,7 @@ function handleGamePacket(session, packet) {
         const attempts = multiplayerCampaignAttemptState(account.gameState || {});
         sendGamePacket(session, 4240, gameProto.player.MultiCampaignEnterCountMsg, attempts, packet.clientId);
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `The Empire Crusade added ${Number(result.attemptsAdded) || 0} Hall of Heroes reward attempt(s). You have ${attempts.campaignCount}/${attempts.campaignMaxcount} available today.`,
+          encodeMsg: `A Cruzada do Império adicionou ${Number(result.attemptsAdded) || 0} tentativa(s) de recompensa do Salão dos Heróis. Você tem ${attempts.campaignCount}/${attempts.campaignMaxcount} disponível(is) hoje.`,
         }, packet.clientId);
       }
       if (result.resource === 'ui-play-reward-attempt') {
@@ -59915,7 +60057,7 @@ function handleGamePacket(session, packet) {
           + Number(progress.dailySweepBonusCount || 0)
           - Number(progress.dailySweepCount || 0));
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `Sylph Campaign added ${Number(result.attemptsAdded) || 0} reward attempt(s). You have ${remaining} available today.`,
+          encodeMsg: `A Campanha dos Silfos adicionou ${Number(result.attemptsAdded) || 0} tentativa(s) de recompensa. Você tem ${remaining} disponível(is) hoje.`,
         }, packet.clientId);
         addEvent('uiplay-reward-attempt-added', {
           userId: Number(account.userId) || 0,
@@ -59930,9 +60072,9 @@ function handleGamePacket(session, packet) {
         sendCampaignRewardAttemptCount(session, account, result.campaignId, packet.clientId);
         const campaign = campaignTemplates.get(Number(result.campaignId));
         const campaignName = String(campaign
-          && (campaign.CampaignName_en || campaign.CampaignName) || 'campaign');
+          && (campaign.CampaignName_pt || campaign.CampaignName_en || campaign.CampaignName) || 'campanha');
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `${campaignName} added ${Number(result.attemptsAdded) || 0} reward attempt(s). You have ${attempts.campaignCount}/${attempts.campaignMaxcount} available today.`,
+          encodeMsg: `${campaignName} adicionou ${Number(result.attemptsAdded) || 0} tentativa(s) de recompensa. Você tem ${attempts.campaignCount}/${attempts.campaignMaxcount} disponível(is) hoje.`,
         }, packet.clientId);
         addEvent('campaign-reward-attempt-added', {
           userId: account.userId,
@@ -59947,7 +60089,7 @@ function handleGamePacket(session, packet) {
       }
       if (result.resource === 'rune-gem-energy') {
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `Moved ${Number(result.amountAdded) || 0} Jewel Energy from your bag into Realm storage.`,
+          encodeMsg: `Moveu ${Number(result.amountAdded) || 0} de Energia de Joia da sua mochila para o armazenamento do Reino.`,
         }, packet.clientId);
       }
       if (result.resource === 'sylph') {
@@ -59956,19 +60098,19 @@ function handleGamePacket(session, packet) {
         sendSylphDetail(session, account, result.sylphId, packet.clientId);
         const sylphTemplate = petTemplates.get(Number(result.templateId));
         const sylphName = String(sylphTemplate
-          && (sylphTemplate.TemplateName_en || sylphTemplate.TemplateName) || 'Sylph');
+          && (sylphTemplate.TemplateName_pt || sylphTemplate.TemplateName_en || sylphTemplate.TemplateName) || 'Silfo');
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `${sylphName} activated.`,
+          encodeMsg: `${sylphName} ativado(a).`,
         }, packet.clientId);
       }
       sendQuestUpdate(session, account, packet.clientId);
       if (result.resource === 'avatar-frame') {
         sendAvatarFrameList(session, account, packet.clientId, 0);
         const frameTemplate = itemTemplates.get(Number(result.frameId));
-        const frameName = String(frameTemplate && (frameTemplate.TemplateName_en || frameTemplate.TemplateName)
-          || 'Avatar Frame');
+        const frameName = String(frameTemplate && (frameTemplate.TemplateName_pt || frameTemplate.TemplateName_en || frameTemplate.TemplateName)
+          || 'Moldura de Avatar');
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `${frameName} unlocked. Open the avatar frame panel to equip it.`,
+          encodeMsg: `${frameName} desbloqueado(a). Abra o painel de molduras de avatar para equipá-lo.`,
         }, packet.clientId);
       }
       if (result.resource === 'avatar') {
@@ -59977,9 +60119,9 @@ function handleGamePacket(session, packet) {
           usingAvatar: Math.max(0, Math.floor(Number(account.gameState && account.gameState.usingAvatar) || 0)),
         }, packet.clientId);
         const avatar = avatarRows.find((row) => Number(row.Id) === Number(result.avatarId));
-        const avatarName = String(avatar && (avatar.TemplateName_en || avatar.TemplateName) || 'Avatar');
+        const avatarName = String(avatar && (avatar.TemplateName_pt || avatar.TemplateName_en || avatar.TemplateName) || 'Avatar');
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `${avatarName} unlocked. Open the avatar panel to select it.`,
+          encodeMsg: `${avatarName} desbloqueado(a). Abra o painel de avatar para selecioná-lo.`,
         }, packet.clientId);
       }
       if (result.resource === 'mount-avatar') {
@@ -59989,10 +60131,10 @@ function handleGamePacket(session, packet) {
           mountInfoPayload(account), packet.clientId);
         sendHeroInfo(session, account, packet.clientId);
         const mount = mountTemplates.find((entry) => Number(entry.TemplateId) === Number(result.mountTemplateId));
-        const mountName = String(mount && (mount.Name_en || mount.Name || mount.TemplateName_en)
+        const mountName = String(mount && (mount.Name_pt || mount.Name_en || mount.Name || mount.TemplateName_pt || mount.TemplateName_en)
           || `Mount ${Number(result.mountTemplateId)}`);
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `${mountName} mount unlocked.`,
+          encodeMsg: `${mountName} montaria desbloqueada.`,
         }, packet.clientId);
       }
       if (result.resource === 'appell') {
@@ -60000,10 +60142,10 @@ function handleGamePacket(session, packet) {
         sendGamePacket(session, 4484, gameProto.player.AppellsMsg,
           appellListPayload(account, appellTemplates), packet.clientId);
         const appell = appellTemplates.find((row) => Number(row.TemplateId) === Number(result.appellId));
-        const appellName = String(appell && (appell.Title_en || appell.Title) || 'title');
+        const appellName = String(appell && (appell.Title_pt || appell.Title_en || appell.Title) || 'título');
         const appellMessage = Number(result.durationDays) > 0
-          ? `${appellName} title ${result.durationExtended ? 'duration extended by' : 'activated for'} ${Number(result.durationDays)} days. Open the title panel to equip it.`
-          : `${appellName} title unlocked. Open the title panel to equip it.`;
+          ? `${appellName} título ${result.durationExtended ? 'com duração estendida em' : 'ativado por'} ${Number(result.durationDays)} dias. Abra o painel de títulos para equipá-lo.`
+          : `${appellName} título desbloqueado. Abra o painel de títulos para equipá-lo.`;
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
           encodeMsg: appellMessage,
         }, packet.clientId);
@@ -60015,28 +60157,32 @@ function handleGamePacket(session, packet) {
           && result.offerRewardPayload.additionalReward.id) || 0;
         const extra = offerRewardTemplateRows.find((row) => Number(row.TemplateId) === extraId);
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `Enhanced Bounty Scroll added an orange bounty offer${extra && extra.Title_en ? `: ${extra.Title_en}` : ''}.`,
+          encodeMsg: `O Pergaminho de Recompensa Aprimorado adicionou uma oferta de recompensa laranja${extra && (extra.Title_pt || extra.Title_en) ? `: ${extra.Title_pt || extra.Title_en}` : ''}.`,
         }, packet.clientId);
       }
       if (result.resource === 'item-buff' && result.itemBuff) {
         const amount = Number(result.itemBuff.grade) || 0;
         const duration = Math.max(0, Math.floor((Number(result.itemBuff.expiresAt) - Date.now()) / 60_000));
         const message = Number(result.itemBuff.propertyType) === 2138
-          ? `Intellect increased by ${amount} for ${duration} minutes.`
-          : `Dungeon EXP increased by ${amount}% for ${duration} minutes.`;
+          ? `Intelecto aumentado em ${amount} por ${duration} minutos.`
+          : `EXP de masmorra aumentado em ${amount}% por ${duration} minutos.`;
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, { encodeMsg: message }, packet.clientId);
       }
       if (Array.isArray(result.rewardItems) && result.rewardItems.length) {
         const rewards = result.rewardItems.map((reward) => {
           const rewardTemplate = itemTemplates.get(Number(reward.itemId));
           const rewardName = String(rewardTemplate
-            && (rewardTemplate.TemplateName_en || rewardTemplate.TemplateName)
+            && (rewardTemplate.TemplateName_pt || rewardTemplate.TemplateName_en || rewardTemplate.TemplateName)
             || `Item ${Number(reward.itemId) || 0}`);
           return `${rewardName} x${Number(reward.count) || 0}`;
         });
+        const openedMessage = `Abriu ${String(template && (template.TemplateName_pt || template.TemplateName_en || template.TemplateName) || 'item')}: ${rewards.join(', ')}`;
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-          encodeMsg: `Opened ${String(template && (template.TemplateName_en || template.TemplateName) || 'item')}: ${rewards.join(', ')}`,
+          encodeMsg: openedMessage,
         }, packet.clientId);
+        // The packet-111 message above only shows in the chat tab the
+        // player is looking at; log the same gain in the System tab too.
+        sendSystemGainMessage(session, account, openedMessage, packet.clientId);
       }
       if (result.goldAdded) sendCastleYieldUpdate(session, account, packet.clientId);
       if (result.gradeAfter > result.gradeBefore || result.resource === 'item-buff') {
@@ -60310,6 +60456,28 @@ function handleGamePacket(session, packet) {
         templateId,
         rewards: finishResult.rewards,
       });
+      {
+        const questRewardParts = [];
+        if (Number(finishResult.rewards.experience) > 0) {
+          questRewardParts.push(`+${Number(finishResult.rewards.experience).toLocaleString('pt-BR')} EXP`);
+        }
+        if (Number(finishResult.rewards.gold) > 0) {
+          questRewardParts.push(`+${Number(finishResult.rewards.gold).toLocaleString('pt-BR')} Ouro`);
+        }
+        if (Number(finishResult.rewards.crystals) > 0) {
+          questRewardParts.push(`+${Number(finishResult.rewards.crystals).toLocaleString('pt-BR')} Cristal`);
+        }
+        const questItems = formatGainRewardsText(
+          (finishResult.rewards.items || []).map((item) => ({
+            itemId: item.templateId, count: item.count,
+          })),
+        );
+        if (questItems) questRewardParts.push(questItems);
+        if (questRewardParts.length) {
+          sendSystemGainMessage(session, account,
+            `Missão concluída: ${questRewardParts.join(', ')}`, packet.clientId);
+        }
+      }
       if (campaignFinishedByReclaim) {
         addEvent('tutorial-reclaim-city-claimed', {
           userId: account.userId,
@@ -61698,7 +61866,7 @@ function handleGamePacket(session, packet) {
         fashionBookPayload(account, itemTemplates, skillTemplates), packet.clientId);
       if (!result.ok) {
         const reasonMessages = {
-          'fashion-appraisal-level-too-low': `Reach level ${result.requiredGrade} to identify fashion.`,
+          'fashion-appraisal-level-too-low': `Alcance o nível ${result.requiredGrade} to identify fashion.`,
           'fashion-appraisal-maxed': 'This fashion style is already fully identified.',
           'fashion-not-unlocked': 'Engulf this fashion piece before identifying it.',
           'insufficient-gold': 'You do not have enough Gold to identify this fashion.',
@@ -61804,7 +61972,7 @@ function handleGamePacket(session, packet) {
         });
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
           encodeMsg: result.reason === 'character-level-too-low'
-            ? `Reach level ${result.requiredGrade} to use this fashion item.`
+            ? `Alcance o nível ${result.requiredGrade} para usar this fashion item.`
             : 'That fashion item is not unlocked for this character.',
         }, packet.clientId);
         sendFashionAppearance(session, account, packet.clientId);
@@ -61895,8 +62063,8 @@ function handleGamePacket(session, packet) {
         });
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
           encodeMsg: result.reason === 'appell-not-owned'
-            ? 'That title is not unlocked on this character.'
-            : 'That title cannot be equipped by this character.',
+            ? 'Este título não está desbloqueado neste personagem.'
+            : 'Este título não pode ser equipado por este personagem.',
         }, packet.clientId);
         return;
       }
@@ -62409,7 +62577,7 @@ function handleGamePacket(session, packet) {
         encodeMsg: state === 1 && campaign
           ? `${campaign.CampaignName_en} opens at ${campaign.OpenTime} server time.`
           : state === 2 && campaign
-            ? `${campaign.CampaignName_en} has ended for today.`
+            ? `${campaign.CampaignName_pt || campaign.CampaignName_en} terminou por hoje.`
             : 'This World Boss battle could not be started on this realm.',
       }, packet.clientId);
       return;
@@ -62679,7 +62847,7 @@ function handleGamePacket(session, packet) {
           message: String(error && error.stack || error),
         });
         if (!session.socket.destroyed) sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg,
-          { encodeMsg: String(error && error.message || 'Mithril Mine could not be opened.') }, packet.clientId);
+          { encodeMsg: String(error && error.message || 'Não foi possível abrir a Mina de Mithril.') }, packet.clientId);
       });
       return;
     }
@@ -62694,7 +62862,7 @@ function handleGamePacket(session, packet) {
           message: String(error && error.stack || error),
         });
         if (!session.socket.destroyed) sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg,
-          { encodeMsg: String(error && error.message || 'Mithril Mine action failed.') }, packet.clientId);
+          { encodeMsg: String(error && error.message || 'A ação na Mina de Mithril falhou.') }, packet.clientId);
       });
       return;
     }
@@ -64145,7 +64313,7 @@ async function handleApi(req, res, url) {
         return sendJson(res, 400, { error: isMemoryCardEvent
           ? 'For a custom Memory Flips pool, add 10–12 item rewards; leave it empty to keep the release pool.'
           : allowReleaseRewardsOnly
-            ? 'Add up to 12 extra rewards, or leave the list empty to use the native release rewards only.'
+            ? 'Add up to 12 extra rewards, or leave the list empty para usar the native release rewards only.'
             : 'Add between 1 and 12 event rewards.' });
       }
       const supportedCurrencies = new Set(['gold', 'balens', 'boundBalens', 'vipExp']);
@@ -67061,7 +67229,7 @@ async function handleApi(req, res, url) {
           'unknown-fashion-template': 'That fashion style is not in the bundled item table.',
           'invalid-fashion-template': 'That equipped style is not a fashion item.',
           'fashion-not-unlocked': 'One of the equipped fashion styles is not unlocked on this character. Nothing was changed.',
-          'fashion-appraisal-level-too-low': `Reach level ${result.requiredGrade} to identify fashion.`,
+          'fashion-appraisal-level-too-low': `Alcance o nível ${result.requiredGrade} to identify fashion.`,
           'fashion-appraisal-data-unavailable': 'A grade-5 appraisal skill is missing from the bundled skill table.',
         })[result.reason] || 'The fashion change could not be applied.';
         return sendJson(res, 400, { error: message, reason: result.reason });

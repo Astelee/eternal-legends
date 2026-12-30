@@ -398,9 +398,9 @@ function createMithrilMineService({ db, realms, groups, configDir }) {
       WHERE group_id=? AND week_key=? AND room_id=? AND mine_id=?`)
       .run(JSON.stringify(nextLosses), now, groupId, weekKey, roomId, mineId);
     const ownerName = String(jsonObject(target.owner_json).nickName || 'A player');
-    record(groupId, weekKey, realmId, userId, now, `You plundered ${ownerName}'s Mithril Mine and took ${taken.map((item) => `${item.count} ${item.itemId === MITHRIL_ITEM_ID ? 'Mithril' : 'Adamantite'}`).join(', ')}.`);
+    record(groupId, weekKey, realmId, userId, now, `Você saqueou a Mina de Mithril de ${ownerName} e levou ${taken.map((item) => `${item.count} ${item.itemId === MITHRIL_ITEM_ID ? 'Mithril' : 'Adamantita'}`).join(', ')}.`);
     record(groupId, weekKey, target.owner_realm_id, Number(target.owner_user_id), now,
-      `Your Mithril Mine was plundered by a player from ${realmId}.`);
+      `Sua Mina de Mithril foi saqueada por um jogador de ${realmId}.`);
   }
 
   function tryOccupy(groupId, weekKey, dayKey, realmId, userId, roomId, mineId, member, now) {
@@ -430,9 +430,9 @@ function createMithrilMineService({ db, realms, groups, configDir }) {
       const defender = jsonObject(current.owner_json);
       if (Number(member.fightPower) < Number(defender.fightPower || 0)) {
         writeAttempt(groupId, dayKey, realmId, userId, 'occupy', 1, now);
-        record(groupId, weekKey, realmId, userId, now, `Your challenge for a Mithril Mine was repelled by ${defender.nickName || 'the owner'}.`);
+        record(groupId, weekKey, realmId, userId, now, `Seu desafio por uma Mina de Mithril foi repelido por ${defender.nickName || 'o dono'}.`);
         record(groupId, weekKey, current.owner_realm_id, Number(current.owner_user_id), now,
-          `Your Mithril Mine defended against an occupation challenge.`);
+          `Sua Mina de Mithril se defendeu de um desafio de ocupação.`);
         return { won: false };
       }
     }
@@ -448,7 +448,7 @@ function createMithrilMineService({ db, realms, groups, configDir }) {
       WHERE group_id=? AND week_key=? AND room_id=? AND mine_id=?`)
       .run(realmId, userId, JSON.stringify(member), now, endAt, now, groupId, weekKey, roomId, mineId);
     writeAttempt(groupId, dayKey, realmId, userId, 'occupy', 1, now);
-    record(groupId, weekKey, realmId, userId, now, `You occupied a level ${Number(occupiedMine && occupiedMine.quality) || 1} Mithril Mine.`);
+    record(groupId, weekKey, realmId, userId, now, `Você ocupou uma Mina de Mithril de nível ${Number(occupiedMine && occupiedMine.quality) || 1}.`);
     return { won: true };
   }
 

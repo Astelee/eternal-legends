@@ -676,6 +676,7 @@ test('native mount initialization and Worg Lair packets use valid local protocol
       const replies = packets.slice(beforeChestOpen);
       return replies.some((packet) => packet.code === 5033)
         && replies.some((packet) => packet.code === 126)
+        && replies.some((packet) => packet.code === 83)
         && replies.some((packet) => packet.code === 109)
         && replies.some((packet) => packet.code === 128
           && Number(gameProto.campaign.CampaignNodeUpdateMsg.decode(packet.body).nodeId) === chestNodeId)
@@ -701,7 +702,16 @@ test('native mount initialization and Worg Lair packets use valid local protocol
     assert.equal(rewardToast.scene, '', 'the toast is accepted in the current campaign scene');
     assert.equal(Number(rewardToast.mapId), 1021);
     assert.equal(rewardToast.body,
-      `Bronze Treasure Chest: +${Number(firstPrompt.itemCount).toLocaleString('en-US')} Gold`);
+      `Baú de Tesouro de Bronze: +${Number(firstPrompt.itemCount).toLocaleString('pt-BR')} Ouro`);
+
+    // The same gain is also logged in the System chat tab (code 83,
+    // channel 2) so it stays visible after the 1-second toast fades.
+    const gainChat = gameProto.chat.ChatChannelMsg.decode(
+      chestPackets.find((packet) => packet.code === 83).body,
+    );
+    assert.equal(Number(gainChat.channel), 2, 'the gain line goes to the System chat channel');
+    assert.equal(gainChat.name, 'System');
+    assert.equal(gainChat.encodeMsg, rewardToast.body);
 
     const chestClaimPackets = chestPackets;
     const chestNodeUpdate = gameProto.campaign.CampaignNodeUpdateMsg.decode(
@@ -1660,6 +1670,7 @@ test('native mount initialization and Worg Lair packets use valid local protocol
       const replies = packets.slice(beforeSilverChest);
       return replies.some((packet) => packet.code === 5033)
         && replies.some((packet) => packet.code === 126)
+        && replies.some((packet) => packet.code === 83)
         && replies.some((packet) => packet.code === 128
           && Number(gameProto.campaign.CampaignNodeUpdateMsg.decode(packet.body).nodeId)
             === INNER_TEMPLE_SILVER_CHEST_NODE_ID)
@@ -1680,16 +1691,22 @@ test('native mount initialization and Worg Lair packets use valid local protocol
     assert.equal(Number(silverPrompt.nodeId), INNER_TEMPLE_SILVER_CHEST_NODE_ID);
     assert.equal(Number(silverPrompt.type), 16);
     const silverReward = Number(silverPrompt.itemTempId) === -100
-      ? 'Gold'
+      ? 'Ouro'
       : loadReleaseTable('t_s_itemtemplate').find((row) => Number(row.TemplateId)
-        === Number(silverPrompt.itemTempId)).TemplateName_en;
+        === Number(silverPrompt.itemTempId)).TemplateName_pt;
     const silverToast = gameProto.campaign.CampaignNotifyMsg.decode(
       silverChestPackets.find((packet) => packet.code === 126).body,
     );
     assert.equal(Number(silverToast.id), 2);
     assert.equal(Number(silverToast.mapId), INNER_TEMPLE_MAP_ID);
     assert.equal(silverToast.body,
-      `Silver Treasure Chest: +${Number(silverPrompt.itemCount).toLocaleString('en-US')} ${silverReward}`);
+      `Baú de Tesouro de Prata: +${Number(silverPrompt.itemCount).toLocaleString('pt-BR')} ${silverReward}`);
+    const silverGainChat = gameProto.chat.ChatChannelMsg.decode(
+      silverChestPackets.find((packet) => packet.code === 83).body,
+    );
+    assert.equal(Number(silverGainChat.channel), 2, 'the silver chest gain goes to the System chat channel');
+    assert.equal(silverGainChat.name, 'System');
+    assert.equal(silverGainChat.encodeMsg, silverToast.body);
     const silverNodeUpdate = gameProto.campaign.CampaignNodeUpdateMsg.decode(
       silverChestPackets.find((packet) => packet.code === 128).body,
     );
@@ -1770,6 +1787,7 @@ test('native mount initialization and Worg Lair packets use valid local protocol
       const replies = packets.slice(beforeMysteryClaim);
       return replies.some((packet) => packet.code === 115)
         && replies.some((packet) => packet.code === 126)
+        && replies.some((packet) => packet.code === 83)
         && replies.some((packet) => packet.code === 128
           && Number(gameProto.campaign.CampaignNodeUpdateMsg.decode(packet.body).nodeId)
             === INNER_TEMPLE_MYSTERY_BOX_NODE_ID)
@@ -1792,14 +1810,20 @@ test('native mount initialization and Worg Lair packets use valid local protocol
     assert.ok(selectedLuckStone, 'one level 6 or 7 Luck Stone is granted from the weighted rows');
     const itemNames = new Map(loadReleaseTable('t_s_itemtemplate')
       .filter((row) => [2129001, selectedLuckStone].includes(Number(row.TemplateId)))
-      .map((row) => [Number(row.TemplateId), row.TemplateName_en]));
+      .map((row) => [Number(row.TemplateId), row.TemplateName_pt || row.TemplateName_en]));
     const mysteryToast = gameProto.campaign.CampaignNotifyMsg.decode(
       mysteryClaimPackets.find((packet) => packet.code === 126).body,
     );
     assert.equal(Number(mysteryToast.id), 2);
     assert.equal(Number(mysteryToast.mapId), INNER_TEMPLE_MAP_ID);
     assert.equal(mysteryToast.body,
-      `Mystery Box: +1 ${itemNames.get(2129001)}, +1 ${itemNames.get(selectedLuckStone)}`);
+      `Caixa Misteriosa: +1 ${itemNames.get(2129001)}, +1 ${itemNames.get(selectedLuckStone)}`);
+    const mysteryGainChat = gameProto.chat.ChatChannelMsg.decode(
+      mysteryClaimPackets.find((packet) => packet.code === 83).body,
+    );
+    assert.equal(Number(mysteryGainChat.channel), 2, 'the mystery box gain goes to the System chat channel');
+    assert.equal(mysteryGainChat.name, 'System');
+    assert.equal(mysteryGainChat.encodeMsg, mysteryToast.body);
     const mysteryNodeUpdate = gameProto.campaign.CampaignNodeUpdateMsg.decode(
       mysteryClaimPackets.find((packet) => packet.code === 128).body,
     );

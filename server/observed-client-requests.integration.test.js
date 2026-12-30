@@ -1855,11 +1855,15 @@ test('observed native client requests receive their release-protocol replies', {
         check: (message) => assert.equal(message.token, ''),
       },
       {
-        name: 'dragon crystal mining requires its shared coordinator',
+        name: 'dragon crystal mining opens the local Mithril Mine room',
         code: 9071, type: gameProto.dragoncrystal.DragonCrystalMineReq,
-        payload: { op: 0, mineId: 0, flag: 0 }, responseCode: 111,
-        responseType: gameProto.chat.ChatChannelMsg,
-        check: (message) => assert.match(message.encodeMsg, /shared mine group/i),
+        payload: { op: 0, mineId: 0, flag: 0 }, responseCode: 807,
+        responseType: gameProto.dragoncrystal.DragonCrystalRoomRes,
+        check: (message) => {
+          assert.equal(message.mineList.length, 60,
+            'the single-realm local room serves all 60 Mithril mines');
+          assert.equal(Number(message.roomId), 1);
+        },
       },
       {
         name: 'season shop state', code: 9078, type: gameProto.gamebox.SeasonShopReq,
@@ -4114,11 +4118,16 @@ test('observed native client requests receive their release-protocol replies', {
     ).get(accountId).game_state);
     mineEntryStateBeforeDb.close();
     const mineEntryId = send(8633, null, null);
-    await waitFor(() => received.some((packet) => packet.clientId === mineEntryId && packet.code === 111),
-      child, diagnostics, 'Mithril Mine entry unavailable-service notice');
-    assert.match(gameProto.chat.ChatChannelMsg.decode(
-      received.find((packet) => packet.clientId === mineEntryId && packet.code === 111).body,
-    ).encodeMsg, /not connected to its shared mine group/i);
+    await waitFor(() => received.some((packet) => packet.clientId === mineEntryId && packet.code === 807),
+      child, diagnostics, 'Mithril Mine entry room snapshot');
+    const mineEntryRoom = gameProto.dragoncrystal.DragonCrystalRoomRes.decode(
+      received.find((packet) => packet.clientId === mineEntryId && packet.code === 807).body,
+    );
+    assert.equal(mineEntryRoom.mineList.length, 60,
+      'entering the Mithril Mine serves the local room with all 60 mines');
+    assert.equal(Number(mineEntryRoom.roomId), 1);
+    assert.equal(received.some((packet) => packet.clientId === mineEntryId && packet.code === 111), false,
+      'entering the Mithril Mine must not send the unavailable-group notice');
     const mineEntryStateAfterDb = new DatabaseSync(databasePath, { readOnly: true });
     const mineEntryStateAfter = JSON.parse(mineEntryStateAfterDb.prepare(
       'SELECT game_state FROM accounts WHERE user_id = ?',
@@ -4128,7 +4137,7 @@ test('observed native client requests receive their release-protocol replies', {
     ).get();
     mineEntryStateAfterDb.close();
     assert.deepEqual(mineEntryStateAfter, mineEntryStateBefore,
-      'an unavailable shared mine group does not mutate local player state');
+      'entering the Mithril Mine room does not mutate local player state');
     assert.equal(mineEntryUnhandled, undefined, 'the request is explicitly routed');
 
     const selfChallengeBeforeDb = new DatabaseSync(databasePath, { readOnly: true });
