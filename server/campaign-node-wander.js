@@ -11,19 +11,29 @@
 // (s.move(posX, posY)). The server never sent one, so every monster stood
 // frozen at its FixX/FixY.
 //
-// Wander targets advance along the mob's route in data order, one stop
-// per 10 s slot (slot % stops): the PatrolPos points in the order the
-// data lists them, or the ring offsets clockwise for mobs with no patrol
-// data. The index depends only on the slot, so every player in a shared
-// multiplayer run still sees the same positions without any shared
-// server state — but the mob now strolls its route instead of jumping
-// between random far points. That matters since 2026-12-30: the client
-// applies a 4253 refresh by WALKING the node along a path (see
-// campaign-node-walk-client-patch.js), and a random target every slot
-// would march the mob back and forth across the whole route instead of
-// letting it patrol. A target equal to the mob's current cell is skipped
-// (the next stop is picked), and a mob with a single stop still walks
-// back to its spawn so it never freezes on that one cell.
+// Wander targets advance along the mob's route in data order, in steps
+// of at most 3 cells (Chebyshev) per 10 s slot, toward one stop at a
+// time: the PatrolPos points in the order the data lists them (a single
+// point oscillates point <-> spawn), or the ring offsets clockwise for
+// mobs with no patrol data. The destination is kept per node per session
+// (localCampaignWanderCurrent, {x, y, destX, destY}), so every step
+// continues toward the same stop until it is reached.
+//
+// Steps, not jumps, since 2026-12-30: the 6dec158 client patch made the
+// client WALK the mob to each 4253 target (findPath + pathInfo) instead
+// of snapping it, but the server kept assuming the mob STOOD on the last
+// target sent — campaignNodeArrivalDistance measured the player against
+// the spawn and the last target. The Forest routes have legs of 15–20
+// cells (300–400 units); mid-leg, a player standing on the visual mob
+// was 165–204 units from both leg ends — outside the 160-unit combat
+// radius — so no fight opened, and the mob's client-side AI never
+// acquired the player either ("the small ones don't chase me"). With
+// 3-cell steps the last-sent target is never more than one step (~85
+// units worst case, diagonal) from the visual mob, so arrival works
+// mid-route. The premise is that a mob covers 3 cells inside a 10 s
+// tick (0.3 cells/s — far below any plausible NPC speed).
+// A target equal to the mob's current cell is skipped (the next stop is
+// picked), so a step is never (0, 0).
 // from the data — the mob's real patrol route, which the original walks in
 // full (up to 26 cells from the spawn in the shipped data: e.g. the
 // Elemental Forest mobs patrol 12–17 cells out, node 225103 patrols 26) —
@@ -47,6 +57,11 @@
 
 const WANDER_SLOT_MS = 10_000;
 const CAMPAIGN_NODE_CELL_SIZE = 20;
+// One wander step per 10 s tick, in cells per axis (Chebyshev): a mob
+// never jumps more than this between two consecutive 4253 targets, so
+// the last-sent target stays within combat reach of the visual mob
+// (see the header comment — the 6dec158 root cause).
+const WANDER_STEP_CELLS = 3;
 
 function hasReleaseCampaignComposition(value) {
   return String(value || '').split('|').some((group) => {
@@ -109,34 +124,84 @@ function wanderCandidates(row) {
   return { spawn, candidates: ring };
 }
 
-// The wander target for one node at one moment: the next stop on its
-// route for this slot. Returns null when the node cannot wander (not a
-// small mob, or no candidate differs from where it already is).
+// The route stops for one node, in data order: the patrol points
+// (spawn excluded), or the ring offsets when the data has no usable
+// patrol points. A single patrol point oscillates point <-> spawn, so
+// the mob still visibly moves instead of freezing on that one cell.
+function wanderStops(row) {
+  const { spawn, candidates } = wanderCandidates(row);
+  if (candidates.length === 1) return { spawn, stops: [candidates[0], spawn] };
+  return { spawn, stops: candidates };
+}
+
+function sameCell(left, right) {
+  return Boolean(left && right)
+    && Number(left.x) === Number(right.x) && Number(left.y) === Number(right.y);
+}
+
+function isRouteStop(stops, cell) {
+  return (Array.isArray(stops) ? stops : []).some((stop) => sameCell(stop, cell));
+}
+
+function clampStep(delta) {
+  return Math.max(-WANDER_STEP_CELLS, Math.min(WANDER_STEP_CELLS, delta));
+}
+
+// The wander target for one node at one moment: one step (at most 3
+// cells per axis) from where the mob stands toward the next stop on its
+// route. Returns null when the node cannot wander (not a small mob, or
+// no stop differs from where it already stands). `current` is the last
+// target sent to this session ({x, y, destX, destY}); legacy {x, y}
+// records without a destination still work — the next stop is picked
+// from the cell the mob stands on.
 function wanderTargetForNode(row, nowMs = Date.now(), current = null) {
   if (!isWanderableCampaignNode(row)) return null;
-  const { spawn, candidates } = wanderCandidates(row);
-  if (!candidates.length) return null;
+  const { spawn, stops } = wanderStops(row);
+  if (!stops.length) return null;
   const slot = Math.floor((Number(nowMs) || 0) / WANDER_SLOT_MS);
-  const start = ((slot % candidates.length) + candidates.length) % candidates.length;
-  for (let step = 0; step < candidates.length; step += 1) {
-    const point = candidates[(start + step) % candidates.length];
-    if (!current || point.x !== Number(current.x) || point.y !== Number(current.y)) {
-      return { x: point.x, y: point.y, spawn };
+  const from = current && Number.isFinite(Number(current.x)) && Number.isFinite(Number(current.y))
+    ? { x: Math.floor(Number(current.x)), y: Math.floor(Number(current.y)) }
+    : { ...spawn };
+  // Destination: keep the stored one while the mob has not reached it
+  // yet. Otherwise the next stop after the cell the mob stands on — or,
+  // for a fresh session (or a cell that is not a stop, e.g. the spawn),
+  // the slot's stop, so the first target is still deterministic per
+  // slot for every session in a shared run.
+  let dest = null;
+  if (current && Number.isFinite(Number(current.destX))
+    && Number.isFinite(Number(current.destY))) {
+    const stored = { x: Math.floor(Number(current.destX)), y: Math.floor(Number(current.destY)) };
+    if (isRouteStop(stops, stored) && !sameCell(from, stored)) dest = stored;
+  }
+  if (!dest) {
+    const atIndex = stops.findIndex((stop) => sameCell(stop, from));
+    if (atIndex >= 0) {
+      dest = stops[(atIndex + 1) % stops.length];
+    } else {
+      dest = stops[((slot % stops.length) + stops.length) % stops.length];
     }
   }
-  // Every candidate is where the mob already stands (a single patrol
-  // point): walk back to the spawn so it still visibly moves instead of
-  // freezing on that one cell.
-  if (current && (Number(current.x) !== spawn.x || Number(current.y) !== spawn.y)) {
-    return { x: spawn.x, y: spawn.y, spawn };
+  // Walk at most WANDER_STEP_CELLS per axis toward the destination. A
+  // step is never (0, 0): if the destination is the cell the mob already
+  // stands on (duplicate stops in the data), move on to the next stop.
+  for (let attempt = 0; attempt < stops.length; attempt += 1) {
+    const step = { x: clampStep(dest.x - from.x), y: clampStep(dest.y - from.y) };
+    if (step.x !== 0 || step.y !== 0) {
+      return { x: from.x + step.x, y: from.y + step.y, destX: dest.x, destY: dest.y, spawn };
+    }
+    const destIndex = stops.findIndex((stop) => sameCell(stop, dest));
+    dest = stops[(destIndex + 1) % stops.length];
   }
   return null;
 }
 
 // Position-refresh entries (packet 4253) for every wanderable, uncleared
 // node on the map. `currentByNodeId` is an optional Map of nodeId ->
-// {x, y} last sent, so a node is never "moved" onto the cell it already
-// stands on. Bosses, cleared nodes and non-mob nodes never appear here.
+// {x, y, destX, destY} last sent, so a step always continues toward the
+// same destination instead of re-picking it. Bosses, cleared nodes and
+// non-mob nodes never appear here. Entries carry destX/destY for the
+// session record (recordWanderEntriesSent); the ticker strips them
+// before sending on the wire (see tickCampaignNodeWander).
 function wanderRefreshEntries(nodes, clearedNodeIds = [], nowMs = Date.now(), currentByNodeId = null) {
   const cleared = new Set((Array.isArray(clearedNodeIds) ? clearedNodeIds : []).map(Number));
   const entries = [];
@@ -150,6 +215,8 @@ function wanderRefreshEntries(nodes, clearedNodeIds = [], nowMs = Date.now(), cu
       nodeId: Number(row.Id) || 0,
       posX: target.x,
       posY: target.y,
+      destX: target.destX,
+      destY: target.destY,
       state: Number(row.NodeState) || 1,
     });
   }
@@ -163,8 +230,9 @@ function wanderRefreshEntries(nodes, clearedNodeIds = [], nowMs = Date.now(), cu
 // tables. Wandering pauses while a battle is active (the refresh must not
 // clobber the FIGHTING marker the client sets on battle start) and never
 // runs for a destroyed socket. The last sent positions live on the
-// session (localCampaignWanderCurrent, a Map nodeId -> {x, y}) so a mob
-// with a single patrol point still oscillates instead of freezing.
+// session (localCampaignWanderCurrent, a Map nodeId -> {x, y, destX,
+// destY}) so a step always continues toward the same destination, and
+// a mob with a single patrol point still oscillates instead of freezing.
 function wanderEntriesForSession(session, account, resolvers, nowMs = Date.now()) {
   if (!session || !account || (session.socket && session.socket.destroyed)) return [];
   const battle = session.localTutorialBattle;
@@ -190,7 +258,12 @@ function recordWanderEntriesSent(session, entries) {
     session.localCampaignWanderCurrent = new Map();
   }
   for (const entry of entries) {
-    session.localCampaignWanderCurrent.set(Number(entry.nodeId), { x: Number(entry.posX), y: Number(entry.posY) });
+    session.localCampaignWanderCurrent.set(Number(entry.nodeId), {
+      x: Number(entry.posX),
+      y: Number(entry.posY),
+      destX: Number(entry.destX),
+      destY: Number(entry.destY),
+    });
   }
 }
 
@@ -237,6 +310,7 @@ function campaignNodeArrivalDistance(session, node, position) {
 
 module.exports = {
   WANDER_SLOT_MS,
+  WANDER_STEP_CELLS,
   CAMPAIGN_NODE_CELL_SIZE,
   isWanderableCampaignNode,
   parsePatrolPoints,

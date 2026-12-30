@@ -10,7 +10,6 @@ const {
   isReleaseCampaignCombatNode,
   isHallOfHeroesBossNode,
   hallOfHeroesCombatNodeOrder,
-  hallOfHeroesBlockingNodeIds,
   releaseCampaignRoute,
   releaseCampaignEntryNode,
   releaseCampaignExitPortal,
@@ -572,7 +571,7 @@ test('campaign maps with missing route links target every visible encounter befo
   assert.equal(readRun(gameState, 9000).completed, true);
 });
 
-test('Elemental Forest Cylon boss (MasterType 66) fights after the small mobs on its road clear (Diego Forest report 2026-12-30, problem 1)', () => {
+test('Elemental Forest Cylon boss (MasterType 66) is directly fightable, and the run finishes on the last encounter (Diego Forest decision 2026-12-30)', () => {
   const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
   const load = (table) => {
     const file = fs.readdirSync(configDir)
@@ -600,59 +599,48 @@ test('Elemental Forest Cylon boss (MasterType 66) fights after the small mobs on
   assert.equal(started.ok, true, 'the Forest run starts');
   let gameState = { releaseCampaignRuns: { 9013: started.state } };
 
-  assert.equal(canFightReleaseCampaignNode(gameState, 9013, cylon, allNodes), false,
-    'the Cylon waits for the encounters on its road');
-  assert.equal(canFightReleaseCampaignNode(gameState, 9013, finalBoss, allNodes), false,
-    'the Chaotic Gate waits for the Cylon');
-
-  // The two Water Elementals south of the Cylon are on its road; the two
-  // Wind Elementals past it are not — the Cylon must not wait for mobs
-  // the player can only reach by walking past the Cylon itself.
-  const southernMobs = [227102, 227103].map((nodeId) =>
-    allNodes.find((node) => Number(node.Id) === nodeId));
-  const northernMobs = [227105, 227106].map((nodeId) =>
-    allNodes.find((node) => Number(node.Id) === nodeId));
-  for (const mob of southernMobs) {
-    const cleared = completeReleaseCampaignNode(gameState, 9013, mob, allNodes,
-      { terminalMasterTypes: [41, 42, 66] });
-    assert.equal(cleared.ok, true, `southern mob ${mob.Id} clears`);
-    gameState = cleared.gameState;
-  }
+  // No road-order gate any more (Diego's decision, 2026-12-30): every
+  // visible, uncleared Hall combat encounter is directly fightable from
+  // the start of the run — the Cylon, the Chaotic Gate and the small
+  // mobs alike. Nobody has to clear the road to reach the last one.
   assert.equal(canFightReleaseCampaignNode(gameState, 9013, cylon, allNodes), true,
-    'the Cylon is fightable once the two southern mobs are cleared');
-  for (const mob of northernMobs) {
-    assert.equal(canFightReleaseCampaignNode(gameState, 9013, mob, allNodes), false,
-      `northern mob ${mob.Id} still waits for the Cylon`);
+    'the Cylon is fightable without clearing any mob first');
+  assert.equal(canFightReleaseCampaignNode(gameState, 9013, finalBoss, allNodes), true,
+    'the Chaotic Gate is fightable without clearing any mob first');
+  for (const mobId of [227102, 227103, 227105, 227106]) {
+    const mob = allNodes.find((node) => Number(node.Id) === mobId);
+    assert.equal(canFightReleaseCampaignNode(gameState, 9013, mob, allNodes), true,
+      `mob ${mobId} is fightable from the start too`);
   }
 
-  const order = [];
-  for (let step = 0; step < 10; step += 1) {
-    const targetId = nextReleaseCampaignTarget(gameState, 9013, allNodes);
-    if (!targetId) break;
-    const targetNode = allNodes.find((node) => Number(node.Id) === Number(targetId));
-    assert.ok(targetNode, `Hall target ${targetId} resolves`);
-    assert.equal(canFightReleaseCampaignNode(gameState, 9013, targetNode, allNodes), true,
-      `Hall target ${targetId} is fightable`);
-    order.push(Number(targetId));
-    const cleared = completeReleaseCampaignNode(gameState, 9013, targetNode, allNodes,
-      { terminalMasterTypes: [41, 42, 66] });
-    assert.equal(cleared.ok, true, `Hall target ${targetId} clears`);
-    gameState = cleared.gameState;
-  }
-  assert.deepEqual(order, [227104, 227105, 227106, 227107],
-    'the remaining flow: the Cylon, then the northern mobs, then the Chaotic Gate');
-  assert.equal(nextReleaseCampaignTarget(gameState, 9013, allNodes), null,
-    'the Hall encounter sequence finishes');
+  // The next-target HINT still suggests the road order (nearest first).
+  assert.equal(nextReleaseCampaignTarget(gameState, 9013, allNodes), 227102,
+    'the hint still points at the nearest encounter on the road');
+
+  // Skipping straight to the last encounter and clearing it finishes
+  // the run — and only the cleared node pays anything: clearedNodeIds
+  // holds just the Gate, so the XP total (summed from cleared nodes
+  // downstream) and the battle drops cover only it. The skipped mobs
+  // pay no XP and no items.
+  const finished = completeReleaseCampaignNode(gameState, 9013, finalBoss, allNodes,
+    { terminalMasterTypes: [41, 42, 66] });
+  assert.equal(finished.ok, true, 'the Chaotic Gate clears');
+  assert.equal(finished.campaignComplete, true,
+    'clearing the last encounter finishes the run without the mobs');
+  assert.deepEqual(readRun(finished.gameState, 9013).activeRun.clearedNodeIds, [227107],
+    'only the Gate was cleared — the skipped mobs pay nothing');
+  assert.equal(readRun(finished.gameState, 9013).completed, true);
 });
 
-test('Hall of Heroes route order never gates a node on a farther encounter (Diego Forest report 2026-12-30, problem 2)', () => {
-  // The class-staged rule gated every mini-boss on all small mobs and
-  // every final boss on all mini-bosses, even when those mobs lay BEYOND
-  // the boss on the map — the player had to walk past an unfightable boss
-  // to reach them, and the client's engagement zone cancels the hero's
-  // path on every step near it, so the hero looked stuck. Walking the
-  // route order (nearest the entry first) on every Hall map must make
-  // each encounter fightable in turn, with nothing before it uncleared.
+test('Hall of Heroes route order never gates a node: every encounter is directly fightable (Diego Forest decision 2026-12-30)', () => {
+  // The road order used to gate fights: a boss waited for every nearer
+  // encounter, even mobs beyond it on the map that the player could only
+  // reach by walking past the boss itself. That gate is gone — any
+  // visible, uncleared Hall combat encounter is directly fightable from
+  // the start of the run. The order survives only as the next-target
+  // hint (nearest uncleared encounter first) and as the definition of
+  // "the last encounter": clearing it finishes the map's route even
+  // with earlier encounters skipped.
   const campaigns = releaseConfigTable('t_s_campaign');
   const maps = releaseConfigTable('t_s_map');
   const allNodes = releaseConfigTable('t_s_campaigndata');
@@ -673,13 +661,17 @@ test('Hall of Heroes route order never gates a node on a farther encounter (Dieg
       });
       assert.equal(started.ok, true, `Hall ${campaignId}/${mapId} run starts`);
       let gameState = { releaseCampaignRuns: { [campaignId]: started.state } };
+      // Every encounter is fightable before anything is cleared...
+      for (const node of order) {
+        assert.equal(canFightReleaseCampaignNode(gameState, campaignId, node, allNodes), true,
+          `Hall ${campaignId}/${mapId} node ${node.Id} is fightable from the start`);
+      }
+      // ...the hint still suggests them in road order...
+      assert.equal(nextReleaseCampaignTarget(gameState, campaignId, allNodes), Number(order[0].Id),
+        `Hall ${campaignId}/${mapId} next target hints the nearest encounter`);
+      // ...walking the road in order still finishes the run...
       const walked = [];
       for (const node of order) {
-        const blocking = hallOfHeroesBlockingNodeIds(
-          readRun(gameState, campaignId).activeRun, allNodes, mapId, node,
-        );
-        assert.deepEqual(blocking, [],
-          `Hall ${campaignId}/${mapId} node ${node.Id} has no nearer uncleared encounter`);
         assert.equal(canFightReleaseCampaignNode(gameState, campaignId, node, allNodes), true,
           `Hall ${campaignId}/${mapId} node ${node.Id} is fightable in route order`);
         assert.equal(nextReleaseCampaignTarget(gameState, campaignId, allNodes), Number(node.Id),
@@ -692,6 +684,21 @@ test('Hall of Heroes route order never gates a node on a farther encounter (Dieg
       }
       assert.deepEqual(walked, order.map((node) => Number(node.Id)),
         `Hall ${campaignId}/${mapId} walks its route order`);
+      assert.equal(nextReleaseCampaignTarget(gameState, campaignId, allNodes), null,
+        `Hall ${campaignId}/${mapId} encounter sequence finishes`);
+      // ...and skipping straight to the last encounter on a fresh run
+      // finishes it too, clearing only that node.
+      const skipped = { releaseCampaignRuns: { [campaignId]: started.state } };
+      const lastNode = order[order.length - 1];
+      const finished = completeReleaseCampaignNode(skipped, campaignId, lastNode, allNodes,
+        { terminalMasterTypes: [41, 42, 66] });
+      assert.equal(finished.ok, true,
+        `Hall ${campaignId}/${mapId} last node ${lastNode.Id} clears on a fresh run`);
+      assert.equal(finished.campaignComplete, true,
+        `Hall ${campaignId}/${mapId} clearing only the last encounter finishes the run`);
+      assert.deepEqual(readRun(finished.gameState, campaignId).activeRun.clearedNodeIds,
+        [Number(lastNode.Id)],
+        `Hall ${campaignId}/${mapId} skipping to the last encounter clears only it`);
     }
   }
 });

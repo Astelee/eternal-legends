@@ -40,38 +40,53 @@ test('campaign node wander: only the weaker monsters wander, bosses stand still'
 test('campaign node wander: targets advance along the patrol route in data order', () => {
   // The client now WALKS the mob to each refresh target along a path
   // (see campaign-node-walk-client-patch.js), so the targets must
-  // progress along the route instead of jumping between random far
-  // points every slot — random targets would march the mob back and
-  // forth across the whole route. The slot alone decides the stop
-  // (slot % stops), so every player in a shared run still sees the
-  // same positions without any shared server state.
+  // progress along the route in small steps instead of jumping between
+  // far points every slot — a jump would march the mob back and forth
+  // across the whole route, and mid-leg the player standing on the
+  // visual mob was outside the 160-unit combat radius of both leg ends
+  // (the 6dec158 root cause). The destination is kept per session
+  // (current.destX/destY) and chained the way the ticker does.
   const nodes = forestNodes();
   const dacia = nodes.find((row) => Number(row.Id) === 227102);
   // Candidates in data order: (61, 194), (73, 203) — the spawn (60, 206)
-  // is filtered out. Consecutive slots walk them in that order.
+  // is filtered out. The mob walks to each stop in that order, at most
+  // 3 cells per tick.
   const base = 1_700_000_000_000;
-  const order = [];
-  for (let step = 0; step < 6; step += 1) {
-    const target = wanderTargetForNode(dacia, base + step * WANDER_SLOT_MS);
-    order.push(`${target.x},${target.y}`);
+  const visited = [];
+  let current = null;
+  for (let step = 0; step < 30; step += 1) {
+    const target = wanderTargetForNode(dacia, base + step * WANDER_SLOT_MS, current);
+    assert.ok(target, `tick ${step} moves the mob`);
+    if (current) {
+      const chebyshev = Math.max(Math.abs(target.x - current.x), Math.abs(target.y - current.y));
+      assert.ok(chebyshev >= 1 && chebyshev <= 3,
+        `tick ${step} steps 1-3 cells, never jumps (got ${chebyshev})`);
+    }
+    if (target.x === target.destX && target.y === target.destY) {
+      visited.push(`${target.x},${target.y}`);
+    }
+    current = { x: target.x, y: target.y, destX: target.destX, destY: target.destY };
   }
-  assert.deepEqual(order,
-    ['61,194', '73,203', '61,194', '73,203', '61,194', '73,203'],
+  assert.deepEqual(visited.slice(0, 3), ['61,194', '73,203', '61,194'],
     'the mob strolls its route stop by stop, in data order');
   assert.deepEqual(
-    wanderTargetForNode(dacia, base + 2 * WANDER_SLOT_MS),
-    wanderTargetForNode(dacia, base + 2 * WANDER_SLOT_MS),
-    'the same slot still yields the same target for every session');
+    wanderTargetForNode(dacia, base + 2 * WANDER_SLOT_MS, { x: 61, y: 200, destX: 61, destY: 194 }),
+    wanderTargetForNode(dacia, base + 2 * WANDER_SLOT_MS, { x: 61, y: 200, destX: 61, destY: 194 }),
+    'the same slot and last-sent position still yield the same target for every session');
 
-  // The ring fallback cycles around the spawn in its fixed order too.
+  // The ring fallback is walked all the way around in its fixed order too.
   const bear = {
     Id: 1000103, CampaignId: 10001, MasterType: 42, SonType: 2101, NodeState: 1,
     Heros: 0, Soldiers: '2001,5', FixX: 911, FixY: 1170, PatrolPos: '',
   };
   const ring = [];
-  for (let step = 0; step < 8; step += 1) {
-    const target = wanderTargetForNode(bear, base + step * WANDER_SLOT_MS);
-    ring.push(`${target.x},${target.y}`);
+  let ringCurrent = null;
+  for (let step = 0; step < 24; step += 1) {
+    const target = wanderTargetForNode(bear, base + step * WANDER_SLOT_MS, ringCurrent);
+    if (target.x === target.destX && target.y === target.destY) {
+      ring.push(`${target.x},${target.y}`);
+    }
+    ringCurrent = { x: target.x, y: target.y, destX: target.destX, destY: target.destY };
   }
   assert.equal(new Set(ring).size, 8, 'the ring is walked all the way around, not re-rolled');
 });
@@ -85,12 +100,16 @@ test('campaign node wander: patrol points are the mob\'s real route, however far
   // first version of the wander clamped every target to a 5-cell box, so
   // this point — and the whole data route — was never used: 289 of the 463
   // wanderable mobs had their patrol points entirely outside the box. The
-  // route is walked in full now; the arrival check measures against the
-  // mob's current position, so the fight still triggers out there.
+  // route is walked in full now, in steps of at most 3 cells per tick
+  // (chained through current, as the ticker does); the arrival check
+  // measures against the mob's current position, so the fight still
+  // triggers out there.
   const seen = new Set();
+  let current = null;
   for (let step = 0; step < 24; step += 1) {
-    const target = wanderTargetForNode(dacia, 1_700_000_000_000 + step * WANDER_SLOT_MS);
+    const target = wanderTargetForNode(dacia, 1_700_000_000_000 + step * WANDER_SLOT_MS, current);
     seen.add(`${target.x},${target.y}`);
+    current = { x: target.x, y: target.y, destX: target.destX, destY: target.destY };
   }
   assert.ok(seen.has('73,203'), 'the far patrol point is walked, not discarded');
   assert.ok(seen.has('61,194'), 'the middle patrol point is walked too');
@@ -104,15 +123,18 @@ test('campaign node wander: the mobs near the final Boss walk their routes too',
   // the map, right up to the final Boss, and they all have to walk — the
   // wander is per node, not just near the map entry.
   const nearBoss = nodes.find((row) => Number(row.Id) === 227105);
-  // Thread the last-sent position through the slots, as the ticker does:
-  // a mob with a single patrol point oscillates between the point and
-  // its spawn instead of freezing on the point.
+  // Thread the last-sent position AND its destination through the slots,
+  // as the ticker does: a mob with a single patrol point oscillates
+  // between the point and its spawn instead of freezing on the point.
+  // (A legacy {x, y}-only record carries no destination, so the mob
+  // cannot know which stop it was walking to — the ticker always records
+  // destX/destY, so the chained record below is the real shape.)
   const seen = new Set();
   let current = null;
   for (let step = 0; step < 12; step += 1) {
     const target = wanderTargetForNode(nearBoss, 1_700_000_000_000 + step * WANDER_SLOT_MS, current);
     seen.add(`${target.x},${target.y}`);
-    current = { x: target.x, y: target.y };
+    current = { x: target.x, y: target.y, destX: target.destX, destY: target.destY };
   }
   assert.ok(seen.has('84,102'), 'the mob near the final Boss walks to its far patrol point');
   assert.ok(seen.size > 1, 'it actually moves between stops instead of standing still');
@@ -124,7 +146,7 @@ test('campaign node wander: the mobs near the final Boss walk their routes too',
   for (let step = 0; step < 12; step += 1) {
     const target = wanderTargetForNode(other, 1_700_000_000_000 + step * WANDER_SLOT_MS, otherCurrent);
     otherSeen.add(`${target.x},${target.y}`);
-    otherCurrent = { x: target.x, y: target.y };
+    otherCurrent = { x: target.x, y: target.y, destX: target.destX, destY: target.destY };
   }
   assert.ok(otherSeen.has('52,72'), 'the second near-boss mob walks its far patrol point too');
 });
@@ -142,12 +164,29 @@ test('campaign node wander: far patrol routes in other campaigns are walked too'
   };
   assert.equal(isWanderableCampaignNode(far26), true);
   assert.equal(isWanderableCampaignNode(far14), true);
+  // Chain the last-sent position and its destination, as the ticker does:
+  // the legs are 26 and 14 cells, so the stops are reached in steps of
+  // at most 3 cells per tick, not in one jump.
   const seen26 = new Set();
   const seen14 = new Set();
-  for (let step = 0; step < 12; step += 1) {
+  let current26 = null;
+  let current14 = null;
+  for (let step = 0; step < 30; step += 1) {
     const now = 1_700_000_000_000 + step * WANDER_SLOT_MS;
-    seen26.add(`${wanderTargetForNode(far26, now).x},${wanderTargetForNode(far26, now).y}`);
-    seen14.add(`${wanderTargetForNode(far14, now).x},${wanderTargetForNode(far14, now).y}`);
+    const target26 = wanderTargetForNode(far26, now, current26);
+    if (current26) {
+      assert.ok(Math.max(Math.abs(target26.x - current26.x), Math.abs(target26.y - current26.y)) <= 3,
+        `the 26-cell leg is walked in steps of at most 3 cells (tick ${step})`);
+    }
+    seen26.add(`${target26.x},${target26.y}`);
+    current26 = { x: target26.x, y: target26.y, destX: target26.destX, destY: target26.destY };
+    const target14 = wanderTargetForNode(far14, now, current14);
+    if (current14) {
+      assert.ok(Math.max(Math.abs(target14.x - current14.x), Math.abs(target14.y - current14.y)) <= 3,
+        `the 14-cell leg is walked in steps of at most 3 cells (tick ${step})`);
+    }
+    seen14.add(`${target14.x},${target14.y}`);
+    current14 = { x: target14.x, y: target14.y, destX: target14.destX, destY: target14.destY };
   }
   assert.ok(seen26.has('76,40'), 'the 26-cell patrol point is walked');
   assert.ok(seen14.has('35,77'), 'the 14-cell patrol point is walked');
@@ -293,6 +332,63 @@ test('campaign node wander: arrival is measured against the mob\'s current posit
   assert.equal(campaignNodeArrivalDistance(session, null, { x: 0, y: 0 }), Infinity);
   assert.equal(campaignNodeArrivalDistance(session, nearBoss, null), Infinity);
   assert.equal(campaignNodeArrivalDistance(session, nearBoss, { x: NaN, y: 0 }), Infinity);
+});
+
+test('campaign node wander: a mob mid-route is still fightable', () => {
+  // Regression for the 6dec158 client walk: the client WALKS the mob to
+  // each 4253 target, but the server kept assuming the mob STOOD on the
+  // last target sent — campaignNodeArrivalDistance measured the player
+  // against the spawn and the last target. The Forest legs are 15–20
+  // cells (300–400 units); mid-leg, a player standing on the visual mob
+  // was 165–204 units from both leg ends — outside the 160-unit combat
+  // radius — so no fight opened (227103 mid-leg: 204; 227105: 172). With
+  // steps of at most 3 cells per tick, the last-sent target is never
+  // more than one step (~85 units worst case, diagonal) from the visual
+  // mob, so the player standing on the previous target is always within
+  // the radius of the mob's current position. On the old code this test
+  // fails: one tick jumps 227103 by 405 units (spawn (44,177) to the
+  // patrol point (55,160)).
+  const nodes = forestNodes();
+  for (const nodeId of [227103, 227105]) {
+    const node = nodes.find((row) => Number(row.Id) === nodeId);
+    const session = { socket: {}, localCampaignWanderCurrent: new Map() };
+    let previous = null;
+    let current = null;
+    const visited = new Set();
+    for (let step = 0; step < 40; step += 1) {
+      const now = 1_700_000_000_000 + step * WANDER_SLOT_MS;
+      const target = wanderTargetForNode(node, now, current);
+      assert.ok(target, `tick ${step} moves node ${nodeId}`);
+      if (current) {
+        const chebyshev = Math.max(Math.abs(target.x - current.x), Math.abs(target.y - current.y));
+        assert.ok(chebyshev >= 1 && chebyshev <= 3,
+          `node ${nodeId} tick ${step} steps 1-3 cells (got ${chebyshev})`);
+      }
+      // Record the sent target the way the ticker does, then measure the
+      // arrival from the previously sent target (world units): the
+      // player standing where the mob was just shown must still be
+      // within the 160-unit combat radius of where it stands now.
+      recordWanderEntriesSent(session, [{
+        nodeId, posX: target.x, posY: target.y, destX: target.destX, destY: target.destY,
+      }]);
+      if (previous) {
+        const distance = campaignNodeArrivalDistance(session, node,
+          { x: previous.x * 20, y: previous.y * 20 });
+        assert.ok(distance <= 160,
+          `node ${nodeId} tick ${step}: player at the previous target is ${Math.round(distance)} from the mob, inside the 160 combat radius`);
+      }
+      visited.add(`${target.x},${target.y}`);
+      previous = { x: target.x, y: target.y };
+      current = { x: target.x, y: target.y, destX: target.destX, destY: target.destY };
+    }
+    // Every patrol point is eventually visited.
+    const spawn = { x: Math.floor(Number(node.FixX) / 20), y: Math.floor(Number(node.FixY) / 20) };
+    for (const point of parsePatrolPoints(node)) {
+      if (point.x === spawn.x && point.y === spawn.y) continue;
+      assert.ok(visited.has(`${point.x},${point.y}`),
+        `node ${nodeId} eventually visits patrol point ${point.x},${point.y}`);
+    }
+  }
 });
 
 test('campaign node wander: a tutorial mob on the ring still triggers its fight', () => {

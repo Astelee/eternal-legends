@@ -958,9 +958,7 @@ const {
   isReleaseCampaignCombatNode,
   isHallOfHeroesSmallMob,
   isHallOfHeroesOptionalEncounterNode,
-  isHallOfHeroesBossNode,
   isHallOfHeroesFinalBossNode,
-  hallOfHeroesBlockingNodeIds,
   isReleaseCampaignFloorSequence,
   releaseCampaignRoute: releaseCampaignRouteGeneric,
   releaseCampaignExitPortal,
@@ -19268,42 +19266,6 @@ function sendReleaseCampaignConsumedPortalUpdates(session, context, consumedPort
       leftFightingTime: 0,
     }, clientId);
   }
-  return true;
-}
-
-// A Hall of Heroes boss the player walked up to while its road is not
-// cleared yet used to fail in silence: the arrival was logged and nothing
-// was sent back, so the hero stood next to the boss with no fight and no
-// explanation — while the client's engagement zone kept cancelling every
-// step the player took near it (Diego's Forest report, 2026-12-30,
-// problem 2). Tell the player which encounters still block the boss, in
-// pt-BR. Throttled per boss (10 s): the client re-sends the arrival about
-// once a second while the hero stands in the zone, and the chat must not
-// be flooded with the same line.
-const HALL_OF_HEROES_BOSS_LOCKED_NOTICE_COOLDOWN_MS = 10_000;
-
-function sendHallOfHeroesBossLockedNotice(session, account, context, node, clientId) {
-  if (!session || !account || !context || !node || session.socket.destroyed) return false;
-  const now = Date.now();
-  const lastNotice = session.localHallBossLockedNotice;
-  if (lastNotice && Number(lastNotice.nodeId) === Number(node.Id)
-    && now - Number(lastNotice.at || 0) < HALL_OF_HEROES_BOSS_LOCKED_NOTICE_COOLDOWN_MS) {
-    return false;
-  }
-  session.localHallBossLockedNotice = { nodeId: Number(node.Id), at: now };
-  const run = releaseCampaignState(account.gameState || {}, context.campaignId).activeRun;
-  const blockingIds = hallOfHeroesBlockingNodeIds(run, context.nodes, context.mapId, node);
-  const blockingNames = [...new Set(blockingIds.map((nodeId) => {
-    const blocking = (Array.isArray(context.nodes) ? context.nodes : [])
-      .find((row) => Number(row.Id) === Number(nodeId));
-    return String((blocking && (blocking.NodeName_pt || blocking.NodeName_en
-      || blocking.NodeName)) || '').trim();
-  }).filter(Boolean))];
-  const bossName = String(node.NodeName_pt || node.NodeName_en || node.NodeName || 'o chefe').trim();
-  const message = blockingNames.length
-    ? `O ${bossName} ainda está selado. Derrote primeiro: ${blockingNames.join(', ')}.`
-    : `O ${bossName} ainda não pode ser enfrentado.`;
-  sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, { encodeMsg: message }, clientId);
   return true;
 }
 
@@ -61140,20 +61102,6 @@ function handleGamePacket(session, packet) {
           } else {
             startReleaseCampaignBattle(session, account, context, node, packet.clientId);
           }
-        } else if (isHallOfHeroesCampaign(context.campaignId)
-          && isHallOfHeroesBossNode(node)
-          && !canFightReleaseCampaignNode(account.gameState || {},
-            context.campaignId, node, context.nodes)) {
-          addEvent('hall-of-heroes-boss-locked-arrival', {
-            userId: Number(account.userId) || 0,
-            campaignId: Number(context.campaignId),
-            mapId,
-            nodeId,
-          });
-          // The arrival used to fail in silence (see
-          // sendHallOfHeroesBossLockedNotice): the player saw the boss,
-          // walked up to it and nothing happened. Name what still blocks it.
-          sendHallOfHeroesBossLockedNotice(session, account, context, node, packet.clientId);
         } else if (isTempleDakanOptionalBoss(context.campaignId, node)
           && canFightReleaseCampaignNode(account.gameState || {},
             context.campaignId, node, context.nodes)) {
@@ -71334,8 +71282,22 @@ function tickCampaignNodeWander(nowMs = Date.now()) {
         }),
       }, nowMs);
       if (!entries.length) continue;
+      // The entries carry destX/destY for the session record only (the
+      // destination of the step being walked). The wire message
+      // CampaignNodePosRefershListMsg has no such fields: the real proto
+      // type was verified to drop unknown fields on encode (wire bytes
+      // identical with or without them), but strip them here anyway so
+      // the 4253 payload stays byte-identical to before — only the
+      // session record keeps the destination.
+      const wireEntries = entries.map((entry) => ({
+        mapId: entry.mapId,
+        nodeId: entry.nodeId,
+        posX: entry.posX,
+        posY: entry.posY,
+        state: entry.state,
+      }));
       if (sendGamePacket(session, 4253, gameProto.campaign.CampaignNodePosRefershListMsg,
-        { node: entries })) {
+        { node: wireEntries })) {
         recordWanderEntriesSent(session, entries);
       }
     } catch (error) {

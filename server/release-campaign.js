@@ -210,27 +210,32 @@ function hallOfHeroesActiveCombatNodes(run, nodes, mapId, clearedNodeIds = run &
 }
 
 function hallOfHeroesCombatNodeOrder(run, nodes, mapId) {
-  // The order a Hall of Heroes map is fought in: the active combat nodes
-  // by distance from the map entry, nearest first (ties break by node id).
-  // The shipped data carries no route links for these maps (NextNodeIds and
-  // Param4 are empty), so the route is the road itself: the entry node is
-  // where the player spawns, and the encounters lie along the road away
-  // from it. Gating on this order — instead of on the node's class — is
-  // what keeps the route walkable: a boss never waits for a mob that lies
-  // BEYOND it.
+  // The order a Hall of Heroes map is fought in, for the next-target
+  // hint only: the active combat nodes by distance from the map entry,
+  // nearest first (ties break by node id). The shipped data carries no
+  // route links for these maps (NextNodeIds and Param4 are empty), so
+  // the route is the road itself: the entry node is where the player
+  // spawns, and the encounters lie along the road away from it.
   //
-  // The class-staged rule it replaces (all small mobs, then all mini-bosses,
-  // then the final boss) deadlocked the Elemental Forest: the Cylon
-  // (227104) sits mid-map, with the Wind Elemental mobs 227105/227106
-  // past it, so it waited for mobs the player could only reach by walking
-  // past the Cylon itself. The client's engagement zone cancels the hero's
-  // path on every step within 2 cells of an unfightable boss and re-sends
-  // the arrival the server silently drops, so the hero looked stuck next
-  // to the boss and could never reach the mobs that would unlock it
-  // (Diego's Forest report, 2026-12-30, problem 2). The same inversion
-  // exists on most Hall maps — e.g. 2091 (mini-boss 209104 between mobs
-  // 209102/209103) and 2054 (the final boss nearest the entry). Distance
-  // from the entry orders every one of them along its road.
+  // This order used to GATE fights (canFightReleaseCampaignNode required
+  // every nearer encounter cleared first). That gate is gone — Diego's
+  // decision (2026-12-30): the player may walk straight to the last
+  // encounter and finish without killing the ones before it. The order
+  // survives only as the suggestion in nextReleaseCampaignTarget and as
+  // the definition of "the last encounter" for finishing
+  // (hallOfHeroesLastRoadNodeCleared). The class-staged rule it replaced
+  // (all small mobs, then all mini-bosses, then the final boss) deadlocked
+  // the Elemental Forest: the Cylon (227104) sits mid-map, with the Wind
+  // Elemental mobs 227105/227106 past it, so it waited for mobs the player
+  // could only reach by walking past the Cylon itself. The client's
+  // engagement zone cancels the hero's path on every step within 2 cells
+  // of an unfightable boss and re-sends the arrival the server silently
+  // drops, so the hero looked stuck next to the boss and could never
+  // reach the mobs that would unlock it (Diego's Forest report,
+  // 2026-12-30, problem 2). The same inversion exists on most Hall maps
+  // — e.g. 2091 (mini-boss 209104 between mobs 209102/209103) and 2054
+  // (the final boss nearest the entry). Distance from the entry orders
+  // every one of them along its road.
   const rows = hallOfHeroesActiveCombatNodes(run, nodes, mapId);
   const entry = releaseCampaignEntryNode(nodes, mapId);
   const originX = Number(entry && entry.FixX);
@@ -246,17 +251,16 @@ function hallOfHeroesCombatNodeOrder(run, nodes, mapId) {
   });
 }
 
-// The uncleared combat nodes on the road before `node`: the encounters
-// that still block it. Empty when the node is the next fight on the route.
-function hallOfHeroesBlockingNodeIds(run, nodes, mapId, node) {
-  if (!run || run.status !== 'active' || Number(run.mapId) !== Number(mapId)) return [];
-  const cleared = new Set(run.clearedNodeIds);
+// The last encounter on the road, in road order, is cleared: killing
+// it finishes the map's route even when earlier encounters were skipped
+// (Diego's decision, 2026-12-30 — walk straight to the last one and
+// finish). The order is read from the run BEFORE this clear, so killing
+// the final boss itself cannot reshuffle the road underneath the check.
+function hallOfHeroesLastRoadNodeCleared(run, nodes, mapId, clearedNodeIds) {
   const order = hallOfHeroesCombatNodeOrder(run, nodes, mapId);
-  const index = order.findIndex((entry) => Number(entry.Id) === Number(node && node.Id));
-  if (index < 0) return [];
-  return order.slice(0, index)
-    .filter((entry) => !cleared.has(Number(entry.Id)))
-    .map((entry) => Number(entry.Id));
+  if (!order.length) return false;
+  const cleared = new Set((Array.isArray(clearedNodeIds) ? clearedNodeIds : []).map(Number));
+  return cleared.has(Number(order[order.length - 1].Id));
 }
 
 function hallOfHeroesCombatNodesCleared(run, nodes, mapId, clearedNodeIds = run && run.clearedNodeIds) {
@@ -705,11 +709,12 @@ function nextReleaseCampaignTarget(gameState, campaignId, nodes) {
   const run = state.activeRun;
   if (!run || run.status !== 'active') return null;
   if (isHallOfHeroesCampaign(campaignId)) {
-    // The next fight is the nearest uncleared encounter on the road from
-    // the entry — the route order, not the node's class. See
-    // hallOfHeroesCombatNodeOrder: the class-staged order (all small mobs,
-    // then mini-bosses, then the final boss) pointed past bosses the
-    // player had not fought yet.
+    // The next fight SUGGESTED is the nearest uncleared encounter on
+    // the road from the entry — the route order, not the node's class.
+    // It is only a hint now (Diego's decision, 2026-12-30): fights are
+    // no longer gated on it, so the player may ignore the suggestion
+    // and walk straight to the last encounter instead. See
+    // hallOfHeroesCombatNodeOrder.
     const order = hallOfHeroesCombatNodeOrder(run, nodes, run.mapId);
     const cleared = new Set(run.clearedNodeIds);
     const nextCombat = order.find((node) => !cleared.has(Number(node.Id)));
@@ -743,14 +748,14 @@ function canFightReleaseCampaignNode(gameState, campaignId, node, nodes) {
   if (isHallOfHeroesCampaign(campaignId)) {
     const optionalEncounterNodeIds = hallOfHeroesOptionalEncounterNodeIds(nodes, run.mapId);
     if (optionalEncounterNodeIds.has(Number(node.Id))) return true;
-    if (!isHallOfHeroesCombatNode(node)) return false;
-    // A Hall encounter is fightable once every encounter nearer the entry
-    // on the road is cleared — mobs, mini-bosses and the final boss alike.
-    // The old class rule (mini-bosses wait for ALL small mobs, the final
-    // waits for ALL mini-bosses) gated bosses on mobs beyond them on the
-    // map, which the player could only reach by walking past the boss
-    // itself (see hallOfHeroesCombatNodeOrder).
-    return hallOfHeroesBlockingNodeIds(run, nodes, run.mapId, node).length === 0;
+    // Diego's decision (2026-12-30): no road-order gate. Any visible,
+    // uncleared Hall combat encounter is directly fightable — the player
+    // may walk straight to the last encounter (the Cylon, the Chaotic
+    // Gate) and finish without killing the ones before it. The road
+    // order survives only as the next-target hint
+    // (nextReleaseCampaignTarget) and as the definition of "the last
+    // encounter" for finishing (completeReleaseCampaignNode).
+    return isHallOfHeroesCombatNode(node);
   }
   if (isTempleDakanOptionalBoss(campaignId, node)) return true;
   return Number(nextReleaseCampaignTarget(gameState, campaignId, nodes)) === Number(node.Id);
@@ -805,6 +810,11 @@ function completeReleaseCampaignNode(gameState, campaignId, node, nodes, options
   const clearedNodeIds = [...run.clearedNodeIds, Number(node.Id)];
   const routeComplete = isHallOfHeroesCampaign(campaignId)
     ? hallOfHeroesCombatNodesCleared(run, nodes, run.mapId, clearedNodeIds)
+      // ...or the last encounter on the road was just cleared, even with
+      // earlier encounters skipped (Diego's decision, 2026-12-30). Only
+      // the cleared nodes pay XP/items — the skipped ones pay nothing
+      // (the rewards are computed from clearedNodeIds downstream).
+      || hallOfHeroesLastRoadNodeCleared(run, nodes, run.mapId, clearedNodeIds)
     : releaseCampaignRoute(nodes, run.mapId).length > 0
       && releaseCampaignRoute(nodes, run.mapId)
         .every((row) => clearedNodeIds.includes(Number(row.Id)));
@@ -841,7 +851,6 @@ module.exports = {
   isHallOfHeroesFinalBossNode,
   isHallOfHeroesBossNode,
   hallOfHeroesCombatNodeOrder,
-  hallOfHeroesBlockingNodeIds,
   isReleaseCampaignFloorSequence,
   releaseCampaignRoute,
   releaseCampaignEntryNode,
