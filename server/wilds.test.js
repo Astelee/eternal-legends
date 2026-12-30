@@ -590,3 +590,187 @@ test('Wilds density matches the original: 42 mines, a fraction of the mobs', () 
   assert.ok(response.wildLand.length < 600,
     `full map must stay well under the old ~1,500 entities, got ${response.wildLand.length}`);
 });
+
+// ── Wilds boss lifecycle (Diego's report, 2026-12-30) ──────────────────
+// A Wilds boss must disappear when killed, only reappear when its respawn
+// timer (RefreshMinute) zeroes, and respawn at a NEW random place inside
+// its configured RefreshCoordinateRange.
+const {
+  wildsBossPositions,
+  recordWildsBossDefeat,
+  wildsBossDefeatInfo,
+  wildsDefeatedBossForTarget,
+  wildsBossRespawnRanges,
+  pickWildsBossRespawnPosition,
+  setWildsBossStateFile,
+  resetWildsBossLifecycle,
+} = require('./wilds');
+
+const BOSS_ROW_401 = positionRows.find((row) => Number(row.ID) === 401);
+const CHIMERA_ROW_419 = positionRows.find((row) => Number(row.ID) === 419);
+
+function resetBossState() {
+  resetWildsBossLifecycle();
+  setWildsBossStateFile(null);
+}
+
+function fullGridResponse(nowMs) {
+  const requestedGrids = Array.from({ length: 30 }, (_, x) =>
+    Array.from({ length: 30 }, (_, y) => `${x}_${y}`)).flat().join(',');
+  return buildWildsGridResponse({
+    mapId: WILDS_MAP_ID,
+    reqGrid: requestedGrids,
+    grade: WILDS_UNLOCK_GRADE,
+    mapRows,
+    positionRows,
+    nowMs,
+  });
+}
+
+test('boss lifecycle: recordWildsBossDefeat arms the respawn timer from RefreshMinute', () => {
+  resetBossState();
+  assert.equal(Number(BOSS_ROW_401.Type), 4);
+  assert.equal(Number(BOSS_ROW_401.RefreshMinute), 30);
+  const killedAt = 1_000_000_000_000;
+  const entry = recordWildsBossDefeat(BOSS_ROW_401, killedAt);
+  assert.ok(entry, 'a boss row records a defeat');
+  assert.equal(entry.defeatedAtMs, killedAt);
+  assert.equal(entry.respawnAtMs, killedAt + 30 * 60000,
+    'respawn is kill + 30 minutes for row 401');
+  const info = wildsBossDefeatInfo(401, killedAt + 60_000);
+  assert.equal(info.remainingMs, 29 * 60000);
+  assert.equal(info.respawned, false);
+  assert.deepEqual(wildsBossDefeatInfo(401, killedAt + 30 * 60000).respawned, true);
+  // Non-boss rows never despawn: elites/commons have many spawns per row.
+  const eliteRow = positionRows.find((row) => Number(row.Type) === 5);
+  assert.equal(recordWildsBossDefeat(eliteRow, killedAt), null);
+  assert.equal(wildsBossDefeatInfo(Number(eliteRow.ID), killedAt), null);
+});
+
+test('boss lifecycle: a defeated boss vanishes from the grid, the boss panel and target lookup until it respawns', () => {
+  resetBossState();
+  const before = fullGridResponse(Date.now());
+  const spawn = before.wildLand.find((entry) => Number(entry.templateId) === 401);
+  assert.ok(spawn, 'row 401 boss must spawn before the kill');
+  assert.equal(wildsBossPositions({ mapId: WILDS_MAP_ID, mapRows, positionRows })
+    .filter((entry) => Number(entry.row.ID) === 401).length, 1,
+    'the boss panel lists the boss before the kill');
+
+  const killedAt = Date.now();
+  recordWildsBossDefeat(BOSS_ROW_401, killedAt);
+  const during = fullGridResponse(killedAt + 60_000);
+  assert.equal(during.wildLand.some((entry) => Number(entry.templateId) === 401), false,
+    'the killed boss is gone from the map while its timer runs');
+  assert.equal(wildsBossPositions({ mapId: WILDS_MAP_ID, mapRows, positionRows, nowMs: killedAt + 60_000 })
+    .filter((entry) => Number(entry.row.ID) === 401).length, 0,
+    'the boss panel hides the boss while its timer runs');
+  assert.equal(findWildsPosition({
+    mapId: WILDS_MAP_ID, posX: Number(spawn.posX), posY: Number(spawn.posY),
+    targetId: Number(spawn.id), mapRows, positionRows, nowMs: killedAt + 60_000,
+  }), null, 'the killed boss cannot be attacked while its timer runs');
+  assert.equal(findWildsPosition({
+    mapId: WILDS_MAP_ID, posX: 0, posY: 0,
+    targetId: 401, mapRows, positionRows, nowMs: killedAt + 60_000,
+  }), null, 'the killed boss cannot be found by row id either');
+
+  // The attack handler can still name it: "already defeated, back in X".
+  const defeated = wildsDefeatedBossForTarget({
+    targetId: Number(spawn.id), posX: Number(spawn.posX), posY: Number(spawn.posY),
+    mapRows, positionRows, nowMs: killedAt + 60_000,
+  });
+  assert.ok(defeated, 'a defeated boss is recognised by its position id');
+  assert.equal(Number(defeated.row.ID), 401);
+  assert.ok(defeated.remainingMs > 28 * 60000 && defeated.remainingMs <= 30 * 60000,
+    `about 29 minutes remain, got ${defeated.remainingMs}`);
+  assert.equal(wildsDefeatedBossForTarget({
+    targetId: Number(spawn.id), posX: 0, posY: 0,
+    mapRows, positionRows, nowMs: killedAt + 31 * 60000,
+  }), null, 'after the timer zeroes the boss is no longer "defeated"');
+
+  // Elites on the same map are untouched by a boss defeat.
+  assert.ok(during.wildLand.some((entry) => Number(entry.type) === 5),
+    'elites keep spawning while a boss is dead');
+});
+
+test('boss lifecycle: after the timer zeroes the boss respawns at a NEW random place inside its configured ranges', () => {
+  resetBossState();
+  const before = fullGridResponse(Date.now());
+  const spawn = before.wildLand.find((entry) => Number(entry.templateId) === 401);
+  assert.ok(spawn, 'row 401 boss must spawn before the kill');
+  const killedAt = Date.now();
+  recordWildsBossDefeat(BOSS_ROW_401, killedAt);
+
+  const after = fullGridResponse(killedAt + 31 * 60000);
+  const respawned = after.wildLand.find((entry) => Number(entry.templateId) === 401);
+  assert.ok(respawned, 'the boss is back on the map after its timer zeroes');
+  assert.ok(Number(respawned.posX) !== Number(spawn.posX)
+    || Number(respawned.posY) !== Number(spawn.posY),
+    `respawn must move the boss (was ${spawn.posX},${spawn.posY}, now ${respawned.posX},${respawned.posY})`);
+  const ranges = wildsBossRespawnRanges(BOSS_ROW_401, 1500, 1500);
+  assert.ok(ranges.some((range) => Number(respawned.posX) >= range.minX
+    && Number(respawned.posX) <= range.maxX && Number(respawned.posY) >= range.minY
+    && Number(respawned.posY) <= range.maxY),
+    `respawn ${respawned.posX},${respawned.posY} must sit inside the row's RefreshCoordinateRange ${JSON.stringify(ranges)}`);
+
+  // The respawn spot is stable between grid requests until the next kill.
+  const again = fullGridResponse(killedAt + 32 * 60000);
+  const stable = again.wildLand.find((entry) => Number(entry.templateId) === 401);
+  assert.deepEqual(
+    { posX: Number(stable.posX), posY: Number(stable.posY) },
+    { posX: Number(respawned.posX), posY: Number(respawned.posY) },
+    'the respawned boss stays put between grid requests');
+});
+
+test('boss lifecycle: RefreshCoordinateRange parses to the configured ranges; garbage falls back to the whole map', () => {
+  const ranges = wildsBossRespawnRanges(BOSS_ROW_401, 1500, 1500);
+  assert.deepEqual(ranges, [
+    { minX: 30, maxX: 870, minY: 670, maxY: 990 },
+    { minX: 570, maxX: 930, minY: 990, maxY: 1470 },
+  ], 'row 401 configures two ranges, "30,870,670,990|570,930,990,1470"');
+  const chimera = wildsBossRespawnRanges(CHIMERA_ROW_419, 1500, 1500);
+  assert.deepEqual(chimera, [{ minX: 630, maxX: 930, minY: 270, maxY: 670 }],
+    'the Chimera configures one range, "630,930,270,670"');
+  assert.deepEqual(
+    wildsBossRespawnRanges({ RefreshCoordinateRange: 'nonsense' }, 1500, 1500),
+    [{ minX: 8, maxX: 1491, minY: 8, maxY: 1491 }],
+    'an unusable range falls back to the whole playable map');
+});
+
+test('boss lifecycle: the random respawn pick stays inside the ranges and clear of other spawns', () => {
+  resetBossState();
+  const picked = pickWildsBossRespawnPosition(BOSS_ROW_401, 1500, 1500, [], [],
+    () => 0);
+  assert.deepEqual(picked, { posX: 30, posY: 670 },
+    'with a zero random the pick is the first range minimum (deterministic)');
+  const pickedHigh = pickWildsBossRespawnPosition(BOSS_ROW_401, 1500, 1500, [], [],
+    () => 0.999999);
+  assert.ok(pickedHigh.posX >= 570 && pickedHigh.posX <= 930
+    && pickedHigh.posY >= 990 && pickedHigh.posY <= 1470,
+    `a high random lands in the second range, got ${JSON.stringify(pickedHigh)}`);
+  // A blocked first choice is skipped, not returned.
+  const blocked = pickWildsBossRespawnPosition(BOSS_ROW_401, 1500, 1500,
+    [{ posX: 30, posY: 670, clearance: 36 }], [], () => 0);
+  assert.ok(!blocked || (blocked.posX !== 30 || blocked.posY !== 670),
+    'a pick on top of a blocker must not be returned');
+});
+
+test('boss lifecycle: defeat state survives a reload from the state file', () => {
+  const tempDir = fs.mkdtempSync(path.join(__dirname, '..', 'wilds-boss-state-'));
+  try {
+    resetBossState();
+    setWildsBossStateFile(path.join(tempDir, 'wilds-boss-state.json'));
+    const killedAt = 1_000_000_000_000;
+    recordWildsBossDefeat(BOSS_ROW_401, killedAt);
+    assert.ok(fs.existsSync(path.join(tempDir, 'wilds-boss-state.json')),
+      'the defeat is written to the state file');
+    // Simulate a restart: drop the memory, keep the file.
+    resetWildsBossLifecycle();
+    const info = wildsBossDefeatInfo(401, killedAt + 60_000);
+    assert.ok(info, 'the defeat reloads from the file after a restart');
+    assert.equal(info.respawnAtMs, killedAt + 30 * 60000);
+    assert.equal(info.remainingMs, 29 * 60000);
+  } finally {
+    resetBossState();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});

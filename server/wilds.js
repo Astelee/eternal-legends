@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const WILDS_MAP_ID = 5;
 const WILDS_UNLOCK_GRADE = 15;
 const POSITION_TILE_WORLD_SIZE = 20;
@@ -303,6 +306,251 @@ function generatedPositions(row, maxTileX, maxTileY, blockers = [], occupied = [
   return positions;
 }
 
+// ── Wilds boss lifecycle (Diego's report, 2026-12-30) ──────────────────
+// A Wilds boss (Type 4 row, RefreshNum 1) disappears when killed and only
+// reappears when its respawn timer (the row's RefreshMinute) zeroes, at a
+// NEW random position inside the row's configured RefreshCoordinateRange.
+// The randomness mechanic HALF-existed: every row carries
+// RefreshCoordinateRange / RefreshMinute / RefreshNum in the release data,
+// but generatedCoordinateRanges ignored the row's range (whole map) and
+// hashedRangePoint is a deterministic hash, so a boss was ALWAYS at the
+// same spot and never left the map — there was no kill tracking at all.
+// The configured ranges are now honoured at respawn, and the pick is
+// random (Math.random, the same source the drop roller uses).
+//
+// State lives in memory and in a JSON file in the server data dir (so a
+// deploy/restart does not resurrect a boss mid-timer). It is keyed by
+// position-row id; only Type 4 rows are tracked — elites/commons have
+// many spawns per row and keep theirs.
+const WILDS_BOSS_TYPE = 4;
+const WILDS_BOSS_STATE_VERSION = 1;
+const wildsBossLifecycle = new Map();
+let wildsBossStateFile = null;
+let wildsBossStateLoaded = false;
+
+function wildsBossRespawnMinutes(row) {
+  return Math.max(1, Math.floor(Number(row && row.RefreshMinute) || 60));
+}
+
+// The row's configured respawn ranges ("x1,x2,y1,y2|x1,x2,y1,y2"),
+// clamped to the playable map. Falls back to the whole map when the row
+// carries no usable range.
+function wildsBossRespawnRanges(row, maxTileX, maxTileY) {
+  const maxX = Math.max(SPAWN_BORDER_TILES, maxTileX - SPAWN_BORDER_TILES - 1);
+  const maxY = Math.max(SPAWN_BORDER_TILES, maxTileY - SPAWN_BORDER_TILES - 1);
+  const ranges = [];
+  for (const part of String(row && row.RefreshCoordinateRange || '').split('|')) {
+    const fields = part.split(',').map((entry) => Math.floor(Number(entry.trim())));
+    if (fields.length !== 4 || fields.some((field) => !Number.isFinite(field))) continue;
+    const [x1, x2, y1, y2] = fields;
+    const minX = Math.max(SPAWN_BORDER_TILES, Math.min(x1, x2));
+    const rangeMaxX = Math.min(maxX, Math.max(x1, x2));
+    const minY = Math.max(SPAWN_BORDER_TILES, Math.min(y1, y2));
+    const rangeMaxY = Math.min(maxY, Math.max(y1, y2));
+    if (rangeMaxX < minX || rangeMaxY < minY) continue;
+    ranges.push({ minX, maxX: rangeMaxX, minY, maxY: rangeMaxY });
+  }
+  if (ranges.length) return ranges;
+  return [{ minX: SPAWN_BORDER_TILES, maxX, minY: SPAWN_BORDER_TILES, maxY }];
+}
+
+function loadWildsBossLifecycle() {
+  if (wildsBossStateLoaded) return;
+  wildsBossStateLoaded = true;
+  if (!wildsBossStateFile) return;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(wildsBossStateFile, 'utf8'));
+    if (parsed && parsed.version === WILDS_BOSS_STATE_VERSION
+      && parsed.bosses && typeof parsed.bosses === 'object') {
+      for (const [key, entry] of Object.entries(parsed.bosses)) {
+        const rowId = Math.floor(Number(key)) || 0;
+        if (!rowId || !entry || typeof entry !== 'object') continue;
+        wildsBossLifecycle.set(rowId, {
+          defeatedAtMs: Math.max(0, Math.floor(Number(entry.defeatedAtMs) || 0)),
+          respawnAtMs: Math.max(0, Math.floor(Number(entry.respawnAtMs) || 0)),
+          position: entry.position && Number.isInteger(entry.position.posX)
+            && Number.isInteger(entry.position.posY)
+            ? { posX: entry.position.posX, posY: entry.position.posY } : null,
+        });
+      }
+    }
+  } catch {
+    // Missing or corrupt state starts empty; the boss simply stays up.
+  }
+}
+
+function saveWildsBossLifecycle() {
+  if (!wildsBossStateFile) return;
+  try {
+    const bosses = {};
+    for (const [rowId, entry] of wildsBossLifecycle) {
+      bosses[rowId] = {
+        defeatedAtMs: entry.defeatedAtMs,
+        respawnAtMs: entry.respawnAtMs,
+        position: entry.position
+          ? { posX: entry.position.posX, posY: entry.position.posY } : null,
+      };
+    }
+    fs.mkdirSync(path.dirname(wildsBossStateFile), { recursive: true });
+    fs.writeFileSync(wildsBossStateFile,
+      JSON.stringify({ version: WILDS_BOSS_STATE_VERSION, bosses }, null, 2));
+  } catch {
+    // State is best-effort; a failed write never blocks the game.
+  }
+}
+
+function setWildsBossStateFile(filePath) {
+  wildsBossStateFile = filePath ? String(filePath) : null;
+  wildsBossStateLoaded = false;
+  wildsBossLifecycle.clear();
+}
+
+function resetWildsBossLifecycle() {
+  wildsBossLifecycle.clear();
+  wildsBossStateLoaded = false;
+}
+
+// Record that the boss of one Type 4 row was killed. Returns the entry
+// ({ defeatedAtMs, respawnAtMs, position }) or null for non-boss rows.
+function recordWildsBossDefeat(row, nowMs = Date.now()) {
+  const rowId = Math.floor(Number(row && row.ID) || 0);
+  if (!rowId || Number(row && row.Type) !== WILDS_BOSS_TYPE) return null;
+  loadWildsBossLifecycle();
+  const now = Math.max(0, Math.floor(Number(nowMs) || 0));
+  const previous = wildsBossLifecycle.get(rowId);
+  const entry = {
+    defeatedAtMs: now,
+    respawnAtMs: now + wildsBossRespawnMinutes(row) * 60000,
+    // Keep the last known position: a boss killed at its respawn spot
+    // can still be recognised by coordinates until it respawns again.
+    position: previous && previous.position ? { ...previous.position } : null,
+  };
+  wildsBossLifecycle.set(rowId, entry);
+  saveWildsBossLifecycle();
+  return { ...entry };
+}
+
+function wildsBossDefeatInfo(rowId, nowMs = Date.now()) {
+  loadWildsBossLifecycle();
+  const entry = wildsBossLifecycle.get(Math.floor(Number(rowId) || 0));
+  if (!entry) return null;
+  const now = Math.max(0, Math.floor(Number(nowMs) || 0));
+  return {
+    defeatedAtMs: entry.defeatedAtMs,
+    respawnAtMs: entry.respawnAtMs,
+    remainingMs: Math.max(0, entry.respawnAtMs - now),
+    respawned: now >= entry.respawnAtMs,
+    position: entry.position ? { ...entry.position } : null,
+  };
+}
+
+// Pick a random respawn point inside the row's configured ranges, clear
+// of statics, castles and other spawns. `random` is injectable for tests.
+function pickWildsBossRespawnPosition(row, maxTileX, maxTileY, blockers, occupied,
+  random = Math.random) {
+  const ranges = wildsBossRespawnRanges(row, maxTileX, maxTileY);
+  for (let attempt = 0; attempt < 64; attempt += 1) {
+    const range = ranges[Math.floor(random() * ranges.length)] || ranges[0];
+    const point = {
+      posX: range.minX + Math.floor(random() * (range.maxX - range.minX + 1)),
+      posY: range.minY + Math.floor(random() * (range.maxY - range.minY + 1)),
+    };
+    if (!pointHasClearance(point, blockers, (blocker) => Math.max(
+      ENEMY_CLEARANCE_TILES, Number(blocker.clearance) || 0))) continue;
+    if (!pointHasClearance(point, [...(occupied || []),], () => ENEMY_CLEARANCE_TILES)) continue;
+    return point;
+  }
+  return null;
+}
+
+// Apply the boss lifecycle to a generated-position map (the cached map is
+// never mutated: boss rows get fresh arrays). Defeated-and-waiting bosses
+// vanish; respawned bosses appear at their stored random position (picked
+// on first sight after the timer zeroes, then stable until the next kill).
+// Returns the input map unchanged when no boss is tracked.
+function applyWildsBossLifecycle(generated, { mapId, mapRows, positionRows, nowMs = Date.now() }) {
+  const numericMapId = Math.floor(Number(mapId) || 0);
+  if (numericMapId !== WILDS_MAP_ID || !Array.isArray(positionRows)
+    || !(generated instanceof Map)) return generated;
+  loadWildsBossLifecycle();
+  if (!wildsBossLifecycle.size) return generated;
+  const map = (mapRows || []).find((row) => Number(row.Id) === numericMapId);
+  if (!map) return generated;
+  const maxTileX = Math.floor(Number(map.Width) / POSITION_TILE_WORLD_SIZE);
+  const maxTileY = Math.floor(Number(map.Height) / POSITION_TILE_WORLD_SIZE);
+  if (maxTileX <= 0 || maxTileY <= 0) return generated;
+  const bossRows = positionRows.filter((row) => Number(row.Type) === WILDS_BOSS_TYPE);
+  if (!bossRows.length) return generated;
+  const now = Math.max(0, Math.floor(Number(nowMs) || 0));
+  const result = new Map(generated);
+  const blockers = wildsStaticEntries({ mapId: numericMapId, mapRows, positionRows })
+    .filter((entry) => entry.type !== 1)
+    .concat([...wildsCastlePositions({ mapId: numericMapId, mapRows, positionRows }).values()]
+      .map((point) => ({ ...point, type: 1, clearance: CASTLE_CLEARANCE_TILES })));
+  const occupied = [];
+  for (const positions of result.values()) occupied.push(...positions);
+  let changed = false;
+  for (const row of bossRows) {
+    const rowId = Number(row.ID) || 0;
+    const entry = wildsBossLifecycle.get(rowId);
+    if (!entry) continue;
+    if (now < entry.respawnAtMs) {
+      if ((result.get(rowId) || []).length) {
+        result.set(rowId, []);
+        changed = true;
+      }
+      continue;
+    }
+    if (!entry.position) {
+      entry.position = pickWildsBossRespawnPosition(row, maxTileX, maxTileY, blockers, occupied);
+      saveWildsBossLifecycle();
+    }
+    if (entry.position) {
+      const position = { id: rowId * 1000 + 1, ...entry.position };
+      result.set(rowId, [position]);
+      occupied.push(position);
+      changed = true;
+    }
+    // No clear point could be picked: the boss stays hidden and the next
+    // grid request retries the pick.
+  }
+  return changed ? result : generated;
+}
+
+// Does an attack request (position id, row id, or last known coordinates)
+// name a boss that is currently defeated and waiting to respawn? Used by
+// the attack handler so the player hears "already defeated, back in X
+// minutes" instead of the generic "no attackable enemy here".
+function wildsDefeatedBossForTarget({ targetId, posX, posY, mapRows, positionRows, nowMs = Date.now() }) {
+  loadWildsBossLifecycle();
+  if (!wildsBossLifecycle.size) return null;
+  const map = (mapRows || []).find((row) => Number(row.Id) === WILDS_MAP_ID);
+  const maxTileX = map ? Math.floor(Number(map.Width) / POSITION_TILE_WORLD_SIZE) : 0;
+  const maxTileY = map ? Math.floor(Number(map.Height) / POSITION_TILE_WORLD_SIZE) : 0;
+  const rawX = Math.floor(Number(posX));
+  const rawY = Math.floor(Number(posY));
+  const tileX = maxTileX > 0 && rawX >= maxTileX && rawX < Number(map.Width)
+    ? Math.floor(rawX / POSITION_TILE_WORLD_SIZE) : rawX;
+  const tileY = maxTileY > 0 && rawY >= maxTileY && rawY < Number(map.Height)
+    ? Math.floor(rawY / POSITION_TILE_WORLD_SIZE) : rawY;
+  const requestedTargetId = Math.floor(Number(targetId) || 0);
+  for (const row of positionRows || []) {
+    if (Number(row.Type) !== WILDS_BOSS_TYPE) continue;
+    const rowId = Number(row.ID) || 0;
+    const info = wildsBossDefeatInfo(rowId, nowMs);
+    if (!info || info.respawned) continue;
+    if (requestedTargetId > 0
+      && (requestedTargetId === rowId || requestedTargetId === rowId * 1000 + 1)) {
+      return { row, ...info };
+    }
+    if (info.position && Number.isInteger(tileX) && Number.isInteger(tileY)
+      && Number(info.position.posX) === tileX && Number(info.position.posY) === tileY) {
+      return { row, ...info };
+    }
+  }
+  return null;
+}
+
 function wildsCastlePositions({ mapId, mapRows, positionRows }) {
   const numericMapId = Math.floor(Number(mapId) || 0);
   if (numericMapId !== WILDS_MAP_ID || !Array.isArray(positionRows)) return new Map();
@@ -396,7 +644,7 @@ function wildsGeneratedPositionMap({ mapId, mapRows, positionRows }) {
   return positions;
 }
 
-function wildsPlayableGeneratedPositionMap({ mapId, mapRows, positionRows, accounts = [] }) {
+function wildsPlayableGeneratedPositionMap({ mapId, mapRows, positionRows, accounts = [], nowMs = Date.now() }) {
   const generated = wildsGeneratedPositionMap({ mapId, mapRows, positionRows });
   const safeSpawns = [];
   for (const account of Array.isArray(accounts) ? accounts : []) {
@@ -413,14 +661,16 @@ function wildsPlayableGeneratedPositionMap({ mapId, mapRows, positionRows, accou
       if (Number.isInteger(posX) && Number.isInteger(posY)) safeSpawns.push({ posX, posY });
     }
   }
-  if (!safeSpawns.length) return generated;
+  if (!safeSpawns.length) {
+    return applyWildsBossLifecycle(generated, { mapId, mapRows, positionRows, nowMs });
+  }
   const filtered = new Map();
   for (const [rowId, positions] of generated) {
     filtered.set(rowId, positions.filter((point) => pointHasClearance(
       point, safeSpawns, () => PLAYER_ENEMY_CLEARANCE_TILES,
     )));
   }
-  return filtered;
+  return applyWildsBossLifecycle(filtered, { mapId, mapRows, positionRows, nowMs });
 }
 
 function wildsPlayerCastlePositions({ mapId, mapRows, positionRows, accounts = [] }) {
@@ -813,7 +1063,7 @@ function wildsAllInfoRecords({ mapId, grade, mapRows, positionRows, mapMineRows,
   return records;
 }
 
-function wildsBossPositions({ mapId, mapRows, positionRows, accounts = [] }) {
+function wildsBossPositions({ mapId, mapRows, positionRows, accounts = [], nowMs = Date.now() }) {
   const numericMapId = Math.floor(Number(mapId) || 0);
   if (numericMapId !== WILDS_MAP_ID) return [];
   const map = (mapRows || []).find((row) => Number(row.Id) === numericMapId);
@@ -821,14 +1071,14 @@ function wildsBossPositions({ mapId, mapRows, positionRows, accounts = [] }) {
   // Type 4 rows are Wilds bosses (one spawn per configured position).
   // Type 5/6 are regular and elite mobs; including them here floods the
   // boss panel with hundreds of unrelated encounters.
-  const generated = wildsPlayableGeneratedPositionMap({ mapId: numericMapId, mapRows, positionRows, accounts });
+  const generated = wildsPlayableGeneratedPositionMap({ mapId: numericMapId, mapRows, positionRows, accounts, nowMs });
   return (positionRows || []).filter((row) => Number(row.Type) === 4)
     .flatMap((row) => (generated.get(Number(row.ID)) || [])
       .map((position) => ({ row, position })));
 }
 
 function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
-  mapMineRows = [], accounts = [], account = null }) {
+  mapMineRows = [], accounts = [], account = null, nowMs = Date.now() }) {
   const response = { reqGrid: String(reqGrid || ''), wildLand: [], baseCastle: [] };
   const numericMapId = Math.floor(Number(mapId) || 0);
   if (numericMapId !== WILDS_MAP_ID) return response;
@@ -850,7 +1100,7 @@ function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
   const castlePositions = wildsCastlePositions({
     mapId: numericMapId, mapRows, positionRows,
   });
-  const generated = wildsPlayableGeneratedPositionMap({ mapId: numericMapId, mapRows, positionRows, accounts });
+  const generated = wildsPlayableGeneratedPositionMap({ mapId: numericMapId, mapRows, positionRows, accounts, nowMs });
   // Bot player-cities (quest 100/411 targets) join the castle list after
   // the real accounts: they sort last by user id, so real castles keep
   // exactly the positions they had without the bots, and the bots are
@@ -901,7 +1151,7 @@ function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
   return response;
 }
 
-function findWildsPosition({ mapId, posX, posY, targetId, mapRows, positionRows, accounts = [] }) {
+function findWildsPosition({ mapId, posX, posY, targetId, mapRows, positionRows, accounts = [], nowMs = Date.now() }) {
   const numericMapId = Math.floor(Number(mapId) || 0);
   const rawX = Math.floor(Number(posX));
   const rawY = Math.floor(Number(posY));
@@ -923,7 +1173,7 @@ function findWildsPosition({ mapId, posX, posY, targetId, mapRows, positionRows,
   const castlePositions = wildsCastlePositions({
     mapId: numericMapId, mapRows, positionRows,
   });
-  const generated = wildsPlayableGeneratedPositionMap({ mapId: numericMapId, mapRows, positionRows, accounts });
+  const generated = wildsPlayableGeneratedPositionMap({ mapId: numericMapId, mapRows, positionRows, accounts, nowMs });
   for (const row of positionRows || []) {
     const type = Number(row.Type);
     let positions = [];
@@ -999,4 +1249,11 @@ module.exports = {
   findWildsPosition,
   requestedGridSet,
   worldGridKey,
+  recordWildsBossDefeat,
+  wildsBossDefeatInfo,
+  wildsDefeatedBossForTarget,
+  wildsBossRespawnRanges,
+  pickWildsBossRespawnPosition,
+  setWildsBossStateFile,
+  resetWildsBossLifecycle,
 };

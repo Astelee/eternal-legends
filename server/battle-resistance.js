@@ -39,6 +39,28 @@
 // defender's resistance first — a guard with ReduceResi 4445 (98%) leaves
 // a target with only 2% of its resistance standing.
 //
+// ── Negative resistance (Diego's video, 2026-12-30) ─────────────────────
+// A defender whose resistance for the element is NEGATIVE (e.g. the
+// Chimera's Fire RES -100% passive, or a resistance-down debuff pushing
+// resi below zero) takes MORE damage from that element: the curve is
+// symmetric, bonus% = |effectiveResi| / (|effectiveResi| + 100), so the
+// hit is amplified instead of reduced. The signed percent is reported as
+// `resistPercent` (see below).
+//
+// ── "RES Adapt" (DamageNum.Resist) ──────────────────────────────────────
+// The client renders the floating "RES Adapt ±X%" text from the damage
+// result's `resitPercent` field (note the client's typo): every damage
+// entry's resitPercent is accumulated per side per attack, and the total
+// is shown when |total| > 10. Positive = resistance SUBTRACTED damage
+// (ResistSub style); negative = resistance ADDED damage (ResistAdd
+// style). There is NO transfer mechanic anywhere in the data or the
+// code — no skill or buffer moves resistance from the monster to the
+// character. The + and - values in the original video are independent
+// per-side adjustments: the boss resists the hero's wind hits (positive)
+// while the hero's fire hits are amplified by the boss's Fire RES -100%
+// (negative). The server used to hardcode resistPercent 0, so the text
+// never appeared in Eternal at all.
+//
 // ── Where the element comes from ────────────────────────────────────────
 // The release data carries NO element field on skills or pawns (the skill
 // template's ProperType is 0 for the attacks that matter, pawns carry only
@@ -139,34 +161,76 @@ function resistanceReductionFraction(effectiveResi) {
 }
 
 // The defender's resistance value for one element, from a combat-stats
-// object (server/combat-mechanics.js shape).
+// object (server/combat-mechanics.js shape). Clamped to >= 0: the
+// positive-resistance path only. Use signedDefenderResistanceFor when
+// the value can be negative (boss passives / resistance-down debuffs).
 function defenderResistanceFor(stats, elementCode) {
   const key = elementKeyForCode(elementCode);
   if (!key || !stats || typeof stats !== 'object') return 0;
   return Math.max(0, finiteNumber(stats[ELEMENT_RESIST_KEYS[key]]));
 }
 
+// The defender's SIGNED resistance value for one element (may be
+// negative when a passive or debuff pushes it below zero).
+function signedDefenderResistanceFor(stats, elementCode) {
+  const key = elementKeyForCode(elementCode);
+  if (!key || !stats || typeof stats !== 'object') return 0;
+  return finiteNumber(stats[ELEMENT_RESIST_KEYS[key]]);
+}
+
 // Apply elemental resistance to one damaging hit. Returns the damage that
-// gets through, the amount resisted, and the element code to report to the
-// client (0 when nothing was resisted). `damage` is the post-mitigation,
-// post-block amount; `attackerStats` / `defenderStats` are combat-stats
-// objects (reduceResi on the attacker, elemental resi on the defender).
+// gets through, the amount resisted, the amount ADDED by negative
+// resistance, and the element code to report to the client (0 when nothing
+// was resisted or added). `damage` is the post-mitigation, post-block
+// amount; `attackerStats` / `defenderStats` are combat-stats objects
+// (reduceResi on the attacker, elemental resi on the defender).
+// `resistPercent` is the SIGNED percentage by which resistance changed
+// this hit (positive = damage removed, negative = damage added) — the
+// client accumulates it per side per attack and renders it as the
+// floating "RES Adapt ±X%" text (DamageNum.Resist).
 function applyElementalResistance(damage, attackerStats, defenderStats, elementCode) {
   const amount = Math.max(0, finiteNumber(damage));
-  if (amount <= 0 || !Number(elementCode)) return { damage: amount, resisted: 0, resistType: 0 };
-  const defenderResi = defenderResistanceFor(defenderStats, elementCode);
-  if (defenderResi <= 0) return { damage: amount, resisted: 0, resistType: 0 };
+  if (amount <= 0 || !Number(elementCode)) {
+    return { damage: amount, resisted: 0, added: 0, resistType: 0, resistPercent: 0 };
+  }
+  const defenderResi = signedDefenderResistanceFor(defenderStats, elementCode);
+  if (defenderResi === 0) {
+    return { damage: amount, resisted: 0, added: 0, resistType: 0, resistPercent: 0 };
+  }
   const attackerReduce = reduceResiFraction(
     attackerStats && finiteNumber(attackerStats.reduceResi));
   const effectiveResi = defenderResi * (1 - attackerReduce);
-  const reduction = resistanceReductionFraction(effectiveResi);
-  if (reduction <= 0) return { damage: amount, resisted: 0, resistType: 0 };
-  const resisted = Math.floor(amount * reduction);
-  if (resisted <= 0) return { damage: amount, resisted: 0, resistType: 0 };
+  if (effectiveResi > 0) {
+    const reduction = resistanceReductionFraction(effectiveResi);
+    if (reduction <= 0) {
+      return { damage: amount, resisted: 0, added: 0, resistType: 0, resistPercent: 0 };
+    }
+    const resisted = Math.floor(amount * reduction);
+    if (resisted <= 0) {
+      return { damage: amount, resisted: 0, added: 0, resistType: 0, resistPercent: 0 };
+    }
+    return {
+      damage: Math.max(0, amount - resisted),
+      resisted,
+      added: 0,
+      resistType: Number(elementCode),
+      resistPercent: Math.round(100 * resisted / amount),
+    };
+  }
+  // Negative resistance: the hit is AMPLIFIED (symmetric curve).
+  // ReduceResi strips the vulnerability too, so a heavily anti-resistant
+  // attacker sees a smaller bonus.
+  const bonusFraction = Math.abs(effectiveResi) / (Math.abs(effectiveResi) + 100);
+  const added = Math.floor(amount * bonusFraction);
+  if (added <= 0) {
+    return { damage: amount, resisted: 0, added: 0, resistType: 0, resistPercent: 0 };
+  }
   return {
-    damage: Math.max(0, amount - resisted),
-    resisted,
+    damage: amount + added,
+    resisted: 0,
+    added,
     resistType: Number(elementCode),
+    resistPercent: -Math.round(100 * added / amount),
   };
 }
 
@@ -180,5 +244,6 @@ module.exports = {
   reduceResiFraction,
   resistanceReductionFraction,
   defenderResistanceFor,
+  signedDefenderResistanceFor,
   applyElementalResistance,
 };

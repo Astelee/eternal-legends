@@ -663,10 +663,14 @@ const {
   findWildsStaticPosition,
   wildsStaticPositionById,
   wildsMineOccupations,
+  recordWildsBossDefeat,
+  wildsDefeatedBossForTarget,
+  setWildsBossStateFile,
   WILDS_UNLOCK_GRADE,
 } = require('./wilds');
 const {
   wildsBossTierForRow,
+  wildsBossDisplayName,
   selectWildsBossDrops,
   wildsBossRewardAttemptCounts,
   consumeWildsBossRewardAttempt,
@@ -1325,6 +1329,11 @@ if (path.basename(configuredRealmDbFile) !== configuredRealmDbFile || !configure
 const DB_FILE = path.join(DATA_DIR, configuredRealmDbFile);
 const CROSS_DB_FILE = path.resolve(process.env.WARTUNE_CROSS_DB_FILE || path.join(DATA_DIR, 'cross-server.sqlite'));
 const LEGACY_STATE_FILE = path.join(DATA_DIR, 'state.json');
+// Wilds boss lifecycle (Diego's report, 2026-12-30): a killed boss stays
+// dead until its respawn timer zeroes, then reappears at a random spot.
+// The state persists across deploys/restarts so a restart does not
+// resurrect a boss mid-timer.
+setWildsBossStateFile(path.join(DATA_DIR, 'wilds-boss-state.json'));
 const HOST = process.env.WARTUNE_HOST || '127.0.0.1';
 const configuredPort = Number(process.env.WARTUNE_PORT);
 const PORT = Number.isInteger(configuredPort) && configuredPort >= 0 && configuredPort <= 65535
@@ -17231,7 +17240,14 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // scale with the star's grade (the client displays value x min(grade,
   // DefaultSkillLimit)), so their buffer values are multiplied by `level`
   // here. Skills without metadata keep level 1.
-  const supportedAttackTypes = new Set([14, 15, 16, 17, 20, 31, 32, 33, 34, 38, 39, 43]);
+  // 44-49 are the elemental resistance buffers (44 Fire, 45 Water,
+  // 46 Electro, 47 Wind, 48 Dark, 49 Light): the Wilds bosses' resistance
+  // auras (e.g. the Chimera's 23030631 Wind +100% / 23030632 Fire -100%).
+  // They were excluded, so a boss's passives were dropped here even after
+  // being seeded — no icon on the HP bar, no combat effect, and nothing
+  // to dispel. They ride on valuePercent like Crit DMG (17).
+  const supportedAttackTypes = new Set([14, 15, 16, 17, 20, 31, 32, 33, 34, 38, 39, 43,
+    44, 45, 46, 47, 48, 49]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
     const skill = skillTemplates.get(skillId);
@@ -21669,6 +21685,24 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       const livingId = allies.length + enemies.length + enemyHeroes.length + 2;
       const hp = Math.max(1, Number(template.Live) || 1);
       const skillId = Number(template.DefaultSkill) || 0;
+      // Boss passives (Diego's report, 2026-12-30): the hero template's
+      // SkillScript holds the boss's UseWay-2 passive skills — e.g. the
+      // Wind Beast Chimera's 23030631 (Wind RES +100%, Fire RES -100%).
+      // The payload builder only carried DefaultSkill, so the passives
+      // never reached battlePassiveSkillEffects: the boss showed no buff
+      // icons on its HP bar, the resistance never applied, and the buffs
+      // could not be dispelled. Seed the passive SkillScript ids here,
+      // mirroring the player hero (heroCombatSkillIdsForAccount includes
+      // SkillScript). Enemy skill picking reads attackerTemplate
+      // .DefaultSkill, never role.skillId, so the boss's attacks are
+      // unchanged; UseWay-1 SkillScript entries (class skill lists on
+      // templates 1-5) are excluded by the UseWay filter.
+      const passiveSkillIds = (Array.isArray(template.SkillScript)
+        ? template.SkillScript : [])
+        .map(Number)
+        .filter((id) => id > 0 && Number(skillTemplates.get(id)?.UseWay) === 2);
+      const heroSkillIds = [...new Set([skillId, ...passiveSkillIds])]
+        .filter((id) => id > 0);
       enemyTemplateIds.add(templateId);
       enemyTemplateKinds.push('hero');
       enemyArmyCounts.push(1);
@@ -21718,7 +21752,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
         // insufficient for campaign bosses such as Wulfgar.
         res: String(template.ResPath || ''),
         pawnTempId: 0,
-        skillId: skillId > 0 ? [skillId] : [],
+        skillId: heroSkillIds,
         headId: Number(template.HeadId) || 0,
         // In this bundled client, `isShow: true` suppresses the role's scene
         // renderer. Keep this false so the boss model is actually instantiated.
@@ -24272,6 +24306,13 @@ function finishTutorialBattle(session, account, battle, clientId) {
     let bossReward = { granted: null, deniedReason: '', announced: false };
     if (victory && bossRow && bossTier) {
       bossReward = settleWildsBossKillReward(session, account, bossRow, bossTier, clientId);
+      // The boss is dead whether or not the kill paid loot (the daily
+      // attempt is about loot, not about the boss existing): it disappears
+      // from the map until its respawn timer (RefreshMinute) zeroes, and
+      // respawns at a new random place (see server/wilds.js). Only boss
+      // rows (Type 4, RefreshNum 1) despawn — elites/commons have many
+      // spawns per row and keep theirs.
+      if (bossTier === 'boss') recordWildsBossDefeat(bossRow);
     }
     sendGamePacket(session, 4103, gameProto.battle.BattleReportMsg, {
       battleId: battle.battleId,
@@ -26408,7 +26449,15 @@ function tutorialBattleDispelOne(battle, targetId, wantsBuff) {
     if (Number(entry.targetId) !== Number(targetId)
       || !tutorialBattleActiveStatuses(battle, targetId).includes(entry)) return false;
     const type = Number(entry.attackType);
-    const isPositive = type === 20 || (type === 15 && Number(entry.valuePercent) < 0);
+    // Positive = a buff the enemy wants to strip (Luz Divina): damage
+    // dealt (20), damage-taken reduction (15 with negative valuePercent),
+    // and elemental resistance increases (44-49 with positive
+    // valuePercent — the Wilds bosses' resistance auras, e.g. the
+    // Chimera's Wind +100%). A resistance decrease (44-49 with negative
+    // valuePercent) is a debuff and is dispellable as one (wantsBuff
+    // false) by the same predicate.
+    const isPositive = type === 20 || (type === 15 && Number(entry.valuePercent) < 0)
+      || (type >= 44 && type <= 49 && Number(entry.valuePercent) > 0);
     return isPositive === Boolean(wantsBuff);
   });
   if (candidate) {
@@ -26889,38 +26938,68 @@ function battleAttackerCombatStats(account, battle, attackerType, attackerTempla
 }
 
 function battleDefenderCombatStats(account, battle, target) {
-  if (!target) return combatStatsFromActor(null);
-  const targetLivingId = Number(target.livingId) || 0;
-  if (targetLivingId === LOCAL_BATTLE_PLAYER_HERO_ID) {
-    return battleHeroCombatStats(account, battle);
-  }
-  if (Number(battle.guardActor && battle.guardActor.livingId) === targetLivingId) {
-    return combatStatsFromGuardPayload(battle.guardActor);
-  }
-  if (Number(battle.sylphActor && battle.sylphActor.livingId) === targetLivingId) {
-    return combatStatsFromActor(null);
-  }
-  const index = Number(target.index);
-  if (index >= 0) {
-    if (target.isEnemy) {
-      const kind = String((battle.enemyTemplateKinds || [])[index] || '');
-      if (kind === 'guard') {
-        const entry = (battle.enemyGuardAttackerTemplates || [])[index];
-        return combatStatsFromGuardPayload(entry || {});
-      }
-      const templateId = Number((battle.enemyTemplateIds || [])[index]) || 0;
-      const template = templateId > 0
-        ? (kind === 'hero'
-          ? playerTemplates.find((row) => Number(row.TemplateId) === templateId) || null
-          : pawnTemplates.get(templateId))
-        : null;
-      return combatStatsFromTemplate(template);
+  const resolveStats = () => {
+    if (!target) return combatStatsFromActor(null);
+    const targetLivingId = Number(target.livingId) || 0;
+    if (targetLivingId === LOCAL_BATTLE_PLAYER_HERO_ID) {
+      return battleHeroCombatStats(account, battle);
     }
-    // Ally troop (an enemy attacker hitting a troop, or a confused ally).
-    const templateId = Number((battle.allyTemplateIds || [])[index]) || 0;
-    return combatStatsFromTemplate(templateId > 0 ? pawnTemplates.get(templateId) : null);
+    if (Number(battle.guardActor && battle.guardActor.livingId) === targetLivingId) {
+      return combatStatsFromGuardPayload(battle.guardActor);
+    }
+    if (Number(battle.sylphActor && battle.sylphActor.livingId) === targetLivingId) {
+      return combatStatsFromActor(null);
+    }
+    const index = Number(target.index);
+    if (index >= 0) {
+      if (target.isEnemy) {
+        const kind = String((battle.enemyTemplateKinds || [])[index] || '');
+        if (kind === 'guard') {
+          const entry = (battle.enemyGuardAttackerTemplates || [])[index];
+          return combatStatsFromGuardPayload(entry || {});
+        }
+        const templateId = Number((battle.enemyTemplateIds || [])[index]) || 0;
+        const template = templateId > 0
+          ? (kind === 'hero'
+            ? playerTemplates.find((row) => Number(row.TemplateId) === templateId) || null
+            : pawnTemplates.get(templateId))
+          : null;
+        return combatStatsFromTemplate(template);
+      }
+      // Ally troop (an enemy attacker hitting a troop, or a confused ally).
+      const templateId = Number((battle.allyTemplateIds || [])[index]) || 0;
+      return combatStatsFromTemplate(templateId > 0 ? pawnTemplates.get(templateId) : null);
+    }
+    return combatStatsFromActor(null);
+  };
+  // Shallow-copy: battleHeroCombatStats returns the battle's cached hero
+  // stats object, and mutating it would compound the fold on every call.
+  const stats = { ...resolveStats() };
+  // Live elemental resistance statuses (Diego's report, 2026-12-30):
+  // the boss resistance auras (AttackType 44-49, e.g. the Chimera's Wind
+  // +100% / Fire -100%) are seeded as permanent statuses on the boss, but
+  // the defender's stats came straight from the template — the aura never
+  // changed the numbers, so a wind hit on the Chimera was resisted by
+  // nothing and a fire hit was not amplified. Fold each live resistance
+  // status into its element as a percent modifier on the base value
+  // (Chimera: Wind 10,000 -> 20,000, Fire 10,000 -> 0). The same fold
+  // applies to the hero/guard when a resistance buff or debuff lands on
+  // them mid-fight. Statuses are read from battle.activeSkillBuffers, so
+  // a dispelled aura stops applying on the next strike.
+  if (stats && target && Number(target.livingId) > 0) {
+    const targetLivingId = Number(target.livingId);
+    const resiBonus = (attackType) => sumStatusModifier(
+      tutorialBattleActiveStatuses(battle, targetLivingId, attackType), 'valuePercent');
+    for (const [key, attackType] of [
+      ['fireResi', 44], ['waterResi', 45], ['electResi', 46],
+      ['windResi', 47], ['darkResi', 48], ['lightResi', 49],
+    ]) {
+      const bonus = resiBonus(attackType);
+      if (!bonus) continue;
+      stats[key] = (Number(stats[key]) || 0) * (1 + bonus / 100);
+    }
   }
-  return combatStatsFromActor(null);
+  return stats;
 }
 
 // Skill-buffer modifiers for one strike (original buffer table,
@@ -27855,6 +27934,7 @@ function tutorialBattleAttack(
     // for the element pass through unchanged.
     let resistedDamage = 0;
     let resistType = 0;
+    let resistPercentValue = 0;
     if (!isHealingTarget && !isRunePercentDamage && damage > 0 && defenderCombatStats
       && Number(attackElementCode) > 0) {
       const resisted = applyElementalResistance(
@@ -27862,6 +27942,12 @@ function tutorialBattleAttack(
       damage = resisted.damage;
       resistedDamage = resisted.resisted;
       resistType = resisted.resistType;
+      // Signed resistance percent for this hit (positive = damage
+      // removed, negative = damage added by negative resistance). The
+      // client accumulates it per side per attack and renders the
+      // floating "RES Adapt ±X%" text (DamageNum.Resist); it used to be
+      // hardcoded to 0 below, so the text never appeared in Eternal.
+      resistPercentValue = Number(resisted.resistPercent) || 0;
     }
     // Per-target strike ceiling (Diego's Forest report, 2026-12-30,
     // problem 1b): a single strike cannot take more than 1/5 of THIS
@@ -27937,9 +28023,12 @@ function tutorialBattleAttack(
       // 6): the amount this hit's element resisted, and the element code
       // — the client plays the resist-shield animation from these
       // (playDenfence). 0 when the hit was not elemental or the defender
-      // had no resistance for the element.
+      // had no resistance for the element. resistPercent is the signed
+      // percent resistance changed this hit (see above): the client
+      // accumulates it into the floating "RES Adapt ±X%" text.
       resistValue: resistedDamage,
       resistType,
+      resistPercent: resistPercentValue,
     });
   }
   for (const result of damageResults) {
@@ -28242,7 +28331,11 @@ function tutorialBattleAttack(
       // animation never played.
       resistValue: (Number(result.resistValue) || 0) + (Number(result.absorbedValue) || 0),
       resistType: Number(result.resistType) || 0,
-      resistPercent: 0,
+      // "RES Adapt" (DamageNum.Resist): the signed resistance percent for
+      // this hit, accumulated per side by the client. Was hardcoded to 0,
+      // so the text never appeared. Shields do not count here — only the
+      // elemental resistance adjustment.
+      resistPercent: Number(result.resistPercent) || 0,
       index: result.index,
     })),
     execFrame: frame,
@@ -38429,6 +38522,21 @@ function settleWildsBossKillReward(session, account, bossRow, bossTier, clientId
   // result window, same ordering as the UIPlay battles.
   sendEmbattleRewardUpdates(session, account, granted, clientId);
   result.granted = granted;
+  // The loot IS granted (bag, or mail when the bag is full) and IS listed
+  // in the BattleReportMsg — but the player could not tell: the Wilds
+  // result window does not render baseItem, so a boss kill looked like it
+  // paid nothing (Diego's report, 2026-12-30). Log the gain in the
+  // System tab too, like every other reward delivery (Blitz, mail claim,
+  // quests, chests), so the player sees exactly what the kill paid.
+  const gainText = formatGainRewardsText(granted.drops);
+  if (gainText) {
+    const display = wildsBossDisplayName(bossRow);
+    sendSystemGainMessage(session, account,
+      `Você derrotou ${display.fullName} Nv. ${display.grade}! Recompensa: ${gainText}${
+        (granted.mails || []).length
+          ? ' (itens enviados para o correio — mochila cheia)' : ''}`,
+      clientId);
+  }
   const announcement = wildsBossKillAnnouncementText(account.nickName, bossRow);
   if (announcement) {
     broadcastWildsBossKillAnnouncement(session, account, announcement, clientId);
@@ -57081,8 +57189,22 @@ function handleGamePacket(session, packet) {
         } : row;
         if (!target || mineProblem || !isWildsCombatNode(combatRow)) {
           const reason = mineProblem || (target ? 'target-has-no-combat-formation' : 'target-not-found');
+          // A boss the player just killed (still on their stale map) is
+          // gone until its respawn timer zeroes: say when it is back
+          // instead of the generic "no enemy here".
+          const defeatedBoss = !target && !mineProblem
+            ? wildsDefeatedBossForTarget({
+              targetId,
+              posX: request.posX,
+              posY: request.posY,
+              mapRows: wildsMapRows,
+              positionRows: wildsPositionRows,
+            })
+            : null;
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: reason === 'mine-tier-level-locked' ? 'Your character level is too low for this mine tier.'
+            encodeMsg: defeatedBoss
+              ? `Este chefe já foi derrotado e ainda não renasceu. Ele volta em ${Math.max(1, Math.ceil(Number(defeatedBoss.remainingMs || 0) / 60000))} minuto(s).`
+              : reason === 'mine-tier-level-locked' ? 'Your character level is too low for this mine tier.'
               : reason === 'mine-slot-occupied' ? 'That Wilds mine slot is already occupied.'
                 : reason === 'player-site-limit-reached' ? 'You have reached your Wilds resource-site limit.'
                   : reason === 'invalid-mine-slot' ? 'That Wilds mine slot is invalid.'

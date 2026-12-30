@@ -90,16 +90,67 @@ test('applyElementalResistance: attacker ReduceResi 4445 (98%) strips the defenc
 test('applyElementalResistance: no element, no resi, or no damage -> nothing resisted', () => {
   assert.deepEqual(
     applyElementalResistance(100000, { reduceResi: 0 }, { waterResi: 1050 }, 0),
-    { damage: 100000, resisted: 0, resistType: 0 });
+    { damage: 100000, resisted: 0, added: 0, resistType: 0, resistPercent: 0 });
   assert.deepEqual(
     applyElementalResistance(100000, { reduceResi: 0 }, { waterResi: 0 }, ELEMENT_CODES.water),
-    { damage: 100000, resisted: 0, resistType: 0 });
+    { damage: 100000, resisted: 0, added: 0, resistType: 0, resistPercent: 0 });
   assert.deepEqual(
     applyElementalResistance(100000, { reduceResi: 0 }, { fireResi: 1050 }, ELEMENT_CODES.water),
-    { damage: 100000, resisted: 0, resistType: 0 });
+    { damage: 100000, resisted: 0, added: 0, resistType: 0, resistPercent: 0 });
   assert.deepEqual(
     applyElementalResistance(0, { reduceResi: 0 }, { waterResi: 1050 }, ELEMENT_CODES.water),
-    { damage: 0, resisted: 0, resistType: 0 });
+    { damage: 0, resisted: 0, added: 0, resistType: 0, resistPercent: 0 });
+});
+
+// Diego's video (2026-12-30): the Chimera's Fire RES -100% passive (and
+// any resistance-down debuff) must AMPLIFY the hit instead of reducing
+// it, and the signed percent must be reported so the client renders the
+// floating "RES Adapt -X%" text (DamageNum.Resist). The curve is the
+// symmetric twin of the reduction curve.
+test('applyElementalResistance: negative resistance amplifies the hit and reports a negative resistPercent', () => {
+  const result = applyElementalResistance(
+    100000,
+    { reduceResi: 0 },
+    { fireResi: -1000 },
+    ELEMENT_CODES.fire,
+  );
+  // |resi| 1000 -> bonus 1000/1100 = ~91% of the hit added.
+  assert.ok(result.added > 90000, `added ${result.added} (expected ~90,909)`);
+  assert.ok(result.damage > 190000, `damage ${result.damage} (expected ~190,909)`);
+  assert.equal(result.resisted, 0);
+  assert.equal(result.resistType, ELEMENT_CODES.fire);
+  assert.ok(result.resistPercent < -85 && result.resistPercent > -95,
+    `resistPercent ${result.resistPercent} (expected ~-91)`);
+});
+
+// The positive side reports the same signed percent the client
+// accumulates into "RES Adapt +X%": 1050 resi resists ~91% of the hit.
+test('applyElementalResistance: positive resistance reports a positive resistPercent (RES Adapt)', () => {
+  const result = applyElementalResistance(
+    100000,
+    { reduceResi: 0 },
+    { waterResi: 1050 },
+    ELEMENT_CODES.water,
+  );
+  assert.ok(result.resistPercent > 85 && result.resistPercent < 95,
+    `resistPercent ${result.resistPercent} (expected ~91)`);
+  assert.equal(result.added, 0);
+});
+
+// ReduceResi strips the vulnerability too: with 98% anti-resistance the
+// -1000 fire resi is worth only -20, so the bonus nearly vanishes.
+test('applyElementalResistance: ReduceResi strips negative resistance as well', () => {
+  const result = applyElementalResistance(
+    100000,
+    { reduceResi: 4445 },
+    { fireResi: -1000 },
+    ELEMENT_CODES.fire,
+  );
+  // Effective resi is -1000 x 2% = -22 -> bonus 22/122 = ~18% instead of ~91%.
+  assert.ok(result.added > 15000 && result.added < 21000,
+    `added ${result.added} (expected ~18,032 with 98% anti-resistance)`);
+  assert.ok(result.resistPercent < 0 && result.resistPercent > -25,
+    `resistPercent ${result.resistPercent} (expected ~-18)`);
 });
 
 test('applyElementalResistance: wrong element does not resist (fire resi vs water hit)', () => {

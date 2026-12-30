@@ -303,6 +303,9 @@ function collectDamage(order, out) {
         isParry: Boolean(value.isParry ?? value.parry ?? value.block),
         resistValue: Number(value.resistValue ?? 0),
         resistType: Number(value.resistType ?? 0),
+        // "RES Adapt" (DamageNum.Resist): the signed resistance percent
+        // for this hit, accumulated per side by the client.
+        resistPercent: Number(value.resistPercent ?? 0),
         skillId: Number(value.skillId ?? 0),
       });
       return;
@@ -510,6 +513,12 @@ async function fightElementalForestEasy(client, dataDir, userId, options = {}) {
       resistTypes: [...new Set(resistedHits.map((e) => Number(e.resistType)))],
       maxResistValue: resistedHits.length ? Math.max(...resistedHits.map((e) => Number(e.resistValue))) : 0,
       maxResistShare: resistShares.length ? Math.max(...resistShares) : 0,
+      // "RES Adapt" (DamageNum.Resist): the signed resistance percent
+      // the client accumulates per side and shows as "RES Adapt ±X%"
+      // when |total| > 10. Resisted hits must carry a real percent, not 0.
+      maxResistPercent: resistedHits.length
+        ? Math.max(...resistedHits.map((e) => Math.abs(Number(e.resistPercent)))) : 0,
+      resAdaptPercents: [...new Set(resistedHits.map((e) => Number(e.resistPercent)))].slice(0, 10),
       // Problem 7: the result panel delay after PrepareOver, and the
       // loot the BattleReportMsg actually carries (problem 4: a no-gains
       // run must carry none).
@@ -588,6 +597,13 @@ test('Forest fix: guard fights with skills, takes mitigated varying damage, hero
     // resistType 13 and a resisted share over the client's 30% animation
     // threshold.
     assert.ok(summary.fight.resistedHits > 0, 'elemental hits must be resisted');
+    // Problem 6, RES Adapt (Diego's video, 2026-12-30): the client shows
+    // "RES Adapt ±X%" from the per-hit resistPercent the server sends
+    // (DamageNum.Resist, accumulated per side, shown when |total| > 10).
+    // Before the fix the server hardcoded resistPercent: 0, so the text
+    // never appeared. Resisted hits must carry a real signed percent.
+    assert.ok(summary.fight.maxResistPercent > 0,
+      `resisted hits must carry a RES Adapt percent, got max ${summary.fight.maxResistPercent} (percents: ${JSON.stringify(summary.fight.resAdaptPercents)})`);
     assert.ok(summary.fight.resistTypes.includes(13),
       `resisted hits must carry the water element code 13 (saw: ${summary.fight.resistTypes.join(',')})`);
     assert.ok(summary.fight.maxResistShare > 0.3,
