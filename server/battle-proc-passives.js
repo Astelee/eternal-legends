@@ -68,14 +68,21 @@ const VALUE_ADD_ATTACK_TYPES = new Set([16, 31, 43]);
 const ATTACKED_PHRASES = [
   'quando atacado', 'ao ser atacado', 'ao sofrer dano', 'ao sofrer dan',
   'when attacked', 'when being attacked', 'when taking damage',
-  'when damaged', 'upon being attacked',
+  'when taking dmg', 'taking dmg', 'when damaged', 'upon being attacked',
 ];
 const BLOCK_PHRASES = [
   'após um bloqueio', 'apos um bloqueio', 'ao bloquear', 'após o bloqueio',
-  'after block', 'when block', 'upon blocking', 'after blocking',
+  'after block', 'when block', 'when blocking', 'block dmg',
+  'upon blocking', 'after blocking',
+];
+const CRIT_PHRASES = [
+  'ao causar dano crít', 'ao causar dano crit', 'dano crítico',
+  'on crit', 'when crit', 'when dealing crit', 'upon crit',
+  'causing crit', 'when landing a crit', 'crit hit', 'critical hit',
 ];
 const ACT_PHRASES = [
   'ao agir', 'when acting', 'on act', 'upon acting',
+  'upon each action', 'a cada ação', 'when taking action',
 ];
 
 function procDescriptionText(skill) {
@@ -93,6 +100,7 @@ function classifyProcTrigger(skill, attackData) {
   const text = procDescriptionText(skill);
   if (ATTACKED_PHRASES.some((phrase) => text.includes(phrase))) return 'onAttacked';
   if (BLOCK_PHRASES.some((phrase) => text.includes(phrase))) return 'onBlock';
+  if (CRIT_PHRASES.some((phrase) => text.includes(phrase))) return 'onCrit';
   if (ACT_PHRASES.some((phrase) => text.includes(phrase))) return 'onAct';
   return 'onAct';
 }
@@ -125,9 +133,9 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
   };
 }
 
-// Current / max HP of a battle role, for the AT33 proc heal. The Sylph
-// actor has no HP fields on the battle object, so a proc owned by the pet
-// cannot heal here (returns null and the heal is skipped).
+// Current / max HP of a battle role, for the AT33 proc heal (and for
+// the lowest-HP-ally target). Covers the hero, the pet, the guard, the
+// allied troops and the enemies.
 function battleRoleHp(battle, livingId) {
   if (!battle || typeof battle !== 'object') return null;
   const id = Number(livingId) || 0;
@@ -136,6 +144,13 @@ function battleRoleHp(battle, livingId) {
     return {
       hp: Math.max(0, Number(battle.heroHp) || 0),
       maxHp: Math.max(1, Number(battle.heroMaxHp) || 1),
+    };
+  }
+  const sylph = battle.sylphActor;
+  if (sylph && Number(sylph.livingId) === id) {
+    return {
+      hp: Math.max(0, Number(sylph.hp) || 0),
+      maxHp: Math.max(1, Number(sylph.maxHp) || 1),
     };
   }
   const guard = battle.guardActor;
@@ -175,6 +190,11 @@ function setBattleRoleHp(battle, livingId, hp) {
     battle.heroHp = value;
     return;
   }
+  const sylph = battle.sylphActor;
+  if (sylph && Number(sylph.livingId) === id) {
+    sylph.hp = value;
+    return;
+  }
   const guard = battle.guardActor;
   if (guard && Number(guard.livingId) === id) {
     guard.hp = value;
@@ -189,11 +209,14 @@ function setBattleRoleHp(battle, livingId, hp) {
   if (enemyIndex >= 0) battle.enemyHp[enemyIndex] = value;
 }
 
-function procApplies(proc, { actorId, targetId, actorDealtDamage, targetWasAttacked, targetBlocked }) {
+function procApplies(proc, { actorId, targetId, actorDealtDamage, targetWasAttacked, targetBlocked, actorCrit }) {
   const owner = Number(proc.ownerLivingId) || 0;
   if (!owner) return false;
   if (proc.trigger === 'onAttack') {
     return owner === Number(actorId) && Boolean(actorDealtDamage);
+  }
+  if (proc.trigger === 'onCrit') {
+    return owner === Number(actorId) && Boolean(actorCrit);
   }
   if (proc.trigger === 'onAct') {
     return owner === Number(actorId);
@@ -207,49 +230,237 @@ function procApplies(proc, { actorId, targetId, actorDealtDamage, targetWasAttac
   return false;
 }
 
+// The pet's event-triggered passives, in one resolver. The external
+// audit found the gap exactly: sylph-battle-passives.js only handles
+// on-act stackers, when-active auras and (now) permanent modifiers —
+// anything enemy-targeted or chance-textual fell through every resolver
+// and never fired. This covers all of those shapes, for every family:
+//   onAttack (dealing damage, enemy target): Static Field 723201 (15%,
+//     -20% target crit, 2 turns), Master of Light 751201 (always, -10%
+//     target block, stacks);
+//   onCrit (landing a crit): Razor 724301 (+50 awakening, self),
+//     Tainted Blood 745501 (-10% targets' crit, 3 turns);
+//   onAttacked (taking damage): Scorching Shield 704201 (15%, +30%
+//     damage, 3 turns), Master of Flames 706201 (15%, +50 awakening),
+//     Breath Shield 731201 (10%, +30% block, 3 turns);
+//   onBlock: Wind's Breath 733301 (+20 awakening), Redeeming Light
+//     754501 (-10% received-crit, 3 turns, stacks);
+//   onAct (enemy or chance, the shapes the on-act resolver skips):
+//     Ocean Mirror 713201 (15%, heal the lowest-HP teammate 10%),
+//     Dementia 741201 (-10% random enemy block), Radiant Soul 749201
+//     (-10% random enemy crit), Illumination 750201 (+30 awakening).
+// The chance is the BUFFER's Random when it is a real percent (Breath
+// Shield: 10, not the skill's Parameter3 15); only when the buffer's
+// Random is 100 and the description carries a "% chance" does the
+// skill's Parameter3 hold it (Static Field: 15). Parameter3 is not a
+// chance in general — most learned passives carry 15 there whatever
+// their text says. Skills the on-act resolver already covers (Tensão
+// Instável etc.) are skipped here so nothing is applied twice, and so
+// are permanent modifiers (no trigger phrase — the permanent resolver
+// owns them), AT53 awakening-decay (no combat hook exists for it) and
+// AT51 on enemies (Malediction of Shadow 742201: enemies have no
+// awakening meter in this battle model). Returns proc descriptors in
+// the shape applyBattleProcPassives rolls, with ownerLivingId set.
+const SYLPH_PROC_ATTACK_TYPES = new Set([14, 15, 16, 17, 20, 31, 33, 38, 39, 43, 51]);
+const SYLPH_ON_ACT_DESCRIPTION = /\bao agir\b|\bupon action\b|\bupon each action\b|\ba cada ação\b|\bwhen taking action\b/i;
+const SYLPH_CHANCE_DESCRIPTION = /% de chance|% chance/i;
+const SYLPH_ENEMY_DESCRIPTION = /\binimigo\b|\benemy\b/i;
+
+function resolveSylphProcPassives(passiveSkillIds, {
+  skillTemplates,
+  bufferRowsById,
+  ownerLivingId = 0,
+} = {}) {
+  const procs = [];
+  const seenTemplates = new Set();
+  for (const skillId of Array.isArray(passiveSkillIds) ? passiveSkillIds : []) {
+    const skill = skillTemplates && skillTemplates.get(Number(skillId) || 0);
+    if (!skill || typeof skill !== 'object' || Number(skill.UseWay) !== 2) continue;
+    const text = procDescriptionText(skill);
+    for (const templateId of String(skill.BufferIds || '').split(/[|,;]/)
+      .map((value) => Number(value)).filter((id) => id > 0)) {
+      if (seenTemplates.has(templateId)) continue;
+      const template = bufferRowsById && bufferRowsById.get(templateId);
+      if (!template || typeof template !== 'object') continue;
+      const attackType = Number(template.AttackType) || 0;
+      if (!SYLPH_PROC_ATTACK_TYPES.has(attackType)) continue;
+      // Already covered by the on-act stacker resolver: same trigger,
+      // self-targeted, deterministic, a combat modifier.
+      const onActCovered = SYLPH_ON_ACT_DESCRIPTION.test(text)
+        && !SYLPH_ENEMY_DESCRIPTION.test(text)
+        && !SYLPH_CHANCE_DESCRIPTION.test(text)
+        && [15, 16, 17, 20, 31, 43].includes(attackType)
+        && Number(template.TargetType) === 2;
+      if (onActCovered) continue;
+      // Trigger, in priority order: a block wording wins over a crit
+      // wording (Redeeming Light 754501 blocks first and only mentions
+      // "Crit Hit" in its effect), a crit/block/attacked wording wins
+      // over "upon action" (Radiant Soul acts on action, Tainted Blood
+      // on crit), and "upon action" wins over the enemy target (Dementia
+      // fires when the hero acts, not only when he deals damage).
+      let trigger = null;
+      if (BLOCK_PHRASES.some((phrase) => text.includes(phrase))) trigger = 'onBlock';
+      else if (CRIT_PHRASES.some((phrase) => text.includes(phrase))) trigger = 'onCrit';
+      else if (ATTACKED_PHRASES.some((phrase) => text.includes(phrase))) trigger = 'onAttacked';
+      else if (ACT_PHRASES.some((phrase) => text.includes(phrase))) trigger = 'onAct';
+      else if (Number(template.AttackData) === 2) trigger = 'onAttack';
+      if (!trigger) continue;
+      const isEnemyTargeted = Number(template.AttackData) === 2;
+      // Awakening points on enemies have no meter to land on.
+      if (attackType === 51 && isEnemyTargeted) continue;
+      let target = 'self';
+      if (/lowest hp/i.test(text)) target = 'lowestHpAlly';
+      else if (isEnemyTargeted) target = trigger === 'onAct' ? 'randomEnemy' : 'enemy';
+      const bufferChance = Number(template.Random) || 0;
+      const chance = bufferChance > 0 && bufferChance < 100 ? bufferChance
+        : SYLPH_CHANCE_DESCRIPTION.test(text)
+          && Number(skill.Parameter3) > 0 && Number(skill.Parameter3) < 100
+          ? Number(skill.Parameter3) : 100;
+      seenTemplates.add(templateId);
+      procs.push({
+        skillId: Number(skillId),
+        templateId,
+        trigger,
+        target,
+        chance,
+        durationRounds: Math.max(1, Number(template.ValidCount) || 1),
+        attackType,
+        valuePercent: Number(template.ValuePercent) || 0,
+        valueAdd: VALUE_ADD_ATTACK_TYPES.has(attackType) || attackType === 51
+          ? Number(template.AttackValue) || 0 : 0,
+        countWay: clientBufferCountWay(template),
+        ownerLivingId: Number(ownerLivingId) || 0,
+      });
+    }
+  }
+  return procs;
+}
+
 // Rolls every applicable proc for one strike and applies the ones that
 // fire. `random` defaults to Math.random; tests pass a deterministic
-// function. Returns { buffers, healResults }: the client-buffer entries
-// for the AttackOrderMsg and the immediate heal results (AT33 procs) to
-// merge into the order's damageResults — the same shape the Cosmos heal
-// uses (negative damageValue = healing).
+// function. Returns { buffers, healResults, awakenResults, fired }: the
+// client-buffer entries for the AttackOrderMsg, the immediate heal
+// results (AT33 procs) to merge into the order's damageResults — the
+// same shape the Cosmos heal uses (negative damageValue = healing) —
+// the awakening points added (AT51 onCrit procs) for the caller to
+// surface in an event, and the procs that fired (skill/template/target)
+// so the caller can log them for tests and debugging.
 function applyBattleProcPassives(battle, {
   actorId = 0,
   targetId = 0,
   actorDealtDamage = false,
   targetWasAttacked = false,
   targetBlocked = false,
+  actorCrit = false,
+  maxAwaken = 3000,
   random = Math.random,
 } = {}) {
   const buffers = [];
   const healResults = [];
-  if (!battle || typeof battle !== 'object') return { buffers, healResults };
+  const awakenResults = [];
+  const fired = [];
+  if (!battle || typeof battle !== 'object') return { buffers, healResults, awakenResults, fired };
   const procs = Array.isArray(battle.procPassives) ? battle.procPassives : [];
-  if (!procs.length) return { buffers, healResults };
+  if (!procs.length) return { buffers, healResults, awakenResults, fired };
   const round = Math.max(0, Number(battle.round) || 0);
   const roll = typeof random === 'function' ? random : Math.random;
+  // A living random enemy, for on-act enemy debuffs (Dementia 741201,
+  // Radiant Soul 749201): the proc fires when the owner acts, and the
+  // debuff lands on a random enemy, not necessarily the one struck.
+  const randomLivingEnemyId = () => {
+    const living = (battle.enemyLivingIds || [])
+      .filter((id, index) => Number(battle.enemyHp[index]) > 0);
+    if (!living.length) return 0;
+    return Number(living[Math.floor(roll() * living.length)]) || 0;
+  };
+  // The living ally with the lowest HP percentage (hero, pet, guard,
+  // troops), for Ocean Mirror 713201.
+  const lowestHpAllyId = () => {
+    const candidates = [1];
+    if (battle.sylphActor && Number(battle.sylphActor.livingId) > 0) {
+      candidates.push(Number(battle.sylphActor.livingId));
+    }
+    if (battle.guardActor && Number(battle.guardActor.livingId) > 0) {
+      candidates.push(Number(battle.guardActor.livingId));
+    }
+    for (const id of battle.allyLivingIds || []) candidates.push(Number(id));
+    let best = 0;
+    let bestRatio = Infinity;
+    for (const id of candidates) {
+      const hp = battleRoleHp(battle, id);
+      if (!hp || hp.hp <= 0) continue;
+      const ratio = hp.hp / hp.maxHp;
+      if (ratio < bestRatio) { bestRatio = ratio; best = id; }
+    }
+    return best;
+  };
   for (const proc of procs) {
     if (!proc || typeof proc !== 'object') continue;
-    if (!procApplies(proc, { actorId, targetId, actorDealtDamage, targetWasAttacked, targetBlocked })) continue;
+    if (!procApplies(proc, { actorId, targetId, actorDealtDamage, targetWasAttacked, targetBlocked, actorCrit })) continue;
     if (!(roll() * 100 < Number(proc.chance))) continue;
     const owner = Number(proc.ownerLivingId) || 0;
     const duration = Math.max(1, Number(proc.durationRounds) || 1);
-    const target = proc.target === 'enemy' ? Number(targetId) || 0 : owner;
+    let target = proc.target === 'enemy' ? Number(targetId) || 0 : owner;
+    if (proc.target === 'randomEnemy') target = randomLivingEnemyId();
+    if (proc.target === 'lowestHpAlly') target = lowestHpAllyId();
     if (!target) continue;
+    fired.push({
+      skillId: Number(proc.skillId) || 0,
+      templateId: Number(proc.templateId) || 0,
+      targetId: target,
+    });
+    // AttackType 51 (awakening points) procs add to the awakening meter
+    // immediately, clamped to the cap: Eletronavalha +50 on crit. No
+    // combat status is stored — the meter is the whole effect — but the
+    // client buffer is sent so the trigger is visible in the buff bar.
+    if (Number(proc.attackType) === 51) {
+      const added = Math.min(Math.max(0, Number(maxAwaken) || 0)
+        - Math.max(0, Number(battle.awaken) || 0),
+        Math.max(0, Number(proc.valueAdd) || 0));
+      if (added > 0) {
+        battle.awaken = Math.max(0, Number(battle.awaken) || 0) + added;
+        awakenResults.push({
+          skillId: Number(proc.skillId) || 0,
+          templateId: Number(proc.templateId) || 0,
+          added,
+        });
+      }
+      buffers.push({
+        bufferId: nextClientBufferId(battle),
+        templateId: Number(proc.templateId) || 0,
+        sourceId: owner,
+        targetId: owner,
+        curTurn: duration,
+        execFrame: 0,
+        seeType: 0,
+        exeWay: 1,
+        pressedNum: 1,
+        damage: [],
+        maxTurn: duration,
+        unSkillIds: [],
+        isPermanent: false,
+        curRound: Number(proc.countWay) || -1,
+        maxRound: Number(proc.countWay) || -1,
+        level: 1,
+      });
+      continue;
+    }
     // AttackType 33 (heal) procs heal immediately, like the Cosmos heal:
-    // a percentage of the owner's max HP, never overhealing. A full-HP
-    // owner gets nothing (and the roll is still consumed).
+    // a percentage of the TARGET's max HP, never overhealing. A full-HP
+    // target gets nothing (and the roll is still consumed). The target
+    // is the proc's target, not always the owner: Ocean Mirror heals
+    // the lowest-HP teammate, not the caster.
     if (Number(proc.attackType) === 33) {
-      const hp = battleRoleHp(battle, owner);
+      const hp = battleRoleHp(battle, target);
       if (!hp) continue;
       const missing = hp.maxHp - hp.hp;
       if (missing <= 0) continue;
       const heal = Math.min(missing, Math.max(1,
         Math.floor((hp.maxHp * Number(proc.valuePercent || 0)) / 100)));
       if (heal <= 0) continue;
-      setBattleRoleHp(battle, owner, hp.hp + heal);
+      setBattleRoleHp(battle, target, hp.hp + heal);
       healResults.push({
-        livingId: owner,
+        livingId: target,
         damageValue: -heal,
         absorbedValue: 0,
         leftValue: hp.hp + heal,
@@ -306,7 +517,7 @@ function applyBattleProcPassives(battle, {
       level: 1,
     });
   }
-  return { buffers, healResults };
+  return { buffers, healResults, awakenResults, fired };
 }
 
 module.exports = {
@@ -315,5 +526,6 @@ module.exports = {
   battleRoleHp,
   classifyPassiveProc,
   classifyProcTrigger,
+  resolveSylphProcPassives,
   setBattleRoleHp,
 };

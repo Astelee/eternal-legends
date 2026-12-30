@@ -52,8 +52,12 @@ const { PERMANENT_BUFF_TURNS, clientBufferCountWay } = require('./battle-buff-vi
 const ON_ACT_MODIFIER_ATTACK_TYPES = new Set([15, 16, 17, 20, 31, 43]);
 
 // "Ao agir" / "Upon action" — the trigger wording on the skill's own
-// description (checked in Portuguese and English).
-const ON_ACT_DESCRIPTION = /\bao agir\b|\bupon action\b/i;
+// description (checked in Portuguese and English). "A cada ação" /
+// "upon each action" (Fire's Might 705201) and "when taking action"
+// (Spirit of Wind 732201's English text) are the same trigger with
+// different wording — the bare "upon action" pattern misses them, and
+// the skill then fell through every resolver.
+const ON_ACT_DESCRIPTION = /\bao agir\b|\bupon action\b|\bupon each action\b|\ba cada ação\b|\bwhen taking action\b/i;
 // "inimigo" / "enemy" as the effect's target: those passives debuff a
 // random enemy (Demência 741201, Alma Radiante 749201) and must never be
 // applied to the hero. They need enemy targeting, which this module does
@@ -66,6 +70,14 @@ const ENEMY_TARGET_DESCRIPTION = /\binimigo\b|\benemy\b/i;
 const CHANCE_TRIGGER_DESCRIPTION = /% de chance|% chance/i;
 // "quando ativo" / "when active" — the aura wording.
 const WHEN_ACTIVE_DESCRIPTION = /\bquando ativo\b|\bwhen active\b/i;
+// A combat-event trigger ("when dealing/taking/blocking damage", "on
+// crit", "when attacked"): the passive fires on that event, it is not a
+// permanent bonus. Those belong in the proc resolver
+// (resolveSylphProcPassives in battle-proc-passives.js), not in the
+// permanent resolver — applying one permanently would grant e.g.
+// Redeeming Light's -10% received-crit on every turn instead of only
+// after a block.
+const PROC_TRIGGER_DESCRIPTION = /when (dealing|taking|blocking|landing|launching)|on crit|when crit|when attacked|when blocking|ao causar|ao sofrer|ao bloquear|quando atacado/i;
 
 // Generic permanent damage-buff rows used as the visible face of a
 // "when active" ATK aura, keyed by the ATK percent the aura grants.
@@ -221,6 +233,99 @@ function resolveSylphWhenActiveAuras(passiveSkillIds, {
   return auras;
 }
 
+// Permanent flat passives (Maestria do Trovão 724201: Crit Rate +15%,
+// permanent). These are UseWay-2 skills that are NONE of the other
+// shapes: not "on act" stackers (Tensão Instável), not "when active"
+// auras (Rugido, Salpico — property-based, no BufferIds), not chance
+// procs (Campo Estático, Eletronavalha — handled by the proc paths).
+// Their buffers are permanent combat modifiers on the caster (Random
+// 100, ValidCount -1) and were never applied anywhere: the
+// battlePassiveSkillEffects seeder only sees the pet's default skills,
+// and the on-act/aura resolvers both skip them. Returns server statuses
+// (permanent, read by battleCombatModifiers / the damage path, with the
+// hero as both source and target — the only shape every reader accepts)
+// plus permanent client buffers for the buff bar. Buffers with a
+// property-template row are skipped: the property bonus already rides
+// in the hero's stats through passiveSkillStatBonuses, and applying the
+// buffer too would double it.
+// TargetType is NOT a self/enemy discriminator in this data: the
+// permanent masteries split across TT1 (Spirit Fire Mastery 706301,
+// Master of Water 715201, Master of Wind 733201, Abyssal Shield
+// 740201) and TT2 (Master of Thunder 724201), all self-buffs. The
+// discriminator is AttackData 2 (enemy-targeted) plus the skill text
+// naming an enemy — and a combat-event trigger phrase, which marks a
+// proc (Redeeming Light 754501, "when blocking"), not a permanent.
+function resolveSylphPermanentPassives(passiveSkillIds, {
+  skillTemplates,
+  bufferRowsById,
+  propertyRows,
+  sourceId = 0,
+  targetId = LOCAL_BATTLE_PLAYER_HERO_ID,
+} = {}) {
+  const properties = new Set((Array.isArray(propertyRows) ? propertyRows : [])
+    .map((row) => Number(row.TemplateId)).filter((id) => id > 0));
+  const statuses = [];
+  const clientBuffers = [];
+  const seenTemplates = new Set();
+  for (const skillId of Array.isArray(passiveSkillIds) ? passiveSkillIds : []) {
+    const skill = skillTemplates && skillTemplates.get(Number(skillId) || 0);
+    if (!skill || Number(skill.UseWay) !== 2) continue;
+    if (ON_ACT_DESCRIPTION.test(skillDescription(skill))) continue;
+    if (CHANCE_TRIGGER_DESCRIPTION.test(skillDescription(skill))) continue;
+    if (PROC_TRIGGER_DESCRIPTION.test(skillDescription(skill))) continue;
+    if (ENEMY_TARGET_DESCRIPTION.test(skillDescription(skill))) continue;
+    if (properties.has(Number(skillId))) continue;
+    for (const templateId of integerList(skill.BufferIds)) {
+      if (seenTemplates.has(templateId)) continue;
+      const template = bufferRowsById && bufferRowsById.get(templateId);
+      if (!template) continue;
+      const attackType = Number(template.AttackType) || 0;
+      if (!ON_ACT_MODIFIER_ATTACK_TYPES.has(attackType)) continue;
+      // AttackData 2 is enemy-targeted (a debuff on the target); a
+      // permanent self-buff is AttackData 1 whatever its TargetType.
+      if (Number(template.AttackData) === 2) continue;
+      // A Random below 100 is a chance proc, not a permanent bonus.
+      if (Number(template.Random) < 100) continue;
+      seenTemplates.add(templateId);
+      const valueAdd = [16, 31, 43].includes(attackType)
+        ? Number(template.AttackValue) || 0 : 0;
+      const valuePercent = [15, 17, 20].includes(attackType)
+        ? Number(template.ValuePercent) || 0 : 0;
+      if (!valueAdd && !valuePercent) continue;
+      statuses.push({
+        templateId,
+        sourceId: Number(targetId) || LOCAL_BATTLE_PLAYER_HERO_ID,
+        targetId: Number(targetId) || LOCAL_BATTLE_PLAYER_HERO_ID,
+        attackType,
+        valuePercent,
+        ...(valueAdd ? { valueAdd } : {}),
+        expiresRound: Number.MAX_SAFE_INTEGER,
+        permanent: true,
+      });
+      const countWay = clientBufferCountWay(template);
+      clientBuffers.push({
+        bufferId: templateId,
+        templateId,
+        sourceId: Number(sourceId) || 0,
+        targetId: Number(targetId) || LOCAL_BATTLE_PLAYER_HERO_ID,
+        curTurn: PERMANENT_BUFF_TURNS,
+        execFrame: 0,
+        seeType: 1,
+        exeWay: 1,
+        pressedNum: 1,
+        damage: [],
+        maxTurn: -1,
+        unSkillIds: [],
+        isPermanent: true,
+        curRound: countWay,
+        maxRound: countWay,
+        level: 1,
+      });
+    }
+  }
+  return { statuses, clientBuffers };
+}
+
 // Apply one stack of each on-act trigger to the hero, after the hero (or
 // the pet) has acted. The triggering action itself does NOT benefit —
 // the stacks are added after damage is resolved, so the next action
@@ -319,5 +424,6 @@ module.exports = {
   sylphPassiveSkillIds,
   resolveSylphOnActPassives,
   resolveSylphWhenActiveAuras,
+  resolveSylphPermanentPassives,
   applySylphOnActStacks,
 };

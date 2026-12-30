@@ -46,14 +46,25 @@ function triggerDamageRage({ battle, targetId, damage, heroId, maxRage }) {
   return added;
 }
 
-function damageTakenPercentForTarget({ battle, targetId }) {
+function damageTakenPercentForTarget({ battle, targetId, attackerId = 0 }) {
   if (!battle || Number(targetId) <= 0) return 0;
   const round = Math.max(0, Number(battle.round) || 0);
+  // A Burn-conditional damage-taken reduction (Proteção do Deus do Fogo
+  // 7014001: -35% from [Burn] targets) only counts when the attacker
+  // carries an active [Burn] (AttackType 305, template 704102).
+  const attackerHasBurn = Number(attackerId) > 0
+    && (Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [])
+      .some((status) => Number(status.targetId) === Number(attackerId)
+        && Number(status.attackType) === 305
+        && Number(status.templateId) === 704102
+        && Number(status.expiresRound) >= round
+        && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0));
   return (Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [])
     .filter((status) => Number(status.targetId) === Number(targetId)
       && Number(status.attackType) === 15
       && Number(status.expiresRound) >= round
-      && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0))
+      && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0)
+      && (!status.onlyVsBurnAttacker || attackerHasBurn))
     .reduce((sum, status) => sum + (Number(status.valuePercent) || 0), 0);
 }
 

@@ -641,6 +641,7 @@ const {
 const {
   resolveSylphOnActPassives,
   resolveSylphWhenActiveAuras,
+  resolveSylphPermanentPassives,
   applySylphOnActStacks,
 } = require('./sylph-battle-passives');
 const {
@@ -652,6 +653,7 @@ const {
 const {
   applyBattleProcPassives,
   classifyPassiveProc,
+  resolveSylphProcPassives,
 } = require('./battle-proc-passives');
 const {
   shouldRecordUnhandledPacket,
@@ -22214,6 +22216,38 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       if (auraBuffers.length) {
         playerHeroRole.buffers = [...(playerHeroRole.buffers || []), ...auraBuffers];
       }
+      // Permanent flat passives (Maestria do Trovão 724201: Crit Rate
+      // +15%): statuses on the hero for the whole fight plus permanent
+      // client buffers, so the bonus is both applied and visible.
+      const permanentPassives = resolveSylphPermanentPassives(activeBattleSylphPassiveIds, {
+        skillTemplates,
+        bufferRowsById: sylphSkillBufferRowsById,
+        propertyRows: fashionSkillPropertyRows,
+        sourceId: 0x10000000 + activeBattleSylphId,
+        targetId: LOCAL_BATTLE_PLAYER_HERO_ID,
+      });
+      if (permanentPassives.statuses.length) {
+        passiveSkillStatuses.push(...permanentPassives.statuses);
+      }
+      if (permanentPassives.clientBuffers.length) {
+        playerHeroRole.buffers = [...(playerHeroRole.buffers || []),
+          ...permanentPassives.clientBuffers];
+      }
+      // Chance procs and conditional triggers (Campo Estático 723201,
+      // Eletronavalha 724301, and the same shapes in the other families:
+      // Scorching Shield, Ocean Mirror, Breath Shield, Dementia,
+      // Radiant Soul, Tainted Blood, Master of Light, Redeeming Light,
+      // Wind's Breath, Master of Flames, Illumination): rolled by the
+      // battle loop after each strike. The owner is the hero — the pet's
+      // damage rides on the hero's awakened skills, and the pet actor's
+      // own turns are too weak to be a useful trigger source.
+      passiveSkillProcs.push(
+        ...resolveSylphProcPassives(activeBattleSylphPassiveIds, {
+          skillTemplates,
+          bufferRowsById: sylphSkillBufferRowsById,
+          ownerLivingId: LOCAL_BATTLE_PLAYER_HERO_ID,
+        }),
+      );
     }
   }
   Object.defineProperty(payload, '_passiveSkillStatuses', {
@@ -26626,7 +26660,7 @@ function tutorialSylphHealTargets(skill, battle, sourceId = LOCAL_BATTLE_PLAYER_
     return [uniqueTeam.reduce((best, target) => target.hp / target.maxHp < best.hp / best.maxHp
       ? target : best, uniqueTeam[0])];
   }
-  if (/front row/.test(description)) {
+  if (/front row|frontline/.test(description)) {
     const front = uniqueTeam.filter((target) => BATTLE_FRONT_ROW.includes(target.position));
     if (front.length) return front;
   }
@@ -26697,7 +26731,8 @@ function tutorialBattleDispelOne(battle, targetId, wantsBuff) {
     const shields = Array.isArray(battle.activeSkillShields) ? battle.activeSkillShields : [];
     const shield = shields.find((entry) => Number(entry.targetId) === Number(targetId)
       && Number(entry.expiresRound) >= Number(battle.round)
-      && Number(entry.remainingHp) > 0);
+      && Number(entry.remainingHp) > 0
+      && !entry.undispellable);
     if (shield) {
       battle.activeSkillShields = shields.filter((entry) => entry !== shield);
       return true;
@@ -26829,6 +26864,17 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       if (!targetIds.length && livingFriendlyIds.includes(Number(sourceId))) {
         targetIds = [Number(sourceId)];
       }
+    } else if (attackType === 51 && Number(template.AttackValue) < 0) {
+      // A negative awakening change (Water Loot 7025001: -500) drains the
+      // ENEMIES, even though the skill description also mentions allies
+      // (the +500 half is a separate buffer). The allies branch below
+      // would route it to the hero's own team, netting the two halves to
+      // zero on the allies and nothing on the enemies.
+      targetIds = defaultTargets.filter((id) => enemyIds.has(Number(id)));
+      if (!targetIds.length) {
+        const firstEnemy = (opposingPetHp || []).findIndex((hp) => Number(hp) > 0);
+        targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
+      }
     } else if (templateTargetsAllies
       || (!templateTargetsEnemies && skillTargetsAllies)) {
       targetIds = defaultTargets.filter((id) => allyIds.includes(id));
@@ -26849,10 +26895,17 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       || (!/\ballies\b|\bteammates\b/.test(descriptions) && /\benem(?:y|ies)\b/.test(descriptions))) {
       targetIds = defaultTargets.filter((id) => enemyIds.has(Number(id)));
       if (!targetIds.length) {
-        const firstEnemy = (opposingPetHp || []).findIndex((hp) => Number(hp) > 0);
-        targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
+        // "All enemies" (Holy Light Blessing 7062001) means every living
+        // enemy, not just the first: the old fallback picked one.
+        if (/\ball enem(?:y|ies)\b/.test(descriptions)) {
+          targetIds = (opposingPetIds || [])
+            .filter((id, index) => Number((opposingPetHp || [])[index]) > 0);
+        } else {
+          const firstEnemy = (opposingPetHp || []).findIndex((hp) => Number(hp) > 0);
+          targetIds = firstEnemy >= 0 ? [Number(opposingPetIds[firstEnemy]) || 0] : [];
+        }
       }
-    } else if (([16, 17, 20, 32, 43].includes(attackType)
+    } else if (([16, 17, 20, 21, 32, 43, 509, 510].includes(attackType)
       || (attackType === 15 && (Number(template.ValuePercent) < 0 || Number(template.AttackValue) < 0)))
       && targetIds.length && targetIds.every((id) => enemyIds.has(Number(id)))) {
       // A beneficial combat buff (Crit Rate / Crit DMG / Damage / Block
@@ -26875,13 +26928,29 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         && !enemyIds.has(Number(id)));
       if (!targetIds.length) continue;
     } else if (!targetIds.length) targetIds = [sourceId];
+    // A dispel that names the lowest-HP ally (Doom Hurricane 7044001:
+    // "cleanse 1 debuff from the ally with the lowest HP percentage")
+    // targets that ally only — the allies branch above would hand the
+    // dispel to the whole team.
+    if (attackType === 18
+      && /\blowest (?:hp )?percentage|lowest percent(?:age)? of hp|lowest hp%/.test(descriptions)) {
+      targetIds = tutorialSylphHealTargets(skill, battle, sourceId)
+        .map((target) => Number(target.livingId) || 0).filter((id) => id > 0);
+    }
     if (attackType === 18) {
       const cleanseText = `${descriptions} ${name}`;
       const wantsBuff = /\bdispel(?:s|led)?\s+\d+\s+buff/.test(cleanseText);
       const wantsDebuff = /\bdispel(?:s|led)?\s+\d+\s+debuff/.test(cleanseText);
+      // AttackValue is the dispel count (Water Loot's sister skill
+      // cleanses 2, Dark Protection 7052001 cleanses 2): the old code
+      // always dispelled exactly one, whatever the value said. Cap 10;
+      // stop early when nothing is left to dispel.
+      const dispelCount = Math.max(1, Math.min(10, Number(template.AttackValue) || 1));
       for (const targetId of targetIds) {
-        if (wantsBuff) tutorialBattleDispelOne(battle, targetId, true);
-        else if (wantsDebuff) tutorialBattleDispelOne(battle, targetId, false);
+        for (let dispelIndex = 0; dispelIndex < dispelCount; dispelIndex += 1) {
+          if (wantsBuff) { if (!tutorialBattleDispelOne(battle, targetId, true)) break; }
+          else if (wantsDebuff) { if (!tutorialBattleDispelOne(battle, targetId, false)) break; }
+        }
       }
     }
     for (const targetId of targetIds) {
@@ -26982,11 +27051,22 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // -750): stored so the reduction is recorded on the target, and
       // applied to the hero's awakening meter below when the target is
       // the hero (enemies track no awakening meter).
-      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 31, 38, 39, 43, 51, 305, 525].includes(attackType)
+      // 508 is the healing modifier (Water Armor 7023001 +25% healing,
+      // Wind of Swiftness 7041001 +50% healing received): stored so the
+      // heal path can read it — before this fix it was never stored.
+      // 509/510 are the conditional triggers ([Corrente] 7032001, Devorar
+      // 7035001, Holy Light Blessing 7062001): stored with the linked
+      // buffer id so the post-strike resolver can fire them. 21 is
+      // lifesteal (Light of Valor 7061001, Proteção do Deus do Vento
+      // 7042001): stored so the resolver can heal a share of the damage
+      // dealt. 28 is defence-ignore (Darkness Enshroud 7053001): stored
+      // for the buff bar; the ignore itself is applied pre-damage.
+      if (!isImmediateHealBuffer && [14, 15, 16, 17, 20, 21, 28, 31, 38, 39, 43, 51, 305, 508, 509, 510, 525].includes(attackType)
         && (Number(template.ValuePercent) || [38, 39, 305].includes(attackType)
           || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
             || attackType === 15)
-            && Number(template.AttackValue)))) {
+            && Number(template.AttackValue))
+          || ((attackType === 509 || attackType === 510) && Number(template.AttackValue)))) {
         const validCount = Math.max(1, Number(template.ValidCount) || 1);
         const targetDamage = targets.find((result) => Number(result.livingId) === targetId);
         const status = {
@@ -27000,8 +27080,29 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
             ? { valueAdd: Number(template.AttackValue) || 0 } : {}),
           expiresRound: Number(battle.round) + validCount - 1,
         };
+        if (attackType === 509 || attackType === 510) {
+          status.linkedBufferId = Number(template.AttackValue) || 0;
+        }
+        // A Burn-conditional damage-taken reduction (Proteção do Deus do
+        // Fogo 7014001: -35% from [Burn] targets) only counts against
+        // attackers carrying [Burn] — see damageTakenPercentForTarget.
+        if (attackType === 15 && /\[burn\]/i.test(`${name} ${descriptions}`)) {
+          status.onlyVsBurnAttacker = true;
+        }
         if (attackType === 38) status.remainingUses = 1;
         if (attackType === 39) status.remainingTurns = validCount;
+        // AttackType 51 (awakening points): AttackWay 1 is a per-turn
+        // grant (Wind of Swiftness 7041001: +400 per turn for 3 turns).
+        // The cast itself is turn 1 — the meter rises when the buffer
+        // resolves, below — so the tick loop owes ValidCount - 1 more
+        // turns. Immediate changes (AttackWay 4, Water Loot +500) never
+        // tick. attackWay is stored so the tick loop can tell them apart.
+        if (attackType === 51) {
+          status.attackWay = Number(template.AttackWay) || 0;
+          if (Number(template.AttackWay) === 1) {
+            status.remainingTurns = Math.max(0, validCount - 1);
+          }
+        }
         if (attackType === 15 && Number(template.CountWay) > 0) {
           status.remainingTriggers = Math.floor(Number(template.CountWay));
         }
@@ -27011,6 +27112,20 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         if (attackType === 305) {
           status.remainingTriggers = validCount;
           status.damagePerTick = Math.max(1, Math.floor(Number(targetDamage?.damageValue) || 0));
+          // God-skill DoTs (Burn 704102 VP40, Blight 744102 VP140)
+          // promise a percent of magic damage per action, not the full
+          // hit: the tick was the whole strike damage (~3.75x the
+          // described 40% for a 200% skill). Corrected narrowly for god
+          // skills (TemplateId 7010000-7070000), mirroring the
+          // marriage-bleed correction in tutorialBattleAttack, which uses
+          // the same shape (baseAttack x percent). The base attack rides
+          // in options from the battle loop; without it the old value
+          // stands, so talent and non-god skills are untouched.
+          if (Number(skillId) >= 7010000 && Number(skillId) < 7070000
+            && Number(template.ValuePercent) > 0 && Number(options.baseAttack) > 0) {
+            status.damagePerTick = Math.max(1,
+              Math.floor(Number(options.baseAttack) * Number(template.ValuePercent) / 100));
+          }
         }
         applied.push(status);
         if (attackType === 51 && !options.applyTalentState
@@ -27021,7 +27136,16 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
             (Number(battle.awaken) || 0) + (Number(template.AttackValue) || 0)));
         }
       }
-      if (options.applyTalentState && attackType === 33
+      // Heal-over-time (AttackType 33, AttackWay 1): stored as a status
+      // with remainingTurns so it ticks on the bearer's later actions
+      // (see the tick loop at the top of tutorialBattleAttack). It used
+      // to be stored only for talent effects (applyTalentState), so a
+      // skill's own HoT — Wind of Swiftness's sibling 7045001, "restore
+      // 6% of Max HP on act for 2 turns" — never ticked. Stored for skill
+      // buffers too now, positive percents only: a negative percent is a
+      // per-action DAMAGE tick (runes), not a heal, and must not become a
+      // heal status.
+      if (attackType === 33
         && Number(template.AttackWay) === 1 && Number(template.ValuePercent) > 0) {
         applied.push({
           templateId,
@@ -27058,12 +27182,16 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           battle.activeSkillShields = (battle.activeSkillShields || [])
             .filter((entry) => Number(entry.expiresRound) >= Number(battle.round)
               && Number(entry.remainingHp) > 0);
+          // "Undispellable" (Holy Water Shield 7021001): a dispel that
+          // strips buffs must skip this shield — see
+          // tutorialBattleDispelOne.
           battle.activeSkillShields.push({
             templateId,
             sourceId,
             targetId,
             remainingHp: Math.floor(targetMaxHp * Number(template.ValuePercent) / 100),
             expiresRound: Number(battle.round) + Math.max(1, Number(template.ValidCount) || 1) - 1,
+            ...( /undispellable/i.test(descriptions) ? { undispellable: true } : {}),
           });
         }
       }
@@ -27554,6 +27682,11 @@ function tutorialBattleAttack(
           // learnedSkillIds, not in skillIds — without them the pet has no
           // UseWay-1 skill at all and its scheduled turn can never pick one.
           ...(regularSylphDriver.learnedSkillIds || []),
+          // The pet's innate active skills (followSkills, e.g. Thor's
+          // 720101 Choque and 721101 Cadeia de Raios) — UseWay 1 only;
+          // the UseWay-1 filter below already drops the passive
+          // followSkills (719101, 7036001).
+          ...(regularSylphDriver.followSkillIds || []),
         ]
           .map(Number).filter((id) => id > 0 && Number(skillTemplates.get(id)?.UseWay) === 1))]
       : [isGuard ? guardSkillId : Number(attackerTemplate.DefaultSkill) || 0];
@@ -27788,15 +27921,68 @@ function tutorialBattleAttack(
         || Number(skillTemplates.get(skillId)?.MasterType) === 200)));
   const isMarriageSkill = isMarriageSkillRequest && skillId === requestedSkill;
   const isBattleEffectSkill = isSylphSkill || Boolean(heroRune) || isGuard || isMarriageSkill;
-  const skillHasDamageClause = /\b(?:deal|deals|inflict|inflicts)\b[^.]*\b(?:dmg|damage)\b/.test(skillDescription)
-    || /\b(?:pdmg|mdmg|physical damage|magic damage|true damage)\b/.test(skillDescription);
+  // Buff-only damage phrasing ("deal 25% increased DMG", "deal 30%
+  // increased damage") is not a damage clause: the skill deals no damage
+  // of its own, it only raises the damage of later attacks. Without the
+  // strip, Proteção do Deus do Fogo (7014001) and Proteção do Deus do
+  // Trovão (7032001) were misclassified as damage skills — a phantom 1
+  // damage hit the first enemy and the self-buffs landed on that enemy.
+  const skillDescriptionWithoutBuffPhrasing = skillDescription.replace(
+    /\b(?:deal|deals)\s+\d+(?:\.\d+)?%\s+(?:increased|additional|more|extra)\s+(?:dmg|damage)\b/gi, ' ');
+  const skillHasDamageClause = /\b(?:deal|deals|inflict|inflicts)\b[^.]*\b(?:dmg|damage)\b/.test(skillDescriptionWithoutBuffPhrasing)
+    || /\b(?:pdmg|mdmg|physical damage|magic damage|true damage)\b/.test(skillDescriptionWithoutBuffPhrasing);
   const skillHasHealClause = /\b(?:restore|restores|heal|heals)\b[^.]*\b(?:hp|health)\b/.test(skillDescription);
   const isSylphHybrid = isBattleEffectSkill && skillHasDamageClause && skillHasHealClause;
+  // "Ignores defense" / "cannot be blocked" (the six innate Choque-line
+  // skills, e.g. Thor's Choque 720101): the strike skips defence
+  // mitigation and the block roll entirely. No buffer carries this — the
+  // description is the only source, so it is read here, once per strike.
+  const skillIgnoresDefence = /\bignor(?:e|es)\s+(?:\d+(?:\.\d+)?%\s+of\s+)?(?:the\s+)?(?:target'?s\s+)?defen[cs]e\b/i.test(skillDescription)
+    && !/\bif the target has\b/i.test(skillDescription);
+  const skillCannotBeBlocked = /\bcannot be blocked\b|\bcan not be blocked\b|\bunblockable\b/i.test(skillDescription);
+  // A heal percent must come from a restore/heal clause ("Restore 30% of
+  // own Max HP"), not from a shield clause ("a shield that absorbs DMG
+  // equal to 20% of Max HP"). "own/the/user's" may sit between "of" and
+  // "max hp" — the old regex failed on "30% of own Max HP", so Thor's
+  // Proteção healed 1 HP. A per-action heal ("restore 6% of Max HP on
+  // act") is a heal-over-time, not an immediate heal: when the skill
+  // carries such a buffer (AttackType 33, AttackWay 1), the percent is
+  // left to that buffer's tick instead of healing up front as well.
+  const sylphHasPerActionHealBuffer = String(skill.BufferIds || '').split(/[|,;]/)
+    .map(Number).some((id) => {
+      const row = sylphSkillBufferRowsById.get(id);
+      return row && Number(row.AttackType) === 33 && Number(row.AttackWay) === 1
+        && Number(row.ValuePercent) > 0;
+    });
+  const sylphHealPercentMatch = skillDescription.match(
+    /\b(?:restore|restores|heal|heals)\b[^.]*?(\d+(?:\.\d+)?)%\s*(?:of\s*)?(?:(?:own|the|user'?s|user)\s+)?(?:max(?:imum)?\s*)?hp\b/i);
+  const sylphHealPercentFromDescription = sylphHealPercentMatch
+    && !(sylphHasPerActionHealBuffer
+      && /\b(?:on act|when taking action|when acting|each turn|per turn)\b/i.test(skillDescription))
+    ? Number(sylphHealPercentMatch[1]) || 0 : 0;
+  // "Restore HP equal to N% of DMG dealt" (lifesteal): the heal is a
+  // share of the damage this strike deals, resolved in the per-target
+  // loop from the damage dealt so far.
+  const sylphHealDealtPercent = isSylphHybrid
+    ? Number(skillDescription.match(/(\d+(?:\.\d+)?)%\s*of\s*(?:the\s*)?(?:dmg|damage)\s*dealt/i)?.[1]) || 0
+    : 0;
+  // A crit-conditional hybrid heal ("Restore 15% of own Max HP if this
+  // attack crits", Devorar Corrente Elétrica 7035001) heals nothing
+  // directly: it is resolved by the [Corrente]-style trigger after the
+  // strike (AttackType 509), never as an up-front heal.
+  const sylphHybridHealIsCritConditional = isSylphHybrid
+    && /\bif this attack crits\b|\bif the attack crits\b|\bif this attack is a crit\b/i.test(skillDescription);
   const isHeroHeal = isHero && !sylphPetDriver && Number(skill.Parameter1) < 0
     && /\b(?:restore|restores|heal|heals)\b/.test(skillDescription)
     && /\b(?:hp|health)\b/i.test(skillDescription);
+  // A pure heal needs a computable amount: a negative Parameter1 (heal
+  // as a share of the damage base) or a max-HP percent from the
+  // description. A description that only promises a per-action heal (its
+  // percent excluded above) is not an immediate heal — its HoT buffer
+  // ticks instead — so it must not fall through to a 1 HP "heal".
   const isSylphHeal = !isSylphHybrid && (isMarriageSkill || (isBattleEffectSkill && (Number(skill.Parameter1) < 0
-    || (/\b(?:restore|restores|heal|heals)\b/.test(skillDescription)
+    || (sylphHealPercentFromDescription > 0
+      && /\b(?:restore|restores|heal|heals)\b/.test(skillDescription)
       && /\b(?:hp|health)\b/i.test(skillDescription)))) || isHeroHeal);
   const marriageSelfHealBuffer = isMarriageSkill
     ? String(skill.BufferIds || '').split(/[|,;]/).map(Number)
@@ -27809,7 +27995,7 @@ function tutorialBattleAttack(
       || Number(skillDescription.match(/(\d+(?:\.\d+)?)%\s*(?:of\s*)?(?:max\s*)?hp/i)?.[1] || 0)
       || 0)
     : isSylphHeal
-    ? Math.abs(Number(skill.Parameter1) || Number(skillDescription.match(/(\d+(?:\.\d+)?)%\s*(?:of\s*)?(?:max\s*)?hp/i)?.[1] || 0))
+    ? Math.abs(Number(skill.Parameter1) || sylphHealPercentFromDescription)
     : 0;
   const hybridHealBuffer = isSylphHybrid
     ? String(skill.BufferIds || '').split(/[|,;]/).map(Number)
@@ -27818,9 +28004,10 @@ function tutorialBattleAttack(
         && /\b(?:restore|restores|heal|heals)\b/i.test(String(row.BufferName_en || '')))
     : null;
   const sylphHybridHealPercent = isSylphHybrid
-    ? Math.max(0,
-      Number(skillDescription.match(/(?:equal to\s*)?(\d+(?:\.\d+)?)%\s*(?:mdmg|magic damage)/i)?.[1])
-      || Math.abs(Number(hybridHealBuffer && hybridHealBuffer.ValuePercent) || 0) / 10)
+    ? sylphHybridHealIsCritConditional ? 0
+      : Math.max(0,
+        Number(skillDescription.match(/(?:equal to\s*)?(\d+(?:\.\d+)?)%\s*(?:mdmg|magic damage)/i)?.[1])
+        || Math.abs(Number(hybridHealBuffer && hybridHealBuffer.ValuePercent) || 0) / 10)
     : 0;
   const runePercentMatch = heroRune
     ? skillDescription.match(/(\d+(?:\.\d+)?)%\s*(?:of\s*)?(?:the\s*)?(?:max(?:imum)?\s*)?hp/i)
@@ -27949,8 +28136,15 @@ function tutorialBattleAttack(
       : isSylphHybrid
         ? [
           ...tutorialSylphSkillTargets(skill, battle, { damage: true, sourceId: attackLivingId }),
-          ...tutorialSylphHealTargets(skill, battle, attackLivingId)
-            .map((target) => ({ ...target, isHeal: true })),
+          // A hybrid whose heal is crit-conditional (Devorar 7035001) or
+          // has no computable direct amount heals nothing up front: its
+          // heal targets are left out here, or the loop would push a
+          // phantom 1 HP heal for the hero. The heal arrives only from
+          // the trigger resolver after the strike.
+          ...((sylphHybridHealPercent > 0 || sylphHealDealtPercent > 0)
+            ? tutorialSylphHealTargets(skill, battle, attackLivingId)
+              .map((target) => ({ ...target, isHeal: true }))
+            : []),
         ]
         : tutorialSylphSkillTargets(skill, battle, {
       healing: isSylphHeal,
@@ -28027,6 +28221,33 @@ function tutorialBattleAttack(
       });
     }
     status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
+  }
+  // Per-turn awakening points (Wind of Swiftness 7041001: "+400 Awakening
+  // points per turn for 3 turns"): the cast is turn 1, the remaining
+  // turns tick here, on the hero's later actions, beside the heal-over-
+  // time loop above. Only the hero has an awakening meter, so only the
+  // hero's own per-turn status ticks — the copies on the other allies
+  // (the skill targets all allies) grant nothing.
+  if (Number(livingId) === LOCAL_BATTLE_PLAYER_HERO_ID) {
+    for (const status of tutorialBattleActiveStatuses(battle, livingId, 51)
+      .filter((entry) => Number(entry.remainingTurns) > 0 && Number(entry.attackWay) === 1)) {
+      const awakenAdded = Number(status.valueAdd) || 0;
+      if (awakenAdded !== 0) {
+        battle.awaken = Math.min(MAX_BATTLE_AWAKEN, Math.max(0,
+          (Number(battle.awaken) || 0) + awakenAdded));
+        addEvent('tutorial-battle-sylph-awaken-trigger', {
+          userId: Number(account.userId) || 0,
+          battleId: String(battle.battleId || ''),
+          nodeId: Number(battle.nodeId) || 0,
+          round: Math.max(0, Number(battle.round) || 0),
+          skillId: Number(skillId) || 0,
+          triggerTemplateId: Number(status.templateId) || 0,
+          linkedTemplateId: 0,
+          awakenAdded,
+        });
+      }
+      status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
+    }
   }
   battle.activeSkillBuffers = (battle.activeSkillBuffers || []).filter((entry) =>
     Number(entry.expiresRound) >= Number(battle.round)
@@ -28136,6 +28357,39 @@ function tutorialBattleAttack(
   // partner killed by the same attack (or its DoT) still counts as
   // "died in the same turn" and revives nobody.
   const symbiosisDeaths = [];
+  // Defence-ignore sources for this strike (AttackType 28): direct AT28
+  // buffers on the skill (Delphic Annihilating Fury: "this attack ignores
+  // N% of the target's PDEF") apply to every target; AT511-linked AT28
+  // buffers (Darkness Enshroud 7053001: "If the target has [Blight],
+  // ignore 40% of the target's defense") apply only to targets carrying
+  // the named status ([Burn] 704102 / [Blight] 744102). The ignore must
+  // be known BEFORE the damage loop — the buffers resolve after it.
+  const sylphDefenceIgnoreSources = [];
+  if (isBattleEffectSkill || isSylph) {
+    for (const bufferId of String(skill.BufferIds || '').split(/[|,;]/).map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0)) {
+      const row = sylphSkillBufferRowsById.get(bufferId);
+      if (!row) continue;
+      if (Number(row.AttackType) === 28) {
+        sylphDefenceIgnoreSources.push({
+          percent: Number(row.ValuePercent) || 0,
+          flat: Number(row.AttackValue) || 0,
+          conditionTemplateId: 0,
+        });
+      } else if (Number(row.AttackType) === 511) {
+        const linked = sylphSkillBufferRowsById.get(Number(row.AttackValue) || 0);
+        if (linked && Number(linked.AttackType) === 28) {
+          const conditionText = `${skillDescription} ${String(row.BufferName_en || '')}`;
+          sylphDefenceIgnoreSources.push({
+            percent: Number(linked.ValuePercent) || 0,
+            flat: Number(linked.AttackValue) || 0,
+            conditionTemplateId: /\[blight\]/i.test(conditionText) ? 744102
+              : /\[burn\]/i.test(conditionText) ? 704102 : 0,
+          });
+        }
+      }
+    }
+  }
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -28181,8 +28435,16 @@ function tutorialBattleAttack(
     currentHp = Math.max(0, Number(currentHp) || 0);
     maxHp = Math.max(1, Number(maxHp) || 1);
     let percentModifier = 0;
-    percentModifier += damageTakenPercentForTarget({ battle, targetId: target.livingId });
     if (!isHealingTarget) {
+      // Damage-taken modifiers (e.g. -30% from Proteção do Deus da Água
+      // 7022001) apply to damage taken, never to healing received: adding
+      // them to a heal used to cancel that skill's own +30%
+      // healing-received. The attacker is passed so Burn-conditional
+      // reductions (Proteção do Deus do Fogo 7014001) only count against
+      // attackers carrying [Burn].
+      percentModifier += damageTakenPercentForTarget({
+        battle, targetId: target.livingId, attackerId: livingId,
+      });
       // AttackType 20 is the original "damage +X%" passive (Crueldade
       // Cosmos 80201/80202 and other damage buffs); AttackType 32 (Vontade
       // Destrutiva 80501/80502) carries the same damage bonus on a buffer
@@ -28204,11 +28466,37 @@ function tutorialBattleAttack(
       percentModifier += activeBuffers.filter((entry) => Number(entry.attackType) === 14
         && Number(entry.targetId) === Number(target.livingId))
         .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
+      // AttackType 508 (healing modifier): "Healing increased" rides on
+      // the caster (outgoing heals, e.g. Water Armor 7023001 +25%) and
+      // "Healing Received increased" rides on the target (e.g. Wind of
+      // Swiftness 7041001 +50%). A self-heal counts the modifier once,
+      // not once per side. Before this fix 508 was never stored, so both
+      // skills' healing modifiers did nothing.
+      percentModifier += activeBuffers.filter((entry) => Number(entry.attackType) === 508
+        && Number(entry.targetId) === Number(target.livingId))
+        .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
+      if (Number(livingId) !== Number(target.livingId)) {
+        percentModifier += activeBuffers.filter((entry) => Number(entry.attackType) === 508
+          && Number(entry.targetId) === Number(livingId))
+          .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
+      }
     }
     const runeTargetDamage = isRunePercentDamage
       ? Math.floor(maxHp * runePercentDamage / 100) : baseDamage;
+    // A lifesteal hybrid ("restore HP equal to N% of DMG dealt", Light
+    // of Valor 7061001) heals a share of the damage this strike has dealt
+    // so far — the damage targets come first in the target list, so their
+    // results are already in damageResults when the heal target is
+    // reached. A crit-conditional hybrid (Devorar 7035001) has no direct
+    // heal and never reaches this branch: its heal targets are left out
+    // above and the trigger resolver heals after the strike instead.
+    const sylphDamageDealtSoFar = isSylphHybrid && sylphHealDealtPercent > 0
+      ? damageResults.reduce((sum, result) => sum + Math.max(0, Number(result.damageValue) || 0), 0)
+      : 0;
     const unmodifiedHeal = isSylphHybrid
-      ? baseAttack * sylphHybridHealPercent / 100
+      ? sylphHealDealtPercent > 0
+        ? Math.floor(sylphDamageDealtSoFar * sylphHealDealtPercent / 100)
+        : baseAttack * sylphHybridHealPercent / 100
       : heroRune && sylphPercentHeal
       ? maxHp * sylphPercentHeal / 100 : rawDamage;
     let damage = isHealingTarget
@@ -28260,9 +28548,35 @@ function tutorialBattleAttack(
       const isMagicHit = Boolean(sylphMagicSkill)
         || (Number(attackerCombatStats && attackerCombatStats.magicAttack) || 0)
           > (Number(attackerCombatStats && attackerCombatStats.attack) || 0);
-      defenderDefence = isMagicHit
-        ? Number(defenderCombatStats.magicDefence) || 0
-        : Number(defenderCombatStats.defence) || 0;
+      // Defence-ignore: a skill that "ignores defense" (Choque 720101
+      // and its five elemental siblings) skips mitigation entirely;
+      // AttackType 28 (Delphic Annihilating Fury, Darkness Enshroud
+      // 7053001 vs [Blight] targets) ignores a share of the defender's
+      // defence instead. Both are read before the loop; the [Blight] /
+      // [Burn] condition is per target.
+      const defenceIgnore = sylphDefenceIgnoreSources.reduce((sum, source) => {
+        if (Number(source.conditionTemplateId) > 0
+          && !tutorialBattleActiveStatuses(battle, targetLivingId, 305)
+            .some((status) => Number(status.templateId) === Number(source.conditionTemplateId))) {
+          return sum;
+        }
+        return sum + Number(source.percent || 0);
+      }, 0);
+      const defenceIgnoreFlat = sylphDefenceIgnoreSources.reduce((sum, source) => {
+        if (Number(source.conditionTemplateId) > 0
+          && !tutorialBattleActiveStatuses(battle, targetLivingId, 305)
+            .some((status) => Number(status.templateId) === Number(source.conditionTemplateId))) {
+          return sum;
+        }
+        return sum + Number(source.flat || 0);
+      }, 0);
+      // Assigns to the hoisted `let defenderDefence` (73b3518): the block
+      // event below records the defence the hit was actually mitigated by.
+      defenderDefence = skillIgnoresDefence ? 0
+        : Math.max(0, Math.floor(((isMagicHit
+          ? Number(defenderCombatStats.magicDefence) || 0
+          : Number(defenderCombatStats.defence) || 0)
+          * Math.max(0, 1 - Math.min(100, defenceIgnore) / 100)) - defenceIgnoreFlat));
       damage = applyDamageMitigation(damage, baseAttack, defenderDefence);
     }
     // Block (Parry): rolled once per target, from the defender's Parry vs
@@ -28272,9 +28586,10 @@ function tutorialBattleAttack(
     // result so the client renders it (the `parry` field of the damage
     // result). Heals, morphs and rune percent damage never block. The
     // reduction applies before damage-taken triggers and shields, so they
-    // see the blocked amount.
+    // see the blocked amount. A skill that "cannot be blocked" (Choque
+    // 720101 and its five elemental siblings) skips the roll entirely.
     let isParry = false;
-    if (defenderCombatStats) {
+    if (defenderCombatStats && !skillCannotBeBlocked) {
       const blockModifiers = battleCombatModifiers(
         battle, attackLivingId, targetLivingId);
       const blockRoll = rollBlock(attackerCombatStats, defenderCombatStats,
@@ -28517,7 +28832,7 @@ function tutorialBattleAttack(
     battle,
     attackLivingId,
     skillId,
-    { useTemplateTargets: true },
+    { useTemplateTargets: true, baseAttack },
   );
   // "On act" pet passives (Tensão Instável 722201, ...): the hero (or the
   // pet) has just acted, so the active battle Sylph's stacking buffs gain
@@ -28614,12 +28929,286 @@ function tutorialBattleAttack(
     targetWasAttacked: procTargetId > 0,
     targetBlocked: procTargetId > 0 && damageResults.some((result) => result.isParry
       && Number(result.livingId) === procTargetId),
+    // On-crit procs (Eletronavalha +50 awakening): the crit is decided
+    // by the per-target loop above, so it is read off damageResults.
+    actorCrit: damageResults.some((result) => result.isCrit
+      && Number(result.damageValue) > 0),
+    maxAwaken: MAX_BATTLE_AWAKEN,
   });
   for (const healResult of procOutcome.healResults) {
     healResult.order = damageResults.length;
     damageResults.push(healResult);
   }
+  for (const awakenResult of procOutcome.awakenResults || []) {
+    addEvent('tutorial-battle-sylph-awaken-trigger', {
+      userId: Number(account.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      nodeId: Number(battle.nodeId) || 0,
+      round: Math.max(0, Number(battle.round) || 0),
+      skillId: Number(skillId) || 0,
+      triggerTemplateId: Number(awakenResult.templateId) || 0,
+      linkedTemplateId: 0,
+      awakenAdded: Number(awakenResult.added) || 0,
+    });
+  }
+  for (const firedProc of procOutcome.fired || []) {
+    addEvent('tutorial-battle-proc-passive', {
+      userId: Number(account.userId) || 0,
+      battleId: String(battle.battleId || ''),
+      nodeId: Number(battle.nodeId) || 0,
+      round: Math.max(0, Number(battle.round) || 0),
+      skillId: Number(skillId) || 0,
+      procSkillId: Number(firedProc.skillId) || 0,
+      procTemplateId: Number(firedProc.templateId) || 0,
+      targetId: Number(firedProc.targetId) || 0,
+    });
+  }
   buffers.push(...procOutcome.buffers);
+  // Conditional awakening triggers (AttackType 509/510/511) and lifesteal
+  // (AttackType 21) resolve AFTER the strike, once the crit roll and the
+  // damage are known. None of them was implemented: the client showed the
+  // trigger icon (the buffer row is sent) but no combat status was ever
+  // stored and nothing fired.
+  //   509 "if an attack crits, ...": on a crit, the attacker's 509 status
+  //   fires its linked buffer — a damage buff (Corrente 7032003, +30% for
+  //   2 turns) becomes a status, a heal buffer (Devorar 7035001, +15% Max
+  //   HP) heals immediately into damageResults.
+  //   511 "if the target has [Burn]/[Blight], ...": after the strike, if
+  //   a damage target carries the named status, the linked buff lands on
+  //   the caster (Blazing Cleave 7012001: +30% Crit DMG). A linked AT28
+  //   (Darkness Enshroud 7053001) is skipped here — it was already
+  //   applied pre-damage, above.
+  //   510 "each time DMG is taken, ...": every victim of this strike
+  //   that carries a 510 status gains one stack of its linked damage
+  //   buff, up to the linked buffer's PressCount (Holy Light Blessing
+  //   7062001: +5% per hit, 5 stacks).
+  //   21 lifesteal ("restore HP equal to N% of DMG dealt", Light of
+  //   Valor 7061001, Proteção do Deus do Vento 7042001): once per
+  //   action, each 21 status on the attacker heals its bearer a share
+  //   of the damage this strike dealt.
+  {
+    const triggerStatus = (targetId, attackType) => tutorialBattleActiveStatuses(battle, targetId, attackType);
+    const linkedRow = (status) => sylphSkillBufferRowsById.get(Number(status.linkedBufferId) || 0) || null;
+    const conditionStatusTemplateId = (text) => (/\[blight\]/i.test(text) ? 744102
+      : /\[burn\]/i.test(text) ? 704102 : 0);
+    const pushTriggerBuffer = (templateId, targetId, validCount) => {
+      const countWay = clientBufferCountWay({ CountWay: -1 });
+      buffers.push({
+        bufferId: nextClientBufferId(battle),
+        templateId,
+        sourceId: attackLivingId,
+        targetId,
+        curTurn: Math.max(1, Number(validCount) || 1),
+        execFrame: 0,
+        seeType: 0,
+        exeWay: 1,
+        pressedNum: 1,
+        damage: [],
+        maxTurn: Math.max(1, Number(validCount) || 1),
+        unSkillIds: [],
+        isPermanent: false,
+        curRound: countWay,
+        maxRound: countWay,
+        level: 1,
+      });
+    };
+    const addTriggerEvent = (triggerTemplateId, linkedTemplateId, extra = {}) => {
+      addEvent('tutorial-battle-sylph-awaken-trigger', {
+        userId: Number(account.userId) || 0,
+        battleId: String(battle.battleId || ''),
+        nodeId: Number(battle.nodeId) || 0,
+        round: Math.max(0, Number(battle.round) || 0),
+        skillId: Number(skillId) || 0,
+        triggerTemplateId: Number(triggerTemplateId) || 0,
+        linkedTemplateId: Number(linkedTemplateId) || 0,
+        ...extra,
+      });
+    };
+    const roleHp = (roleId) => {
+      if (Number(roleId) === LOCAL_BATTLE_PLAYER_HERO_ID) {
+        return { hp: Number(battle.heroHp) || 0, maxHp: Math.max(1, Number(battle.heroMaxHp) || 1) };
+      }
+      if (battle.guardActor && Number(battle.guardActor.livingId) === Number(roleId)) {
+        return { hp: Number(battle.guardActor.hp) || 0, maxHp: Math.max(1, Number(battle.guardActor.maxHp) || 1) };
+      }
+      if (battle.sylphActor && Number(battle.sylphActor.livingId) === Number(roleId)) {
+        return { hp: Number(battle.sylphActor.hp) || 0, maxHp: Math.max(1, Number(battle.sylphActor.maxHp) || 1) };
+      }
+      const allyIndex = (battle.allyLivingIds || []).indexOf(Number(roleId));
+      if (allyIndex >= 0) {
+        return { hp: Number(battle.allyHp[allyIndex]) || 0, maxHp: Math.max(1, Number(battle.allyMaxHp[allyIndex]) || 1) };
+      }
+      const enemyIndex = (battle.enemyLivingIds || []).indexOf(Number(roleId));
+      if (enemyIndex >= 0) {
+        return { hp: Number(battle.enemyHp[enemyIndex]) || 0, maxHp: Math.max(1, Number(battle.enemyMaxHp[enemyIndex]) || 1) };
+      }
+      return null;
+    };
+    const setRoleHp = (roleId, hp) => {
+      const value = Math.max(0, Number(hp) || 0);
+      if (Number(roleId) === LOCAL_BATTLE_PLAYER_HERO_ID) { battle.heroHp = value; return; }
+      if (battle.guardActor && Number(battle.guardActor.livingId) === Number(roleId)) {
+        battle.guardActor.hp = value; return;
+      }
+      if (battle.sylphActor && Number(battle.sylphActor.livingId) === Number(roleId)) {
+        battle.sylphActor.hp = value; return;
+      }
+      const allyIndex = (battle.allyLivingIds || []).indexOf(Number(roleId));
+      if (allyIndex >= 0) { battle.allyHp[allyIndex] = value; return; }
+      const enemyIndex = (battle.enemyLivingIds || []).indexOf(Number(roleId));
+      if (enemyIndex >= 0) battle.enemyHp[enemyIndex] = value;
+    };
+    const healRole = (roleId, percent) => {
+      const hp = roleHp(roleId);
+      if (!hp || hp.hp <= 0) return 0;
+      const heal = Math.min(hp.maxHp - hp.hp, Math.max(0, Math.floor(hp.maxHp * Number(percent || 0) / 100)));
+      if (heal <= 0) return 0;
+      setRoleHp(roleId, hp.hp + heal);
+      damageResults.push({
+        livingId: Number(roleId),
+        damageValue: -heal,
+        absorbedValue: 0,
+        leftValue: hp.hp + heal,
+        hpLimit: hp.maxHp,
+        order: damageResults.length,
+        index: 0,
+        isHarmful: false,
+        isCrit: false,
+        isParry: false,
+      });
+      return heal;
+    };
+    // Lifesteal heals an absolute amount (a share of the damage dealt),
+    // not a share of max HP.
+    const healRoleAmount = (roleId, amount) => {
+      const hp = roleHp(roleId);
+      if (!hp || hp.hp <= 0) return 0;
+      const heal = Math.min(hp.maxHp - hp.hp, Math.max(0, Math.floor(Number(amount) || 0)));
+      if (heal <= 0) return 0;
+      setRoleHp(roleId, hp.hp + heal);
+      damageResults.push({
+        livingId: Number(roleId),
+        damageValue: -heal,
+        absorbedValue: 0,
+        leftValue: hp.hp + heal,
+        hpLimit: hp.maxHp,
+        order: damageResults.length,
+        index: 0,
+        isHarmful: false,
+        isCrit: false,
+        isParry: false,
+      });
+      return heal;
+    };
+    if (isCrit) {
+      const fired = new Set();
+      for (const status of triggerStatus(attackLivingId, 509)) {
+        const linked = linkedRow(status);
+        if (!linked || fired.has(Number(status.linkedBufferId))) continue;
+        fired.add(Number(status.linkedBufferId));
+        const linkedId = Number(status.linkedBufferId) || 0;
+        const linkedType = Number(linked.AttackType) || 0;
+        const linkedValidCount = Math.max(1, Number(linked.ValidCount) || 1);
+        if (linkedType === 20) {
+          battle.activeSkillBuffers = [...(battle.activeSkillBuffers || []), {
+            templateId: linkedId,
+            sourceId: attackLivingId,
+            targetId: attackLivingId,
+            attackType: 20,
+            valuePercent: Number(linked.ValuePercent) || 0,
+            expiresRound: Number(battle.round) + linkedValidCount - 1,
+          }];
+          pushTriggerBuffer(linkedId, attackLivingId, linkedValidCount);
+          addTriggerEvent(status.templateId, linkedId);
+        } else if (linkedType === 33 && Number(linked.AttackWay) === 4) {
+          const healed = healRole(attackLivingId, Number(linked.ValuePercent) || 0);
+          if (healed > 0) {
+            pushTriggerBuffer(linkedId, attackLivingId, 1);
+            addTriggerEvent(status.templateId, linkedId, { heal: healed });
+          }
+        }
+      }
+    }
+    {
+      const damagedTargetIds = [...new Set(damageResults
+        .filter((result) => Number(result.damageValue) > 0 && result.isHarmful)
+        .map((result) => Number(result.livingId) || 0).filter((id) => id > 0))];
+      const fired = new Set();
+      for (const status of triggerStatus(attackLivingId, 511)) {
+        const linked = linkedRow(status);
+        if (!linked || fired.has(Number(status.linkedBufferId))) continue;
+        const linkedType = Number(linked.AttackType) || 0;
+        if (linkedType === 28) continue;
+        const conditionTemplateId = conditionStatusTemplateId(
+          `${String(sylphSkillBufferRowsById.get(Number(status.templateId))?.BufferName_en || '')} ${skillDescription}`);
+        if (conditionTemplateId > 0 && !damagedTargetIds.some((targetId) => triggerStatus(targetId, 305)
+          .some((entry) => Number(entry.templateId) === conditionTemplateId))) continue;
+        fired.add(Number(status.linkedBufferId));
+        const linkedId = Number(status.linkedBufferId) || 0;
+        const linkedValidCount = Math.max(1, Number(linked.ValidCount) || 1);
+        if (linkedType === 17) {
+          battle.activeSkillBuffers = [...(battle.activeSkillBuffers || []), {
+            templateId: linkedId,
+            sourceId: attackLivingId,
+            targetId: attackLivingId,
+            attackType: 17,
+            valuePercent: Number(linked.ValuePercent) || 0,
+            expiresRound: Number(battle.round) + linkedValidCount - 1,
+          }];
+          pushTriggerBuffer(linkedId, attackLivingId, linkedValidCount);
+          addTriggerEvent(status.templateId, linkedId);
+        }
+      }
+    }
+    {
+      const victims = [...new Set(damageResults
+        .filter((result) => Number(result.damageValue) > 0 && result.isHarmful)
+        .map((result) => Number(result.livingId) || 0).filter((id) => id > 0))];
+      for (const victimId of victims) {
+        const fired = new Set();
+        for (const status of triggerStatus(victimId, 510)) {
+          const linked = linkedRow(status);
+          if (!linked || fired.has(Number(status.linkedBufferId))) continue;
+          const linkedId = Number(status.linkedBufferId) || 0;
+          const linkedType = Number(linked.AttackType) || 0;
+          if (linkedType !== 20) continue;
+          const maxStacks = Math.max(1, Number(linked.PressCount) || 1);
+          const liveStacks = triggerStatus(victimId, 20)
+            .filter((entry) => Number(entry.templateId) === linkedId).length;
+          if (liveStacks >= maxStacks) continue;
+          fired.add(linkedId);
+          const linkedValidCount = Math.max(1, Number(linked.ValidCount) || 1);
+          battle.activeSkillBuffers = [...(battle.activeSkillBuffers || []), {
+            templateId: linkedId,
+            sourceId: victimId,
+            targetId: victimId,
+            attackType: 20,
+            valuePercent: Number(linked.ValuePercent) || 0,
+            expiresRound: Number(battle.round) + linkedValidCount - 1,
+          }];
+          pushTriggerBuffer(linkedId, victimId, linkedValidCount);
+          addTriggerEvent(status.templateId, linkedId, { targetId: victimId, stacks: liveStacks + 1 });
+        }
+      }
+    }
+    {
+      const damageDealt = damageResults
+        .filter((result) => result.isHarmful && Number(result.damageValue) > 0
+          && Number(result.livingId) !== Number(attackLivingId))
+        .reduce((sum, result) => sum + Number(result.damageValue), 0);
+      if (damageDealt > 0) {
+        for (const status of triggerStatus(attackLivingId, 21)) {
+          const percent = Number(status.valuePercent) || 0;
+          if (percent <= 0) continue;
+          const healed = healRoleAmount(Number(status.targetId),
+            Math.floor(damageDealt * percent / 100));
+          if (healed > 0) {
+            addTriggerEvent(status.templateId, 0, { heal: healed, targetId: Number(status.targetId) });
+          }
+        }
+      }
+    }
+  }
   for (const event of starTrigger.events) {
     addEvent('tutorial-battle-star-trigger', {
       userId: Number(account.userId) || 0,
@@ -29700,6 +30289,12 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
           skillIds: Array.isArray(pet.skillId) ? [...pet.skillId] : [],
           activeSkillIds: Array.isArray(pet.skillId) ? [...pet.skillId] : [],
           learnedSkillIds: Array.isArray(pet.changeSkillId) ? [...pet.changeSkillId] : [],
+          // The pet's innate active skills (followSkills, e.g. Thor's
+          // 720101 Choque and 721101 Cadeia de Raios) are UseWay 1 and
+          // belong in the pet's castable list too — they were never
+          // included anywhere, so no actor could ever cast them.
+          followSkillIds: String(pet.followSkills || '').split(/[|,;]/)
+            .map(Number).filter((id) => id > 0),
           passiveSkillIds: String(pet.changeSkills || '').split(/[|,;]/)
             .map(Number).filter((id) => id > 0),
           skillCursor: 0,
