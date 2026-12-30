@@ -18,6 +18,61 @@ const EXTRA_MINE_SITE_COPIES = 3;
 const PLAYER_ENEMY_CLEARANCE_TILES = 12;
 const SPAWN_BORDER_TILES = 8;
 const NEARBY_CASTLE_SEARCH_RADIUS_TILES = 128;
+// Bot stand-ins for player cities (quest 100 "Pilhar uma Cidade Hostil"
+// and 411 "Pilhar cidades próximas duas vezes"): the quests ask the
+// player to plunder another player's city, but this single-player realm
+// has no other players. The injected static bot cities (105/106) cannot
+// fill that role: they are served with occupyPlayerId 0 and the North /
+// South City template (SonType 101), so the client treats them as the
+// guild "surroundings dispute" (Out City War) cities, with no attack
+// button — and they must not be changed. These two bots ARE player
+// cities: they are served through the same player-castle record as a
+// real player's castle (id 1_000_000_000 + userId, occupyPlayerId set,
+// castleName = the bot's name), placed near the Town by the same
+// placement real castles use, with the same weak guard formations as
+// the static bot cities (heroes 1021/1022 x3). Attacking one is a normal
+// Wilds city attack (battleType 4), so winning records quest condition
+// type 8. Bot user ids live in the 900001+ range so they can never
+// collide with a real account id.
+const BOT_PLAYER_CITY_IDS = [900001, 900002];
+const BOT_PLAYER_CITIES = new Map([
+  [900001, { userId: 900001, nickName: 'Karfa', grade: WILDS_UNLOCK_GRADE, heroes: '1021,3' }],
+  [900002, { userId: 900002, nickName: 'Karlan', grade: WILDS_UNLOCK_GRADE, heroes: '1022,3' }],
+]);
+
+function wildsBotPlayerAccounts(accounts = []) {
+  const realIds = new Set((Array.isArray(accounts) ? accounts : [])
+    .map((entry) => Number(entry && (entry.userId ?? entry.user_id)) || 0));
+  return BOT_PLAYER_CITY_IDS
+    .filter((userId) => !realIds.has(userId))
+    .map((userId) => {
+      const bot = BOT_PLAYER_CITIES.get(userId);
+      return {
+        userId: bot.userId,
+        nickName: bot.nickName,
+        grade: bot.grade,
+        gameState: {},
+      };
+    });
+}
+
+// The combat row a bot player-city resolves to when attacked: a Type 1
+// city with the bot's guard formation, so the Wilds attack handler maps
+// it to battleType 4 exactly like any other city.
+function botPlayerCityRow(bot) {
+  return {
+    ID: 1_000_000_000 + Number(bot.userId),
+    Type: 1,
+    SonType: 101,
+    Grade: Number(bot.grade) || WILDS_UNLOCK_GRADE,
+    Heroes: String(bot.heroes || ''),
+    Heros: String(bot.heroes || ''),
+    Soldiers: '',
+    Name_en: String(bot.nickName || ''),
+    Name_pt: String(bot.nickName || ''),
+    Name: String(bot.nickName || ''),
+  };
+}
 const castlePositionCache = new WeakMap();
 const opaquePositionCache = new WeakMap();
 const enemyPositionCache = new WeakMap();
@@ -755,8 +810,13 @@ function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
     mapId: numericMapId, mapRows, positionRows,
   });
   const generated = wildsPlayableGeneratedPositionMap({ mapId: numericMapId, mapRows, positionRows, accounts });
+  // Bot player-cities (quest 100/411 targets) join the castle list after
+  // the real accounts: they sort last by user id, so real castles keep
+  // exactly the positions they had without the bots, and the bots are
+  // placed clear of every real castle and static city.
+  const castleAccounts = [...(accounts || []), ...wildsBotPlayerAccounts(accounts)];
   const playerCastles = wildsPlayerCastlePositions({
-    mapId: numericMapId, mapRows, positionRows, accounts,
+    mapId: numericMapId, mapRows, positionRows, accounts: castleAccounts,
   });
   for (const row of positionRows || []) {
     const type = Number(row.Type);
@@ -781,12 +841,12 @@ function buildWildsGridResponse({ mapId, reqGrid, grade, mapRows, positionRows,
       }));
     }
   }
-  for (const player of accounts || []) {
+  for (const player of castleAccounts) {
     const userId = Number(player && (player.userId ?? player.user_id)) || 0;
     const position = playerCastles.get(userId);
     // Keep the requesting player's own castle available to the HUD's Castle
     // shortcut even when the current viewport is elsewhere. Other player
-    // castles remain viewport-filtered.
+    // castles — including the bot player-cities — remain viewport-filtered.
     if (!position || (userId !== accountId
       && !wantedGrids.has(worldGridKey(position.posX, position.posY)))) continue;
     const record = wildsPlayerCastleRecord(player, position, numericMapId);
@@ -840,6 +900,33 @@ function findWildsPosition({ mapId, posX, posY, targetId, mapRows, positionRows,
       }
     }
   }
+  // Bot player-cities (quest 100/411 targets) are not static rows: resolve
+  // them by their player-castle id (1_000_000_000 + bot userId) or by their
+  // placed coordinates, using the same placement as the grid response so
+  // both paths agree on the cell. Their coordinates never coincide with a
+  // static entity (placement clears every static city), so this cannot
+  // shadow a real target.
+  const botAccounts = wildsBotPlayerAccounts(accounts);
+  if (botAccounts.length) {
+    const botCastles = wildsPlayerCastlePositions({
+      mapId: numericMapId, mapRows, positionRows,
+      accounts: [...(accounts || []), ...botAccounts],
+    });
+    for (const bot of botAccounts) {
+      const botPosition = botCastles.get(Number(bot.userId));
+      if (!botPosition) continue;
+      const botId = 1_000_000_000 + Number(bot.userId);
+      if ((requestedTargetId > 0 && requestedTargetId === botId)
+        || (hasPosition && Number(botPosition.posX) === tileX
+          && Number(botPosition.posY) === tileY)) {
+        return {
+          row: botPlayerCityRow(BOT_PLAYER_CITIES.get(Number(bot.userId))),
+          position: { id: botId, ...botPosition },
+          mapId: numericMapId,
+        };
+      }
+    }
+  }
   if (templateMatchCount === 1) return templateMatch;
   return coordinateMatch;
 }
@@ -847,6 +934,9 @@ function findWildsPosition({ mapId, posX, posY, targetId, mapRows, positionRows,
 module.exports = {
   WILDS_MAP_ID,
   WILDS_UNLOCK_GRADE,
+  BOT_PLAYER_CITY_IDS,
+  wildsBotPlayerAccounts,
+  botPlayerCityRow,
   expandWildsMineSites,
   buildWildsMineDetail,
   wildsAllInfoRecords,

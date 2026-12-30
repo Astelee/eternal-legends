@@ -7,7 +7,10 @@ const path = require('node:path');
 const {
   WILDS_MAP_ID,
   WILDS_UNLOCK_GRADE,
+  BOT_PLAYER_CITY_IDS,
+  wildsBotPlayerAccounts,
   buildWildsGridResponse,
+  findWildsPosition,
   wildsAllInfoRecords,
   wildsCastlePositions,
   wildsPlayerCastlePositions,
@@ -308,4 +311,150 @@ test('castle templateIds are always rows the client has: official cities keep th
     assert.equal(served.templateId, 101,
       `bot city ${bot.ID} must use its SonType as template, never its own id`);
   }
+});
+
+test('bot player-cities are served as attackable player castles near the Town', () => {
+  // Quest 100/411 need a PLAYER city to plunder, and this realm has no
+  // other players. The two bot player-cities fill that role: they are
+  // served through the same player-castle record as a real player's
+  // castle (id 1_000_000_000 + userId, occupyPlayerId set, castleName =
+  // the bot's name), so the client shows the player-city panel with its
+  // attack button instead of the Out City War dispute panel the static
+  // bot cities (105/106, occupyPlayerId 0) get. They sit near the Town,
+  // clear of every static city, with the same weak guard formations as
+  // the static bot cities.
+  const staticBotCities = [
+    { ID: 105, Type: 1, SonType: 101, Grade: 10, Heroes: '1021,3', PhysicId: 850370, Name_en: 'Bot City', Name_pt: 'Cidade Bot' },
+    { ID: 106, Type: 1, SonType: 101, Grade: 10, Heroes: '1022,3', PhysicId: 750470, Name_en: 'Bot City 2', Name_pt: 'Cidade Bot 2' },
+  ];
+  const rows = [...positionRows, ...staticBotCities];
+  const bots = wildsBotPlayerAccounts([]);
+  assert.deepEqual(bots.map((bot) => bot.userId), BOT_PLAYER_CITY_IDS);
+  const positions = wildsPlayerCastlePositions({
+    mapId: WILDS_MAP_ID, mapRows, positionRows: rows, accounts: bots,
+  });
+  const town = wildsCastlePositions({ mapId: WILDS_MAP_ID, mapRows, positionRows: rows }).get(101);
+  assert.ok(town, 'the Town must resolve to place the bot cities against it');
+  const grids = bots.map((bot) => {
+    const position = positions.get(bot.userId);
+    assert.ok(position && Number.isInteger(position.posX) && Number.isInteger(position.posY),
+      `bot player-city ${bot.userId} must resolve to a placed castle cell`);
+    return worldGridKey(position.posX, position.posY);
+  }).join(',');
+  const response = buildWildsGridResponse({
+    mapId: WILDS_MAP_ID,
+    reqGrid: grids,
+    grade: WILDS_UNLOCK_GRADE,
+    mapRows,
+    positionRows: rows,
+    accounts: [],
+    account: { userId: 23 },
+  });
+  for (const bot of bots) {
+    const position = positions.get(bot.userId);
+    const served = response.baseCastle
+      .find((entry) => Number(entry.id) === 1_000_000_000 + bot.userId);
+    assert.ok(served, `bot player-city ${bot.userId} should be served as a baseCastle`);
+    assert.equal(served.type, 1);
+    assert.equal(served.templateId, 101, 'a player castle uses the Town template the client has');
+    assert.equal(served.occupyPlayerId, bot.userId,
+      'a player city must have an owner, or the client shows the dispute panel');
+    assert.equal(served.occupyPlayerName, bot.nickName);
+    assert.equal(served.castleName, bot.nickName);
+    assert.equal(served.posX, position.posX);
+    assert.equal(served.posY, position.posY);
+    const distanceToTown = Math.hypot(position.posX - town.posX, position.posY - town.posY);
+    assert.ok(distanceToTown >= 64 && distanceToTown <= 128,
+      `bot player-city ${bot.userId} must sit near the Town (${distanceToTown.toFixed(1)} tiles)`);
+  }
+  assert.notDeepEqual(positions.get(bots[0].userId), positions.get(bots[1].userId),
+    'the two bot player-cities must not share a cell');
+});
+
+test('static bot cities 105/106 stay dispute cities: occupyPlayerId 0, untouched', () => {
+  // Guard for the Dec 29 order: the 105/106 cities are not to be messed
+  // with. The player-city fix adds NEW bot cities; these two keep exactly
+  // the record they had (unowned NPC city, SonType template).
+  const staticBotCities = [
+    { ID: 105, Type: 1, SonType: 101, Grade: 10, Heroes: '1021,3', PhysicId: 850370, Name_en: 'Bot City', Name_pt: 'Cidade Bot' },
+    { ID: 106, Type: 1, SonType: 101, Grade: 10, Heroes: '1022,3', PhysicId: 750470, Name_en: 'Bot City 2', Name_pt: 'Cidade Bot 2' },
+  ];
+  const rows = [...positionRows, ...staticBotCities];
+  const records = wildsAllInfoRecords({
+    mapId: WILDS_MAP_ID,
+    grade: 5,
+    mapRows,
+    positionRows: rows,
+    mapMineRows: [],
+    accounts: [],
+    account: { userId: 1 },
+  });
+  for (const bot of staticBotCities) {
+    const served = records.find((entry) => Number(entry.id) === bot.ID);
+    assert.ok(served, `static bot city ${bot.ID} must still be served`);
+    assert.equal(served.occupyPlayerId, 0);
+    assert.equal(served.templateId, 101);
+    assert.equal(served.grade, 10);
+    assert.equal(served.castleName, bot.Name_en);
+  }
+});
+
+test('findWildsPosition resolves bot player-cities by id and by coordinates', () => {
+  // The Wilds attack handler (5160) resolves its target through here, so
+  // a bot player-city must resolve exactly like a static city: a Type 1
+  // row with a guard formation, which the handler maps to battleType 4 —
+  // and a battleType-4 win records quest condition type 8 (quests 100/411).
+  const staticBotCities = [
+    { ID: 105, Type: 1, SonType: 101, Grade: 10, Heroes: '1021,3', PhysicId: 850370, Name_en: 'Bot City', Name_pt: 'Cidade Bot' },
+    { ID: 106, Type: 1, SonType: 101, Grade: 10, Heroes: '1022,3', PhysicId: 750470, Name_en: 'Bot City 2', Name_pt: 'Cidade Bot 2' },
+  ];
+  const rows = [...positionRows, ...staticBotCities];
+  const byId = findWildsPosition({
+    mapId: WILDS_MAP_ID, posX: 0, posY: 0, targetId: 1_000_900_001,
+    mapRows, positionRows: rows, accounts: [],
+  });
+  assert.ok(byId, 'a bot player-city must resolve by its player-castle id');
+  assert.equal(byId.row.Type, 1);
+  assert.equal(byId.row.Heroes, '1021,3');
+  assert.equal(byId.position.id, 1_000_900_001);
+
+  const positions = wildsPlayerCastlePositions({
+    mapId: WILDS_MAP_ID, mapRows, positionRows: rows,
+    accounts: wildsBotPlayerAccounts([]),
+  });
+  const karlan = positions.get(900002);
+  assert.ok(karlan, 'the second bot player-city must have a placed cell');
+  const byCoords = findWildsPosition({
+    mapId: WILDS_MAP_ID, posX: karlan.posX, posY: karlan.posY, targetId: 0,
+    mapRows, positionRows: rows, accounts: [],
+  });
+  assert.ok(byCoords, 'a bot player-city must resolve by its coordinates');
+  assert.equal(byCoords.position.id, 1_000_900_002);
+  assert.equal(byCoords.row.Heroes, '1022,3');
+
+  const town = findWildsPosition({
+    mapId: WILDS_MAP_ID, posX: 0, posY: 0, targetId: 101,
+    mapRows, positionRows: rows, accounts: [],
+  });
+  assert.equal(Number(town && town.row && town.row.ID), 101,
+    'static cities still resolve by id');
+  assert.equal(findWildsPosition({
+    mapId: WILDS_MAP_ID, posX: 0, posY: 0, targetId: 999999,
+    mapRows, positionRows: rows, accounts: [],
+  }), null, 'an unknown target still resolves to nothing');
+});
+
+test('bot player-cities do not move real player castles', () => {
+  const accounts = [{ userId: 23, nickName: 'Dex', grade: 160, gameState: {} }];
+  const withoutBots = wildsPlayerCastlePositions({
+    mapId: WILDS_MAP_ID, mapRows, positionRows, accounts,
+  });
+  const withBots = wildsPlayerCastlePositions({
+    mapId: WILDS_MAP_ID, mapRows, positionRows,
+    accounts: [...accounts, ...wildsBotPlayerAccounts(accounts)],
+  });
+  assert.deepEqual(withBots.get(23), withoutBots.get(23),
+    'bots sort after real accounts, so a real castle keeps its cell');
+  assert.ok(withBots.get(900001) && withBots.get(900002),
+    'both bot player-cities are placed alongside the real castle');
 });

@@ -563,3 +563,37 @@ test('Wilds city quests unlock only after Preparação (recruit the Lancers)', (
   // Preparação completed: the city attacks open.
   assert.equal(isWildsCityQuestUnlocked({ active: [], completed: [45, 50, 51, 52] }), true);
 });
+
+test('a Wilds city win records quest type 8: quest 100 completes, 411 advances to 1/2', () => {
+  // The battle finish handler records condition type 8 on a Wilds win
+  // with battleType 4 — a Type 1 city attack, which is what attacking a
+  // bot player-city starts. One such win must complete quest 100
+  // ("Pilhar uma cidade", Para2 1) and leave its sequel 411 ("Pilhar
+  // cidades próximas duas vezes", Para2 2) at 1/2, so the second bot city
+  // finishes it.
+  const account = {
+    userId: 23,
+    grade: 160,
+    gameState: {
+      questProgress: {
+        active: [
+          { templateId: 100, conditions: [0, 0, 0, 0] },
+          { templateId: 411, conditions: [0, 0, 0, 0] },
+        ],
+        completed: [45, 51, 52],
+      },
+      questCounters: {},
+    },
+  };
+  assert.equal(evaluateQuestObjectives(account, 100, questConditions).complete, false);
+  assert.equal(recordQuestActionProgress(account, questConditions, [8]), true);
+  assert.equal(account.gameState.questCounters['100:1'], 1);
+  assert.equal(evaluateQuestObjectives(account, 100, questConditions).complete, true,
+    'one city win completes quest 100');
+  const afterFirstWin = evaluateQuestObjectives(account, 411, questConditions);
+  assert.equal(afterFirstWin.complete, false);
+  assert.equal(afterFirstWin.conditions[0], 1, 'quest 411 sits at 1/2 after one city win');
+  assert.equal(recordQuestActionProgress(account, questConditions, [8]), true);
+  assert.equal(evaluateQuestObjectives(account, 411, questConditions).complete, true,
+    'a second city win completes quest 411');
+});
