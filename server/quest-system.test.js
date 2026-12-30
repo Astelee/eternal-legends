@@ -9,6 +9,7 @@ const {
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   isWildsCityQuestUnlocked,
+  wildsCityQuestToOffer,
   WILDS_CITY_QUEST_IDS,
   WILDS_CITY_QUEST_PREREQUISITE_ID,
   recordQuestActionProgress,
@@ -87,12 +88,23 @@ test('local mainline follows the shipped troop-upgrade prerequisite into Baylon 
 test('extended mainline continues past 130 so the story does not stall', () => {
   // The mainline used to end at 130, so a player who finished it had no
   // next quest and the client showed "all tasks completed". The chain now
-  // runs through the shipped prerequisites to 623.
+  // runs through the shipped prerequisites to 623 — and past 623 too:
+  // Dec 30, 2026 Diego finished 623 and the tracker showed "all tasks
+  // completed" again, because no quest lists 623 as its prerequisite.
+  // The continuation follows the shipped graph to 953 (Prefeitura Nv. 80,
+  // the level-80 cap): every quest's single prerequisite is the previous
+  // quest in this list (681's is 3, already completed), and 953 has no
+  // successor in the shipped data, so null after 953 is the true end.
   const fullChain = [51, 52, 70, 80, 81, 82, 101, 120, 130, 944, 121, 160,
     181, 182, 225, 265, 264, 210, 190, 312, 230, 240, 250, 351, 281, 270,
     188, 391, 280, 412, 300, 310, 441, 471, 360, 945, 461, 769, 946, 472,
     764, 350, 380, 400, 410, 420, 502, 551, 6, 430, 440, 581, 460, 470,
-    480, 621, 3, 623];
+    480, 621, 3, 623,
+    681, 711, 500, 510, 721, 731, 550, 560, 751, 590, 610, 620, 630, 670,
+    660, 700, 720, 730, 750, 740, 922, 920, 921, 786, 800, 777, 801, 778,
+    802, 779, 803, 804, 805, 780, 781, 806, 807, 782, 827, 793, 828, 794,
+    829, 830, 951, 505, 795, 831, 832, 796, 797, 833, 798, 879, 880, 881,
+    882, 883, 884, 885, 897, 898, 952, 953];
   let progress = { active: [], completed: [45] };
   for (const expected of fullChain) {
     const next = nextLocalMainlineQuest(questTemplates, progress);
@@ -101,6 +113,83 @@ test('extended mainline continues past 130 so the story does not stall', () => {
     progress = { active: [], completed: [...progress.completed, expected] };
   }
   assert.equal(nextLocalMainlineQuest(questTemplates, progress), null);
+});
+
+test('with 623 completed the next mainline quest is 681 (Prefeitura Nv. 25)', () => {
+  // Dex's completed list on 2026-12-30 after claiming 100: the mainline
+  // stops at 623 and the client showed "all tasks completed".
+  const dexCompleted = [3, 6, 10, 20, 30, 40, 45, 50, 51, 52, 70, 80, 81,
+    82, 100, 101, 120, 121, 130, 160, 181, 182, 188, 190, 210, 225, 230,
+    240, 250, 264, 265, 270, 280, 281, 300, 310, 312, 350, 351, 360, 380,
+    391, 400, 410, 412, 420, 430, 440, 441, 460, 461, 470, 471, 472, 480,
+    502, 551, 581, 621, 623, 764, 769, 944, 945, 946, 963];
+  assert.equal(Number(nextLocalMainlineQuest(questTemplates, {
+    active: [], completed: dexCompleted,
+  }).TemplateId), 681);
+});
+
+test('every quest in the 623-953 continuation has supported, completable objectives', () => {
+  // Guards the extension against a second stall: a quest whose condition
+  // type the server cannot evaluate (supported: false) or that can never
+  // complete would strand the player again mid-story. A maxed account
+  // (buildings 80, every scope campaign cleared, every recorded counter at
+  // its target, Sylph Essence in the bag, 500 Angels recruited) completes
+  // all 64 quests — building (2), recruit (3), campaign clear (14),
+  // kill (25), boss (26), collect (28) and NPC/challenge (85) alike.
+  const continuation = LOCAL_MAINLINE_QUEST_IDS.slice(
+    LOCAL_MAINLINE_QUEST_IDS.indexOf(623) + 1);
+  assert.equal(continuation[continuation.length - 1], 953);
+  const buildingSonTypes = new Set();
+  const campaignIds = new Set();
+  const counters = {};
+  for (const questId of continuation) {
+    for (const row of questConditions) {
+      if (Number(row.TemplateId) !== questId) continue;
+      if (Number(row.CondictionType) === 2) buildingSonTypes.add(Number(row.Para1));
+      if ([14, 106].includes(Number(row.CondictionType))) campaignIds.add(Number(row.Para1));
+      counters[`${questId}:${Number(row.CondictionID) || 1}`]
+        = Math.max(1, Number(row.Para2) || 1);
+    }
+  }
+  const buildings = [...buildingSonTypes].map((sonType) => ({
+    templateId: Number(buildingTemplates.filter((row) => Number(row.SonType) === sonType)
+      .sort((a, b) => Number(b.BuildingGrade) - Number(a.BuildingGrade))[0].TemplateId),
+  }));
+  const account = {
+    userId: 23,
+    grade: 160,
+    gameState: {
+      buildings,
+      completedCampaignIds: [...campaignIds],
+      questCounters: counters,
+      questProgress: { active: [{ templateId: 786, conditions: [500, 0, 0, 0] }], completed: [] },
+      inventory: [{ templateId: 2100025, count: 1, bagType: 1, objectId: 0 }],
+    },
+  };
+  const opts = { buildingTemplates, pawnTemplates, itemTemplates };
+  for (const questId of continuation) {
+    const result = evaluateQuestObjectives(account, questId, questConditions, opts);
+    assert.equal(result.supported, true,
+      `quest ${questId} has unsupported objective types ${result.unsupportedConditionTypes}`);
+    assert.equal(result.complete, true, `quest ${questId} never completes for a maxed account`);
+  }
+});
+
+test('Wilds gold-mine quests are offered in order: 100, then its sequel 411', () => {
+  // 411 "Ocupe Minas de Ouro II" was never offered at all — the restore
+  // only ever re-added 100 — so accounts that finished 100 never saw it,
+  // even though the mine occupations for it were already recorded.
+  assert.equal(wildsCityQuestToOffer({ active: [], completed: [] }), 0,
+    'locked before Preparação (52)');
+  assert.equal(wildsCityQuestToOffer({ active: [], completed: [52] }), 100);
+  assert.equal(wildsCityQuestToOffer({
+    active: [{ templateId: 100 }], completed: [52],
+  }), 0, '100 already active');
+  assert.equal(wildsCityQuestToOffer({ active: [], completed: [52, 100] }), 411);
+  assert.equal(wildsCityQuestToOffer({
+    active: [{ templateId: 411 }], completed: [52, 100],
+  }), 0, '411 already active');
+  assert.equal(wildsCityQuestToOffer({ active: [], completed: [52, 100, 411] }), 0);
 });
 
 test('quest clearance reflects live building, recruit, and troop-upgrade requirements', () => {

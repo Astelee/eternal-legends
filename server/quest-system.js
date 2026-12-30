@@ -4,7 +4,27 @@ const LOCAL_MAINLINE_QUEST_IDS = [51, 52, 70, 80, 81, 82, 101, 120, 130,
   944, 121, 160, 181, 182, 225, 265, 264, 210, 190, 312, 230, 240, 250,
   351, 281, 270, 188, 391, 280, 412, 300, 310, 441, 471, 360, 945, 461,
   769, 946, 472, 764, 350, 380, 400, 410, 420, 502, 551, 6, 430, 440,
-  581, 460, 470, 480, 621, 3, 623];
+  581, 460, 470, 480, 621, 3, 623,
+  // The story continues past 623 (Dec 30, 2026: Diego finished 623 and the
+  // tracker showed "all tasks completed" — no quest lists 623 as its
+  // prerequisite, so the follower logic found nothing). The continuation
+  // follows the shipped prerequisite graph with no broken links: city
+  // building (Prefeitura 25-29, 41, 51, 75, 80) interleaved with the
+  // adventure chain (Edena → Banshee → Sakaiya → Desert of Curses →
+  // Sylph legend → Krankor → Hemoturno → Prefeitura 80). Verified: every
+  // quest's single prerequisite is the previous quest in this list (681's
+  // is 3, already completed), templates and conditions match in the loose
+  // files, the official 4.2 files and the live config.zip, and every
+  // condition type is evaluated by the server (building 2, recruit 3,
+  // campaign clear 14, kill 25, boss 26, item 28, NPC/challenge 85).
+  // Bosses 1131/1141/1151/1161/1181/1211/1221/1241/1261/1302/1341/1361 all
+  // appear in a node of their scope campaign, and every scope campaign has
+  // maps with nodes.
+  681, 711, 500, 510, 721, 731, 550, 560, 751, 590, 610, 620, 630, 670,
+  660, 700, 720, 730, 750, 740, 922, 920, 921, 786, 800, 777, 801, 778,
+  802, 779, 803, 804, 805, 780, 781, 806, 807, 782, 827, 793, 828, 794,
+  829, 830, 951, 505, 795, 831, 832, 796, 797, 833, 798, 879, 880, 881,
+  882, 883, 884, 885, 897, 898, 952, 953];
 // Side quests the city-tracker cleanup must never drop, even with no
 // progress yet: the Wilds gold-mine quests (100 "Ocupe uma Mina de Ouro"
 // and its sequel 411). Dropping them strands the player with no way to
@@ -23,6 +43,22 @@ function isWildsCityQuestUnlocked(progress) {
   const completed = new Set((Array.isArray(progress && progress.completed)
     ? progress.completed : []).map(Number));
   return completed.has(WILDS_CITY_QUEST_PREREQUISITE_ID);
+}
+
+// The next Wilds gold-mine quest to offer: 100 "Ocupe uma Mina de Ouro"
+// until it is completed, then its sequel 411 "Ocupe Minas de Ouro II".
+// 411 was never offered at all — ensureWildsCityQuest only ever restored
+// 100 — so accounts that finished 100 never saw 411 even though the mine
+// occupations for it were already recorded (Dex has 4, 411 needs 2).
+function wildsCityQuestToOffer(progress) {
+  if (!isWildsCityQuestUnlocked(progress)) return 0;
+  const completed = new Set((Array.isArray(progress && progress.completed)
+    ? progress.completed : []).map(Number));
+  const active = new Set((Array.isArray(progress && progress.active)
+    ? progress.active : []).map((entry) => Number(entry && entry.templateId)));
+  if (!completed.has(100) && !active.has(100)) return 100;
+  if (completed.has(100) && !completed.has(411) && !active.has(411)) return 411;
+  return 0;
 }
 const QUEST_MAZE_CAMPAIGN_IDS = new Map([[8001, 0], [8101, 1], [8301, 2]]);
 
@@ -638,6 +674,7 @@ module.exports = {
   WILDS_CITY_QUEST_IDS,
   WILDS_CITY_QUEST_PREREQUISITE_ID,
   isWildsCityQuestUnlocked,
+  wildsCityQuestToOffer,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   isCampaignNpcQuestNode,

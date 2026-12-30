@@ -1099,6 +1099,7 @@ const {
   PROTECTED_SIDE_QUEST_IDS,
   WILDS_CITY_QUEST_IDS,
   isWildsCityQuestUnlocked,
+  wildsCityQuestToOffer,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   recordQuestActionProgress,
@@ -9399,34 +9400,33 @@ function ensureWorgQuest(account) {
 }
 
 function ensureWildsCityQuest(account) {
-  // Re-adds the Wilds gold-mine quest (100 "Ocupe uma Mina de Ouro") when
-  // the player has not completed it and does not have it active. The
-  // city-tracker cleanup used to drop it (it is not mainline and had no
-  // progress yet), which stranded the player: the bulk accept gate only
-  // re-accepts the main quest, so the dropped quest could never come back
-  // on its own. The cleanup now protects it, but accounts that already
-  // lost it need it restored once. Returns the templateId added, or 0.
+  // Offers the Wilds gold-mine quests in order: 100 "Ocupe uma Mina de
+  // Ouro" until it is completed, then its sequel 411 "Ocupe Minas de Ouro
+  // II". The city-tracker cleanup used to drop 100 (it is not mainline and
+  // had no progress yet), which stranded the player: the bulk accept gate
+  // only re-accepts the main quest, so the dropped quest could never come
+  // back on its own. The cleanup now protects both, but accounts that
+  // already lost 100 need it restored once — and 411 was never offered at
+  // all, so accounts that finished 100 never saw it. Returns the templateId
+  // added, or 0.
   // The Wilds mine quests unlock only after "Preparação" (52: recruit the
   // Lancers). Before that the player has a city but no troops yet, and the
   // quest must not appear in the tracker next to "Melhorar a Prefeitura".
   if (!account || !(account.gameState && account.gameState.tutorialCompletedAt)) return 0;
   const progress = currentQuestProgress(account);
-  const completed = new Set((Array.isArray(progress.completed) ? progress.completed : []).map(Number));
-  if (!isWildsCityQuestUnlocked(progress)) return 0;
-  if (completed.has(100)) return 0;
-  if ((Array.isArray(progress.active) ? progress.active : [])
-    .some((entry) => Number(entry && entry.templateId) === 100)) return 0;
-  const template = questTemplates.get(100);
+  const nextId = wildsCityQuestToOffer(progress);
+  if (!nextId) return 0;
+  const template = questTemplates.get(nextId);
   if (!template || !isQuestLevelEligible(template, account.grade, questConditionTemplates, WILDS_UNLOCK_GRADE)) return 0;
   progress.active.push({
-    templateId: 100,
+    templateId: nextId,
     conditions: [0, 0, 0, 0],
     addDate: new Date().toISOString().replace('T', ' ').slice(0, 19),
   });
   account.gameState = { ...(account.gameState || {}), questProgress: progress };
   saveAccount(account);
-  addEvent('wilds-city-quest-restored', { userId: account.userId, templateId: 100 });
-  return 100;
+  addEvent('wilds-city-quest-restored', { userId: account.userId, templateId: nextId });
+  return nextId;
 }
 
 function isWorgQuestConditionComplete(account, questId) {
