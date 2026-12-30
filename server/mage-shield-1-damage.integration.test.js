@@ -200,7 +200,7 @@ class Client {
   findSince(from, code) { return this.received.slice(from).find((p) => p.code === code); }
 }
 
-function seedFightHero(dataDir, userId, guardId, guardSkills) {
+function seedFightHero(dataDir, userId, guardId, guardSkills, formation) {
   const db = new DatabaseSync(path.join(dataDir, 'game.sqlite'));
   try {
     const row = db.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(userId);
@@ -229,6 +229,15 @@ function seedFightHero(dataDir, userId, guardId, guardSkills) {
       guardId, guardStar: 5, guardStage: 4, talentLv: 30, isFight: true,
       guardName: 'GuardDex', equipInfos: [], skills: guardSkills,
     }];
+    // C3 (Diego, 2026-12-30 — consolidation): the guard stands only
+    // directly in front of or behind the hero. With the default Traseira
+    // (hero 5, guard 6) the guard is never hit by single-target attacks,
+    // so a test that needs Prana to hit the guard cannot observe
+    // anything. Frontal (heroPos 3, pawnPos 2) puts the hero at the back
+    // (6) and the guard in front of him (5), so the guard tanks.
+    if (formation === 'frontal') {
+      gameState.armyFightPositions = { heroPos: 3, pawnPos: 2 };
+    }
     gameState.combatGuardians = [{ templateId: guardId, level: 300, star: 5 }];
     gameState.sylphs = [{
       petId: 1, templateId: 106408, quality: 8, curGrade: 160, curGp: 0,
@@ -253,13 +262,13 @@ async function adminMax(baseUrl, userId, endpoint, action) {
   return body;
 }
 
-async function seedFight(t, label, guardId, guardSkills) {
+async function seedFight(t, label, guardId, guardSkills, formation) {
   const { baseUrl, port, dataDir } = await startServer(t, label);
   const login = await registerAndLogin(baseUrl, `${label}-${Date.now().toString(36)}`);
   assert.equal(login.status, 200);
   const { account } = await login.json();
   const userId = account.userId;
-  seedFightHero(dataDir, userId, guardId, guardSkills);
+  seedFightHero(dataDir, userId, guardId, guardSkills, formation);
   await adminMax(baseUrl, userId, 'realms', 'max-all');
   await adminMax(baseUrl, userId, 'astrology', 'max-all');
   await adminMax(baseUrl, userId, 'battle-protection', 'max-all');
@@ -426,7 +435,10 @@ test('C4 control: Cleric Avatar Délfico shield (10030801, AcceptObject 3) is un
 });
 
 test('C5: Prana must not deal exactly 1 to the guard (maxHp collapse fix)', { timeout: 300_000 }, async (t) => {
-  const s = await seedFight(t, 'prana-1dmg', 3, `${CLERIC_ACTIVES},${CLERIC_PASSIVES}`);
+  // Frontal: the guard stands in front (5) so Prana's single-target
+  // attacks hit it. With the default Traseira the guard (6) is never hit
+  // and this test cannot observe anything (see seedFightHero).
+  const s = await seedFight(t, 'prana-1dmg', 3, `${CLERIC_ACTIVES},${CLERIC_PASSIVES}`, 'frontal');
   const client = new Client('prana', s.port);
   await client.connect(s.userId);
   let fought;
