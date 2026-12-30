@@ -17,6 +17,9 @@ const {
   persistedGuardRage,
   clampGuardRage,
   startingGuardRage,
+  persistedGuardAwaken,
+  clampGuardAwaken,
+  startingGuardAwaken,
   isRageAccumulatingCampaignType,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
@@ -136,6 +139,32 @@ test('guard rage carries across the fights of one multiplayer run (Diego Forest 
   assert.equal(persistedGuardRage({ guardRage: 63 }), 63);
   assert.equal(persistedGuardRage({}), 0);
   assert.equal(persistedGuardRage({ guardRage: 101 }), 100);
+});
+
+test('guard EX meter carries across the fights of one multiplayer run (Diego Forest report 2026-12-30, problem 2)', () => {
+  // The EX (awakening) meter is NOT the guard's rage (sp): it is awaken,
+  // 0–100, +10 per guard action, and the 7894a32 fix persisted only sp —
+  // so the E button always started at 0/100 even when the guard had built
+  // a full meter in the previous fight. The meter persists exactly like
+  // the rage: run-persisted across one multiplayer run, stored in
+  // accumulating battles.
+  assert.equal(startingGuardAwaken({}), 0, 'no carry-over: EX starts at 0');
+  assert.equal(startingGuardAwaken({ runGuardAwaken: 70 }), 70,
+    'the run-persisted EX meter seeds the next fight of the same run');
+  assert.equal(startingGuardAwaken({ gameState: { guardAwaken: 100 }, accumulates: true }), 100,
+    'in accumulating battles the stored EX meter seeds the next fight');
+  assert.equal(startingGuardAwaken({ gameState: { guardAwaken: 100 }, accumulates: false }), 0,
+    'outside accumulating battles the stored EX meter does NOT leak into the next fight');
+  assert.equal(startingGuardAwaken({ runGuardAwaken: 30, gameState: { guardAwaken: 80 }, accumulates: true }), 80,
+    'the bigger of the run and stored values wins');
+  assert.equal(startingGuardAwaken({ runGuardAwaken: 150 }), 100, 'carry-over is capped at the 100 EX maximum');
+  assert.equal(startingGuardAwaken({ runGuardAwaken: -5 }), 0, 'a negative run value reads as 0');
+  assert.equal(clampGuardAwaken(70), 70);
+  assert.equal(clampGuardAwaken(250), 100);
+  assert.equal(clampGuardAwaken(-20), 0);
+  assert.equal(persistedGuardAwaken({ guardAwaken: 63 }), 63);
+  assert.equal(persistedGuardAwaken({}), 0);
+  assert.equal(persistedGuardAwaken({ guardAwaken: 101 }), 100);
 });
 
 test('max rage is the base 100 plus the initial-rage bonus (Diego rule 2026-12-30, corrected)', () => {

@@ -8,6 +8,7 @@ const {
   RELEASE_CAMPAIGN_STAMINA_COST,
   readRun,
   isReleaseCampaignCombatNode,
+  isHallOfHeroesBossNode,
   releaseCampaignRoute,
   releaseCampaignEntryNode,
   releaseCampaignExitPortal,
@@ -558,6 +559,59 @@ test('campaign maps with missing route links target every visible encounter befo
     gameState = cleared.gameState;
   }
   assert.equal(readRun(gameState, 9000).completed, true);
+});
+
+test('Elemental Forest Cylon boss (MasterType 66) fights after the small mobs clear (Diego Forest report 2026-12-30, problem 1)', () => {
+  const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
+  const load = (table) => {
+    const file = fs.readdirSync(configDir)
+      .find((entry) => entry.startsWith(`${table}-`) && entry.endsWith('.json'));
+    assert.ok(file, `the bundled ${table} table exists`);
+    return JSON.parse(fs.readFileSync(path.join(configDir, file), 'utf8'))[table];
+  };
+  const campaign = load('t_s_campaign').find((row) => Number(row.CampaignId) === 9013);
+  const maps = load('t_s_map');
+  const allNodes = load('t_s_campaigndata');
+  const map = maps.find((row) => Number(row.Id) === 2271);
+  const cylon = allNodes.find((row) => Number(row.Id) === 227104);
+  const finalBoss = allNodes.find((row) => Number(row.Id) === 227107);
+  assert.ok(cylon, 'the Cylon node exists in the data');
+  assert.equal(Number(cylon.MasterType), 66);
+  assert.equal(isReleaseCampaignCombatNode(cylon), true,
+    'the Cylon is a combat node (before this fix it matched nothing and could never be fought)');
+  assert.equal(isHallOfHeroesBossNode(cylon), true, 'the Cylon is a Hall mini-boss');
+
+  const started = startReleaseCampaignRun({}, {
+    campaign, map, maps: [map], grade: Number(campaign.MinLevel) || 1,
+    stamina: 100, previousCampaignCleared: true,
+    runId: 'forest-cylon-2271', now: 1,
+  });
+  assert.equal(started.ok, true, 'the Forest run starts');
+  let gameState = { releaseCampaignRuns: { 9013: started.state } };
+
+  assert.equal(canFightReleaseCampaignNode(gameState, 9013, cylon, allNodes), false,
+    'the Cylon waits for the four small mobs');
+  assert.equal(canFightReleaseCampaignNode(gameState, 9013, finalBoss, allNodes), false,
+    'the Chaotic Gate waits for the Cylon');
+
+  const order = [];
+  for (let step = 0; step < 10; step += 1) {
+    const targetId = nextReleaseCampaignTarget(gameState, 9013, allNodes);
+    if (!targetId) break;
+    const targetNode = allNodes.find((node) => Number(node.Id) === Number(targetId));
+    assert.ok(targetNode, `Hall target ${targetId} resolves`);
+    assert.equal(canFightReleaseCampaignNode(gameState, 9013, targetNode, allNodes), true,
+      `Hall target ${targetId} is fightable`);
+    order.push(Number(targetId));
+    const cleared = completeReleaseCampaignNode(gameState, 9013, targetNode, allNodes,
+      { terminalMasterTypes: [41, 42] });
+    assert.equal(cleared.ok, true, `Hall target ${targetId} clears`);
+    gameState = cleared.gameState;
+  }
+  assert.deepEqual(order, [227102, 227103, 227105, 227106, 227104, 227107],
+    'the intended flow: four small mobs, then the Cylon, then the Chaotic Gate');
+  assert.equal(nextReleaseCampaignTarget(gameState, 9013, allNodes), null,
+    'the Hall encounter sequence finishes');
 });
 
 test('all release event campaign maps route and accept their configured encounters', () => {

@@ -574,6 +574,9 @@ const {
   persistedGuardRage,
   clampGuardRage,
   startingGuardRage,
+  persistedGuardAwaken,
+  clampGuardAwaken,
+  startingGuardAwaken,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
@@ -938,6 +941,9 @@ const {
   completeReleaseCampaignNode,
 } = require('./release-campaign');
 const {
+  WANDER_SLOT_MS, wanderEntriesForSession, recordWanderEntriesSent,
+} = require('./campaign-node-wander');
+const {
   KING_TOWER_SHADOW_SOUL_TEMPLATE_ID,
   KING_TOWER_DEFENDER_MIN_GRADE,
   KING_TOWER_BATTLE_TYPE,
@@ -1257,6 +1263,7 @@ const RUNTIME_SOURCE_FILES = [
   'tutorial-client-patch.js',
   'lost-tower-client-patch.js',
   'guard-arena-client-patch.js',
+  'guard-skill-name-client-patch.js',
   'arcane-feast-client-patch.js',
   'persistent-client-fixes.js',
   'tattoo-client-patch.js',
@@ -11099,6 +11106,9 @@ function serveStatic(req, res, url) {
           const guardAwakeningPatchPath = require.resolve('./guard-awakening-client-patch');
           delete require.cache[guardAwakeningPatchPath];
           const { patchGuardAwakeningClientBundle } = require(guardAwakeningPatchPath);
+          const guardSkillNamePatchPath = require.resolve('./guard-skill-name-client-patch');
+          delete require.cache[guardSkillNamePatchPath];
+          const { patchGuardSkillNameClientBundle } = require(guardSkillNamePatchPath);
           const guardRosterPatchPath = require.resolve('./guard-roster-client-patch');
           delete require.cache[guardRosterPatchPath];
           const { patchGuardRosterClientBundle } = require(guardRosterPatchPath);
@@ -11176,6 +11186,7 @@ function serveStatic(req, res, url) {
           bundleText = patchClientConsoleEnglish(bundleText);
           bundleText = patchEnchantLuckStoneClientBundle(bundleText);
           bundleText = patchGuardAwakeningClientBundle(bundleText);
+          bundleText = patchGuardSkillNameClientBundle(bundleText);
           bundleText = patchGuardRosterClientBundle(bundleText);
           bundleText = patchMazeContinueClientBundle(bundleText);
           bundleText = patchBattleProtectionClientBundle(bundleText);
@@ -20989,7 +21000,7 @@ function guardExpeditionPositionsFor(gameState, guardIds) {
   });
 }
 
-function guardBattlePayloadFor(account, guard, position, startingRage = 0) {
+function guardBattlePayloadFor(account, guard, position, startingRage = 0, startingAwaken = 0) {
   if (!guard) return null;
   const template = guardMasteryTemplates.find((row) => Number(row.TemplateId) === Number(guard.guardId));
   if (!template) return null;
@@ -21068,7 +21079,16 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0) {
       : 0,
     spMax: defaultAttackId ? MAX_TUTORIAL_RAGE : 0,
     ragePerAction: defaultAttackId ? Math.max(1, Number(defaultAttack.Cost) || 5) : 0,
-    upaniValue: 0,
+    // Guard EX meter: the payload used to hard-code upaniValue: 0, so the
+    // guard's awakening (EX) meter zeroed at the start of EVERY fight even
+    // inside one multiplayer run (Diego's Forest report, 2026-12-30,
+    // problem 2 — the 7894a32 fix persisted only the rage/sp). The starting
+    // meter is passed in by the battle starter (run-persisted meter for a
+    // multiplayer run, stored meter for accumulating battles) and clamped
+    // to the 100 awakening maximum.
+    upaniValue: awakeningId
+      ? Math.max(0, Math.min(MAX_GUARD_AWAKEN, Math.floor(Number(startingAwaken) || 0)))
+      : 0,
     awakenPerAction: awakeningId ? GUARD_AWAKEN_PER_ACTION : 0,
     slotAvata: '',
     clothAvate: '',
@@ -24278,6 +24298,14 @@ function finishTutorialBattle(session, account, battle, clientId) {
       || Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId) || 0);
   const guardRageAtEnd = battle.guardActor
     ? clampGuardRage(battle.guardActor.sp, MAX_TUTORIAL_RAGE) : 0;
+  // Guard EX meter (Diego's Forest report, 2026-12-30, problem 2): the
+  // guard's awakening meter (awaken, 0–100, the E button) is NOT its rage
+  // (sp) — the 7894a32 fix persisted only sp, so the EX meter always
+  // started at 0. It persists in the same two places as the rage:
+  // session.localReleaseCampaign.guardAwaken (one multiplayer run) and
+  // gameState.guardAwaken (accumulating battles only).
+  const guardAwakenAtEnd = battle.guardActor
+    ? clampGuardAwaken(battle.guardActor.awaken) : 0;
   // Guard rage (Diego's Forest report, 2026-12-30, problem 2): the
   // guard's bar zeroed at the start of EVERY fight, even inside one
   // multiplayer run. It now persists in two places, mirroring the hero:
@@ -24287,6 +24315,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
   // (World Boss / Battlefield / Labyrinth / tutorial), like heroRage.
   if (session.localReleaseCampaign) {
     session.localReleaseCampaign.guardRage = guardRageAtEnd;
+    session.localReleaseCampaign.guardAwaken = guardAwakenAtEnd;
   }
   account.gameState = {
     ...(account.gameState || {}),
@@ -24294,6 +24323,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
       ? clampHeroRage(battle.heroSp, battle.heroMaxRage || MAX_TUTORIAL_RAGE)
       : 0,
     guardRage: guardRageAccumulates ? guardRageAtEnd : 0,
+    guardAwaken: guardRageAccumulates ? guardAwakenAtEnd : 0,
   };
   saveAccount(account);
   battle.awaitingBlessingSkillInput = false;
@@ -29121,8 +29151,22 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
           Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId)
             || Number(node && node.CampaignId) || 0),
       });
+      // Guard EX meter (Diego's Forest report, 2026-12-30, problem 2):
+      // seed the awakening meter from the meter the guard carried over —
+      // the run-persisted value (same multiplayer run) or, in accumulating
+      // battles, the stored value — instead of always starting at 0, so
+      // the E button is ready when the guard built a full meter in the
+      // previous fight.
+      const guardStartingAwaken = startingGuardAwaken({
+        gameState: account.gameState,
+        runGuardAwaken: session.localReleaseCampaign
+          && session.localReleaseCampaign.guardAwaken,
+        accumulates: rageAccumulatesInBattle(campaignType,
+          Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId)
+            || Number(node && node.CampaignId) || 0),
+      });
       const guardEntry = guardBattlePayloadFor(account, activeGuard,
-        Number(previousEntry && previousEntry.pos) || 5, guardStartingRage);
+        Number(previousEntry && previousEntry.pos) || 5, guardStartingRage, guardStartingAwaken);
       if (template && guardEntry) {
         payload.guards = (payload.guards || []).filter((entry) => Number(entry.side) !== 1);
         payload.guards.push(guardEntry);
@@ -69374,6 +69418,61 @@ const worldBossAnnouncementTicker = setInterval(() => {
   }
 }, 30_000);
 worldBossAnnouncementTicker.unref();
+
+// Campaign-map monsters wander near their spawn point (Diego's Forest
+// report, 2026-12-30, problem 3 — clarified: only the weaker monsters
+// move; Bosses stand still). The client only moves a campaign node when
+// it receives a CampaignNodePosRefershListMsg (packet 4253); the server
+// never sent one, so every monster stood frozen at its FixX/FixY. Every
+// WANDER_SLOT_MS the ticker sends the current slot's targets for the
+// wanderable, uncleared small mobs on each active session's map. The
+// targets are deterministic per slot (see server/campaign-node-wander.js),
+// so every player in a shared multiplayer run sees the same positions.
+// Wandering pauses while a battle is active.
+function tickCampaignNodeWander(nowMs = Date.now()) {
+  if (!gameProto.campaign || !gameProto.campaign.CampaignNodePosRefershListMsg) return;
+  for (const session of activeGameSessions) {
+    if (session.socket.destroyed || !session.userId) continue;
+    try {
+      const account = getAccountById(session.userId);
+      if (!account) continue;
+      const entries = wanderEntriesForSession(session, account, {
+        releaseCampaign: (runSession, runAccount) => {
+          const run = runSession.localReleaseCampaign;
+          const context = releaseCampaignContext(Number(run.campaignId), Number(run.mapId));
+          if (!context) return null;
+          const state = readGenericReleaseCampaignState(runAccount.gameState || {},
+            Number(run.campaignId));
+          return {
+            nodes: releaseCampaignNodesForAccount(runAccount, context),
+            clearedNodeIds: state && state.activeRun ? state.activeRun.clearedNodeIds : [],
+          };
+        },
+        tutorial: (tutorialSession, tutorialAccount) => ({
+          nodes: campaignNodesForAccount(tutorialAccount,
+            Number(tutorialSession.localTutorialMapId) || 10001),
+          clearedNodeIds: [...completedCampaignNodeIds(tutorialAccount)],
+        }),
+      }, nowMs);
+      if (!entries.length) continue;
+      if (sendGamePacket(session, 4253, gameProto.campaign.CampaignNodePosRefershListMsg,
+        { node: entries })) {
+        recordWanderEntriesSent(session, entries);
+      }
+    } catch (error) {
+      console.error(`Campaign node wander tick failed: ${error.message}`);
+    }
+  }
+}
+
+const campaignNodeWanderTicker = setInterval(() => {
+  try {
+    tickCampaignNodeWander();
+  } catch (error) {
+    console.error(`Campaign node wander tick failed: ${error.message}`);
+  }
+}, WANDER_SLOT_MS);
+campaignNodeWanderTicker.unref();
 
 const buildingOrderTicker = setInterval(() => {
   for (const session of activeGameSessions) {

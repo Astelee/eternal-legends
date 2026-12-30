@@ -102,7 +102,17 @@ function isReleaseCampaignCombatNode(node) {
     && [91, 1003].includes(Number(node.MasterType))
     && hasReleaseCampaignComposition(node.Heros);
   return Boolean(node && (hasReleaseCampaignComposition(node.Soldiers)
-    || ([41, 42].includes(Number(node.MasterType))
+    // MasterType 66 is the "[Symbiosis]" mini-boss of the Elemental
+    // Forest (Hall of Heroes maps 2271/2281/2341, e.g. node 227104
+    // "[Symbiosis] Ice Spirit Cylon"): a hero composition with no
+    // soldiers. Before this it matched nothing — not a small mob (no
+    // soldiers), not a final boss (MasterType 41) — so
+    // canFightReleaseCampaignNode returned false and the boss stood on
+    // the map, visible, but unfightable: it never attacked and never
+    // entered a battle (Diego's Forest report, 2026-12-30, problem 1).
+    // MasterType 66 exists only in the three Cylon nodes, so this is
+    // scoped to them.
+    || ([41, 42, 66].includes(Number(node.MasterType))
       && hasReleaseCampaignComposition(node.Heros))
     || sylphAtollNode
     // King Tower boss nodes ship with empty Heros/Soldiers: the defender is
@@ -117,7 +127,7 @@ function isHallOfHeroesSmallMob(node) {
 }
 
 function isHallOfHeroesMiniBossNode(node) {
-  return Boolean(node && Number(node.MasterType) === 42
+  return Boolean(node && [42, 66].includes(Number(node.MasterType))
     && hasReleaseCampaignComposition(node.Heros));
 }
 
@@ -152,7 +162,7 @@ function isHallOfHeroesBossNode(node) {
 
 function isHallOfHeroesCombatNode(node) {
   return Boolean(node && (
-    ([41, 42].includes(Number(node.MasterType)) && isReleaseCampaignCombatNode(node))
+    ([41, 42, 66].includes(Number(node.MasterType)) && isReleaseCampaignCombatNode(node))
     || isHallOfHeroesFinalBossNode(node)
   ));
 }

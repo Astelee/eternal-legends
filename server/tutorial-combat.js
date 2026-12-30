@@ -134,6 +134,33 @@ function startingGuardRage({ gameState, runGuardRage, accumulates = false, maxRa
   return Math.max(run, stored);
 }
 
+// Guard EX meter (Diego's Forest report, 2026-12-30, problem 2): the
+// guard's awakening (EX) meter — awaken, 0–100, +10 per guard action — is
+// a DIFFERENT meter from its rage (sp). The 7894a32 fix persisted only sp,
+// so the EX meter always started at 0: guardBattlePayloadFor hard-codes
+// upaniValue: 0 and guardActorStateFromPayload reads awaken from it. The
+// EX button (E 0/100) therefore never held the fury built in the previous
+// fight. The meter persists exactly like the rage: across the fights of
+// one multiplayer run (session.localReleaseCampaign.guardAwaken) and, in
+// accumulating battles, in gameState.guardAwaken. It caps at the same 100
+// as the rage (MAX_GUARD_AWAKEN).
+function persistedGuardAwaken(gameState, maxAwaken = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxAwaken) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(gameState && gameState.guardAwaken) || 0)));
+}
+
+function clampGuardAwaken(value, maxAwaken = MAX_TUTORIAL_RAGE) {
+  const max = Math.max(0, Math.floor(Number(maxAwaken) || 0));
+  return Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
+}
+
+function startingGuardAwaken({ gameState, runGuardAwaken, accumulates = false, maxAwaken = MAX_TUTORIAL_RAGE } = {}) {
+  const max = Math.max(0, Math.floor(Number(maxAwaken) || 0));
+  const run = Math.max(0, Math.min(max, Math.floor(Number(runGuardAwaken) || 0)));
+  const stored = accumulates ? persistedGuardAwaken(gameState, max) : 0;
+  return Math.max(run, stored);
+}
+
 // Rage (fury / Awakening energy) accumulation policy — Diego's rule
 // (2026-12-30, corrected): the hero starts every battle at its initial
 // rage (the fashion "Initial Rage +N", or the highest value across its
@@ -186,6 +213,9 @@ module.exports = {
   persistedGuardRage,
   clampGuardRage,
   startingGuardRage,
+  persistedGuardAwaken,
+  clampGuardAwaken,
+  startingGuardAwaken,
   isRageAccumulatingCampaignType,
   rageAccumulatesInBattle,
   tutorialBattleCritChance,
