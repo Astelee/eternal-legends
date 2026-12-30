@@ -269,8 +269,8 @@ test('native campaign Blitz spends stamina, returns rewards, and handles duplica
     sendSweep(3);
     await new Promise((resolve) => setTimeout(resolve, 600));
     const duplicateResponses = readSweepResponses(from);
-    assert.ok(duplicateResponses.some((entry) => entry.status === 9),
-      'a duplicate GetResult after delivery answers EMPTY instead of re-sending the reward');
+    assert.deepEqual(duplicateResponses, [],
+      'a duplicate GetResult after delivery stays silent instead of re-sending the reward: an EMPTY answer would reset the bundled client mopupEnd and kill Confirmar');
     assert.ok(!duplicateResponses.some((entry) => entry.status === 10),
       'a duplicate GetResult must not re-send status 10 and re-open the Blitz reward screen');
     database = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
@@ -773,8 +773,8 @@ test('Blitz unlocks the next campaign live and the reward screen appears only on
     sendSweep(3, 0, 1104);
     await new Promise((resolve) => setTimeout(resolve, 600));
     const duplicateResponses = readSweepResponses(from);
-    assert.ok(duplicateResponses.some((entry) => entry.status === 9),
-      'a duplicate GetResult after delivery answers EMPTY');
+    assert.deepEqual(duplicateResponses, [],
+      'a duplicate GetResult after delivery stays silent: an EMPTY answer would reset the bundled client mopupEnd and kill Confirmar');
     assert.ok(!duplicateResponses.some((entry) => entry.status === 10),
       'a duplicate GetResult must not re-open the Blitz reward screen');
 

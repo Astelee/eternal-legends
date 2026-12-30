@@ -32657,20 +32657,24 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
     });
   }
   if (settled.duplicate && !forceRedeliver && settled.sweep.resultDeliveredAt) {
-    // The reward sequence already reached this session once. Answer EMPTY
+    // The reward sequence already reached this session once. Stay silent
     // instead of re-sending it: the bundled client re-sends GetResult
     // whenever the reward panel opens or refreshes, and every re-sent
     // status-10 would re-open the panel a few seconds later. Login
     // re-delivery (forceRedeliver) is exempt: after a reconnect the client
     // may genuinely have missed the result.
-    sendGamePacket(session, 4425, gameProto.campaign.CampaignSweepRsp, {
-      result: [],
-      status: CAMPAIGN_BLITZ_STATUS.EMPTY,
-      sweepType: CAMPAIGN_BLITZ_TYPE,
-      totalGp: 0,
-      dropItems: [],
-      campaignId: Math.max(0, Number(settled.sweep.campaignId) || 0),
-    }, clientId);
+    //
+    // Do NOT answer EMPTY (status 9) here. The bundled 4.2.1.0 handler
+    // resets mopupEnd=false at the top of EVERY CampaignSweepRsp packet
+    // and its case 9 returns early without restoring it, so an EMPTY
+    // answer after the result was delivered silently clears the model's
+    // mopupEnd while the Confirmar button stays visually enabled — and
+    // btnStopClick requires model.mopupEnd, so Confirmar stops working.
+    // That is exactly what happened on a fresh Blitz: the client's own
+    // GetResult (sent when the progress page shows on status 1) races the
+    // 250 ms auto-settlement, and with real-world latency it lands after
+    // the settlement, so the duplicate guard answered EMPTY and killed the
+    // button. Silence leaves the already-shown reward panel untouched.
     return settled;
   }
   sendCampaignBlitzResultsOneByOne(session, settled.sweep, clientId);
