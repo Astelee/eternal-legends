@@ -641,6 +641,12 @@ const {
   applySylphOnActStacks,
 } = require('./sylph-battle-passives');
 const {
+  PERMANENT_BUFF_TURNS,
+  battleClientBufferSync,
+  clientBufferCountWay,
+  nextClientBufferId,
+} = require('./battle-buff-visibility');
+const {
   shouldRecordUnhandledPacket,
   unhandledPacketSummary,
 } = require('./protocol-observability');
@@ -17241,12 +17247,28 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       const template = sylphSkillBufferRowsById.get(templateId);
       if (!template || seen.has(templateId)) continue;
       seen.add(templateId);
+      const attackType = Number(template.AttackType) || 0;
+      // Only combat-effect passives get a client buffer. The EXP
+      // DefaultSkills (80000-80002, AttackType 80000/80001) have no combat
+      // effect and no icon — sending them would show a buff that does
+      // nothing.
+      if (!supportedAttackTypes.has(attackType)) continue;
+      // Buff-bar visibility (see battle-buff-visibility.js): the client
+      // only lists buffers with currentTurn > 0, and deletes any buffer
+      // with countWay == 0 at the next turn refresh. The old curTurn: -1
+      // hid every passive aura (hero Cosmos DefaultSkills, pet auras,
+      // monster passives) from the buff bar and the role-detail panel even
+      // though the packet carried them. These statuses are permanent
+      // (expiresRound MAX_SAFE_INTEGER), so the remaining-turn display is
+      // the 99-turn sentinel — the client never counts down, so it reads
+      // as "always on".
+      const countWay = clientBufferCountWay(template);
       clientBuffers.push({
         bufferId: templateId,
         templateId,
         sourceId: source,
         targetId: source,
-        curTurn: -1,
+        curTurn: PERMANENT_BUFF_TURNS,
         execFrame: 0,
         seeType: 1,
         exeWay: Number(template.AttackWay) || 1,
@@ -17255,12 +17277,10 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
         maxTurn: -1,
         unSkillIds: [],
         isPermanent: true,
-        curRound: -1,
-        maxRound: -1,
+        curRound: countWay,
+        maxRound: countWay,
         level: 1,
       });
-      const attackType = Number(template.AttackType) || 0;
-      if (!supportedAttackTypes.has(attackType)) continue;
       if (attackType === 34) {
         const shieldHp = Math.floor(Math.max(0, Number(maxHp) || 0)
           * Math.max(0, Number(template.ValuePercent) || 0) / 100);
@@ -26643,12 +26663,24 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           });
         }
       }
-      buffers.push({
-        bufferId: (Math.max(0, Number(battle.turn) || 0) * 1000) + buffers.length + 1,
+      // Buff-bar visibility (see battle-buff-visibility.js): curTurn is
+      // the REMAINING turns the client shows ("Turnos: X") — ValidCount
+      // at cast, counted down by battleClientBufferSync on later actions.
+      // The old value (battle.round + 1) was the round index, not the
+      // remaining turns, and curRound: 0 made the client's
+      // cleanOutTurnBuffer delete the buffer in the same action that added
+      // it — that is why a cast Brutality rune never appeared. curRound
+      // is the template's CountWay, never 0. The id comes from a
+      // battle-scoped counter: the old turn*1000+index formula collided
+      // between the skill's own buffers and the talent-effect buffers of
+      // the same action, merging two different buffs into one client
+      // entry.
+      const clientBuffer = {
+        bufferId: nextClientBufferId(battle),
         templateId,
         sourceId,
         targetId,
-        curTurn: Math.max(1, Number(battle.round) + 1),
+        curTurn: Math.max(1, Number(template.ValidCount) || 1),
         execFrame: 0,
         seeType: 0,
         exeWay: Number(template.AttackWay) || 1,
@@ -26657,10 +26689,11 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         maxTurn: Math.max(1, Number(template.ValidCount) || 1),
         unSkillIds: [],
         isPermanent: false,
-        curRound: 0,
-        maxRound: Number(template.CountWay) || 0,
+        curRound: clientBufferCountWay(template),
+        maxRound: clientBufferCountWay(template),
         level: 1,
-      });
+      };
+      buffers.push(clientBuffer);
       const isImmediateHealBuffer = attackType === 305 && /\b(?:restore|restores|heal|heals)\b/.test(name);
       // 16 = Crit Rate, 17 = Crit DMG, 31 = Chance of Receiving Crit Hit:
       // stored like Block Rate (43) so the combat core can read them.
@@ -26757,6 +26790,24 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
     }
   }
   if (applied.length) {
+    // Link each server status to the client buffer sent for the same
+    // (template, target), so battleClientBufferSync can refresh its
+    // remaining turns on later actions and remove it when it expires or
+    // is dispelled. Statuses without a client buffer (instant heals,
+    // dispels, ...) have nothing to sync.
+    const clientByKey = new Map();
+    for (const buffer of buffers) {
+      clientByKey.set(`${Number(buffer.templateId)}:${Number(buffer.targetId)}`, buffer);
+    }
+    for (const status of applied) {
+      const client = clientByKey.get(`${Number(status.templateId)}:${Number(status.targetId)}`);
+      if (!client) continue;
+      status.clientBufferId = Number(client.bufferId);
+      status.clientMaxTurn = Number(client.maxTurn);
+      status.clientCountWay = Number(client.curRound);
+      status.clientExeWay = Number(client.exeWay);
+      status.clientPressedNum = Number(client.pressedNum) || 1;
+    }
     battle.activeSkillBuffers = (battle.activeSkillBuffers || [])
       .filter((entry) => Number(entry.expiresRound) >= Number(battle.round))
       .concat(applied);
@@ -28115,6 +28166,42 @@ function tutorialBattleAttack(
       awake: Number(battle.awaken) || 0,
     });
   }
+
+  // Buff-bar visibility (see battle-buff-visibility.js): the Cosmos
+  // Ilusão trigger (star-battle.js) creates a 2-turn receive-crit debuff
+  // with no client buffer, so it would be invisible. Send one for it here
+  // (bufferId = templateId, stable per role, so later actions refresh the
+  // same client entry instead of stacking duplicates).
+  for (const event of (starTrigger && starTrigger.events) || []) {
+    if (event.type !== 'star-receive-crit-debuff') continue;
+    const templateId = Number(event.skillId) || 0;
+    if (!templateId) continue;
+    const remaining = Math.max(1,
+      Number(event.expiresRound) - Math.max(0, Number(battle.round) || 0) + 1);
+    buffers.push({
+      bufferId: templateId,
+      templateId,
+      sourceId: LOCAL_BATTLE_PLAYER_HERO_ID,
+      targetId: LOCAL_BATTLE_PLAYER_HERO_ID,
+      curTurn: remaining,
+      execFrame: 0,
+      seeType: 0,
+      exeWay: 3,
+      pressedNum: 1,
+      damage: [],
+      maxTurn: remaining,
+      unSkillIds: [],
+      isPermanent: false,
+      curRound: 1,
+      maxRound: 1,
+      level: 1,
+    });
+  }
+  // Keep the client's buff bar in sync: refresh the remaining turns of
+  // live rune/passive buffs and remove the ones that expired or were
+  // dispelled, so the icons count down and disappear on time — for this
+  // player and, through the shared/mirrored order, for the PvP opponent.
+  buffers.push(...battleClientBufferSync(battle, buffers));
 
   const frame = tutorialBattleFrameAt(battle, at);
   battle.lastProtocolFrame = frame;

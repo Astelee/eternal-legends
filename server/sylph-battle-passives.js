@@ -36,6 +36,13 @@
 
 const LOCAL_BATTLE_PLAYER_HERO_ID = 1;
 
+// Buff-bar visibility (see battle-buff-visibility.js): the client only
+// lists buffers with currentTurn > 0. These auras used to be sent with
+// curTurn: -1, so they were present in the BattlePrepareMsg packet but
+// never rendered. They are permanent, so the remaining-turn display is
+// the 99-turn sentinel.
+const { PERMANENT_BUFF_TURNS, clientBufferCountWay } = require('./battle-buff-visibility');
+
 // Combat-modifier buffer types the battle engine reads from
 // activeSkillBuffers (see server/combat-mechanics.js,
 // tutorialSylphSkillBuffers and damageTakenPercentForTarget):
@@ -192,7 +199,7 @@ function resolveSylphWhenActiveAuras(passiveSkillIds, {
       templateId,
       sourceId: Number(sourceId) || 0,
       targetId: Number(targetId) || LOCAL_BATTLE_PLAYER_HERO_ID,
-      curTurn: -1,
+      curTurn: PERMANENT_BUFF_TURNS,
       execFrame: 0,
       seeType: 1,
       exeWay: 1,
@@ -249,6 +256,14 @@ function applySylphOnActStacks(battle, triggers) {
     const maxStacks = Math.max(1, Number(trigger.maxStacks) || 1);
     const durationRounds = Math.max(1, Number(trigger.durationRounds) || 1);
     let stacks = live.length;
+    // The client shows ONE icon per (template, target) with pressedNum =
+    // the live stack count, so the buffer id is the template id (stable
+    // across actions): a per-action id would pile up a duplicate icon per
+    // action instead of updating the one entry (see
+    // battle-buff-visibility.js). The newest stack's remaining turns and
+    // the live count are refreshed by battleClientBufferSync.
+    const stackBufferId = templateId;
+    const stackCountWay = clientBufferCountWay({ CountWay: trigger.countWay });
     if (stacks >= maxStacks) {
       const oldest = [...live].sort((a, b) => Number(a.expiresRound) - Number(b.expiresRound))[0];
       if (oldest) oldest.expiresRound = round + durationRounds - 1;
@@ -259,6 +274,11 @@ function applySylphOnActStacks(battle, triggers) {
         targetId,
         attackType: Number(trigger.attackType) || 0,
         expiresRound: round + durationRounds - 1,
+        clientBufferId: stackBufferId,
+        clientMaxTurn: durationRounds,
+        clientCountWay: stackCountWay,
+        clientExeWay: Number(trigger.attackWay) || 1,
+        clientPressedNum: live.length + 1,
       };
       if (Number(trigger.valueAdd)) status.valueAdd = Number(trigger.valueAdd);
       if (Number(trigger.valuePercent)) status.valuePercent = Number(trigger.valuePercent);
@@ -266,11 +286,11 @@ function applySylphOnActStacks(battle, triggers) {
       stacks = live.length + 1;
     }
     clientBuffers.push({
-      bufferId: (round * 1000) + clientBuffers.length + 1,
+      bufferId: stackBufferId,
       templateId,
       sourceId: Number(trigger.sourceId) || 0,
       targetId,
-      curTurn: round + 1,
+      curTurn: durationRounds,
       execFrame: 0,
       seeType: 0,
       exeWay: Number(trigger.attackWay) || 1,
@@ -279,8 +299,8 @@ function applySylphOnActStacks(battle, triggers) {
       maxTurn: durationRounds,
       unSkillIds: [],
       isPermanent: false,
-      curRound: 0,
-      maxRound: Number(trigger.countWay) || 0,
+      curRound: stackCountWay,
+      maxRound: stackCountWay,
       level: 1,
     });
   }

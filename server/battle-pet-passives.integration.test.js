@@ -369,6 +369,20 @@ test('pet passives apply, stack and show: Salpico aura at start, Tensão 1→2�
     `Salpico de Relâmpago (+3% ATK) must show as the DMG +3% aura in the hero's BattlePrepare buffers (got [${heroBufferTemplates.join(',')}])`);
   assert.ok(heroBufferTemplates.includes(40703001),
     `Rugido do Relâmpago (+5% ATK) must show as the DMG +5% aura in the hero's BattlePrepare buffers (got [${heroBufferTemplates.join(',')}])`);
+  // Client visibility (see battle-buff-visibility.js): the buff bar only
+  // lists buffers with curTurn > 0, and cleanOutTurnBuffer deletes any
+  // buffer with curRound == 0 at the next turn refresh. The auras used to
+  // be sent with curTurn: -1 — present in the packet, invisible on
+  // screen. The Cosmos Crueldade passive (80702, from the grade-10
+  // Cruelty star) had the same defect.
+  for (const buffer of hero.buffers || []) {
+    assert.ok(Number(buffer.curTurn) > 0,
+      `prepare buffer ${Number(buffer.templateId)} must carry a positive curTurn to render (got ${JSON.stringify(buffer)})`);
+    assert.notEqual(Number(buffer.curRound), 0,
+      `prepare buffer ${Number(buffer.templateId)} must not carry curRound 0 (got ${JSON.stringify(buffer)})`);
+  }
+  assert.ok(heroBufferTemplates.includes(80702),
+    `Crueldade (+20% crit, Cosmos DefaultSkill 80702) must be in the hero's BattlePrepare buffers (got [${heroBufferTemplates.join(',')}])`);
 
   // Tensão Instável stacks on the hero's own attack orders: 1 after the
   // first hero action, then 3 once the pet's interleaved turn has added
@@ -392,6 +406,28 @@ test('pet passives apply, stack and show: Salpico aura at start, Tensão 1→2�
     'no stack count may exceed the 3-stack cap');
   assert.ok(stackCounts.every((count, index) => index === 0 || count >= stackCounts[index - 1]),
     `hero Tensão stacks must not decrease (got [${stackCounts.join(',')}])`);
+  // Client visibility for the stacks (see battle-buff-visibility.js):
+  // the old stack buffers carried curRound 0, so cleanOutTurnBuffer
+  // deleted each one in the same action that added it — the icon never
+  // rendered. Every stack buffer must carry a non-zero curRound and a
+  // positive curTurn, and they must all share ONE buffer id (the template
+  // id): a per-action id would pile up a duplicate icon per action
+  // instead of updating the one entry.
+  const stackBuffers = [];
+  for (const order of heroOrders(boss.orders)) {
+    for (const buffer of order.buffers || []) {
+      if (Number(buffer.templateId) === 722201) stackBuffers.push(buffer);
+    }
+  }
+  assert.ok(stackBuffers.length >= 3, `expected stack buffers on hero orders (got ${stackBuffers.length})`);
+  assert.ok(stackBuffers.every((buffer) => Number(buffer.curRound) !== 0),
+    'no Tensão stack buffer may carry curRound 0');
+  assert.ok(stackBuffers.every((buffer) => Number(buffer.curTurn) > 0),
+    'every Tensão stack buffer must carry a positive curTurn to render');
+  assert.equal(new Set(stackBuffers.map((buffer) => Number(buffer.bufferId))).size, 1,
+    `all Tensão stack buffers must share one buffer id (got [${[...new Set(stackBuffers.map((buffer) => Number(buffer.bufferId)))].join(',')}])`);
+  assert.equal(Number(stackBuffers[0].bufferId), 722201,
+    'the shared Tensão buffer id is the template id');
 
   // The deployed pet must take its own interleaved turns: its scheduled
   // turn used to be rejected every time (its default attack is UseWay 3,

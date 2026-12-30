@@ -108,6 +108,17 @@ function applyStarBattleTriggers(battle, {
           expiresRound,
           remainingTriggers: null,
           starTemporaryDebuff: true,
+          // Buff-bar visibility (see battle-buff-visibility.js): the
+          // action handler sends a client buffer for this debuff
+          // (bufferId = templateId); these fields let
+          // battleClientBufferSync refresh its remaining turns on later
+          // actions and remove it when it expires. CountWay 1 /
+          // AttackWay 3 are the 81001/81002 template rows.
+          clientBufferId: Number(status.templateId) || 0,
+          clientMaxTurn: duration,
+          clientCountWay: 1,
+          clientExeWay: 3,
+          clientPressedNum: 1,
         }];
       }
       events.push({
