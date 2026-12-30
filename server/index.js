@@ -569,6 +569,10 @@ const {
   rollBlock,
   blockDamageMultiplier,
 } = require('./combat-mechanics');
+const {
+  applyDamageMitigation,
+  allyTroopMaxHp,
+} = require('./battle-defence');
 const { hasPersistedTutorialSkillUnlock, tutorialHeroSkillIds, tutorialSecondSkill } = require('./tutorial-skills');
 const {
   PASSIVE_STAT_KEYS,
@@ -21320,7 +21324,7 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   // (positions 3 and 9 in the official packet capture), but this server only
   // ever mobilizes one entry. Mirror a single squad into two with half the
   // count each, so the front line is full without inflating total troop HP
-  // (HP is Live * count / 200, so the split preserves the total).
+  // (HP is Live * count, so the split preserves the total).
   if (battleTroopEntries.length === 1) {
     const sole = battleTroopEntries[0];
     const count = Math.max(0, Math.floor(Number(sole && sole.ownPawns) || 0));
@@ -21466,12 +21470,16 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     const template = pawnTemplates.get(templateId);
     const count = Math.max(0, Math.floor(Number(pawn && pawn.ownPawns) || 0));
     if (!template || count < 1) continue;
-    // The released troop rule converts the troop-count stat into troop HP at
-    // 1/200 per recruited unit. Applying the full count here made formations
-    // roughly 200 times as durable as the client/wiki formula.
-    const hp = Math.max(1, Math.floor(
-      ((Number(template.Live) || 1) + troopBonuses.Live) * count / 200,
-    ));
+    // Balance fix (2026-12-30): ally troops used to have Live x count / 200
+    // HP while enemy troops had Live x count — a 200x asymmetry with no
+    // basis in the data (the comment claimed a "released troop rule" from
+    // the client/wiki formula, but the client never computes troop HP: it
+    // renders the HP the server sends). A player's 1000 Lancers (Live 323)
+    // had 1,615 HP while an enemy stack of the same size had 323,000 HP,
+    // so the player's troops evaporated on the first enemy strike and the
+    // hero took every hit alone. Ally and enemy troops now follow the same
+    // rule: Live x count (see server/battle-defence.js allyTroopMaxHp).
+    const hp = allyTroopMaxHp(template.Live, troopBonuses.Live, count);
     const requestedTroopPosition = Array.isArray(options.troopPositions)
       ? Number(options.troopPositions[pawnIndex]) : 0;
     const position = isBattleFormationPosition(requestedTroopPosition)
@@ -21837,7 +21845,15 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   for (const role of payload.heros || []) seedPassiveRole(role);
   for (const role of payload.guards || []) seedPassiveRole(role);
   for (const role of payload.pets || []) seedPassiveRole(role);
-  for (const role of payload.soldiers || []) seedPassiveRole(role, false);
+  // Balance fix (2026-12-30): enemy soldiers used to be seeded with
+  // includeClientBuffers=false, so a monster's passives were applied to
+  // the fight but never sent in the BattlePrepare payload — they never
+  // appeared on the monster's HP bar, while the hero's own passives did.
+  // Monsters now get their buffers like every other role. (The Elemental
+  // Forest pawns have no passives — their DefaultSkills are plain UseWay-3
+  // attacks — so nothing changes there; the fix shows for monsters that do
+  // carry UseWay-2 passive skills, e.g. bosses and elites.)
+  for (const role of payload.soldiers || []) seedPassiveRole(role);
   // The active battle Sylph's "when active" passives (Salpico de
   // Relâmpago, +3% ATK) already reach the hero's stats through
   // sylphPassiveStatValues, but they never appear as a buff: they have no
@@ -26570,9 +26586,11 @@ function advanceBattleTalentSealOrder(account, battle, skillId) {
 //   types 12/13) plus criticalResistance/parryPenetration (types 24/25).
 // - sylph driver: pet templates carry no crit/block attributes, so a sylph
 //   resolves to all zeros.
-// Tenacity is NOT read anywhere: pawns have no Tenacity field, the 4.2
-// client never uses it, and CriticalResistance is the real crit resistance.
-// Anything unresolvable falls back to 0.
+// Tenacity softens crit damage taken (see server/battle-defence.js and
+// server/combat-mechanics.js critMultiplier): it does not change the crit
+// chance (that is CriticalResistance's job). Pawns have no Tenacity field
+// (their Physique, when present, is at most 5), so the effect is almost
+// entirely a hero-side stat. Anything unresolvable falls back to 0.
 function battleHeroCombatStats(account, battle) {
   if (!battle.heroCombatStats) {
     battle.heroCombatStats = combatStatsFromHeroSheet(
@@ -27084,6 +27102,18 @@ function tutorialBattleAttack(
   const combatAcademy = isHero || isTroop ? academyResearchStatBonuses(account) : null;
   const troopEnlightenment = isHero
     ? activeTroopEnlightenmentStatBonuses(account, combatAcademy) : null;
+  // Balance fix (2026-12-30): the four sources below were already totalled
+  // into the displayed hero sheet (heroInfoPayload `total()`) but were
+  // MISSING from the damage base, so a maxed account's mounts (480 x 5
+  // stars), marriage, Sylph potential and Dragon Soul contributed nothing
+  // to the damage of a single hit. They now join every term of
+  // heroBaseAttack, exactly as they already do in tutorialBattlePayload.
+  const heroMountStats = isHero
+    ? mountStatBonuses(account.gameState || {}, mountTemplates, mountPropertyExpRows,
+      effectivePropertyGradeLimit(account, mountPlayerGradeRows, mountPropertyExpRows)) : null;
+  const heroMarriageStats = isHero ? marriageHappinessStatBonuses(account) : null;
+  const heroSylphPotentialStats = isHero ? sylphPotentialStatBonuses(account) : null;
+  const heroDragonSoulStats = isHero ? dragonSoulStatBonus(account, attackerTemplate) : null;
   const skillDescription = tutorialBattleSkillDescription(skill);
   const isSylphSkill = (isHero || isSylph || Boolean(sylphArenaEnemyDriver))
     && !heroRune && !isMorphRequest && !isUnMorphRequest
@@ -27142,22 +27172,54 @@ function tutorialBattleAttack(
   const sylphMagicSkill = /\bmagic\b|\bmdmg\b|magical/.test(skillDescription)
     || (sylphArenaBattle && Boolean(sylphPetDriver) && !sylphExplicitPhysicalSkill
       && Number(sylphPetDriver.magAttack) > Number(sylphPetDriver.phyAttack));
+  // Balance fix (2026-12-30): the damage base is the hero SHEET attack —
+  // total Attack + 4 x total Power (physical) / total MagicAttack + 4 x
+  // total Intellect (magic) — the same conversion heroInfoPayload uses
+  // for the phyAttack / magAttack Diego sees on his character sheet, and
+  // the same total the power number is computed from. The old base was
+  // max(flat Attack, flat MagicAttack, 2 x Power, 2 x Intellect): the flat
+  // Attack term dominated, so the primary stats (Power/Intellect) that
+  // mounts, marriage, Sylph potential and Dragon Soul mostly grant never
+  // moved the damage at all — the account's real total never reached the
+  // fight. Every source below is summed once per term, exactly as
+  // heroInfoPayload `total()` sums it. The legacy 2 x Power / 2 x
+  // Intellect terms stay as a floor for a naked tutorial hero, whose
+  // sheet attack is tiny; they never win once the hero has any gear.
+  // NOTE: these sums run for EVERY attacker (hero, enemy, troop, guard,
+  // sylph), but heroEquipment / heroPassives / combatAcademy /
+  // troopEnlightenment are null for non-hero attackers — hence the `?.`
+  // on every access. Without it the enemy's first turn throws a
+  // TypeError and the battle freezes after the hero's first hit.
+  const heroAttackSum = (Number(attackerTemplate.Attack) || 0) + (Number(heroEquipment?.Attack) || 0)
+    + (Number(heroPassives?.Attack) || 0) + (Number(combatAcademy?.Attack) || 0)
+    + (Number(troopEnlightenment?.Attack) || 0)
+    + (Number(heroMountStats?.Attack) || 0) + (Number(heroMarriageStats?.Attack) || 0)
+    + (Number(heroSylphPotentialStats?.Attack) || 0) + (Number(heroDragonSoulStats?.Attack) || 0)
+    + (Number(battle.sylphPassiveStats?.Attack) || 0);
+  const heroMagicAttackSum = (Number(attackerTemplate.MagicAttack) || 0) + (Number(heroEquipment?.MagicAttack) || 0)
+    + (Number(heroPassives?.MagicAttack) || 0) + (Number(combatAcademy?.MagicAttack) || 0)
+    + (Number(troopEnlightenment?.MagicAttack) || 0)
+    + (Number(heroMountStats?.MagicAttack) || 0) + (Number(heroMarriageStats?.MagicAttack) || 0)
+    + (Number(heroSylphPotentialStats?.MagicAttack) || 0) + (Number(heroDragonSoulStats?.MagicAttack) || 0)
+    + (Number(battle.sylphPassiveStats?.MagicAttack) || 0);
+  const heroPowerSum = (Number(attackerTemplate.Power) || 0) + (Number(heroEquipment?.Power) || 0)
+    + (Number(heroPassives?.Power) || 0) + (Number(combatAcademy?.Power) || 0)
+    + (Number(troopEnlightenment?.Power) || 0)
+    + (Number(heroMountStats?.Power) || 0) + (Number(heroMarriageStats?.Power) || 0)
+    + (Number(heroSylphPotentialStats?.Power) || 0) + (Number(heroDragonSoulStats?.Power) || 0)
+    + (Number(battle.sylphPassiveStats?.Power) || 0);
+  const heroIntellectSum = (Number(attackerTemplate.Intellect) || 0) + (Number(heroEquipment?.Intellect) || 0)
+    + (Number(heroPassives?.Intellect) || 0) + (Number(combatAcademy?.Intellect) || 0)
+    + (Number(troopEnlightenment?.Intellect) || 0)
+    + (Number(heroMountStats?.Intellect) || 0) + (Number(heroMarriageStats?.Intellect) || 0)
+    + (Number(heroSylphPotentialStats?.Intellect) || 0) + (Number(heroDragonSoulStats?.Intellect) || 0)
+    + (Number(battle.sylphPassiveStats?.Intellect) || 0);
   const heroBaseAttack = isHero && !sylphPetDriver
     ? Math.max(1,
-      (Number(attackerTemplate.Attack) || 0) + (Number(heroEquipment.Attack) || 0)
-        + (Number(heroPassives.Attack) || 0) + (Number(combatAcademy.Attack) || 0)
-        + (Number(troopEnlightenment.Attack) || 0)
-        + (Number(battle.sylphPassiveStats?.Attack) || 0),
-      (Number(attackerTemplate.MagicAttack) || 0) + (Number(heroEquipment.MagicAttack) || 0)
-        + (Number(heroPassives.MagicAttack) || 0) + (Number(combatAcademy.MagicAttack) || 0)
-        + (Number(troopEnlightenment.MagicAttack) || 0)
-        + (Number(battle.sylphPassiveStats?.MagicAttack) || 0),
-      (2 * ((Number(attackerTemplate.Power) || 0) + (Number(heroEquipment.Power) || 0)
-        + (Number(heroPassives.Power) || 0) + (Number(battle.sylphPassiveStats?.Power) || 0)))
-        + Math.max(1, Number(account.grade) || 1),
-      (2 * ((Number(attackerTemplate.Intellect) || 0) + (Number(heroEquipment.Intellect) || 0)
-        + (Number(heroPassives.Intellect) || 0) + (Number(battle.sylphPassiveStats?.Intellect) || 0)))
-        + Math.max(1, Number(account.grade) || 1)) : 0;
+      heroAttackSum + 4 * heroPowerSum,
+      heroMagicAttackSum + 4 * heroIntellectSum,
+      (2 * heroPowerSum) + Math.max(1, Number(account.grade) || 1),
+      (2 * heroIntellectSum) + Math.max(1, Number(account.grade) || 1)) : 0;
   const adjustedHeroBaseAttack = isHero && battle.campaignType === 'confused-tower'
     ? Math.max(1, Math.floor(heroBaseAttack
       * (1 + (Number(battle.confusedTowerRaidBonusPercent) || 0) / 100)))
@@ -27439,6 +27501,32 @@ function tutorialBattleAttack(
     let damage = isHealingTarget
       ? Math.max(1, Math.floor(unmodifiedHeal * Math.max(0, 1 + percentModifier / 100)))
       : Math.max(1, Math.floor(runeTargetDamage * Math.max(0, 1 + percentModifier / 100)));
+    // Defence mitigation (balance fix, 2026-12-30): until now the
+    // defender's Defence/MagicDefence was never used anywhere in the
+    // damage path, so a monster with Attack 100,000 hit a hero with
+    // Defence 234,386 for the full 100,000 — and a maxed hero (9M+ power)
+    // lost to the Elemental Forest on EASY. The damage now passes through
+    // the defender's relevant defence (MagicDefence for magic hits,
+    // Defence otherwise) as ATK / (ATK + DEF): a much stronger attacker
+    // barely notices it (Dex ~500k vs a pawn's 3,000 DEF -> 99.4%), a
+    // similar-power attacker deals about half, and a much weaker attacker
+    // deals almost nothing (a 100k monster vs Dex's 234k DEF -> 30%).
+    // Only another player of similar power can meaningfully hurt a maxed
+    // hero. Applies to damaging hits only — never heals and never rune
+    // percent-of-max-HP damage — and it multiplies with the Cosmos
+    // "damage taken -X%" above and the block below.
+    // defenderCombatStats is hoisted so the block roll reuses it.
+    const defenderCombatStats = (!isHealingTarget && !isRunePercentDamage && damage > 0 && hasDamagingTarget)
+      ? battleDefenderCombatStats(account, battle, target) : null;
+    if (defenderCombatStats) {
+      const isMagicHit = Boolean(sylphMagicSkill)
+        || (Number(attackerCombatStats && attackerCombatStats.magicAttack) || 0)
+          > (Number(attackerCombatStats && attackerCombatStats.attack) || 0);
+      const defenderDefence = isMagicHit
+        ? Number(defenderCombatStats.magicDefence) || 0
+        : Number(defenderCombatStats.defence) || 0;
+      damage = applyDamageMitigation(damage, baseAttack, defenderDefence);
+    }
     // Block (Parry): rolled once per target, from the defender's Parry vs
     // the attacker's ParryPenetration (shielded by the defender's
     // ParryResistance), through the central core. A blocked hit deals half
@@ -27448,8 +27536,7 @@ function tutorialBattleAttack(
     // reduction applies before damage-taken triggers and shields, so they
     // see the blocked amount.
     let isParry = false;
-    if (!isHealingTarget && !isRunePercentDamage && damage > 0 && hasDamagingTarget) {
-      const defenderCombatStats = battleDefenderCombatStats(account, battle, target);
+    if (defenderCombatStats) {
       const blockModifiers = battleCombatModifiers(
         battle, attackLivingId, targetLivingId);
       const blockRoll = rollBlock(attackerCombatStats, defenderCombatStats,

@@ -33,6 +33,7 @@ const {
   critMultiplier,
   rollCrit,
   blockChancePercent,
+  blockMaxChancePercent,
   blockDamageMultiplier,
   rollBlock,
   resolveAttackMechanics,
@@ -46,11 +47,11 @@ function loadTable(name) {
   return JSON.parse(fs.readFileSync(path.join(configDir, file), 'utf8'))[name];
 }
 
-const freshHero = { forceHit: 100, parry: 0, criticalResistance: 0, parryResistance: 0, parryPenetration: 0 };
-const maxedHero = { forceHit: 3000, parry: 3000, criticalResistance: 2500, parryResistance: 500, parryPenetration: 2000 };
-const commonPawn = { forceHit: 722, parry: 900, criticalResistance: 0, parryResistance: 0, parryPenetration: 0 };
-const highResistPawn = { forceHit: 722, parry: 1000, criticalResistance: 3000, parryResistance: 0, parryPenetration: 0 };
-const heroBoss = { forceHit: 5000, parry: 4000, criticalResistance: 5000, parryResistance: 0, parryPenetration: 3000 };
+const freshHero = { forceHit: 100, parry: 0, criticalResistance: 0, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
+const maxedHero = { forceHit: 3000, parry: 3000, criticalResistance: 2500, parryResistance: 500, parryPenetration: 2000, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
+const commonPawn = { forceHit: 722, parry: 900, criticalResistance: 0, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
+const highResistPawn = { forceHit: 722, parry: 1000, criticalResistance: 3000, parryResistance: 0, parryPenetration: 0, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
+const heroBoss = { forceHit: 5000, parry: 4000, criticalResistance: 5000, parryResistance: 0, parryPenetration: 3000, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 };
 
 const closeTo = (actual, expected, message) => {
   assert.ok(Math.abs(actual - expected) < 1e-9, message || `expected ${actual} to be close to ${expected}`);
@@ -414,6 +415,7 @@ test('hero sheet reader adds the battle sylph passive stats', () => {
   }, { ForceHit: 500, Parry: 100, CriticalResistance: 300 });
   assert.deepEqual(sheet, {
     forceHit: 600, parry: 150, criticalResistance: 500, parryResistance: 30, parryPenetration: 40,
+    attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0,
   });
 });
 
@@ -421,7 +423,7 @@ test('hero sheet reader adds the battle sylph passive stats', () => {
 test('guard reader uses the payload forceHit/parry fields', () => {
   assert.deepEqual(combatStatsFromGuardPayload({
     forceHit: 800, parry: 700, criticalResistance: 100, parryPenetration: 50,
-  }), { forceHit: 800, parry: 700, criticalResistance: 100, parryResistance: 0, parryPenetration: 50 });
+  }), { forceHit: 800, parry: 700, criticalResistance: 100, parryResistance: 0, parryPenetration: 50, attack: 0, magicAttack: 0, defence: 0, magicDefence: 0, tenacity: 0 });
 });
 
 // Template reader: real pawn rows carry ForceHit/Parry, and the 22 special
@@ -490,7 +492,10 @@ test('simulation: more Parry means real blocks', () => {
   assert.equal(countBlocks(0), 0);
   assert.equal(countBlocks(900), 6);
   assert.equal(countBlocks(3000), 20);
-  assert.equal(countBlocks(7000), 35); // capped
+  // Parry 7000 -> 46.67%, under the 75% cap (the old 35% cap flattened it).
+  assert.equal(countBlocks(7000), 47);
+  // Dex's Parry 40,868 -> 272% uncapped, so he blocks at the 75% ceiling.
+  assert.equal(countBlocks(40868), 75);
 });
 
 test('simulation: blocked damage totals match the halved expectation', () => {
@@ -533,4 +538,67 @@ test('crit-disabled attacker (Cosmos Vontade Destrutiva, AttackType 32) never cr
     rollCrit(attacker, defender, { randomFn: () => 0, modifiers: emptyCombatModifiers() }).isCrit,
     true);
   assert.equal(emptyCombatModifiers().critDisabled, false);
+});
+
+// ── Balance fix (2026-12-30): Tenacity and the 75% block cap ─────────────
+
+// Tenacity softens the crit damage BONUS, never the crit chance.
+test('tenacity softens crit damage but never the crit chance', () => {
+  // No tenacity: the full x1.5.
+  assert.equal(critMultiplier(emptyCombatModifiers(), { tenacity: 0 }), 1.5);
+  // Tenacity 10,000 halves the +50% bonus: x1.5 -> x1.25.
+  closeTo(critMultiplier(emptyCombatModifiers(), { tenacity: 10000 }), 1.25);
+  // Tenacity 1,000 removes 9.09% of the bonus: x1.5 -> x1.4545...
+  closeTo(critMultiplier(emptyCombatModifiers(), { tenacity: 1000 }), 1 + 0.5 * (1 - 1000 / 11000));
+  // The crit CHANCE is untouched by tenacity (that is CriticalResistance).
+  closeTo(critChancePercent(freshHero, { ...commonPawn, tenacity: 10000 }), 5 + 100 / 150);
+  // rollCrit threads the defender's tenacity into the multiplier.
+  const crit = rollCrit(freshHero, { ...commonPawn, tenacity: 10000 }, { randomFn: () => 0.01 });
+  assert.equal(crit.isCrit, true);
+  closeTo(crit.multiplier, 1.25);
+  // And resolveAttackMechanics reports the softened multiplier (the crit
+  // and block rolls share the random stream, so use a sequence: 0.01 crits,
+  // 0.99 does not block).
+  const rolls = [0.01, 0.99];
+  let index = 0;
+  const mechanics = resolveAttackMechanics(freshHero, { ...commonPawn, tenacity: 10000 }, { randomFn: () => rolls[index++ % rolls.length] });
+  assert.equal(mechanics.isCrit, true);
+  assert.equal(mechanics.isParry, false);
+  closeTo(mechanics.damageMultiplier, 1.25);
+});
+
+// The block cap is 75%, not 35%: a maxed hero's Parry finally counts.
+test('block cap is 75% (Dex Parry 40,868 blocks three hits in four)', () => {
+  assert.equal(blockMaxChancePercent(), 75);
+  // Parry 40,868 -> 272% uncapped -> 75% at the cap.
+  closeTo(blockChancePercent(commonPawn, { ...maxedHero, parry: 40868 }), 75);
+  // Parry 11,250 -> exactly 75% (the cap boundary).
+  closeTo(blockChancePercent(commonPawn, { ...maxedHero, parry: 11250 }), 75);
+  // Parry 3,000 -> 20%, unchanged (well under the cap).
+  closeTo(blockChancePercent(commonPawn, maxedHero), 20);
+});
+
+// The combat-stats readers now carry attack / defence / tenacity, which the
+// defence-mitigation term reads. A hero sheet with real totals passes them
+// through, and a pawn template passes its own Attack/Defence/MagicDefence.
+test('combat-stats readers carry attack, defence and tenacity', () => {
+  const sheet = combatStatsFromHeroSheet({
+    totalForceHit: 100, totalParry: 50, criticalResistance: 200,
+    totalPhyAttack: 207643, totalMagicAttack: 92273,
+    totalPhyDefence: 234386, totalMagicDefence: 242737, totalTenacity: 5000,
+  });
+  assert.equal(sheet.attack, 207643);
+  assert.equal(sheet.magicAttack, 92273);
+  assert.equal(sheet.defence, 234386);
+  assert.equal(sheet.magicDefence, 242737);
+  assert.equal(sheet.tenacity, 5000);
+  const pawn = combatStatsFromTemplate({
+    ForceHit: 1500, Parry: 0, Attack: 100000, MagicAttack: 200000,
+    Defence: 3000, MagicDefence: 3000, Physique: 5,
+  });
+  assert.equal(pawn.attack, 100000);
+  assert.equal(pawn.magicAttack, 200000);
+  assert.equal(pawn.defence, 3000);
+  assert.equal(pawn.magicDefence, 3000);
+  assert.equal(pawn.tenacity, 5);
 });

@@ -35,22 +35,34 @@
 // behaviour (commit 77bc9ff): crit base 5%, +1% per 150 net points, floor
 // 2%, cap 75% (raised from 35%: the old cap flattened the +90% Foco buff
 // to one crit in three attacks), crit multiplier x1.5. Block mirrors it: base 0% (no Parry
-// means no block), +1% per 150 effective Parry, floor 0%, cap 35%,
+// means no block), +1% per 150 effective Parry, floor 0%, cap 75%,
 // blocked damage x0.5. Every constant is env-tunable so the rates can be
 // retuned the moment an original formula is found, without a code change.
+// The cap was 35% (commit 77bc9ff) and flattened every large Parry: a
+// grade-160 hero with Parry 40,868 (272% uncapped) still blocked only one
+// hit in three, while Diego expected to block almost always ("era pra eu
+// está dando sempre [bloqueio]"). The cap is now 75%, mirroring the crit
+// cap, so a maxed hero blocks three hits in four and a fresh hero with
+// Parry 0 still never blocks.
 //
 // ── Tenacity ───────────────────────────────────────────────────────────────
-// Tenacity is deliberately NOT used by any formula here. The old code rolled
-// crit from ForceHit minus the defender's Tenacity, reading the defender's
-// Tenacity from `template.Physique` — a field pawns do not have, so enemy
-// Tenacity was always 0 and the hero's own Tenacity (a sheet stat fed by
-// equipment/gems) never reduced incoming crits. The 4.2 client ignores
-// Tenacity entirely. CriticalResistance is the real crit resistance, and
-// ParryPenetration (minus the defender's ParryResistance) is the real block
-// penetration. Tenacity stays a stored/displayed sheet stat with no combat
-// effect in this version; if an original Tenacity formula surfaces, it
-// belongs here as a new, documented term.
+// Tenacity now softens critical hits (see server/battle-defence.js): it
+// does NOT change the chance to be crit — that is CriticalResistance's
+// job — it reduces the crit DAMAGE BONUS of the crits that do land, by
+// min(50%, Tenacity / (Tenacity + 10000)). The 4.2 client never reads
+// Tenacity and monsters have no Tenacity field (their Physique, when
+// present, is at most 5), so the effect is almost entirely a hero-side
+// stat fed by equipment/gems — exactly the "atributo sem poder" Diego
+// reported as not counting. The old code rolled crit from ForceHit minus
+// the defender's Tenacity (read from template.Physique, which pawns do
+// not have, so enemy Tenacity was always 0); that conflated the two
+// anti-crit axes and was removed in commit 8851dbb. This version keeps
+// them separate: CriticalResistance -> crit chance, Tenacity -> crit damage.
 'use strict';
+
+const {
+  critDamageMultiplierWithTenacity,
+} = require('./battle-defence');
 
 function envNumber(name, fallback) {
   const raw = Number(process.env[name]);
@@ -93,7 +105,7 @@ function critBaseMultiplier() {
 }
 
 // Block: base 0% (WARTUNE_BATTLE_BLOCK_BASE_CHANCE, in percent), +1% per
-// 150 effective Parry points, floor 0%, cap 35%
+// 150 effective Parry points, floor 0%, cap 75%
 // (WARTUNE_BATTLE_BLOCK_MAX_CHANCE). WARTUNE_BATTLE_BLOCK_CHANCE is an
 // outright probability override in [0, 1], mirroring the crit override.
 // A blocked hit deals (1 - reduction) of its damage; the reduction is 50%
@@ -106,7 +118,7 @@ function blockChanceOverridePercent() {
   return Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw * 100 : null;
 }
 function blockMaxChancePercent() {
-  return envNumber('WARTUNE_BATTLE_BLOCK_MAX_CHANCE', 35);
+  return envNumber('WARTUNE_BATTLE_BLOCK_MAX_CHANCE', 75);
 }
 function blockDamageReductionPercent() {
   return envNumber('WARTUNE_BATTLE_BLOCK_REDUCTION', 0.5);
@@ -124,6 +136,14 @@ function emptyCombatStats() {
     criticalResistance: 0,
     parryResistance: 0,
     parryPenetration: 0,
+    // Attack / defence, for the defence-mitigation term (see
+    // server/battle-defence.js): the attacker's effective attack vs the
+    // defender's relevant defence. Tenacity softens crit damage taken.
+    attack: 0,
+    magicAttack: 0,
+    defence: 0,
+    magicDefence: 0,
+    tenacity: 0,
   };
 }
 
@@ -139,13 +159,22 @@ function combatStatsFromTemplate(template) {
     // Templates carry no ParryResistance field.
     parryResistance: 0,
     parryPenetration: finiteStat(template.ParryPenetration),
+    attack: finiteStat(template.Attack),
+    magicAttack: finiteStat(template.MagicAttack),
+    defence: finiteStat(template.Defence),
+    magicDefence: finiteStat(template.MagicDefence),
+    // Monsters have no Tenacity field; their Physique, when present, is
+    // at most 5, so this is ~0 for every monster and only matters for the
+    // rare hero-template boss that carries a Physique value.
+    tenacity: finiteStat(template.Tenacity ?? template.Physique),
   };
 }
 
 // Player hero sheet (heroInfoPayload) plus the active battle sylph's passive
 // skills, which the battle HeroMsg adds on top of the sheet. `extra` is an
 // object keyed by stat name (ForceHit, Parry, CriticalResistance,
-// ParryResistance, ParryPenetration) — exactly the shape of
+// ParryResistance, ParryPenetration, Attack, MagicAttack, Defence,
+// MagicDefence, Tenacity) — exactly the shape of
 // battle.sylphPassiveStats.
 function combatStatsFromHeroSheet(hero, extra) {
   const stats = emptyCombatStats();
@@ -155,12 +184,22 @@ function combatStatsFromHeroSheet(hero, extra) {
   stats.criticalResistance = finiteStat(hero.criticalResistance);
   stats.parryResistance = finiteStat(hero.parryResistance);
   stats.parryPenetration = finiteStat(hero.parryPenetration);
+  stats.attack = finiteStat(hero.totalPhyAttack ?? hero.phyAttack);
+  stats.magicAttack = finiteStat(hero.totalMagicAttack ?? hero.magAttack);
+  stats.defence = finiteStat(hero.totalPhyDefence ?? hero.phyDefence);
+  stats.magicDefence = finiteStat(hero.totalMagicDefence ?? hero.magDefence);
+  stats.tenacity = finiteStat(hero.totalTenacity ?? hero.tenacity);
   if (extra && typeof extra === 'object') {
     stats.forceHit += finiteStat(extra.ForceHit);
     stats.parry += finiteStat(extra.Parry);
     stats.criticalResistance += finiteStat(extra.CriticalResistance);
     stats.parryResistance += finiteStat(extra.ParryResistance);
     stats.parryPenetration += finiteStat(extra.ParryPenetration);
+    stats.attack += finiteStat(extra.Attack);
+    stats.magicAttack += finiteStat(extra.MagicAttack);
+    stats.defence += finiteStat(extra.Defence);
+    stats.magicDefence += finiteStat(extra.MagicDefence);
+    stats.tenacity += finiteStat(extra.Tenacity);
   }
   return stats;
 }
@@ -176,6 +215,11 @@ function combatStatsFromGuardPayload(entry) {
     criticalResistance: finiteStat(entry.criticalResistance),
     parryResistance: finiteStat(entry.parryResistance),
     parryPenetration: finiteStat(entry.parryPenetration),
+    attack: finiteStat(entry.phyAttack ?? entry.attack),
+    magicAttack: finiteStat(entry.magAttack ?? entry.magicAttack),
+    defence: finiteStat(entry.phyDefence ?? entry.defence),
+    magicDefence: finiteStat(entry.magDefence ?? entry.magicDefence),
+    tenacity: finiteStat(entry.tenacity),
   };
 }
 
@@ -196,6 +240,16 @@ function combatStatsFromActor(source) {
     source.ParryResistance ?? source.parryResistance);
   stats.parryPenetration = finiteStat(
     source.ParryPenetration ?? source.parryPenetration);
+  stats.attack = finiteStat(
+    source.Attack ?? source.totalPhyAttack ?? source.phyAttack ?? source.attack);
+  stats.magicAttack = finiteStat(
+    source.MagicAttack ?? source.totalMagicAttack ?? source.magAttack ?? source.magicAttack);
+  stats.defence = finiteStat(
+    source.Defence ?? source.totalPhyDefence ?? source.phyDefence ?? source.defence);
+  stats.magicDefence = finiteStat(
+    source.MagicDefence ?? source.totalMagicDefence ?? source.magDefence ?? source.magicDefence);
+  stats.tenacity = finiteStat(
+    source.Tenacity ?? source.totalTenacity ?? source.tenacity ?? source.Physique);
   return stats;
 }
 
@@ -245,17 +299,22 @@ function critChancePercent(attacker, defender, modifiers) {
 }
 
 // Crit damage multiplier. The base is x1.5; Crit DMG buffs (AttackType 17)
-// scale it: a +30% Crit DMG buff makes it x1.95.
-function critMultiplier(modifiers) {
+// scale it: a +30% Crit DMG buff makes it x1.95. The defender's Tenacity
+// then softens the bonus (see server/battle-defence.js): Tenacity does
+// not change the crit chance (that is CriticalResistance's job), it
+// reduces the damage of the crits that do land, by up to 50%. A defender
+// with no Tenacity keeps the full multiplier.
+function critMultiplier(modifiers, defender) {
   const mods = modifiers || emptyCombatModifiers();
-  return Math.max(1, critBaseMultiplier() * (1 + (Number(mods.critDamageMod) || 0) / 100));
+  const base = Math.max(1, critBaseMultiplier() * (1 + (Number(mods.critDamageMod) || 0) / 100));
+  return critDamageMultiplierWithTenacity(base, defender && Number(defender.tenacity) || 0);
 }
 
 function rollCrit(attacker, defender, { randomFn = Math.random, modifiers } = {}) {
   const chance = critChancePercent(attacker, defender, modifiers);
   const roll = Math.max(0, Math.min(1, Number(randomFn()) || 0));
   const isCrit = roll * 100 < chance;
-  return { isCrit, chance, multiplier: isCrit ? critMultiplier(modifiers) : 1 };
+  return { isCrit, chance, multiplier: isCrit ? critMultiplier(modifiers, defender) : 1 };
 }
 
 // Block chance, in percent. Effective Parry is the defender's Parry minus
