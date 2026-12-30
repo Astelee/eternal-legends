@@ -109,6 +109,8 @@ function createWorgBattleState({ battleId, node, payload } = {}) {
       ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
     activeSkillShields: Array.isArray(payload._passiveSkillShields)
       ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
+    sylphOnActPassives: Array.isArray(payload._sylphOnActPassives)
+      ? payload._sylphOnActPassives.map((trigger) => ({ ...trigger })) : [],
     heroGp: Number(node.HeroGP) || 0,
     actionPending: false,
     awaitingBlessingSkillInput: false,

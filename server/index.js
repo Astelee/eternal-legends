@@ -558,6 +558,11 @@ const {
   isBattleFormationPosition,
 } = require('./battle-formation');
 const {
+  resolveSylphOnActPassives,
+  resolveSylphWhenActiveAuras,
+  applySylphOnActStacks,
+} = require('./sylph-battle-passives');
+const {
   shouldRecordUnhandledPacket,
   unhandledPacketSummary,
 } = require('./protocol-observability');
@@ -21671,8 +21676,49 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
   for (const role of payload.guards || []) seedPassiveRole(role);
   for (const role of payload.pets || []) seedPassiveRole(role);
   for (const role of payload.soldiers || []) seedPassiveRole(role, false);
+  // The active battle Sylph's "when active" passives (Salpico de
+  // Relâmpago, +3% ATK) already reach the hero's stats through
+  // sylphPassiveStatValues, but they never appear as a buff: they have no
+  // BufferIds, so battlePassiveSkillEffects has nothing to show for them.
+  // Append a display-only aura to the player hero's BattlePrepare
+  // buffers so the effect is visible from the first turn, for both sides
+  // of the fight. Display-only on purpose: the percent already rides in
+  // the hero's stats, so the aura carries no server-side status and the
+  // bonus is never applied twice.
+  if (activeBattleSylph && activeBattleSylphPassiveIds.length
+    && !sylphExpeditionBattle && !guardOnlyBattle) {
+    const playerHeroRole = (payload.heros || [])
+      .find((role) => Number(role.side) === 1);
+    if (playerHeroRole) {
+      const auraBuffers = resolveSylphWhenActiveAuras(activeBattleSylphPassiveIds, {
+        skillTemplates,
+        propertyRows: fashionSkillPropertyRows,
+        sourceId: 0x10000000 + activeBattleSylphId,
+        targetId: LOCAL_BATTLE_PLAYER_HERO_ID,
+      });
+      if (auraBuffers.length) {
+        playerHeroRole.buffers = [...(playerHeroRole.buffers || []), ...auraBuffers];
+      }
+    }
+  }
   Object.defineProperty(payload, '_passiveSkillStatuses', {
     value: passiveSkillStatuses,
+    enumerable: false,
+  });
+  // "On act" pet passives (Tensão Instável 722201, ...), resolved once
+  // per battle payload so every battle-state builder (startTutorialBattle
+  // and the worg path) seeds the same triggers. Non-enumerable like
+  // _passiveSkillStatuses: runtime combat state, not BattlePrepareMsg.
+  Object.defineProperty(payload, '_sylphOnActPassives', {
+    value: activeBattleSylph && activeBattleSylphPassiveIds.length
+      && !sylphExpeditionBattle && !guardOnlyBattle
+      ? resolveSylphOnActPassives(activeBattleSylphPassiveIds, {
+        skillTemplates,
+        bufferRowsById: sylphSkillBufferRowsById,
+        sourceId: 0x10000000 + activeBattleSylphId,
+        targetId: LOCAL_BATTLE_PLAYER_HERO_ID,
+      })
+      : [],
     enumerable: false,
   });
   Object.defineProperty(payload, '_passiveSkillShields', {
@@ -26370,12 +26416,17 @@ function tutorialBattleAttack(
         ? battle.enemyGuardAttackerTemplates && battle.enemyGuardAttackerTemplates[enemyIndex]
       : resolveCampaignEnemyTemplate(battle, enemyIndex, pawnTemplates, playerTemplates)));
   if (sylphPetDriver) {
+    // The regular Sylph actor stores its list as `skillIds`; expedition
+    // and arena drivers carry the payload's `skillId`. Read both, or the
+    // pet's DefaultSkill is 0 and its turn can never resolve a skill.
+    const sylphDriverSkillIds = Array.isArray(sylphPetDriver.skillIds)
+      ? sylphPetDriver.skillIds : sylphPetDriver.skillId;
     attackerTemplate = {
       TemplateId: Number(sylphPetDriver.tempId) || 0,
       NickName: String(sylphPetDriver.nickName || 'Sylph'),
       Attack: Number(sylphPetDriver.phyAttack) || 0,
       MagicAttack: Number(sylphPetDriver.magAttack) || 0,
-      DefaultSkill: (Array.isArray(sylphPetDriver.skillId) ? sylphPetDriver.skillId : [])
+      DefaultSkill: (Array.isArray(sylphDriverSkillIds) ? sylphDriverSkillIds : [])
         .map(Number).find((id) => id > 0 && skillTemplates.has(id)) || 0,
     };
   }
@@ -26397,9 +26448,15 @@ function tutorialBattleAttack(
     ? (Array.isArray(sylphPetDriver.skillId) ? sylphPetDriver.skillId : [])
       .map(Number).find((id) => id > 0 && skillTemplates.has(id)) || 0
     : 0;
+  // The pet's default attack (e.g. 719000) is UseWay 3, so it is never a
+  // UseWay-1 skill — but it is still the pet's fallback attack. Without
+  // this fallback the default is 0 and the pet's scheduled turn can never
+  // resolve a skill (selectedSkill is undefined → the turn is rejected).
   const regularSylphDefaultSkillId = regularSylphDriver
     ? (Array.isArray(regularSylphDriver.skillIds) ? regularSylphDriver.skillIds : [])
-      .map(Number).find((id) => id > 0 && Number(skillTemplates.get(id)?.UseWay) === 1) || 0
+      .map(Number).find((id) => id > 0 && Number(skillTemplates.get(id)?.UseWay) === 1)
+      || (Array.isArray(regularSylphDriver.skillIds) ? regularSylphDriver.skillIds : [])
+        .map(Number).find((id) => id > 0 && skillTemplates.has(id)) || 0
     : 0;
   const sylphExpeditionDriverActiveSkillIds = sylphPetDriver
     ? (Array.isArray(sylphPetDriver.changeSkillId) ? sylphPetDriver.changeSkillId : [])
@@ -26444,6 +26501,10 @@ function tutorialBattleAttack(
         ? [...new Set([
           ...(regularSylphDriver.activeSkillIds || []),
           ...(regularSylphDriver.skillIds || []),
+          // The pet's learned change skills (e.g. Thor's 722001) live in
+          // learnedSkillIds, not in skillIds — without them the pet has no
+          // UseWay-1 skill at all and its scheduled turn can never pick one.
+          ...(regularSylphDriver.learnedSkillIds || []),
         ]
           .map(Number).filter((id) => id > 0 && Number(skillTemplates.get(id)?.UseWay) === 1))]
       : [isGuard ? guardSkillId : Number(attackerTemplate.DefaultSkill) || 0];
@@ -26470,6 +26531,20 @@ function tutorialBattleAttack(
     || (isHero && Boolean(autoFightMode & AUTO_FIGHT))
     || (isSylph && Boolean(autoFightMode & AUTO_PETS));
   const automaticSkillIds = availableSkills.filter((id) => !runeSkillIds.includes(Number(id)));
+  // The auto-pick rotation cursor is per-actor, like the guard's own
+  // skillCursor: the hero's pick must not rotate on the Sylph's cursor.
+  // The Sylph's cursor used to advance on EVERY battle action (hero,
+  // enemy, troops, guard — see the increment below) and was also handed
+  // to the hero's auto-pick, so with a pet deployed the hero's auto
+  // skill jumped around the skill list in an order that advanced by the
+  // number of actions since the last hero turn — "as habilidades saem
+  // todas bagunçadas". Without a pet the cursor is undefined and the
+  // hero stably picks the strongest affordable skill; the hero keeps
+  // exactly that behaviour with a pet deployed, and the Sylph rotates on
+  // its own cursor, advanced only by its own actions.
+  const autoPickRotationCursor = isSylph && regularSylphDriver
+    ? Number(regularSylphDriver.skillCursor) || 0
+    : undefined;
   const autoSkillId = autoFightEnabled
     ? selectAutoFightAction({
       mode: autoFightMode,
@@ -26484,7 +26559,7 @@ function tutorialBattleAttack(
         now: Date.now(),
         actorId: livingId,
         cooldownUntilByActor: battle.skillCooldowns || {},
-        rotationCursor: regularSylphDriver ? regularSylphDriver.skillCursor : undefined,
+        rotationCursor: autoPickRotationCursor,
       },
     })
     : 0;
@@ -26542,7 +26617,7 @@ function tutorialBattleAttack(
           now: Date.now(),
           actorId: livingId,
           cooldownUntilByActor: battle.skillCooldowns || {},
-          rotationCursor: regularSylphDriver ? regularSylphDriver.skillCursor : undefined,
+          rotationCursor: autoPickRotationCursor,
         },
       })
       : 0;
@@ -27140,6 +27215,31 @@ function tutorialBattleAttack(
     skillId,
     { useTemplateTargets: true },
   );
+  // "On act" pet passives (Tensão Instável 722201, ...): the hero (or the
+  // pet) has just acted, so the active battle Sylph's stacking buffs gain
+  // one stack on the hero — server status for the next roll plus a client
+  // buffer (pressedNum = stack count) on this action's AttackOrderMsg,
+  // which the PvP opponent also receives through the shared order. The
+  // triggering action itself does not benefit: the stacks are added after
+  // damage is resolved.
+  if ((isHero || isSylph) && Array.isArray(battle.sylphOnActPassives)
+    && battle.sylphOnActPassives.length) {
+    const stackBuffers = applySylphOnActStacks(battle, battle.sylphOnActPassives);
+    if (stackBuffers.length) {
+      buffers.push(...stackBuffers);
+      for (const stackBuffer of stackBuffers) {
+        addEvent('tutorial-battle-sylph-passive-stack', {
+          userId: Number(account.userId) || 0,
+          battleId: String(battle.battleId || ''),
+          nodeId: Number(battle.nodeId) || 0,
+          round: Math.max(0, Number(battle.round) || 0),
+          skillId: Number(stackBuffer.templateId) || 0,
+          stacks: Number(stackBuffer.pressedNum) || 0,
+          actor: isSylph ? 'sylph' : 'hero',
+        });
+      }
+    }
+  }
   if (isMarriageSkill && skillSonType === 10003) {
     const bleedPercent = Math.max(0, Number(String(skill.BufferIds || '').split(/[|,;]/)
       .map(Number).map((id) => sylphSkillBufferRowsById.get(id))
@@ -27214,7 +27314,14 @@ function tutorialBattleAttack(
     battle.skillCooldowns[`${livingId}:${skillId}`] = Date.now() + skillCooldownMs;
   }
   if (regularSylphDriver) {
-    regularSylphDriver.skillCursor = (Number(regularSylphDriver.skillCursor) || 0) + 1;
+    // The Sylph's rotation cursor advances only on the Sylph's own
+    // actions — like the guard's and the arena drivers' cursors. It used
+    // to advance on every action in the battle, which scrambled both the
+    // Sylph's own skill rotation and (through the shared auto-pick cursor
+    // above) the hero's.
+    if (isSylph) {
+      regularSylphDriver.skillCursor = (Number(regularSylphDriver.skillCursor) || 0) + 1;
+    }
     regularSylphDriver.sp = rage.rage;
   }
   if (sylphExpeditionDriver) {
@@ -28216,6 +28323,8 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
       ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
     activeSkillShields: Array.isArray(payload._passiveSkillShields)
       ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
+    sylphOnActPassives: Array.isArray(payload._sylphOnActPassives)
+      ? payload._sylphOnActPassives.map((trigger) => ({ ...trigger })) : [],
     heroGp: Number(node.HeroGP) || 0,
     actionPending: false,
     awaitingBlessingSkillInput: false,
