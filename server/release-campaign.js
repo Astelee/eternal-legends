@@ -18,6 +18,13 @@ const DAKAN_CAMPAIGN_ID = 9002;
 const DAKAN_MAP_ID = 2033;
 const DAKAN_NODE_ID = 203308;
 
+// The Infernal Forest campaign (map 2341). It is outside the Hall of
+// Heroes series (9000-9013 / 9104-9113), but Diego's decision
+// (2026-12-30) applies the same no-gate rule to it: any encounter on
+// the road is directly fightable, and clearing the last one finishes
+// the run without the earlier ones.
+const INFERNAL_FOREST_CAMPAIGN_ID = 9213;
+
 function isTempleDakanOptionalBoss(campaignId, node) {
   return Number(campaignId) === DAKAN_CAMPAIGN_ID
     && Number(node && node.CampaignId) === DAKAN_MAP_ID
@@ -261,6 +268,20 @@ function hallOfHeroesLastRoadNodeCleared(run, nodes, mapId, clearedNodeIds) {
   if (!order.length) return false;
   const cleared = new Set((Array.isArray(clearedNodeIds) ? clearedNodeIds : []).map(Number));
   return cleared.has(Number(order[order.length - 1].Id));
+}
+
+// The last encounter on the route is cleared: the map's route finishes
+// even when earlier encounters were skipped (Diego's decision, 2026-12-30
+// — the Infernal Forest follows the Hall no-gate rule, so clearing only
+// the Chaotic Gate finishes the run). The route is read from the shipped
+// data, so killing the final boss cannot reshuffle it underneath the
+// check. Only the cleared nodes pay XP/items — the skipped ones pay
+// nothing (the rewards are computed from clearedNodeIds downstream).
+function releaseCampaignLastRouteNodeCleared(nodes, mapId, clearedNodeIds) {
+  const route = releaseCampaignRoute(nodes, mapId);
+  if (!route.length) return false;
+  const cleared = new Set((Array.isArray(clearedNodeIds) ? clearedNodeIds : []).map(Number));
+  return cleared.has(Number(route[route.length - 1].Id));
 }
 
 function hallOfHeroesCombatNodesCleared(run, nodes, mapId, clearedNodeIds = run && run.clearedNodeIds) {
@@ -757,6 +778,17 @@ function canFightReleaseCampaignNode(gameState, campaignId, node, nodes) {
     // encounter" for finishing (completeReleaseCampaignNode).
     return isHallOfHeroesCombatNode(node);
   }
+  if (Number(campaignId) === INFERNAL_FOREST_CAMPAIGN_ID) {
+    // Diego's decision (2026-12-30): the Infernal Forest follows the
+    // same no-gate rule as the Hall of Heroes — any encounter on the
+    // road is directly fightable, so the player may walk straight to
+    // the Cylon or the Chaotic Gate and finish without killing the
+    // ones before it. Scoped to the road's encounters: the Haunted
+    // Cemetery tombstone (234109, MasterType 61, CNTombStoneAi) is side
+    // content, not a road encounter, and stays as it is.
+    return releaseCampaignRoute(nodes, run.mapId)
+      .some((entry) => Number(entry.Id) === Number(node.Id));
+  }
   if (isTempleDakanOptionalBoss(campaignId, node)) return true;
   return Number(nextReleaseCampaignTarget(gameState, campaignId, nodes)) === Number(node.Id);
 }
@@ -816,8 +848,15 @@ function completeReleaseCampaignNode(gameState, campaignId, node, nodes, options
       // (the rewards are computed from clearedNodeIds downstream).
       || hallOfHeroesLastRoadNodeCleared(run, nodes, run.mapId, clearedNodeIds)
     : releaseCampaignRoute(nodes, run.mapId).length > 0
-      && releaseCampaignRoute(nodes, run.mapId)
-        .every((row) => clearedNodeIds.includes(Number(row.Id)));
+      && (releaseCampaignRoute(nodes, run.mapId)
+        .every((row) => clearedNodeIds.includes(Number(row.Id)))
+        // Diego's decision (2026-12-30): the Infernal Forest (9213)
+        // follows the Hall no-gate rule — clearing the last encounter
+        // on the route finishes it even with earlier encounters
+        // skipped. Only the cleared nodes pay XP/items (the rewards
+        // are computed from clearedNodeIds downstream).
+        || (Number(campaignId) === INFERNAL_FOREST_CAMPAIGN_ID
+          && releaseCampaignLastRouteNodeCleared(nodes, run.mapId, clearedNodeIds)));
   const terminalMasterTypes = Array.isArray(options.terminalMasterTypes)
     ? options.terminalMasterTypes.map(Number).filter(Number.isInteger)
     : GUARD_WAR_MAP_IDS.has(Number(run.mapId)) ? [42] : [41];

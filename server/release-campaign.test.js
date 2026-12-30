@@ -703,18 +703,27 @@ test('Hall of Heroes route order never gates a node: every encounter is directly
   }
 });
 
-test('Elemental Forest (Hell) Cylon joins the route when the map has no Hall classification (Diego Forest report 2026-12-30, problem 2)', () => {
+test('Elemental Forest (Hell) follows the Hall no-gate rule: every road encounter is directly fightable (Diego decision 2026-12-30)', () => {
   // Campaign 9213 is outside the Hall series, so its map (2341) routes
   // through the generic fallback — which only listed MasterTypes 41/42
   // and never made the Cylon (234104, MasterType 66) a target. The Hell
-  // Cylon could never be fought.
+  // Cylon could never be fought (Diego's Forest report 2026-12-30,
+  // problem 2; fixed by listing 66 in the fallback). The road-order
+  // gate stayed: only the next encounter on the route was fightable.
+  // Diego's decision (2026-12-30): the Infernal Forest follows the
+  // same no-gate rule as the Hall of Heroes — any encounter on the road
+  // is directly fightable, so the player may walk straight to the
+  // Cylon or the Chaotic Gate and finish without killing the ones
+  // before it ("Floresta infernal igual as anteriores").
   const campaigns = releaseConfigTable('t_s_campaign');
   const maps = releaseConfigTable('t_s_map');
   const allNodes = releaseConfigTable('t_s_campaigndata');
   const campaign = campaigns.find((row) => Number(row.CampaignId) === 9213);
   const map = maps.find((row) => Number(row.Id) === 2341);
   const cylon = allNodes.find((row) => Number(row.Id) === 234104);
-  assert.ok(campaign && map && cylon, 'the Hell Forest data exists');
+  const gate = allNodes.find((row) => Number(row.Id) === 234107);
+  const tombstone = allNodes.find((row) => Number(row.Id) === 234109);
+  assert.ok(campaign && map && cylon && gate, 'the Hell Forest data exists');
   assert.equal(isReleaseCampaignCombatNode(cylon), true, 'the Hell Cylon is a combat node');
   assert.deepEqual(
     releaseCampaignRoute(allNodes, 2341).map((node) => Number(node.Id)),
@@ -728,23 +737,75 @@ test('Elemental Forest (Hell) Cylon joins the route when the map has no Hall cla
   });
   assert.equal(started.ok, true, 'the Hell run starts');
   let gameState = { releaseCampaignRuns: { 9213: started.state } };
-  assert.equal(canFightReleaseCampaignNode(gameState, 9213, cylon, allNodes), false,
-    'the Hell Cylon waits for the southern mobs');
+  // No road-order gate any more: every road encounter is fightable
+  // from the start, Cylon and Gate included.
+  for (const nodeId of [234102, 234103, 234104, 234105, 234106, 234107]) {
+    const node = allNodes.find((row) => Number(row.Id) === nodeId);
+    assert.equal(canFightReleaseCampaignNode(gameState, 9213, node, allNodes), true,
+      `Hell node ${nodeId} is fightable from the start`);
+  }
+  // The next-target HINT still suggests the road order (nearest first).
+  assert.equal(nextReleaseCampaignTarget(gameState, 9213, allNodes), 234102,
+    'the hint still points at the nearest encounter on the road');
+  // The Haunted Cemetery tombstone (234109, MasterType 61, CNTombStoneAi)
+  // is side content, not a road encounter: it stays unfightable through
+  // the campaign path, exactly as before.
+  assert.equal(canFightReleaseCampaignNode(gameState, 9213, tombstone, allNodes), false,
+    'the tombstone is not a road encounter');
+  // Skipping straight to the last encounter and clearing it finishes
+  // the run — and only the cleared node pays anything: clearedNodeIds
+  // holds just the Gate, so the XP total (summed from cleared nodes
+  // downstream) and the battle drops cover only it. The skipped mobs
+  // pay no XP and no items. The Gate itself pays no GP (HeroGP 0, same
+  // as the Hall Gate): the 175,000 GP per encounter lives in the
+  // encounters, so skipping them skips their XP too — the run's XP
+  // total is the Gate's alone. The campaign completion items
+  // (t_s_campaign 9213 Item) still pay on completion with gains.
+  const finished = completeReleaseCampaignNode(gameState, 9213, gate, allNodes);
+  assert.equal(finished.ok, true, 'the Chaotic Gate clears');
+  assert.equal(finished.campaignComplete, true,
+    'clearing the last encounter finishes the run without the mobs');
+  assert.deepEqual(readRun(finished.gameState, 9213).activeRun.clearedNodeIds, [234107],
+    'only the Gate was cleared — the skipped mobs pay nothing');
+  const gateOnlyGp = readRun(finished.gameState, 9213).activeRun.clearedNodeIds
+    .reduce((total, nodeId) => total + Number(
+      allNodes.find((row) => Number(row.Id) === nodeId).HeroGP || 0,
+    ), 0);
+  assert.equal(gateOnlyGp, 0, 'a Gate-only run totals the Gate GP alone (0)');
+  const fullRouteGp = [234102, 234103, 234104, 234105, 234106, 234107]
+    .reduce((total, nodeId) => total + Number(
+      allNodes.find((row) => Number(row.Id) === nodeId).HeroGP || 0,
+    ), 0);
+  assert.equal(fullRouteGp, 875000, 'the full road totals 875,000 GP');
+  assert.equal(readRun(finished.gameState, 9213).completed, true);
+  // Clearing only the Cylon does NOT finish the run: the Gate still
+  // waits at the end of the road.
+  const cylonOnly = { releaseCampaignRuns: { 9213: started.state } };
+  const cylonCleared = completeReleaseCampaignNode(cylonOnly, 9213, cylon, allNodes);
+  assert.equal(cylonCleared.ok, true, 'the Cylon clears on its own');
+  assert.equal(cylonCleared.campaignComplete, false,
+    'clearing only the Cylon does not finish the run');
+  assert.equal(readRun(cylonCleared.gameState, 9213).activeRun.status, 'active',
+    'the run stays active after the Cylon');
+  assert.equal(canFightReleaseCampaignNode(cylonCleared.gameState, 9213, gate, allNodes), true,
+    'the Gate stays fightable after the Cylon');
+  // ...and walking the road in order still finishes the run.
+  let walkedState = { releaseCampaignRuns: { 9213: started.state } };
   const order = [];
   for (let step = 0; step < 10; step += 1) {
-    const targetId = nextReleaseCampaignTarget(gameState, 9213, allNodes);
+    const targetId = nextReleaseCampaignTarget(walkedState, 9213, allNodes);
     if (!targetId) break;
     const targetNode = allNodes.find((node) => Number(node.Id) === Number(targetId));
-    assert.equal(canFightReleaseCampaignNode(gameState, 9213, targetNode, allNodes), true,
+    assert.equal(canFightReleaseCampaignNode(walkedState, 9213, targetNode, allNodes), true,
       `Hell target ${targetId} is fightable`);
     order.push(Number(targetId));
-    const cleared = completeReleaseCampaignNode(gameState, 9213, targetNode, allNodes);
+    const cleared = completeReleaseCampaignNode(walkedState, 9213, targetNode, allNodes);
     assert.equal(cleared.ok, true, `Hell target ${targetId} clears`);
-    gameState = cleared.gameState;
+    walkedState = cleared.gameState;
   }
   assert.deepEqual(order, [234102, 234103, 234104, 234105, 234106, 234107],
     'the Hell flow: southern mobs, Cylon, northern mobs, Gate');
-  assert.equal(readRun(gameState, 9213).activeRun.status, 'completed',
+  assert.equal(readRun(walkedState, 9213).activeRun.status, 'completed',
     'the Hell map completes on the Chaotic Gate');
 });
 
