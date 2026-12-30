@@ -27111,7 +27111,17 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         }
         if (attackType === 305) {
           status.remainingTriggers = validCount;
-          status.damagePerTick = Math.max(1, Math.floor(Number(targetDamage?.damageValue) || 0));
+          // DoT tick = ValuePercent% of the damage the originating strike
+          // dealt (the skill's description, e.g. Redemoinho "Sofre 40% de
+          // DANO FIS ao agir", skill 911 300%, monster bleeds 20%). The
+          // old code dealt the FULL strike damage every tick, ignoring the
+          // template's percent entirely — a 40% bleed hit as hard as the
+          // strike itself, and a 300% bleed at a third of its described
+          // value. This is the same model the marriage-bleed special case
+          // below already uses (baseAttack * bleedPercent / 100); for a
+          // strike skill the base is the strike's damage.
+          status.damagePerTick = Math.max(1, Math.floor(
+            (Number(targetDamage?.damageValue) || 0) * (Number(template.ValuePercent) || 0) / 100));
           // God-skill DoTs (Burn 704102 VP40, Blight 744102 VP140)
           // promise a percent of magic damage per action, not the full
           // hit: the tick was the whole strike damage (~3.75x the
@@ -27119,8 +27129,9 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           // skills (TemplateId 7010000-7070000), mirroring the
           // marriage-bleed correction in tutorialBattleAttack, which uses
           // the same shape (baseAttack x percent). The base attack rides
-          // in options from the battle loop; without it the old value
-          // stands, so talent and non-god skills are untouched.
+          // in options from the battle loop; without it the general
+          // ValuePercent rule above stands, so talent and non-god skills
+          // are untouched.
           if (Number(skillId) >= 7010000 && Number(skillId) < 7070000
             && Number(template.ValuePercent) > 0 && Number(options.baseAttack) > 0) {
             status.damagePerTick = Math.max(1,
@@ -27215,6 +27226,47 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       status.clientCountWay = Number(client.curRound);
       status.clientExeWay = Number(client.exeWay);
       status.clientPressedNum = Number(client.pressedNum) || 1;
+      if (Number(status.attackType) === 305) {
+        // The client plays the buffer's damage list as the floating
+        // "buff value" number when the buffer is applied (BufferHandler
+        // .addDanny in the 4.2.1.0 bundle: "[BufferHandler]...产生buff数
+        // 值..."), keyed by the strike's damage order so the number plays
+        // with the strike's own hit frame, and keeps the list across
+        // refreshes while its sum is > 0 (copyBufferData). The old code
+        // always sent damage: [], so a bleed never showed its per-tick
+        // value on application. Carry this buff's per-tick damage: the
+        // live stacks of this template on this target (the ones already
+        // in battle.activeSkillBuffers plus this new one). leftValue /
+        // hpLimit mirror the strike, so the number lands on the target's
+        // post-strike HP.
+        const liveTick = tutorialBattleActiveStatuses(battle, status.targetId, 305)
+          .filter((entry) => Number(entry.templateId) === Number(status.templateId))
+          .reduce((sum, entry) => sum + Math.max(1, Math.floor(Number(entry.damagePerTick) || 1)), 0);
+        const strike = targets.find((result) => Number(result.livingId) === Number(status.targetId));
+        // Only when the strike actually produced a damage result for
+        // this target: without one there is no post-strike HP to mirror
+        // (leftValue/hpLimit would be 0) and the number has no frame to
+        // play on — the status still ticks, the buffer just keeps the
+        // old empty list.
+        if (!strike) continue;
+        client.damage = [{
+          livingId: Number(status.targetId),
+          damageType: 6,
+          hasIcon: false,
+          isHarmful: true,
+          damageValue: liveTick + Math.max(1, Math.floor(Number(status.damagePerTick) || 1)),
+          leftValue: Number(strike.leftValue) || 0,
+          extraData: 0,
+          parry: false,
+          dropInfos: [],
+          order: Number(strike.order) || 0,
+          hpLimit: Number(strike.hpLimit) || 0,
+          resistValue: 0,
+          resistType: 0,
+          resistPercent: 0,
+          index: 0,
+        }];
+      }
     }
     battle.activeSkillBuffers = (battle.activeSkillBuffers || [])
       .filter((entry) => Number(entry.expiresRound) >= Number(battle.round))
@@ -28735,17 +28787,23 @@ function tutorialBattleAttack(
       });
     }
   }
-  const damageOverTime = isEnemy || sylphArenaBattle
-    ? tutorialBattleActiveStatuses(battle, livingId, 305)[0] || null
-    : null;
+  // Every live 305 stack ticks once per action (the descriptions promise
+  // stacking, e.g. Redemoinho "pode acumular (até 5 acúmulos)"). The old
+  // code ticked only the first stack ([0]) and silently dropped the rest,
+  // so re-casting the bleed added a buff icon (pressedNum = stack count)
+  // but no extra damage.
+  const damageOverTimeStatuses = isEnemy || sylphArenaBattle
+    ? tutorialBattleActiveStatuses(battle, livingId, 305)
+    : [];
   const damageOverTimeHp = sylphArenaBattle && !isEnemy ? battle.allyHp : battle.enemyHp;
   const damageOverTimeIndex = sylphArenaBattle
     ? isEnemy ? sylphArenaEnemyIndex : sylphArenaAllyIndex : enemyIndex;
-  if (damageOverTime && damageOverTimeIndex >= 0
+  if (damageOverTimeStatuses.length && damageOverTimeIndex >= 0
     && Number(damageOverTimeHp[damageOverTimeIndex]) > 0) {
     const hpBeforeTick = Number(damageOverTimeHp[damageOverTimeIndex]) || 0;
-    const tickDamage = Math.min(hpBeforeTick,
-      Math.max(1, Math.floor(Number(damageOverTime.damagePerTick) || 1)));
+    const tickDamage = Math.min(hpBeforeTick, Math.max(1,
+      damageOverTimeStatuses.reduce(
+        (sum, status) => sum + Math.max(1, Math.floor(Number(status.damagePerTick) || 1)), 0)));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
     damageOverTimeHp[damageOverTimeIndex] = hpAfterTick;
     // P10: a Symbiosis carrier killed by this DoT tick died in the same
@@ -28868,6 +28926,22 @@ function tutorialBattleAttack(
       if (Number(status.sourceId) === livingId && bleedIds.has(Number(status.templateId))
         && Number(status.attackType) === 305) {
         status.damagePerTick = Math.max(1, Math.floor(baseAttack * bleedPercent / 100));
+      }
+    }
+    // The cast buffers were built from the strike damage (0 for this
+    // skill — it deals no direct damage), so their damage lists still
+    // show the strike-based tick. Refresh them to the baseAttack-based
+    // tick the statuses now carry, or the client would show 1 on
+    // application while ticking the real value.
+    for (const status of battle.activeSkillBuffers || []) {
+      if (Number(status.sourceId) === livingId && bleedIds.has(Number(status.templateId))
+        && Number(status.attackType) === 305) {
+        const buffer = buffers.find((entry) => Number(entry.templateId) === Number(status.templateId)
+          && Number(entry.targetId) === Number(status.targetId));
+        if (!buffer || !Array.isArray(buffer.damage) || !buffer.damage.length) continue;
+        buffer.damage[0].damageValue = tutorialBattleActiveStatuses(battle, status.targetId, 305)
+          .filter((entry) => Number(entry.templateId) === Number(status.templateId))
+          .reduce((sum, entry) => sum + Math.max(1, Math.floor(Number(entry.damagePerTick) || 1)), 0);
       }
     }
   }
