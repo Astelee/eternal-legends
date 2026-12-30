@@ -176,6 +176,12 @@ test('grant-all equips the four best Brilliant Ancient artifacts appraised at ma
       assert.equal(artifact.randomSkill_5, property.MaxHp);
     }
   }
+  // The summary reports the set as maxed: some blessing lines have a
+  // maximum of zero by design (a Shoulderpads never rolls MATK or HP),
+  // so the flag compares against the property maximum, not > 0.
+  const summary = adminSylphSummary(current, options);
+  assert.ok(summary.pets.every((pet) => pet.artifactsMaxed));
+  assert.ok(summary.pets.every((pet) => pet.gearMaxed));
 });
 
 test('grant-all delivers the materials and is idempotent on a second run', () => {

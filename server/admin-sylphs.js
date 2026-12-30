@@ -441,6 +441,21 @@ function summarizeSylph(pet, account, options = {}) {
     const item = itemMap.get(integer(entry.templateId));
     return item && integer(item.MasterType) === 1 && integer(item.SonType) === 120;
   });
+  // An artifact is maxed when every blessing line equals the property
+  // maximum for its template. Some lines have a maximum of zero by
+  // design (a Shoulderpads never rolls MATK or HP), so "every line
+  // above zero" would wrongly report a fully appraised set as not maxed.
+  const artifactProperties = new Map(
+    (Array.isArray(options.petArtifactPropertyRows) ? options.petArtifactPropertyRows : [])
+      .map((row) => [integer(row.ItemId), row]),
+  );
+  const artifactIsMaxed = (entry) => {
+    const property = artifactProperties.get(integer(entry.templateId));
+    if (!property) return false;
+    const blessing = maxArtifactBlessing(property);
+    return ARTIFACT_BLESSING_FIELDS
+      .every(([, field]) => positive(entry[field]) === blessing[field]);
+  };
   const maxed = buildMaxedSylph(pet, template, options);
   return {
     petId: positive(pet && pet.petId),
@@ -484,8 +499,7 @@ function summarizeSylph(pet, account, options = {}) {
     })),
     artifactsEquipped: artifacts.length,
     artifactsMaxed: artifacts.length === SYLPH_ARTIFACT_SLOTS.length
-      && artifacts.every((entry) => ARTIFACT_BLESSING_FIELDS
-        .every(([, field]) => positive(entry[field]) > 0)),
+      && artifacts.every(artifactIsMaxed),
   };
 }
 
