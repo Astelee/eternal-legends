@@ -2,9 +2,12 @@
 
 // King Tower (Torre dos Reis) end-to-end: enter Easy, see exactly one boss
 // NPC (the 5 stacked floors are the reported bug), fight the floor-1 bot
-// defender, win the Shadow Soul reward, claim it (daily reward is spent on
-// claim, not on the roll), and see floor 2 unlock. Also covers the
-// difficulty gate: Normal needs Easy cleared first.
+// TRIO (3 defenders, one of each class, at once), win the Shadow Soul
+// reward straight to the bag (one chest per floor, no chest on the ground),
+// respawn at the room entrance after the floor, and see floor 2 unlock.
+// Also covers the difficulty gate (Normal needs Easy cleared first) and the
+// "sem ganhos" (no-gains) run: a fresh entry after the day's reward attempt
+// is used clears floors but pays no reward.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -183,7 +186,7 @@ class Client {
   findSince(from, code) { return this.received.slice(from).find((p) => p.code === code); }
 }
 
-async function seedKingTowerArcher(baseUrl, databasePath, username) {
+async function seedKingTowerArcher(baseUrl, databasePath, username, extraGameState = {}) {
   const registration = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -221,6 +224,7 @@ async function seedKingTowerArcher(baseUrl, databasePath, username) {
       pos: entry.pos,
       strengthenGrade: 160,
     }));
+    Object.assign(gameState, extraGameState);
     db.prepare('UPDATE accounts SET game_state = ? WHERE user_id = ?')
       .run(JSON.stringify(gameState), account.userId);
   } finally {
@@ -235,7 +239,27 @@ function nodeIds(packets) {
     .map((node) => Number(node.nodeId));
 }
 
-test('King Tower Easy: one visible floor, bot defender battle, Shadow Soul reward', { timeout: 240000 }, async (t) => {
+// Packet 129 (CampaignNodeSuccMsg) is both the auto-path target (nodeId =
+// the node to walk to) and the auto-path CLEAR (nodeId = 0). Only a
+// nonzero nodeId chains the next fight; the clear is what we want after a
+// tower floor (it stops the client walking back into the NPC).
+function hasAutoPathTarget(packets) {
+  return packets.filter((packet) => packet.code === 129).some((packet) => {
+    try {
+      return Number(gameProto.campaign.CampaignNodeSuccMsg.decode(packet.body).nodeId) !== 0;
+    } catch { return true; }
+  });
+}
+
+function hasAutoPathClear(packets) {
+  return packets.filter((packet) => packet.code === 129).some((packet) => {
+    try {
+      return Number(gameProto.campaign.CampaignNodeSuccMsg.decode(packet.body).nodeId) === 0;
+    } catch { return false; }
+  });
+}
+
+test('King Tower Easy: one visible floor, bot trio battle, reward straight to the bag', { timeout: 240000 }, async (t) => {
   const { baseUrl, port, databasePath } = await startServer(t, 'king-tower-easy');
   const userId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-${Date.now()}`);
   const client = new Client('king-tower', port);
@@ -272,12 +296,22 @@ test('King Tower Easy: one visible floor, bot defender battle, Shadow Soul rewar
   );
   assert.equal(Number(entryInfo.campaignId), 8200);
   assert.equal(Number(entryInfo.currentStep), 1);
-  assert.equal(Number(entryInfo.enterCount), 1);
+  // enterCount is the REMAINING reward attempts (the client's kingCount,
+  // maxKingCount = 1): 0 after the day's rewarded entry was just made.
+  assert.equal(Number(entryInfo.enterCount), 0);
   assert.equal(Number(entryInfo.currentIndex), 0);
   assert.equal(Number(entryInfo.maxIndex), 0);
   assert.equal(Number(entryInfo.rewardCount), 0);
 
-  const fightFloor = async (nodeId, expected) => {
+  // The Easy trio, weakest first: Mage (OrderId 12), Archer (OrderId 11),
+  // Warrior (OrderId 10) — one of each class, all fighting at once.
+  const EASY_TRIO = [
+    { job: 3, grade: 72, live: 117516 },
+    { job: 2, grade: 72, live: 95642 },
+    { job: 1, grade: 77, live: 94730 },
+  ];
+
+  const fightFloor = async (nodeId, expectedTrio, { expectReward = true } = {}) => {
     const before = client.received.length;
     client.send(5124, gameProto.worldmap.PosMoveMsg, {
       mapId: 8200,
@@ -297,13 +331,20 @@ test('King Tower Easy: one visible floor, bot defender battle, Shadow Soul rewar
     );
     assert.equal(Number(prepare.battleType), 290, 'King Tower battle type');
     assert.equal(Number(prepare.mapTempId), 8200);
-    const enemy = (prepare.heros || []).find((hero) => Number(hero.side) === 2);
-    assert.ok(enemy, 'defender hero is in the battle payload');
-    assert.equal(String(enemy.nickName), "Shadow-King's Soul");
-    assert.equal(Number(enemy.type), 1, 'defender renders as a player hero');
-    assert.equal(Number(enemy.grade), expected.grade);
-    assert.equal(Number(enemy.hp), expected.live);
-    assert.equal(Number(enemy.maxHp), expected.live);
+    // The whole trio fights at once: 3 side-2 heroes, one of each class.
+    const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
+    assert.equal(enemies.length, 3, 'three defenders fight at once');
+    const byJob = new Map(enemies.map((hero) => [Number(hero.job), hero]));
+    assert.deepEqual([...byJob.keys()].sort(), [1, 2, 3], 'one of each class');
+    for (const expected of expectedTrio) {
+      const enemy = byJob.get(expected.job);
+      assert.ok(enemy, `a job-${expected.job} defender is in the battle payload`);
+      assert.equal(String(enemy.nickName), "Shadow-King's Soul");
+      assert.equal(Number(enemy.type), 1, 'defender renders as a player hero');
+      assert.equal(Number(enemy.grade), expected.grade);
+      assert.equal(Number(enemy.hp), expected.live);
+      assert.equal(Number(enemy.maxHp), expected.live);
+    }
     client.send(10020, gameProto.battle.AttackModeMsg, {
       battleId: prepare.battleId,
       armyId: userId,
@@ -319,9 +360,15 @@ test('King Tower Easy: one visible floor, bot defender battle, Shadow Soul rewar
         && String(gameProto.battle.BattleReportMsg.decode(packet.body).battleId) === String(prepare.battleId)).body,
     );
     assert.equal(Number(report.battleResult), 1, `floor ${nodeId} is winnable`);
-    const souls = (report.baseItem || []).find((item) => Number(item.templateId) === 2131001);
-    assert.ok(souls, 'Shadow Souls are in the victory loot');
-    assert.equal(Number(souls.count), 3, 'Easy pays 3 Shadow Souls per floor');
+    if (expectReward) {
+      // The reward goes straight to the bag: no loot in the report and no
+      // claim signId (no chest on the ground to click).
+      assert.equal((report.baseItem || []).length, 0, 'loot is granted to the bag, not the report');
+      assert.ok(!String(report.signId || '').length, 'no claim signId: nothing to claim');
+    } else {
+      assert.equal((report.baseItem || []).length, 0, 'no-gains run rolls no loot');
+      assert.ok(!String(report.signId || '').length, 'no-gains run has no claim signId');
+    }
     // The 4900 info packet follows the report in the same finish flow, so
     // it is captured in this window too (never after a later mark).
     await client.waitFor(`floor ${nodeId} tower info (4900)`, (packets) => packets.slice(before)
@@ -329,13 +376,27 @@ test('King Tower Easy: one visible floor, bot defender battle, Shadow Soul rewar
     const info = gameProto.campaign.KingTowerInfoMsg.decode(
       client.findSince(before, 4900).body,
     );
+    if (expectReward) assert.equal(Number(info.rewardCount), 3);
+    else assert.equal(Number(info.rewardCount), 0, 'no-gains run shows no reward');
     return { report, info, before };
   };
 
-  // Floor 1: the weakest Easy bot (OrderId 12, Mage, 117,516 HP).
-  const floorOne = await fightFloor(820002, { grade: 72, live: 117516 });
-  const floorOneReport = floorOne.report;
-  assert.ok(String(floorOneReport.signId || '').length > 0, 'loot has a claim signId');
+  const soulsInBag = () => {
+    const db = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+      const row = db.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(userId);
+      const gameState = JSON.parse(row.game_state || '{}');
+      const souls = (Array.isArray(gameState.inventory) ? gameState.inventory : [])
+        .filter((entry) => Number(entry.templateId) === 2131001)
+        .reduce((total, entry) => total + Math.max(0, Number(entry.count) || 0), 0);
+      return { souls, kingTower: gameState.kingTower || {} };
+    } finally {
+      db.close();
+    }
+  };
+
+  // Floor 1: the whole Easy trio at once.
+  const floorOne = await fightFloor(820002, EASY_TRIO);
   assert.equal(Number(floorOne.info.currentIndex), 1);
   assert.equal(Number(floorOne.info.maxIndex), 1);
   assert.equal(Number(floorOne.info.rewardCount), 3);
@@ -343,37 +404,152 @@ test('King Tower Easy: one visible floor, bot defender battle, Shadow Soul rewar
   assert.ok(afterFloorOneNodes.includes(820003), 'floor 2 unlocks after floor 1');
   assert.ok(!afterFloorOneNodes.includes(820002), 'floor 1 disappears after its clear');
   // No auto-path target after a tower floor: the next floor shares the same
-  // position, so auto-path would chain the next battle instantly.
-  assert.ok(!client.received.slice(floorOne.before).some((packet) => packet.code === 129),
+  // position, so a nonzero target would chain the next battle instantly.
+  // A 129 with nodeId 0 is the auto-path CLEAR, which is what stops the
+  // client walking back into the NPC.
+  assert.ok(!hasAutoPathTarget(client.received.slice(floorOne.before)),
     'no auto-path target is sent after a King Tower floor clear');
+  assert.ok(hasAutoPathClear(client.received.slice(floorOne.before)),
+    'the stale auto-path target is cleared after a King Tower floor clear');
 
-  // Claim the floor-1 loot: the daily reward is spent on claim, and the
-  // Shadow Souls land in the bag.
-  client.send(5129, gameProto.campaign.CampaignReqMsg, {
-    paraString1: String(floorOneReport.signId),
-    paraInt1: 0,
-  });
+  // The floor-1 reward is already in the bag (one chest per floor, straight
+  // to the bag) and the floor is marked rewarded at grant time — no claim
+  // step, no chest on the ground.
   await sleep(1000);
-  const claimDb = new DatabaseSync(databasePath, { readOnly: true });
-  try {
-    const row = claimDb.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(userId);
-    const gameState = JSON.parse(row.game_state || '{}');
-    assert.equal(Number(gameState.kingTower && gameState.kingTower.rewarded
-      && gameState.kingTower.rewarded['8200:1']), 3, 'floor 1 reward is recorded on claim');
-    const soulsInBag = (Array.isArray(gameState.inventory) ? gameState.inventory : [])
-      .filter((entry) => Number(entry.templateId) === 2131001)
-      .reduce((total, entry) => total + Math.max(0, Number(entry.count) || 0), 0);
-    assert.equal(soulsInBag, 3, '3 Shadow Souls are in the bag after the claim');
-  } finally {
-    claimDb.close();
-  }
+  const afterFloorOne = soulsInBag();
+  assert.equal(afterFloorOne.souls, 3, '3 Shadow Souls are in the bag right after the victory');
+  assert.equal(Number(afterFloorOne.kingTower.rewarded
+    && afterFloorOne.kingTower.rewarded['8200:1']), 3, 'floor 1 reward is recorded at grant time');
 
-  // Floor 2: the weakest Easy bot again (floors 1-2 share the trio's
-  // weakest defender; the difficulty steps up on floors 3 and 5). Same
-  // DropId, another 3 Shadow Souls — the daily limit is per floor.
-  const floorTwo = await fightFloor(820003, { grade: 72, live: 117516 });
-  assert.ok((floorTwo.report.baseItem || []).some((item) => Number(item.templateId) === 2131001
-    && Number(item.count) === 3), 'floor 2 pays 3 Shadow Souls too');
+  // After the battle the character respawns at the room entrance (the
+  // shared scene's entry node, 1169,1051) instead of staying on top of
+  // the NPC: send a position sync and the server snaps the avatar there
+  // with a 4185 PosMoveMsg — and no auto-path target follows it.
+  const respawnMark = client.received.length;
+  client.send(5124, gameProto.worldmap.PosMoveMsg, {
+    mapId: 8200,
+    armyId: userId,
+    routes: [{ x: 1589, y: 669 }],
+    userId: [userId],
+    serverName: 'Local Realm',
+  });
+  await client.waitFor('room-entrance respawn (4185)', (packets) => packets.slice(respawnMark)
+    .some((packet) => packet.code === 4185));
+  const respawn = gameProto.worldmap.PosMoveMsg.decode(
+    client.findSince(respawnMark, 4185).body,
+  );
+  assert.equal(Number(respawn.mapId), 8200);
+  assert.deepEqual((respawn.routes || []).map((point) => ({
+    x: Number(point.x), y: Number(point.y),
+  })), [{ x: 1169, y: 1051 }], 'character respawns at the room entrance');
+  assert.ok(!hasAutoPathTarget(client.received.slice(respawnMark)),
+    'no auto-path target follows the room-entrance respawn');
+
+  // Floor 2: the same trio again (every floor fights the whole trio).
+  // Same DropId, another 3 Shadow Souls — the daily limit is per floor.
+  const floorTwo = await fightFloor(820003, EASY_TRIO);
   assert.equal(Number(floorTwo.info.currentIndex), 2);
   assert.equal(Number(floorTwo.info.rewardCount), 3);
+  await sleep(1000);
+  const afterFloorTwo = soulsInBag();
+  assert.equal(afterFloorTwo.souls, 6, '6 Shadow Souls are in the bag after two floors');
+  assert.equal(Number(afterFloorTwo.kingTower.rewarded
+    && afterFloorTwo.kingTower.rewarded['8200:2']), 3, 'floor 2 reward is recorded at grant time');
+});
+
+test('King Tower Easy: a "sem ganhos" run clears floors but pays no reward', { timeout: 240000 }, async (t) => {
+  const { baseUrl, port, databasePath } = await startServer(t, 'king-tower-no-gains');
+  // This account already used today's rewarded Easy entry (1 entry recorded
+  // today), so the fresh entry below starts a "sem ganhos" run.
+  const today = new Date().toISOString().slice(0, 10);
+  const userId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-nogains-${Date.now()}`, {
+    kingTower: {
+      day: today,
+      entries: { 8200: 1 },
+      rewarded: {},
+      maxFloor: {},
+      noGains: {},
+    },
+  });
+  const client = new Client('king-tower-no-gains', port);
+  await client.connect(userId);
+  t.after(() => client.disconnect());
+
+  let mark = client.received.length;
+  client.send(5038, gameProto.campaign.CampaignReqMsg, { paraInt1: 8200 });
+  await client.waitFor('map preload (5038)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 5038));
+  client.send(5039, gameProto.campaign.CampaignReqMsg, { paraInt2: 8200 });
+  await client.waitFor('tower entry node list (127)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 127));
+  await client.waitFor('tower info (4900)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 4900));
+  const entryInfo = gameProto.campaign.KingTowerInfoMsg.decode(
+    client.findSince(mark, 4900).body,
+  );
+  assert.equal(Number(entryInfo.campaignId), 8200);
+  assert.equal(Number(entryInfo.enterCount), 0, 'no reward attempts remain today');
+
+  // Floor 1 in the no-gains run: the trio still fights, the floor still
+  // clears and floor 2 still unlocks — but no loot is rolled and no
+  // Shadow Souls reach the bag.
+  const before = client.received.length;
+  client.send(5124, gameProto.worldmap.PosMoveMsg, {
+    mapId: 8200,
+    armyId: userId,
+    routes: [{ x: 1589, y: 669 }],
+    userId: [userId],
+    serverName: 'Local Realm',
+  });
+  await sleep(5000);
+  if (!client.received.slice(before).some((packet) => packet.code === 157)) {
+    client.send(5125, gameProto.campaign.CampaignReqMsg, { paraInt1: 820002 });
+  }
+  await client.waitFor('floor 820002 battle start (157)', (packets) => packets.slice(before)
+    .some((packet) => packet.code === 157));
+  const prepare = gameProto.battle.BattlePrepareMsg.decode(
+    client.findSince(before, 157).body,
+  );
+  const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
+  assert.equal(enemies.length, 3, 'the trio still fights in a no-gains run');
+  client.send(10020, gameProto.battle.AttackModeMsg, {
+    battleId: prepare.battleId,
+    armyId: userId,
+    serverName: 'Local Realm',
+    mode: 1,
+  });
+  client.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
+  await client.waitFor('floor 820002 battle report (4103)', (packets) => packets.slice(before)
+    .some((packet) => packet.code === 4103
+      && String(gameProto.battle.BattleReportMsg.decode(packet.body).battleId) === String(prepare.battleId)));
+  const report = gameProto.battle.BattleReportMsg.decode(
+    client.received.slice(before).find((packet) => packet.code === 4103
+      && String(gameProto.battle.BattleReportMsg.decode(packet.body).battleId) === String(prepare.battleId)).body,
+  );
+  assert.equal(Number(report.battleResult), 1, 'floor 1 is winnable in a no-gains run');
+  assert.equal((report.baseItem || []).length, 0, 'no-gains run rolls no loot');
+  assert.ok(!String(report.signId || '').length, 'no-gains run has no claim signId');
+  await client.waitFor('floor 820002 tower info (4900)', (packets) => packets.slice(before)
+    .some((packet) => packet.code === 4900));
+  const info = gameProto.campaign.KingTowerInfoMsg.decode(
+    client.findSince(before, 4900).body,
+  );
+  assert.equal(Number(info.currentIndex), 1, 'floor 1 still clears in a no-gains run');
+  assert.equal(Number(info.rewardCount), 0, 'no-gains run shows no reward');
+  const afterNodes = nodeIds(client.received.slice(before));
+  assert.ok(afterNodes.includes(820003), 'floor 2 unlocks after floor 1 in a no-gains run');
+  await sleep(1000);
+  const db = new DatabaseSync(databasePath, { readOnly: true });
+  try {
+    const row = db.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    const souls = (Array.isArray(gameState.inventory) ? gameState.inventory : [])
+      .filter((entry) => Number(entry.templateId) === 2131001)
+      .reduce((total, entry) => total + Math.max(0, Number(entry.count) || 0), 0);
+    assert.equal(souls, 0, 'no Shadow Souls reach the bag in a no-gains run');
+    assert.equal(Number(gameState.kingTower && gameState.kingTower.rewarded
+      && gameState.kingTower.rewarded['8200:1']) || 0, 0, 'floor 1 is not marked rewarded');
+  } finally {
+    db.close();
+  }
 });

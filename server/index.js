@@ -892,9 +892,10 @@ const {
   isKingTowerBossNode,
   kingTowerFloor,
   kingTowerBotTrioForDifficulty,
-  kingTowerDefenderForFloor,
   kingTowerTrioFromCandidates,
+  kingTowerRoomEntryPosition,
   kingTowerRecordEntry,
+  kingTowerIsNoGainsRun,
   kingTowerRecordFloorClear,
   kingTowerIsFloorRewarded,
   kingTowerRecordFloorReward,
@@ -18943,7 +18944,8 @@ function respawnReleaseCampaignPlayerAtEntry(session, account, pending, clientId
 
   // U_C_ARMYPOS_BROAD (4185) is the map's native position update. Send a
   // single-point route to snap the character back to the entry, then let the
-  // ordinary campaign auto-path handler walk them to the next boss.
+  // ordinary campaign auto-path handler walk them to the next boss (except
+  // in the King Tower, where the player walks back to the NPC when ready).
   sendGamePacket(session, 4185, gameProto.worldmap.PosMoveMsg, {
     mapId: spawn.mapId,
     armyId: userId,
@@ -18959,7 +18961,12 @@ function respawnReleaseCampaignPlayerAtEntry(session, account, pending, clientId
   const nextNodeId = nextReleaseCampaignTarget(
     account.gameState || {}, context.campaignId, context.nodes,
   );
-  const autoPathSent = sendReleaseCampaignAutoPathTarget(session, account, context, clientId);
+  // King Tower: no auto-path after the respawn. The character is back at
+  // the room entrance and walks to the NPC when the player is ready; an
+  // auto-path target would chain the next floor's fight by itself.
+  const autoPathSent = isKingTowerCampaign(context.campaignId)
+    ? false
+    : sendReleaseCampaignAutoPathTarget(session, account, context, clientId);
   addEvent('release-campaign-boss-respawned-at-entry', {
     userId,
     campaignId: Number(context.campaignId),
@@ -24848,22 +24855,38 @@ function finishTutorialBattle(session, account, battle, clientId) {
           clearedNodeIds: run.clearedNodeIds, totalGp,
         });
       } else {
-        const isSequentialBossFloor = isReleaseCampaignFloorSequence(
+        // King Tower floors are not a contiguous 1..N floor sequence
+        // (every floor's Param1 is 1), so isReleaseCampaignFloorSequence
+        // is false for the tower — but a cleared tower floor still
+        // respawns the character at the room entrance, so the next fight
+        // never starts by itself on top of the NPC.
+        const isKingTowerFloor = isKingTowerCampaign(releaseContext.campaignId)
+          && isKingTowerBossNode(node);
+        const isSequentialBossFloor = (isReleaseCampaignFloorSequence(
           releaseContext.nodes, releaseContext.mapId,
-        ) && isReleaseCampaignCombatNode(node);
+        ) || isKingTowerFloor) && isReleaseCampaignCombatNode(node);
         const nextNodeId = nextReleaseCampaignTarget(
           account.gameState || {}, releaseContext.campaignId, releaseContext.nodes,
         );
         if (isSequentialBossFloor && nextNodeId) {
-          const entry = campaignEntryPosition(
-            releaseContext.mapId, campaignMapRows, releaseContext.nodes,
-          );
-          const entryPosition = {
+          // King Tower: respawn at the room entrance (the shared scene's
+          // entry node, 1169,1051), not at the NPC. Without a room
+          // entrance in the data there is nowhere safe to respawn to:
+          // leave the character where it is rather than snapping it back
+          // onto the NPC.
+          const roomEntry = isKingTowerFloor
+            ? kingTowerRoomEntryPosition(campaignMapRows, campaignDataRows, releaseContext.campaignId)
+            : null;
+          const entry = roomEntry
+            || (isKingTowerFloor ? null : campaignEntryPosition(
+              releaseContext.mapId, campaignMapRows, releaseContext.nodes,
+            ));
+          const entryPosition = entry ? {
             mapId: Number(entry.mapId),
             x: Number(entry.x),
             y: Number(entry.y),
-          };
-          if (Number.isSafeInteger(entryPosition.x) && Number.isSafeInteger(entryPosition.y)) {
+          } : null;
+          if (entryPosition && Number.isSafeInteger(entryPosition.x) && Number.isSafeInteger(entryPosition.y)) {
             // Keep the server's checkpoint at the entrance immediately. The
             // client clears the battle result and resumes this map with a
             // position sync; that sync is the safe point to snap the avatar
@@ -25049,13 +25072,17 @@ function finishTutorialBattle(session, account, battle, clientId) {
       );
     } else if (isKingTowerCampaign(campaignId)) {
       // One reward per floor per difficulty per UTC day, from the shipped
-      // difficulty DropId (2131002/3/4/5: gold, stones, Shadow Souls).
-      // The floor is only marked rewarded when the loot is actually
-      // claimed (see handleCampaignBattleDropTake), so a disconnect before
-      // claiming never loses the reward: clearing the floor again re-rolls it.
+      // difficulty DropId (2131002/3/4/5: gold, stones, Shadow Souls). A
+      // "sem ganhos" (no-gains) run — started after this difficulty's daily
+      // reward attempt was used — rolls nothing at all: the floor still
+      // clears and unlocks the next difficulty, but no reward is delivered.
+      // The floor is marked rewarded when the loot is actually granted to
+      // the bag (see the auto-grant below), so a disconnect before that
+      // never loses the reward and clearing the floor again re-rolls it.
       const floor = kingTowerFloor(battleNode);
       if (floor > 0 && kingTowerClearedFloor === floor
-        && !kingTowerIsFloorRewarded(account.gameState || {}, campaignId, floor)) {
+        && !kingTowerIsFloorRewarded(account.gameState || {}, campaignId, floor)
+        && !kingTowerIsNoGainsRun(account.gameState || {}, campaignId)) {
         rolledBattleDrops = selectDropItemsById(
           kingTowerRewardDropId(kingTowerDifficulty(campaignId)), campaignDropItems,
         ) || [];
@@ -25158,6 +25185,65 @@ function finishTutorialBattle(session, account, battle, clientId) {
         userId: Number(account.userId) || 0,
         mapId: Number(battleNode && battleNode.CampaignId) || 0,
         nodeId: Number(battle.nodeId) || 0,
+        reason: granted.reason || 'unknown',
+      });
+    }
+  }
+  let kingTowerRewardAutoGranted = false;
+  const isKingTowerRewardBattle = victory && isReleaseCampaignBattle && releaseContext
+    && isKingTowerCampaign(releaseContext.campaignId) && kingTowerClearedFloor > 0
+    && battleDrops.length > 0;
+  if (isKingTowerRewardBattle) {
+    // The tower reward is one chest per floor, delivered straight to the
+    // bag — no chest on the ground to click. If the bag is full, retain the
+    // normal chest claim so the reward is still recoverable. The floor is
+    // marked rewarded here, at grant time: once the loot is in the bag,
+    // clearing the floor again today must not roll it a second time (that
+    // is how a "sem ganhos" re-clear used to pay out again).
+    const rewardAccount = { ...account, gameState: { ...(account.gameState || {}) } };
+    const granted = grantCampaignDrops(
+      rewardAccount,
+      battleDrops,
+      itemTemplates,
+      playerBagCapacity(rewardAccount, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE),
+    );
+    if (granted.ok) {
+      account.gameState = rewardAccount.gameState;
+      session.account = account;
+      const souls = battleDrops
+        .filter((drop) => Number(drop.itemId) === KING_TOWER_SHADOW_SOUL_TEMPLATE_ID)
+        .reduce((total, drop) => total + Math.max(0, Number(drop.count) || 0), 0);
+      const recorded = kingTowerRecordFloorReward(account.gameState || {},
+        releaseContext.campaignId, kingTowerClearedFloor, souls);
+      account.gameState = recorded.gameState;
+      saveAccount(account);
+      sendBagUpdate(session, account, 0);
+      const received = formatGainRewardsText(granted.rewards).replace(/\+/g, '');
+      const towerMessage = `Recompensa da Torre dos Reis (piso ${kingTowerClearedFloor}) coletada: ${received}.`;
+      sendCampaignRewardToast(session,
+        towerMessage,
+        clientId,
+        Number(releaseContext.campaignId) || 0,
+      );
+      sendSystemGainMessage(session, account, towerMessage, clientId);
+      kingTowerRewardAutoGranted = true;
+      battleDrops = [];
+      addEvent('king-tower-floor-reward-granted', {
+        userId: Number(account.userId) || 0,
+        campaignId: Number(releaseContext.campaignId) || 0,
+        mapId: Number(battleNode && battleNode.CampaignId) || 0,
+        nodeId: Number(battle.nodeId) || 0,
+        floor: kingTowerClearedFloor,
+        rewards: granted.rewards,
+        souls,
+      });
+    } else {
+      addEvent('king-tower-floor-reward-grant-failed', {
+        userId: Number(account.userId) || 0,
+        campaignId: Number(releaseContext.campaignId) || 0,
+        mapId: Number(battleNode && battleNode.CampaignId) || 0,
+        nodeId: Number(battle.nodeId) || 0,
+        floor: kingTowerClearedFloor,
         reason: granted.reason || 'unknown',
       });
     }
@@ -25466,9 +25552,11 @@ function handleCampaignBattleDropTake(session, packet) {
   const selectedKeys = new Set(selectedDrops.map((drop) => `${drop.itemId}:${drop.isBind ? 1 : 0}`));
   pending.drops = pending.drops.filter((drop) => !selectedKeys.has(`${drop.itemId}:${drop.isBind ? 1 : 0}`));
   if (!pending.drops.length) pendingBySignId.delete(signId);
-  // King Tower: the floor's daily reward is only spent once the Shadow
-  // Souls are actually collected, so a disconnect before claiming never
-  // loses the reward.
+  // King Tower: the floor's daily reward is normally spent at grant time
+  // (the auto-grant marks it when the loot lands in the bag). This claim
+  // path is the fallback for when the auto-grant failed (bag full): the
+  // floor is only marked rewarded once the Shadow Souls are actually
+  // collected, so a disconnect before claiming never loses the reward.
   if (Number(pending.kingTowerFloor) > 0 && Number(pending.kingTowerCampaignId) > 0
     && selectedDrops.some((drop) => Number(drop.itemId) === KING_TOWER_SHADOW_SOUL_TEMPLATE_ID)) {
     const souls = selectedDrops
@@ -29423,14 +29511,15 @@ function advanceSpireDungeonWave(session, account, battle, context, clientId) {
   return true;
 }
 
-// King Tower defender for one floor. Bots come from t_s_kingtowerboss (the
+// King Tower defenders for one floor. Bots come from t_s_kingtowerboss (the
 // 3 rows of the floor's difficulty trio); once at least one other player
 // qualifies (grade >= 70, the bots' minimum grade), the strongest players
-// take the trio slots instead, weakest defender on floors 1-2, strongest on
-// floor 5. A real-player defender fights with their real hero snapshot.
-function resolveKingTowerDefender(account, campaignId, node) {
+// take the trio slots instead. The WHOLE trio fights at once — one of each
+// class (Archer, Mage, Warrior) — on every floor of the difficulty; there
+// is no per-floor defender. A real-player defender fights with their real
+// hero snapshot.
+function resolveKingTowerDefenders(account, campaignId) {
   const difficulty = kingTowerDifficulty(campaignId);
-  const floor = kingTowerFloor(node);
   const botTrio = kingTowerBotTrioForDifficulty(kingTowerBossRows, difficulty);
   const snapshots = wildsAccountsSnapshot(account);
   const realDefenders = [];
@@ -29457,30 +29546,33 @@ function resolveKingTowerDefender(account, campaignId, node) {
   }
   realDefenders.sort((left, right) => right.strength - left.strength);
   const trio = kingTowerTrioFromCandidates(realDefenders.slice(0, 3), botTrio);
-  const defender = kingTowerDefenderForFloor(trio, floor);
-  if (!defender) return null;
-  if (defender.kind === 'player') return defender;
-  // Bot defender: the base class template of its job (Warrior/Archer/Mage)
-  // is the battle shell; the row's totals are applied on top of it below.
-  const baseTemplate = playerTemplates.find((row) => Number(row.Job) === Number(defender.job)
-    && String(row.TemplateName_en || '').length > 0)
-    || playerTemplates.find((row) => Number(row.Job) === Number(defender.job));
-  if (!baseTemplate) return null;
-  return {
-    ...defender,
-    templateId: Number(baseTemplate.TemplateId) || 0,
-    defaultSkillId: Number(baseTemplate.DefaultSkill) || 0,
-  };
+  const defenders = [];
+  for (const defender of trio) {
+    if (defender.kind === 'player') {
+      defenders.push(defender);
+      continue;
+    }
+    // Bot defender: the base class template of its job (Warrior/Archer/Mage)
+    // is the battle shell; the row's totals are applied on top of it below.
+    const baseTemplate = playerTemplates.find((row) => Number(row.Job) === Number(defender.job)
+      && String(row.TemplateName_en || '').length > 0)
+      || playerTemplates.find((row) => Number(row.Job) === Number(defender.job));
+    if (!baseTemplate) continue;
+    defenders.push({
+      ...defender,
+      templateId: Number(baseTemplate.TemplateId) || 0,
+      defaultSkillId: Number(baseTemplate.DefaultSkill) || 0,
+    });
+  }
+  return defenders;
 }
 
-// Apply the resolved defender to the battle payload's side-2 hero. The
+// Apply one resolved defender to one side-2 hero of the battle payload. The
 // payload is built from a synthetic node (the shipped boss nodes carry no
 // Heros/Soldiers), so the template shell has grade-1 stats until this runs.
 // heroId/livingId/pos are left untouched: they belong to the payload.
-function applyKingTowerDefenderToPayload(payload, defender) {
-  if (!payload || !defender) return false;
-  const enemy = (payload.heros || []).find((entry) => Number(entry.side) === 2);
-  if (!enemy) return false;
+function applyKingTowerDefenderToHero(enemy, defender) {
+  if (!enemy || !defender) return false;
   enemy.nickName = defender.name;
   enemy.userId = defender.userId;
   enemy.grade = defender.grade;
@@ -29513,6 +29605,20 @@ function applyKingTowerDefenderToPayload(payload, defender) {
   return true;
 }
 
+// Apply the resolved trio to the battle payload's side-2 heroes, in order:
+// the Heros groups of the synthetic node and the defenders are built from
+// the same trio in the same order, so defender i owns enemy hero i.
+function applyKingTowerDefendersToPayload(payload, defenders) {
+  if (!payload || !Array.isArray(defenders) || !defenders.length) return false;
+  const enemies = (payload.heros || []).filter((entry) => Number(entry.side) === 2);
+  if (enemies.length !== defenders.length) return false;
+  let applied = 0;
+  for (let index = 0; index < defenders.length; index += 1) {
+    if (applyKingTowerDefenderToHero(enemies[index], defenders[index])) applied += 1;
+  }
+  return applied === defenders.length && applied > 0;
+}
+
 function startReleaseCampaignBattle(session, account, context, node, clientId) {
   if (!session || !account || !context || !session.localReleaseCampaign || !node
     || Number(session.localReleaseCampaign.campaignId) !== Number(context.campaignId)
@@ -29529,33 +29635,36 @@ function startReleaseCampaignBattle(session, account, context, node, clientId) {
   const captureOptions = officialCaptureReleaseBattleOptions(context, node);
   const guardWarBattle = captureOptions.guardWar === true;
   // King Tower boss nodes ship with no Heros/Soldiers, so the battle is
-  // built from a synthetic node carrying the resolved defender. The tower
-  // is a hero duel: no troops (same as Hall of Heroes).
-  const kingTowerDefender = isKingTowerCampaign(context.campaignId)
+  // built from a synthetic node carrying the resolved defender trio (all
+  // three defenders, one of each class, fight at once). The tower is a
+  // hero duel: no troops (same as Hall of Heroes).
+  const kingTowerDefenders = isKingTowerCampaign(context.campaignId)
     && isKingTowerBossNode(node)
-    ? resolveKingTowerDefender(account, context.campaignId, node) : null;
-  const kingTowerBattleNode = kingTowerDefender
+    ? resolveKingTowerDefenders(account, context.campaignId) : [];
+  const kingTowerBattleNode = kingTowerDefenders.length
     ? {
       ...node,
       BattleType: KING_TOWER_BATTLE_TYPE,
-      Heros: `${Number(kingTowerDefender.templateId) || 0},${Number(kingTowerDefender.grade) || 1}`,
+      Heros: kingTowerDefenders.map((defender) =>
+        `${Number(defender.templateId) || 0},${Number(defender.grade) || 1}`).join('|'),
     }
     : node;
   const payload = tutorialBattlePayload(account, kingTowerBattleNode, battleId,
     spireBattle ? 'spire-dungeon' : guardWarBattle ? 'guard-war' : 'release-campaign', {
     includeTroops: captureOptions.includeTroops === undefined
-      ? !isHallOfHeroesCampaign(context.campaignId) && !spireBattle && !kingTowerDefender
+      ? !isHallOfHeroesCampaign(context.campaignId) && !spireBattle && !kingTowerDefenders.length
       : captureOptions.includeTroops,
     battleCapity: Math.max(1, Number(captureOptions.battleCapity)
       || Number(context.campaign && context.campaign.Capacity) || 1),
     ...captureOptions,
     ...(spireBattle ? { battleType: 25, mapTempId: context.mapId, currentWave: 1, needAnimation: true } : {}),
-    ...(kingTowerDefender
+    ...(kingTowerDefenders.length
       ? { battleType: KING_TOWER_BATTLE_TYPE, mapTempId: context.mapId } : {}),
   });
   if (!payload || (guardWarBattle && !(payload.guards || []).some((guard) =>
     Number(guard.side) === 1))) return false;
-  if (kingTowerDefender && !applyKingTowerDefenderToPayload(payload, kingTowerDefender)) return false;
+  if (kingTowerDefenders.length
+    && !applyKingTowerDefendersToPayload(payload, kingTowerDefenders)) return false;
   if (guardWarBattle && !configureGuardWarBattlePayload(payload)) return false;
   let spireNextLivingId = 0;
   if (spireBattle) {

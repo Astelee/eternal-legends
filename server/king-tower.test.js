@@ -16,11 +16,13 @@ const {
   kingTowerFloor,
   kingTowerBossNodes,
   kingTowerBotTrioForDifficulty,
-  kingTowerDefenderForFloor,
   kingTowerTrioFromCandidates,
   kingTowerBotDefender,
+  kingTowerRoomEntryPosition,
   kingTowerState,
   kingTowerRecordEntry,
+  kingTowerRemainingRewardAttempts,
+  kingTowerIsNoGainsRun,
   kingTowerRecordFloorClear,
   kingTowerIsFloorRewarded,
   kingTowerRecordFloorReward,
@@ -38,6 +40,8 @@ function loadLooseConfig(prefix) {
 const bossRows = loadLooseConfig('t_s_kingtowerboss-');
 const campaignNodes = loadLooseConfig('t_s_campaigndata-')
   .filter((row) => Number(row.CampaignId) === 8200);
+const allCampaignNodes = loadLooseConfig('t_s_campaigndata-');
+const mapRows = loadLooseConfig('t_s_map-');
 
 test('King Tower campaigns, difficulties and reward DropIds', () => {
   assert.deepEqual([...KING_TOWER_CAMPAIGN_IDS], [8200, 8202, 8203, 8204]);
@@ -77,7 +81,7 @@ test('King Tower boss nodes: 6 nodes, 5 floors at one position', () => {
   assert.equal(kingTowerFloor(entry), 0);
 });
 
-test('Defender trios: 4 difficulties x 3 bots, weakest first', () => {
+test('Defender trios: 4 difficulties x 3 bots, weakest first, one of each class', () => {
   assert.equal(bossRows.length, 12);
   const easy = kingTowerBotTrioForDifficulty(bossRows, 1);
   const normal = kingTowerBotTrioForDifficulty(bossRows, 2);
@@ -102,22 +106,35 @@ test('Defender trios: 4 difficulties x 3 bots, weakest first', () => {
       assert.ok([1, 2, 3].includes(defender.job));
       assert.ok(defender.live > 0);
     }
+    // The whole trio fights at once on every floor: one of each class.
+    assert.deepEqual(trio.map((defender) => defender.job).sort(), [1, 2, 3]);
   }
-  // Easy floor 1 is the weakest bot: a grade-72 Mage with 117,516 HP.
+  // Easy trio, weakest first: Mage (OrderId 12), Archer (OrderId 11),
+  // Warrior (OrderId 10).
+  assert.deepEqual(easy.map((defender) => defender.job), [3, 2, 1]);
   assert.equal(easy[0].job, 3);
   assert.equal(easy[0].grade, 72);
   assert.equal(easy[0].live, 117516);
   assert.equal(easy[0].magAttack, 30229);
+  assert.equal(easy[1].job, 2);
+  assert.equal(easy[1].grade, 72);
+  assert.equal(easy[1].live, 95642);
+  assert.equal(easy[2].job, 1);
+  assert.equal(easy[2].grade, 77);
+  assert.equal(easy[2].live, 94730);
 });
 
-test('Floors map to defenders: 1-2 weakest, 3-4 middle, 5 strongest', () => {
-  const trio = kingTowerBotTrioForDifficulty(bossRows, 1);
-  assert.equal(kingTowerDefenderForFloor(trio, 1), trio[0]);
-  assert.equal(kingTowerDefenderForFloor(trio, 2), trio[0]);
-  assert.equal(kingTowerDefenderForFloor(trio, 3), trio[1]);
-  assert.equal(kingTowerDefenderForFloor(trio, 4), trio[1]);
-  assert.equal(kingTowerDefenderForFloor(trio, 5), trio[2]);
-  assert.equal(kingTowerDefenderForFloor([], 1), null);
+test('Room entrance is the shared scene entry node, not the NPC position', () => {
+  // All four tower maps share MapFileId 8201; the scene's own entry node
+  // (campaign 8201, MasterType 40) is at 1169,1051. The tower campaigns'
+  // own entry nodes sit on top of the boss NPC at 1589,669 and must not
+  // be used as the respawn point.
+  for (const campaignId of [8200, 8202, 8203, 8204]) {
+    assert.deepEqual(kingTowerRoomEntryPosition(mapRows, allCampaignNodes, campaignId),
+      { mapId: campaignId, x: 1169, y: 1051 });
+  }
+  assert.equal(kingTowerRoomEntryPosition([], [], 8200), null);
+  assert.equal(kingTowerRoomEntryPosition(mapRows, [], 8200), null);
 });
 
 test('Real players take trio slots; bots fill the rest', () => {
@@ -128,8 +145,8 @@ test('Real players take trio slots; bots fill the rest', () => {
   const trio = kingTowerTrioFromCandidates([strongPlayer], bots);
   assert.equal(trio.length, 3);
   assert.equal(trio[2], strongPlayer);
-  assert.equal(kingTowerDefenderForFloor(trio, 5), strongPlayer);
-  assert.equal(kingTowerDefenderForFloor(trio, 1), bots[0]);
+  assert.equal(trio[0], bots[0]);
+  assert.equal(trio[1], bots[1]);
   const threePlayers = [
     { kind: 'player', name: 'A', strength: 1000 },
     { kind: 'player', name: 'B', strength: 2000 },
@@ -156,11 +173,29 @@ test('Bot defender normalizes the Avata appearance string', () => {
 test('Daily state: entries, floor clears and one reward per floor per day', () => {
   const empty = {};
   const state = kingTowerState(empty);
-  assert.deepEqual(state, { day: state.day, entries: {}, rewarded: {}, maxFloor: {} });
+  assert.deepEqual(state, { day: state.day, entries: {}, rewarded: {}, maxFloor: {}, noGains: {} });
+  // Before any entry the client sees 1 remaining reward attempt.
+  assert.equal(kingTowerRemainingRewardAttempts(empty, 8200), 1);
+  assert.equal(kingTowerInfoForClient(empty, 8200).enterCount, 1);
+  assert.equal(kingTowerIsNoGainsRun(empty, 8200), false);
+
   const entered = kingTowerRecordEntry(empty, 8200);
   assert.equal(entered.entriesToday, 1);
-  assert.equal(kingTowerRecordEntry(entered.gameState, 8200).entriesToday, 2);
-  assert.equal(kingTowerInfoForClient(entered.gameState, 8200).enterCount, 1);
+  assert.equal(entered.noGains, false, 'first entry of the day is rewarded');
+  assert.equal(kingTowerRemainingRewardAttempts(entered.gameState, 8200), 0);
+  assert.equal(kingTowerInfoForClient(entered.gameState, 8200).enterCount, 0);
+  assert.equal(kingTowerIsNoGainsRun(entered.gameState, 8200), false);
+
+  // A second fresh entry the same day is a "sem ganhos" (no-gains) run:
+  // the attempt is used up, so no floor reward may roll in it.
+  const enteredAgain = kingTowerRecordEntry(entered.gameState, 8200);
+  assert.equal(enteredAgain.entriesToday, 2);
+  assert.equal(enteredAgain.noGains, true);
+  assert.equal(kingTowerIsNoGainsRun(enteredAgain.gameState, 8200), true);
+  assert.equal(kingTowerRemainingRewardAttempts(enteredAgain.gameState, 8200), 0);
+  // The limit is per difficulty: another difficulty still has its attempt.
+  assert.equal(kingTowerRemainingRewardAttempts(enteredAgain.gameState, 8202), 1);
+  assert.equal(kingTowerIsNoGainsRun(enteredAgain.gameState, 8202), false);
 
   let gameState = entered.gameState;
   assert.equal(kingTowerIsFloorRewarded(gameState, 8200, 1), false);
@@ -178,10 +213,11 @@ test('Daily state: entries, floor clears and one reward per floor per day', () =
   assert.equal(again.alreadyRewarded, true);
   assert.equal(again.souls, 3);
 
-  // The info message the client reads (packet 4900).
+  // The info message the client reads (packet 4900). enterCount is the
+  // REMAINING attempts: 0 here, because the day's rewarded entry was used.
   const info = kingTowerInfoForClient(gameState, 8200, { currentIndex: 1, rewardCount: 3 });
   assert.deepEqual(info, {
-    enterCount: 1,
+    enterCount: 0,
     currentIndex: 1,
     maxIndex: 1,
     campaignId: 8200,
@@ -196,5 +232,8 @@ test('Daily state: entries, floor clears and one reward per floor per day', () =
   assert.deepEqual(fresh.entries, {});
   assert.deepEqual(fresh.rewarded, {});
   assert.deepEqual(fresh.maxFloor, {});
+  assert.deepEqual(fresh.noGains, {});
   assert.equal(kingTowerIsFloorRewarded(gameState, 8200, 1, tomorrow), false);
+  assert.equal(kingTowerRemainingRewardAttempts(gameState, 8200, tomorrow), 1);
+  assert.equal(kingTowerIsNoGainsRun(gameState, 8200, tomorrow), false);
 });

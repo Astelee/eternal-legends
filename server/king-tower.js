@@ -16,20 +16,34 @@
 // - The defender roster is 4 difficulties x 3 defenders: Hero gets the 3
 //   strongest bots (OrderId 1-3), Hard 4-6, Normal 7-9, Easy 10-12 (weakest).
 //   That matches Diego's description: bots on day 1, and later the 3
-//   strongest players on the server defend the tower.
+//   strongest players on the server defend the tower. Every floor's fight
+//   is against the whole trio at once — one of each class (Archer, Mage,
+//   Warrior) — not one defender per floor.
 // - Rewards are the difficulty DropIds in t_s_dropitem: 2131002 (Easy),
 //   2131003 (Normal), 2131004 (Hard), 2131005 (Hero) — each guaranteed
 //   (AppearType 1, Random 100) and each containing Shadow Souls
 //   (templateId 2131001, "Alma Sombria"): 3 / 5 / 7 / 10 per floor clear.
+//   The floor reward is granted straight to the bag at battle end (one
+//   reward per floor per difficulty per UTC day) — no chest on the ground.
+// - One rewarded entry per difficulty per UTC day (the client's
+//   maxKingCount = 1). The 4900 enterCount is the REMAINING attempts, not
+//   the entries made: the client treats it as kingCount and shows the
+//   "used up your attempts, still wish to enter?" trial dialog at 0. A
+//   fresh entry made after the attempt is used starts a "sem ganhos"
+//   (no-gains) run: floors still clear and unlock the next difficulty,
+//   but no floor reward rolls at all.
+// - After a floor the character returns to the room entrance (the MasterType
+//   40 node of the shared scene, MapFileId 8201: 1169,1051) instead of
+//   staying on top of the NPC, so the next fight never starts by itself.
 // - The client reads U_C_KING_INFO = 4900 (KingTowerInfoMsg: enterCount,
 //   currentIndex, maxIndex, campaignId, currentStep, rewardCount) and shows
 //   the clear toast "You have cleared Tower of Kings ({0}) Level {1} — You
 //   obtained Shadow Soul x{2}" when rewardCount > 0.
 //
 // This module is pure (no index.js dependencies): predicates, defender
-// selection, and the per-account daily King Tower state kept in
-// gameState.kingTower (entries, rewarded floors and max floor per campaign,
-// rolled over on the UTC day boundary).
+// selection, the room entrance, and the per-account daily King Tower state
+// kept in gameState.kingTower (entries, rewarded floors, max floor and the
+// no-gains flag per campaign, rolled over on the UTC day boundary).
 
 const KING_TOWER_CAMPAIGN_IDS = Object.freeze([8200, 8202, 8203, 8204]);
 const KING_TOWER_DIFFICULTY_BY_CAMPAIGN = Object.freeze({
@@ -49,6 +63,8 @@ const KING_TOWER_BOSS_AI = 'CNKingTowerBossAi';
 const KING_TOWER_DEFENDER_MIN_GRADE = 70;
 const KING_TOWER_FLOORS = 5;
 const KING_TOWER_BATTLE_TYPE = 290;
+// One rewarded entry per difficulty per UTC day (the client's maxKingCount).
+const KING_TOWER_MAX_REWARD_ATTEMPTS_PER_DAY = 1;
 
 function isKingTowerCampaign(campaignId) {
   return KING_TOWER_CAMPAIGN_IDS.includes(Number(campaignId));
@@ -105,16 +121,8 @@ function kingTowerBotTrioForDifficulty(bossRows, difficulty) {
     .sort((left, right) => left.strength - right.strength);
 }
 
-// Floors 1-2 face the weakest defender of the trio, floors 3-4 the middle
-// one, floor 5 the strongest.
-function kingTowerDefenderForFloor(trio, floor) {
-  const defenders = Array.isArray(trio) ? trio : [];
-  if (!defenders.length) return null;
-  const index = Math.max(0, Math.min(defenders.length - 1,
-    Math.floor(((Number(floor) || 1) - 1) * defenders.length / KING_TOWER_FLOORS)));
-  return defenders[index];
-}
-
+// Every floor's fight is the whole trio at once (one of each class), so
+// there is no per-floor defender selection anymore.
 // Merge real-player defenders (already sorted by strength, strongest last)
 // with the bot trio: real players keep their earned slots, bots fill the
 // remaining ones, and the trio stays sorted weakest first.
@@ -175,17 +183,43 @@ function utcDayString(date = new Date()) {
   return String(date.toISOString().slice(0, 10));
 }
 
+// The room entrance: the MasterType 40 entry node of the shared tower scene
+// (all four tower maps share MapFileId 8201, so the scene's own entry node
+// is campaign 8201's, at 1169,1051 — NOT the tower campaigns' own entry
+// nodes, which sit on top of the boss NPC at 1589,669). After a floor the
+// character respawns here and walks back to the NPC when ready. Returns
+// null when the scene entry cannot be found in the data.
+function kingTowerRoomEntryPosition(mapRows, nodeRows, campaignId) {
+  const maps = Array.isArray(mapRows) ? mapRows : [];
+  const nodes = Array.isArray(nodeRows) ? nodeRows : [];
+  const map = maps.find((row) => Number(row.Id) === Number(campaignId));
+  const sceneId = Number(map && map.MapFileId) || Number(campaignId);
+  const entry = nodes.find((node) => Number(node.MasterType) === 40
+    && Number(node.CampaignId) === sceneId)
+    || nodes.find((node) => Number(node.MasterType) === 40
+      && Number(node.CampaignId) === Number(campaignId));
+  if (!entry) return null;
+  return {
+    mapId: Number(campaignId),
+    x: Number(entry.FixX) || 0,
+    y: Number(entry.FixY) || 0,
+  };
+}
+
 function kingTowerState(gameState, now = new Date()) {
   const raw = gameState && typeof gameState === 'object' ? gameState.kingTower : null;
   const day = utcDayString(now);
   if (!raw || typeof raw !== 'object' || raw.day !== day) {
-    return { day, entries: {}, rewarded: {}, maxFloor: {} };
+    return { day, entries: {}, rewarded: {}, maxFloor: {}, noGains: {} };
   }
   return {
     day,
     entries: { ...(raw.entries || {}) },
     rewarded: { ...(raw.rewarded || {}) },
     maxFloor: { ...(raw.maxFloor || {}) },
+    // noGains[campaignId] is true when the current run in that difficulty
+    // started after today's reward attempt was used ("sem ganhos").
+    noGains: { ...(raw.noGains || {}) },
   };
 }
 
@@ -196,8 +230,32 @@ function kingTowerWithState(gameState, state) {
 function kingTowerRecordEntry(gameState, campaignId, now = new Date()) {
   const state = kingTowerState(gameState, now);
   const key = String(Number(campaignId) || 0);
-  state.entries[key] = Math.max(0, Number(state.entries[key]) || 0) + 1;
-  return { gameState: kingTowerWithState(gameState, state), entriesToday: state.entries[key] };
+  const entriesBefore = Math.max(0, Number(state.entries[key]) || 0);
+  state.entries[key] = entriesBefore + 1;
+  // One rewarded entry per difficulty per UTC day. A fresh entry made after
+  // that difficulty's attempt is used starts a "sem ganhos" (no-gains) run:
+  // floors still clear and unlock the next difficulty, but no floor reward
+  // rolls. A relog resume does not call this, so a rewarded run keeps its
+  // flag (and its rewards) across a reconnect.
+  state.noGains[key] = entriesBefore >= KING_TOWER_MAX_REWARD_ATTEMPTS_PER_DAY;
+  return {
+    gameState: kingTowerWithState(gameState, state),
+    entriesToday: state.entries[key],
+    noGains: state.noGains[key],
+  };
+}
+
+function kingTowerRemainingRewardAttempts(gameState, campaignId, now = new Date()) {
+  const state = kingTowerState(gameState, now);
+  const key = String(Number(campaignId) || 0);
+  return Math.max(0, KING_TOWER_MAX_REWARD_ATTEMPTS_PER_DAY
+    - Math.max(0, Number(state.entries[key]) || 0));
+}
+
+function kingTowerIsNoGainsRun(gameState, campaignId, now = new Date()) {
+  const state = kingTowerState(gameState, now);
+  const key = String(Number(campaignId) || 0);
+  return state.noGains[key] === true;
 }
 
 function kingTowerRecordFloorClear(gameState, campaignId, floor, now = new Date()) {
@@ -232,13 +290,18 @@ function kingTowerRecordFloorReward(gameState, campaignId, floor, souls, now = n
 
 // KingTowerInfoMsg (U_C_KING_INFO = 4900) as the client expects it. The
 // currentIndex is the floor just cleared when sent after a clear, otherwise
-// the highest floor cleared in this difficulty.
+// the highest floor cleared in this difficulty. enterCount is the REMAINING
+// reward attempts for this difficulty today (the client's kingCount, with
+// maxKingCount = 1): 1 before the day's rewarded entry, 0 after it — the
+// client shows the "attempts used up, still wish to enter?" trial dialog
+// at 0. It used to be the entries made, which is the inverted semantics
+// (kingCount only grows, so the dialog could never appear).
 function kingTowerInfoForClient(gameState, campaignId, overrides = {}, now = new Date()) {
   const state = kingTowerState(gameState, now);
   const key = String(Number(campaignId) || 0);
   const maxIndex = Number(state.maxFloor[key]) || 0;
   return {
-    enterCount: Number(state.entries[key]) || 0,
+    enterCount: kingTowerRemainingRewardAttempts(gameState, campaignId, now),
     currentIndex: Number(overrides.currentIndex ?? maxIndex) || 0,
     maxIndex,
     campaignId: Number(campaignId) || 0,
@@ -258,6 +321,7 @@ module.exports = {
   KING_TOWER_DEFENDER_MIN_GRADE,
   KING_TOWER_FLOORS,
   KING_TOWER_BATTLE_TYPE,
+  KING_TOWER_MAX_REWARD_ATTEMPTS_PER_DAY,
   isKingTowerCampaign,
   kingTowerDifficulty,
   kingTowerPreviousCampaign,
@@ -267,13 +331,15 @@ module.exports = {
   kingTowerFloor,
   kingTowerBossNodes,
   kingTowerBotTrioForDifficulty,
-  kingTowerDefenderForFloor,
   kingTowerTrioFromCandidates,
   kingTowerBotDefender,
+  kingTowerRoomEntryPosition,
   utcDayString,
   kingTowerState,
   kingTowerWithState,
   kingTowerRecordEntry,
+  kingTowerRemainingRewardAttempts,
+  kingTowerIsNoGainsRun,
   kingTowerRecordFloorClear,
   kingTowerRewardKey,
   kingTowerIsFloorRewarded,
