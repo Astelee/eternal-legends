@@ -29,7 +29,32 @@ const LOCAL_MAINLINE_QUEST_IDS = [51, 52, 70, 80, 81, 82, 101, 120, 130,
 // progress yet: the Wilds gold-mine quests (100 "Ocupe uma Mina de Ouro"
 // and its sequel 411). Dropping them strands the player with no way to
 // re-accept them (the bulk gate only accepts the main quest).
-const PROTECTED_SIDE_QUEST_IDS = [100, 411];
+// Dec 30, 2026: the same stranding hit the guard chain (964/965), the
+// daily cycle quests (186/911) and the Asima circuit quests (934-943,
+// 974-975) — none of them is offered by an NPC dialogue, and the bulk
+// accept gate only accepts the main quest, so they never entered the
+// active list at all. ensureSideQuests (server/index.js) offers them the
+// same way ensureWildsCityQuest offers 100/411, and the cleanup must keep
+// them once offered. The class-advancement chain (966-972) needs no entry
+// here: the cleanup already protects it via FIRST_CLASS_ADVANCEMENT_QUESTS.
+const PROTECTED_SIDE_QUEST_IDS = [100, 411,
+  964, 965, 186, 911,
+  934, 935, 936, 937, 938, 939, 940, 941, 942, 943, 974, 975];
+// Guard chain: 964 "Recrutamento de Guardas" (10 guard draws) unlocks the
+// Guard icon once completed (the client only shows it when 964 is done),
+// then 965 "Guarda em Batalha" (fight with a guard).
+const GUARD_QUEST_CHAIN_IDS = [964, 965];
+// Class advancement: 966 "Conhecer a Evolução de Classe" (talk to Brad),
+// then its five requirements 968-972 plus the 967 completion quest.
+const CLASS_ADVANCEMENT_QUEST_IDS = [966, 967, 968, 969, 970, 971, 972];
+// Daily cycle quests (IsRepeat=1): 186 "Consume 5 Runestones", 911
+// "Cleanse Rune Lv. 3". Both are NeedMinLevel 35 / NeedMaxLevel 170.
+const DAILY_CYCLE_QUEST_IDS = [186, 911];
+// Asima circuit quests (IsRepeat=1, condition type 96 "Help players to
+// clear MP dungeon"): one per level band, 934 (30-34) through 943 (75-80)
+// then 974 (81-120) and 975 (121-170). Only the band matching the
+// player's grade is ever offered.
+const CIRCUIT_QUEST_IDS = [934, 935, 936, 937, 938, 939, 940, 941, 942, 943, 974, 975];
 // The Wilds gold-mine quests (100 "Ocupe uma Mina de Ouro" and its
 // sequel 411) ship with NO prerequisite and NeedMinLevel 1, so they used
 // to appear in the tracker the moment the tutorial ended — next to
@@ -59,6 +84,69 @@ function wildsCityQuestToOffer(progress) {
   if (!completed.has(100) && !active.has(100)) return 100;
   if (completed.has(100) && !completed.has(411) && !active.has(411)) return 411;
   return 0;
+}
+
+// Side quests the server auto-sequences because the client can never ask
+// for them on its own: the bulk accept gate (5012) only accepts the main
+// quest, and a targeted accept only happens at the end of an NPC dialogue
+// — so quests with no NPC dialogue (guard chain, class advancement,
+// daily cycle, circuit) never enter the active list. Same pattern as
+// wildsCityQuestToOffer, but returns a LIST: several side chains can be
+// offered at once (Dex at grade 160 gets 964 + 966-972 + 186 + 911 + 975
+// on the same login). Never offers a quest that is already active or
+// completed. `questTemplates` is a Map (TemplateId -> template row); a
+// quest whose template is missing is skipped.
+function sideQuestsToOffer(progress, grade, questTemplates) {
+  const completed = new Set((Array.isArray(progress && progress.completed)
+    ? progress.completed : []).map(Number));
+  const active = new Set((Array.isArray(progress && progress.active)
+    ? progress.active : []).map((entry) => Number(entry && entry.templateId)));
+  const offered = [];
+  const offer = (id) => {
+    if (!completed.has(id) && !active.has(id)) offered.push(id);
+  };
+  const inLevelBand = (id) => {
+    const template = questTemplates instanceof Map ? questTemplates.get(Number(id)) : null;
+    if (!template) return false;
+    const min = Math.max(1, Math.floor(Number(template.NeedMinLevel) || 1));
+    const max = Math.floor(Number(template.NeedMaxLevel) || 0);
+    const level = Math.max(1, Math.floor(Number(grade) || 1));
+    return level >= min && (!max || level <= max);
+  };
+
+  // Guard chain: 963 "Conhecer os Guardas" (talk to Al) is already
+  // completed by then; 964 "Recrutamento de Guardas" (10 guard draws)
+  // unlocks the Guard icon once completed, then 965 "Guarda em Batalha".
+  if (completed.has(963)) offer(964);
+  if (completed.has(964)) offer(965);
+  // Class advancement: 966 "Conhecer a Evolução de Classe" (talk to
+  // Brad) at grade 80+, then its five requirements (968-972) and the
+  // 967 completion quest once 966 is done. The chain is offered as a
+  // group: the client groups these seven quests (TASK_JON_CHANGE_SORT)
+  // and the advancement panel reads 968-972 from the task list, so a
+  // grade-80 player who has never seen 966 gets all seven at once
+  // instead of waiting one login per link. A player with 966 still
+  // active (talked to Brad, not finished) waits: the requirements only
+  // join once 966 is completed or is being offered in this same call.
+  if (Math.max(1, Math.floor(Number(grade) || 1)) >= 80) {
+    const offering966 = !completed.has(966) && !active.has(966);
+    offer(966);
+    if (completed.has(966) || offering966) {
+      for (const id of [968, 969, 970, 971, 972, 967]) offer(id);
+    }
+  }
+  // Daily cycle: every IsRepeat quest in this list whose level band
+  // contains the player's grade (186 and 911 are both 35-170).
+  for (const id of DAILY_CYCLE_QUEST_IDS) {
+    if (inLevelBand(id)) offer(id);
+  }
+  // Circuit: exactly ONE quest — the band matching the player's grade
+  // (grade 35 -> 935 "Dando uma Mãozinha II", grade 160 -> 975
+  // "Unidos XII"). The other bands are not offered.
+  for (const id of CIRCUIT_QUEST_IDS) {
+    if (inLevelBand(id)) { offer(id); break; }
+  }
+  return offered;
 }
 const QUEST_MAZE_CAMPAIGN_IDS = new Map([[8001, 0], [8101, 1], [8301, 2]]);
 
@@ -451,7 +539,12 @@ function objectiveForCondition(account, questId, condition, options = {}) {
       ? state.completedCampaignNodes : []).map(Number));
     current = nodeId && completed.has(nodeId) ? target : 0;
   } else if ([18, 19, 20, 25, 26, 34, 38, 42, 45, 54, 59, 60, 61, 71, 91,
-    98, 99, 100, 102, 103].includes(type)) {
+    96, 98, 99, 100, 102, 103].includes(type)) {
+    // Type 96 "Help players to clear MP dungeon" (Asima circuit quests
+    // 934-943, 974-975): the counter is recorded by the multiplayer Blitz
+    // settle step (server/index.js settleRoomBlitzMember), once per clear
+    // while another party member's grade is inside the condition's
+    // [Para3, Para4] band. Target is Para2 (1 clear).
     current = Math.min(target, asInt(state.questCounters
       && state.questCounters[`${Number(questId)}:${id}`]));
   } else {
@@ -671,10 +764,16 @@ function recordCloudCityNpcQuestProgress(account, conditionRows, node) {
 module.exports = {
   LOCAL_MAINLINE_QUEST_IDS,
   PROTECTED_SIDE_QUEST_IDS,
+  GUARD_QUEST_CHAIN_IDS,
+  CLASS_ADVANCEMENT_QUEST_IDS,
+  DAILY_CYCLE_QUEST_IDS,
+  CIRCUIT_QUEST_IDS,
   WILDS_CITY_QUEST_IDS,
   WILDS_CITY_QUEST_PREREQUISITE_ID,
   isWildsCityQuestUnlocked,
   wildsCityQuestToOffer,
+  sideQuestsToOffer,
+  objectiveForCondition,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   isCampaignNpcQuestNode,

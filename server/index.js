@@ -1133,9 +1133,14 @@ const {
 const {
   LOCAL_MAINLINE_QUEST_IDS,
   PROTECTED_SIDE_QUEST_IDS,
+  GUARD_QUEST_CHAIN_IDS,
+  CLASS_ADVANCEMENT_QUEST_IDS,
+  DAILY_CYCLE_QUEST_IDS,
+  CIRCUIT_QUEST_IDS,
   WILDS_CITY_QUEST_IDS,
   isWildsCityQuestUnlocked,
   wildsCityQuestToOffer,
+  sideQuestsToOffer,
   evaluateQuestObjectives,
   nextLocalMainlineQuest,
   recordQuestActionProgress,
@@ -9476,6 +9481,42 @@ function ensureWildsCityQuest(account) {
   return nextId;
 }
 
+function ensureSideQuests(account) {
+  // Offers the side quests the client can never ask for on its own (see
+  // sideQuestsToOffer in quest-system.js): the guard chain (964/965), the
+  // class-advancement chain (966-972), the daily cycle quests (186/911)
+  // and the Asima circuit quest for the player's level band (934-943,
+  // 974-975). The bulk accept gate (5012) only accepts the main quest and
+  // a targeted accept only happens at the end of an NPC dialogue, so
+  // without this auto-sequencing these quests never enter the active list
+  // — the Guard icon never appears (it needs 964 completed) and the class
+  // advancement panel stays empty. Same pattern as ensureWildsCityQuest:
+  // runs on every questUpdatePayload, offers only what is not already
+  // active or completed, and returns the templateIds added (or []).
+  if (!account || !(account.gameState && account.gameState.tutorialCompletedAt)) return [];
+  const progress = currentQuestProgress(account);
+  const offered = sideQuestsToOffer(progress, account.grade, questTemplates);
+  const added = [];
+  for (const templateId of offered) {
+    const template = questTemplates.get(templateId);
+    if (!template
+      || !isQuestLevelEligible(template, account.grade, questConditionTemplates, WILDS_UNLOCK_GRADE)) continue;
+    progress.active.push({
+      templateId,
+      conditions: [0, 0, 0, 0],
+      addDate: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    });
+    added.push(templateId);
+  }
+  if (!added.length) return [];
+  account.gameState = { ...(account.gameState || {}), questProgress: progress };
+  saveAccount(account);
+  for (const templateId of added) {
+    addEvent('side-quest-offered', { userId: account.userId, templateId });
+  }
+  return added;
+}
+
 function isWorgQuestConditionComplete(account, questId) {
   const worg = account && account.gameState && account.gameState.worgLair;
   if (Number(questId) === 70) return Boolean(worg && worg.firstClear);
@@ -9784,6 +9825,8 @@ function questUpdatePayload(account) {
   if (sequencedWorgQuestId) addedQuestIds.push(sequencedWorgQuestId);
   const restoredWildsCityQuestId = ensureWildsCityQuest(account);
   if (restoredWildsCityQuestId) addedQuestIds.push(restoredWildsCityQuestId);
+  const offeredSideQuestIds = ensureSideQuests(account);
+  addedQuestIds.push(...offeredSideQuestIds);
   if (recordWildsGoldMineQuestProgress(account, questConditionTemplates, { wildsMineTemplate })) {
     saveAccount(account);
   }
@@ -9801,9 +9844,19 @@ function questUpdatePayload(account) {
   // already-active quest as a no-op. Mid-game updates (sendQuestUpdate)
   // keep using `addedQuestIds` only, so a player is not re-notified for a
   // quest they already have.
+  // The same applies to the auto-sequenced side quests (guard chain,
+  // class advancement, daily cycle, circuit): they are offered by
+  // ensureSideQuests, not by an NPC dialogue, so without re-announcing
+  // them here the 5012 would only arrive on the load copy the client
+  // drops, and the quests would never show in the tracker or the quest
+  // panel. Protected side quests and class-advancement quests are
+  // included for the same reason.
   const announceQuestIds = progress.active
     .map((entry) => Number(entry && entry.templateId))
-    .filter((id) => TUTORIAL_QUEST_ID_SET.has(id) || LOCAL_MAINLINE_QUEST_ID_SET.has(id));
+    .filter((id) => TUTORIAL_QUEST_ID_SET.has(id) || LOCAL_MAINLINE_QUEST_ID_SET.has(id)
+      || PROTECTED_SIDE_QUEST_ID_SET.has(id)
+      || FIRST_CLASS_ADVANCEMENT_QUESTS.includes(id)
+      || id === FIRST_CLASS_ADVANCEMENT_COMPLETION_QUEST);
   const active = filterVisibleQuestEntries(
     progress.active,
     progress.completed,
@@ -33731,6 +33784,7 @@ function settleRoomBlitzMember(memberAccount, options = {}) {
   const userId = Number(memberAccount && memberAccount.userId) || 0;
   const {
     context, plan, member, roomId, requestId, requestKey, now = Date.now(),
+    partyGrades,
   } = options;
   const campaignId = Number(context && context.campaignId) || 0;
   const nodes = Array.isArray(context && context.nodes) ? context.nodes : [];
@@ -33884,6 +33938,21 @@ function settleRoomBlitzMember(memberAccount, options = {}) {
     },
   ) || result.questProgressed;
 
+  // Condition type 96 "Help players to clear MP dungeon" (Asima circuit
+  // quests 934-943, 974-975): the clear counts only while ANOTHER party
+  // member's grade is inside the condition's [Para3, Para4] band — the
+  // "helped" player is someone else in the room, not the member itself.
+  // partyGrades is collected by the room Blitz handler before settling;
+  // without it (older callers) there is no party context and nothing is
+  // recorded.
+  const memberGrade = Number(memberAccount && memberAccount.grade) || 0;
+  result.questProgressed = recordQuestActionProgress(
+    memberAccount, questConditionTemplates, [96], {
+      predicate: (row) => (partyGrades || []).some((grade) => grade !== memberGrade
+        && grade >= Number(row.Para3) && grade <= Number(row.Para4)),
+    },
+  ) || result.questProgressed;
+
   for (const nodeId of clearedNodeIds) {
     const node = nodes.find((row) => Number(row.Id) === Number(nodeId));
     if (!node) continue;
@@ -34011,6 +34080,15 @@ function handleRoomCampaignBlitzPacket(session, packet) {
       return true;
     }
     const now = Date.now();
+    // Circuit quests (condition type 96, "Help players to clear MP
+    // dungeon") count a clear only while ANOTHER party member's grade is
+    // inside the quest's [Para3, Para4] band. The settle step needs every
+    // member's grade, so collect them once here, before any member is
+    // settled — the preparation loop below settles members one by one.
+    const partyGrades = gate.members.map((partyMember) => {
+      const partyAccount = getAccountById(partyMember.userId);
+      return partyAccount ? Number(partyAccount.grade) : NaN;
+    }).filter((grade) => Number.isFinite(grade));
     const prepared = [];
     for (const member of gate.members) {
       const memberSession = Number(member.userId) === Number(room.ownerUserId)
@@ -34105,6 +34183,7 @@ function handleRoomCampaignBlitzPacket(session, packet) {
         roomId,
         requestId,
         requestKey,
+        partyGrades,
         now,
       });
       if (!settled.ok) {
