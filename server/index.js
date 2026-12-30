@@ -29158,40 +29158,65 @@ function tutorialBattleAttack(
       });
     }
   }
+  // DoT (305) ticks when the AFFLICTED actor acts — hero, Sylph, guard,
+  // troops and enemies alike. The old code only looked the status up when
+  // the actor was an enemy (or in a Sylph Arena battle), so a bleed on the
+  // hero or an ally never ticked in a normal battle: the status sat on the
+  // bar until its rounds ran out, while the same bleed on an enemy ticked
+  // every action. The HP store follows the same per-actor resolution the
+  // heal-over-time block above uses (guard / Sylph / hero / ally / enemy);
+  // the arena keeps its turn-queue index, where ally/enemy HP live in the
+  // same arrays under the same livingIds.
   // Every live 305 stack ticks once per action (the descriptions promise
   // stacking, e.g. Redemoinho "pode acumular (até 5 acúmulos)"). The old
   // code ticked only the first stack ([0]) and silently dropped the rest,
   // so re-casting the bleed added a buff icon (pressedNum = stack count)
   // but no extra damage.
-  const damageOverTimeStatuses = isEnemy || sylphArenaBattle
-    ? tutorialBattleActiveStatuses(battle, livingId, 305)
-    : [];
-  const damageOverTimeHp = sylphArenaBattle && !isEnemy ? battle.allyHp : battle.enemyHp;
-  const damageOverTimeIndex = sylphArenaBattle
-    ? isEnemy ? sylphArenaEnemyIndex : sylphArenaAllyIndex : enemyIndex;
-  if (damageOverTimeStatuses.length && damageOverTimeIndex >= 0
-    && Number(damageOverTimeHp[damageOverTimeIndex]) > 0) {
-    const hpBeforeTick = Number(damageOverTimeHp[damageOverTimeIndex]) || 0;
+  const damageOverTimeStatuses = tutorialBattleActiveStatuses(battle, livingId, 305);
+  const damageOverTimeGuardTarget = battle.guardActor
+    && Number(battle.guardActor.livingId) === Number(livingId);
+  const damageOverTimeSylphTarget = Number(battle.sylphActor && battle.sylphActor.livingId)
+    === Number(livingId);
+  const damageOverTimeAllyIndex = sylphArenaBattle && !isEnemy ? sylphArenaAllyIndex
+    : (battle.allyLivingIds || []).indexOf(Number(livingId));
+  const damageOverTimeEnemyIndex = sylphArenaBattle && isEnemy ? sylphArenaEnemyIndex
+    : (battle.enemyLivingIds || []).indexOf(Number(livingId));
+  let damageOverTimeHp = damageOverTimeGuardTarget ? Number(battle.guardActor.hp) || 0
+    : damageOverTimeSylphTarget ? Number(battle.sylphActor.hp) || 0
+    : Number(livingId) === LOCAL_BATTLE_PLAYER_HERO_ID ? Number(battle.heroHp) || 0
+    : damageOverTimeAllyIndex >= 0 ? Number(battle.allyHp[damageOverTimeAllyIndex]) || 0
+    : damageOverTimeEnemyIndex >= 0 ? Number(battle.enemyHp[damageOverTimeEnemyIndex]) || 0 : 0;
+  const damageOverTimeMaxHp = damageOverTimeGuardTarget ? Number(battle.guardActor.maxHp) || 0
+    : damageOverTimeSylphTarget ? Number(battle.sylphActor.maxHp) || 0
+    : Number(livingId) === LOCAL_BATTLE_PLAYER_HERO_ID ? Number(battle.heroMaxHp) || 0
+    : damageOverTimeAllyIndex >= 0 ? Number(battle.allyMaxHp[damageOverTimeAllyIndex]) || 0
+    : damageOverTimeEnemyIndex >= 0 ? Number(battle.enemyMaxHp[damageOverTimeEnemyIndex]) || 0 : 0;
+  if (damageOverTimeStatuses.length && damageOverTimeHp > 0) {
+    const hpBeforeTick = damageOverTimeHp;
     const tickDamage = Math.min(hpBeforeTick, Math.max(1,
       damageOverTimeStatuses.reduce(
         (sum, status) => sum + Math.max(1, Math.floor(Number(status.damagePerTick) || 1)), 0)));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
-    damageOverTimeHp[damageOverTimeIndex] = hpAfterTick;
     // P10: a Symbiosis carrier killed by this DoT tick died in the same
     // attack as the strike, so it counts for the revive decision below.
-    if (hpAfterTick === 0 && hpBeforeTick > 0) {
-      const dotVictimIds = (sylphArenaBattle && !isEnemy)
-        ? battle.allyLivingIds : battle.enemyLivingIds;
-      const dotVictimId = Number((dotVictimIds || [])[damageOverTimeIndex]) || 0;
-      if (dotVictimId > 0) symbiosisDeaths.push(dotVictimId);
-    }
-    damageResults.push({
+    // The victim is the acting afflicted actor itself (livingId).
+    if (hpAfterTick === 0 && hpBeforeTick > 0) symbiosisDeaths.push(livingId);
+    if (damageOverTimeGuardTarget) {
+      battle.guardActor.hp = hpAfterTick;
+      syncGuardExpeditionActorToParty(battle, battle.guardActor);
+    } else if (damageOverTimeSylphTarget) battle.sylphActor.hp = hpAfterTick;
+    else if (Number(livingId) === LOCAL_BATTLE_PLAYER_HERO_ID) battle.heroHp = hpAfterTick;
+    else if (damageOverTimeAllyIndex >= 0) battle.allyHp[damageOverTimeAllyIndex] = hpAfterTick;
+    else if (damageOverTimeEnemyIndex >= 0) battle.enemyHp[damageOverTimeEnemyIndex] = hpAfterTick;
+    // The poison tick below reads this scalar: keep it current so a
+    // doubly-afflicted actor's poison sees the post-bleed HP (the old
+    // array form shared the store; the scalar must be updated by hand).
+    damageOverTimeHp = hpAfterTick;    damageResults.push({
       livingId,
       damageValue: tickDamage,
       absorbedValue: 0,
       leftValue: hpAfterTick,
-      hpLimit: Math.max(1, Number((sylphArenaBattle && !isEnemy
-        ? battle.allyMaxHp : battle.enemyMaxHp)[damageOverTimeIndex]) || 1),
+      hpLimit: Math.max(1, Number(damageOverTimeMaxHp) || 1),
       order: damageResults.length,
       index: 0,
       isHarmful: true,
@@ -29204,13 +29229,10 @@ function tutorialBattleAttack(
   // guard's PATK, on the status as damagePerTick). Wind Mark (guard 6)
   // raises the detonation/tick damage by 20% when the poison came from
   // that guard. True damage: no mitigation, block or resistance.
-  const poisonOverTime = isEnemy || sylphArenaBattle
-    ? tutorialBattleActiveStatuses(battle, livingId, 501)[0] || null
-    : null;
-  if (poisonOverTime && damageOverTimeIndex >= 0
-    && Number(damageOverTimeHp[damageOverTimeIndex]) > 0
+  const poisonOverTime = tutorialBattleActiveStatuses(battle, livingId, 501)[0] || null;
+  if (poisonOverTime && damageOverTimeHp > 0
     && Number(poisonOverTime.damagePerTick) > 0) {
-    const hpBeforeTick = Number(damageOverTimeHp[damageOverTimeIndex]) || 0;
+    const hpBeforeTick = damageOverTimeHp;
     const windMarkBonus = battle.guardActor
       && Number(poisonOverTime.sourceId) === Number(battle.guardActor.livingId)
       && (Array.isArray(battle.guardActor.passiveSkillIds)
@@ -29220,23 +29242,24 @@ function tutorialBattleAttack(
     const tickDamage = Math.min(hpBeforeTick, Math.max(1, Math.floor(
       Number(poisonOverTime.damagePerTick) * windMarkBonus)));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
-    damageOverTimeHp[damageOverTimeIndex] = hpAfterTick;
+    if (damageOverTimeGuardTarget) {
+      battle.guardActor.hp = hpAfterTick;
+      syncGuardExpeditionActorToParty(battle, battle.guardActor);
+    } else if (damageOverTimeSylphTarget) battle.sylphActor.hp = hpAfterTick;
+    else if (Number(livingId) === LOCAL_BATTLE_PLAYER_HERO_ID) battle.heroHp = hpAfterTick;
+    else if (damageOverTimeAllyIndex >= 0) battle.allyHp[damageOverTimeAllyIndex] = hpAfterTick;
+    else if (damageOverTimeEnemyIndex >= 0) battle.enemyHp[damageOverTimeEnemyIndex] = hpAfterTick;
+    damageOverTimeHp = hpAfterTick;
     // P10: like the bleed tick above, a Symbiosis carrier killed by
     // this poison tick died in the same attack as the strike, so it
     // counts for the revive decision below.
-    if (hpAfterTick === 0 && hpBeforeTick > 0) {
-      const poisonVictimIds = (sylphArenaBattle && !isEnemy)
-        ? battle.allyLivingIds : battle.enemyLivingIds;
-      const poisonVictimId = Number((poisonVictimIds || [])[damageOverTimeIndex]) || 0;
-      if (poisonVictimId > 0) symbiosisDeaths.push(poisonVictimId);
-    }
+    if (hpAfterTick === 0 && hpBeforeTick > 0) symbiosisDeaths.push(livingId);
     damageResults.push({
       livingId,
       damageValue: tickDamage,
       absorbedValue: 0,
       leftValue: hpAfterTick,
-      hpLimit: Math.max(1, Number((sylphArenaBattle && !isEnemy
-        ? battle.allyMaxHp : battle.enemyMaxHp)[damageOverTimeIndex]) || 1),
+      hpLimit: Math.max(1, Number(damageOverTimeMaxHp) || 1),
       order: damageResults.length,
       index: 0,
       isHarmful: true,
@@ -30071,22 +30094,29 @@ function tutorialBattleAttack(
       awake: [{ livingId: Number(guardActor.livingId), awake: guardActor.awaken }],
     }, clientId);
   }
-  if (isEnemy || sylphArenaBattle) {
-    for (const status of tutorialBattleActiveStatuses(battle, livingId)) {
-      if (Number(status.attackType) === 38 && status.remainingUses != null) {
-        status.remainingUses = Math.max(0, Number(status.remainingUses) - 1);
-      } else if (Number(status.attackType) === 39 && status.remainingTurns != null) {
-        status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
-      } else if (Number(status.attackType) === 305 && status.remainingTriggers != null) {
-        status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
-      }
+  // Per-action trigger consumption runs for every actor, not just enemies:
+  // a 305 status on the hero or an ally now ticks on their actions (see the
+  // DoT block above), so it must also consume one trigger per action, or it
+  // would tick every round until its rounds ran out instead of ValidCount
+  // times. Types 38/39 keep their enemy/arena-only consumption — their
+  // counters were never decremented for the hero's side and this change
+  // must not alter them.
+  for (const status of tutorialBattleActiveStatuses(battle, livingId)) {
+    if (Number(status.attackType) === 38 && status.remainingUses != null
+      && (isEnemy || sylphArenaBattle)) {
+      status.remainingUses = Math.max(0, Number(status.remainingUses) - 1);
+    } else if (Number(status.attackType) === 39 && status.remainingTurns != null
+      && (isEnemy || sylphArenaBattle)) {
+      status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
+    } else if (Number(status.attackType) === 305 && status.remainingTriggers != null) {
+      status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
     }
-    battle.activeSkillBuffers = (battle.activeSkillBuffers || []).filter((entry) =>
-      Number(entry.expiresRound) >= Number(battle.round)
-        && (entry.remainingUses == null || Number(entry.remainingUses) > 0)
-        && (entry.remainingTurns == null || Number(entry.remainingTurns) > 0)
-        && (entry.remainingTriggers == null || Number(entry.remainingTriggers) > 0));
   }
+  battle.activeSkillBuffers = (battle.activeSkillBuffers || []).filter((entry) =>
+    Number(entry.expiresRound) >= Number(battle.round)
+      && (entry.remainingUses == null || Number(entry.remainingUses) > 0)
+      && (entry.remainingTurns == null || Number(entry.remainingTurns) > 0)
+      && (entry.remainingTriggers == null || Number(entry.remainingTriggers) > 0));
   if (!guardOnlyBattle && !sylphArenaBattle && shouldGrantDinahBlessing({
     nodeId: battle.nodeId,
     attackerType: isEnemy ? 'enemy' : (isTroop ? 'troop' : (isGuard ? 'guard' : 'hero')),
