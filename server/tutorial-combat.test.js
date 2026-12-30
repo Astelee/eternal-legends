@@ -13,6 +13,8 @@ const {
   persistedHeroRage,
   startingHeroRage,
   clampHeroRage,
+  isRageAccumulatingCampaignType,
+  rageAccumulatesInBattle,
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
@@ -100,6 +102,57 @@ test('rage persisted at battle end is clamped to the 0-100 bar', () => {
   assert.equal(persistedHeroRage({ heroRage: 63 }), 63);
   assert.equal(persistedHeroRage({}), 0);
   assert.equal(persistedHeroRage({ heroRage: 101 }), 100);
+});
+
+test('rage accumulates only in World Boss, Battlefield, Labyrinth and the tutorial (Diego rule 2026-12-30)', () => {
+  // The three accumulating modes, plus the tutorial (whose scripted
+  // fights bank rage for the area skill — see tutorial-combat.js).
+  for (const campaignType of ['world-boss', 'warfield', 'tutorial']) {
+    assert.equal(isRageAccumulatingCampaignType(campaignType), true, `${campaignType} accumulates`);
+    assert.equal(rageAccumulatesInBattle(campaignType, 0), true, `${campaignType} accumulates without a campaign id`);
+  }
+  // Labyrinth: a release campaign whose id is a maze variant (8001
+  // Forgotten Catacombs, 8101 Tormented Necropolis, 8301 Purgatory
+  // Crypt). The campaign id may arrive as a string from the node row.
+  for (const campaignId of [8001, 8101, 8301, '8001']) {
+    assert.equal(rageAccumulatesInBattle('release-campaign', campaignId), true,
+      `labyrinth ${campaignId} accumulates`);
+  }
+  // Everything else starts at 0: ordinary campaigns, Wilds, Sylph
+  // Arena/expedition, dungeons, guild battles and the subpanel modes.
+  for (const [campaignType, campaignId] of [
+    ['release-campaign', 1106],
+    ['release-campaign', 0],
+    ['campaign', 0],
+    ['wilds', 5],
+    ['sylph-arena', 0],
+    ['sylph-expedition', 0],
+    ['spire-dungeon', 0],
+    ['worg', 0],
+    ['baylon', 0],
+    ['temple', 0],
+    ['inner-temple', 0],
+    ['orc-plains', 0],
+    ['guild-battle-pvp', 0],
+    ['guard-war', 0],
+    ['guard-expedition', 0],
+    ['guard-arena', 0],
+    ['confused-tower', 0],
+    ['domain', 0],
+    ['ui-play', 0],
+    [undefined, 0],
+    ['', 0],
+  ]) {
+    assert.equal(rageAccumulatesInBattle(campaignType, campaignId), false,
+      `${campaignType || '(none)'}/${campaignId} must start at 0`);
+  }
+  // Dex's exact case: a full stored bar plus the grade-200 fashion
+  // "Initial Rage +110" fills the bar in an accumulating battle, and
+  // the policy — not the helper — is what zeroes it everywhere else.
+  assert.equal(startingHeroRage({ heroRage: 100 }, 110), 100,
+    'accumulating battle still starts full for Dex');
+  assert.equal(rageAccumulatesInBattle('release-campaign', 1106), false,
+    'the same Dex starts a campaign battle at 0');
 });
 
 test('critical-hit chance rises with net ForceHit and stays inside 2%-75%', () => {

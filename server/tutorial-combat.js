@@ -1,6 +1,7 @@
 'use strict';
 
 const MAX_TUTORIAL_RAGE = 100;
+const { isLabyrinthCampaign } = require('./labyrinth-drops');
 // The bundled battle protocol identifies the single playable hero by its
 // battle-local hero ID. This is independent of the SQLite account/user ID.
 const LOCAL_BATTLE_PLAYER_HERO_ID = 1;
@@ -66,14 +67,17 @@ function takeQueuedTutorialHeroSkill(battle) {
 
 // Rage left over from the previous battle, persisted in gameState.heroRage.
 // Clamped to [0, MAX_TUTORIAL_RAGE]; a missing or corrupt value reads as 0.
+// It is only written back by battles where rage accumulates (see
+// rageAccumulatesInBattle below); other battles clear it.
 function persistedHeroRage(gameState) {
   return Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(gameState && gameState.heroRage) || 0)));
 }
 
-// Starting rage for a new battle: the fashion-granted initial rage, or the
-// rage carried over from the previous battle, whichever is higher. A new
-// character with no fashion starts at 0, so without the carry-over the bar
-// resets to empty at the start of every fight.
+// Starting rage for a battle where rage accumulates: the fashion-granted
+// initial rage, or the rage carried over from the previous battle,
+// whichever is higher. A new character with no fashion starts at 0.
+// Battles where rage does NOT accumulate start at 0 instead (see
+// rageAccumulatesInBattle) — they never call this helper.
 function startingHeroRage(gameState, initialRage) {
   return Math.min(MAX_TUTORIAL_RAGE, Math.max(
     Math.floor(Number(initialRage) || 0),
@@ -86,6 +90,37 @@ function clampHeroRage(value) {
   return Math.max(0, Math.min(MAX_TUTORIAL_RAGE, Math.floor(Number(value) || 0)));
 }
 
+// Rage (fury / Awakening energy) accumulation policy — Diego's rule
+// (2026-12-30): rage starts at 0 in every battle and only accumulates
+// (carries over between fights) in THREE places: the World Boss
+// (campaignType 'world-boss'), the Battlefield (campaignType 'warfield')
+// and the Labyrinth (a release campaign whose id is in
+// LABYRINTH_CAMPAIGN_IDS: 8001 Forgotten Catacombs, 8101 Tormented
+// Necropolis, 8301 Purgatory Crypt).
+//
+// The tutorial keeps carry-over too, even though it is not one of the
+// three: its scripted fights bank rage in one fight to afford the area
+// skill (30811 Chuva de Fogo, cost 16) on the first turn of the next —
+// the phase-1 Bear's first tap and the Tauren's first turn — verified by
+// the 26/26 tutorial playthrough. A new character enters the tutorial at
+// 0 anyway (no fashion, no stored rage), so the carry-over only moves
+// rage the player earned inside the tutorial itself; it never makes a
+// maxed character start a fight with a full bar.
+//
+// Why the fashion bonus alone filled the bar: a maxed fashion grade
+// (200) grants "Initial Rage +110", clamped to the 100 maximum — so Dex
+// started every fight at 100 even with no carry-over at all. That is why
+// the rule zeroes the starting rage outright instead of only dropping
+// the carry-over: in a non-accumulating battle neither the fashion
+// initial rage nor the stored rage applies.
+const RAGE_ACCUMULATING_CAMPAIGN_TYPES = new Set(['world-boss', 'warfield', 'tutorial']);
+function isRageAccumulatingCampaignType(campaignType) {
+  return RAGE_ACCUMULATING_CAMPAIGN_TYPES.has(String(campaignType || ''));
+}
+function rageAccumulatesInBattle(campaignType, campaignId) {
+  return isRageAccumulatingCampaignType(campaignType) || isLabyrinthCampaign(campaignId);
+}
+
 module.exports = {
   MAX_TUTORIAL_RAGE,
   LOCAL_BATTLE_PLAYER_HERO_ID,
@@ -96,6 +131,8 @@ module.exports = {
   persistedHeroRage,
   startingHeroRage,
   clampHeroRage,
+  isRageAccumulatingCampaignType,
+  rageAccumulatesInBattle,
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,

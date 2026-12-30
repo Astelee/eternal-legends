@@ -540,6 +540,7 @@ const {
   takeQueuedTutorialHeroSkill,
   startingHeroRage,
   clampHeroRage,
+  rageAccumulatesInBattle,
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
@@ -21576,11 +21577,16 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       hp: heroHp,
       initHp2: 0,
       hp2: 0,
-      // Clothing Engulf supplies its release-configured starting rage. Carry
-      // over the rage left from the previous battle (persisted in gameState)
-      // so the bar does not reset to zero between fights; the tutorial asks
-      // for a rage skill while the character has none otherwise.
-      sp: startingHeroRage(account.gameState, fashionEffects.initialRage),
+      // Diego's rule (2026-12-30): rage starts at 0 in every battle and
+      // only accumulates in the World Boss, the Battlefield and the
+      // Labyrinth (plus the tutorial, whose scripted fights bank it — see
+      // server/tutorial-combat.js). The fashion "Initial Rage +110"
+      // alone filled the bar, so in a non-accumulating battle neither the
+      // fashion bonus nor the stored rage applies: the bar starts empty
+      // and is built during the fight itself.
+      sp: rageAccumulatesInBattle(campaignType, Number(node && node.CampaignId) || 0)
+        ? startingHeroRage(account.gameState, fashionEffects.initialRage)
+        : 0,
       awake: 0,
       // The shipped battle model clamps updateSp() to this field. Omitting it
       // leaves the client-side maximum at its default zero, so valid spAdded
@@ -23972,13 +23978,19 @@ function finishTutorialBattle(session, account, battle, clientId) {
     clearTimeout(battle.turnTimer);
     battle.turnTimer = null;
   }
-  // Persist the hero's leftover rage so the next battle starts with it
-  // instead of resetting to the fashion-only initial rage (0 for a new
-  // character). Without this the tutorial asks for a rage skill while the
-  // bar is empty at the start of every fight.
+  // Diego's rule (2026-12-30): rage only carries over between fights in
+  // the World Boss, the Battlefield and the Labyrinth (plus the tutorial,
+  // whose scripted fights bank it). Anywhere else the leftover rage is
+  // discarded, so rage built in a campaign, Wilds or Sylph fight cannot
+  // leak into the next fight — not even into a World Boss entry.
   account.gameState = {
     ...(account.gameState || {}),
-    heroRage: clampHeroRage(battle.heroSp),
+    heroRage: rageAccumulatesInBattle(
+      battle.campaignType,
+      Number(battle.campaignId)
+        || Number(session.localReleaseCampaign && session.localReleaseCampaign.campaignId) || 0)
+      ? clampHeroRage(battle.heroSp)
+      : 0,
   };
   saveAccount(account);
   battle.awaitingBlessingSkillInput = false;
@@ -65856,6 +65868,155 @@ async function handleApi(req, res, url) {
         account: { accountId: account.userId, userName: account.userName },
         character: adminCharacterSummary(account),
         ...result,
+      });
+    }
+    // Quest admin: complete a quest whose objectives are already met,
+    // using the exact claim path the client uses (finishRequestedQuest:
+    // fresh objective evaluation, reward delivery, move to completed).
+    // Built for quest 921 "Despertar do Silfo" (Dec 30, 2026): Dex had
+    // won the challenge several times and the counter was already 921:1
+    // = 1, but the client never showed the quest as complete and the
+    // Resgatar claim never landed on his session — the server-side
+    // evaluation says it is complete, so this endpoint recognizes the
+    // win already recorded instead of asking him to win it again (same
+    // remedy as the quest 411 counter pre-fill). It never completes a
+    // quest whose objectives are not met, and it never grants twice:
+    // an already-completed quest answers alreadyCompleted without
+    // re-delivering rewards. Same admin gate as every other
+    // /api/admin/* route above (loopback or ?adminToken=/Bearer).
+    if (req.method === 'GET' && url.pathname === '/api/admin/quests') {
+      const accountId = Number(url.searchParams.get('accountId'));
+      const characterId = Number(url.searchParams.get('characterId'));
+      const questId = Number(url.searchParams.get('questId')) || 0;
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account and character first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const query = new URLSearchParams({
+          accountId: String(accountId),
+          characterId: String(characterId),
+          ...(questId > 0 ? { questId: String(questId) } : {}),
+        });
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/quests?${query}`);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const progress = currentQuestProgress(account);
+      const counters = (account.gameState && account.gameState.questCounters) || {};
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        active: progress.active.map((entry) => Number(entry.templateId)),
+        completed: progress.completed,
+        ...(questId > 0 ? {
+          questId,
+          isActive: progress.active.some((entry) => Number(entry.templateId) === questId),
+          isCompleted: progress.completed.includes(questId),
+          counters: Object.fromEntries(Object.entries(counters)
+            .filter(([key]) => String(key).startsWith(`${questId}:`))),
+        } : {}),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/quests') {
+      const body = await readJson(req);
+      const accountId = Number(body.accountId);
+      const characterId = Number(body.characterId);
+      const questId = Number(body.questId || body.templateId) || 0;
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (!Number.isSafeInteger(accountId) || accountId <= 0
+        || !Number.isSafeInteger(characterId) || characterId <= 0
+        || !Number.isSafeInteger(questId) || questId <= 0) {
+        return sendJson(res, 400, { error: 'Select an account, a character and a quest first.' });
+      }
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...questsBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/quests', questsBody);
+      }
+      const account = getAccountById(accountId);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      if (action !== 'complete') {
+        return sendJson(res, 400, { error: 'Choose a quest action: complete.' });
+      }
+      const progress = currentQuestProgress(account);
+      if (progress.completed.includes(questId)) {
+        return sendJson(res, 200, {
+          ok: true,
+          action,
+          alreadyCompleted: true,
+          account: { accountId: account.userId, userName: account.userName },
+          character: adminCharacterSummary(account),
+          questId,
+        });
+      }
+      const result = finishRequestedQuest(account, { templateId: questId });
+      if (!result) {
+        const objectiveState = questTemplates.has(questId)
+          ? evaluateQuestObjectives(account, questId, questConditionTemplates, {
+            buildingTemplates,
+            pawnTemplates,
+            heroTemplates: playerTemplates,
+            itemTemplates,
+            heroRuneTemplates: heroRuneTemplateById,
+            mountPropertyExpRows,
+            wildsMineTemplate,
+            guildMembershipForUser: (targetAccount) => Boolean(
+              targetAccount && localGuildForUser(targetAccount.userId),
+            ),
+            guildLevelForUser: (targetAccount, type) => {
+              const guild = targetAccount && localGuildForUser(targetAccount.userId);
+              return guild ? localGuildLevelForType(guild, type) : 0;
+            },
+          })
+          : null;
+        return sendJson(res, 400, {
+          error: 'That quest cannot be completed yet: its objectives are not met, it is not active, or its rewards cannot be delivered.',
+          questId,
+          isActive: progress.active.some((entry) => Number(entry.templateId) === questId),
+          isCompleted: false,
+          ...(objectiveState ? {
+            objectives: objectiveState.objectives.map(({ conditionId, current, target, supported }) => ({
+              conditionId, current, target, supported,
+            })),
+            supported: objectiveState.supported,
+            unsupportedConditionTypes: objectiveState.unsupportedConditionTypes,
+          } : {}),
+        });
+      }
+      addEvent('admin-quests', {
+        userId: account.userId,
+        action,
+        questId,
+      });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendQuestUpdate(liveSession, account, 0);
+        sendPlayerInfo(liveSession, account, 0);
+      }
+      const after = currentQuestProgress(account);
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        questId,
+        rewards: result.rewards || null,
+        isCompleted: after.completed.includes(questId),
+        active: after.active.map((entry) => Number(entry.templateId)),
       });
     }
     // Cosmos (Astral) admin: the grants API only knows the bundled item
