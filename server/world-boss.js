@@ -30,7 +30,12 @@
 //   Ragnoch 5002/5004, phase 2 — not in scope).
 // * The attack countdown is server-wide: it starts at the opening time and
 //   runs whether anyone is inside. Entering late (after the 5 minutes)
-//   starts the fight immediately.
+//   only means the attack is already released — the player still attacks
+//   when HE chooses (clicking the boss node, enter-battle, or walking up
+//   to it). The server never starts the fight by itself: no auto-path,
+//   no immediate battle, no wait timer (Diego's report, 2026-12-30
+//   ~18:49 -03 — the old "entering late starts the fight at once" design
+//   was wrong).
 // * Announcements go to the open/global chat (channel 10) — the same
 //   channel as the world messages via horn.
 //

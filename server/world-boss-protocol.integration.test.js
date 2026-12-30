@@ -2,10 +2,12 @@
 
 // World Boss (Chefão Mundial / CG) end-to-end (Diego's report, 2026-12-30):
 // entering the boss must land straight in the waiting place — the boss map
-// itself with its nodes — not in a multiplayer-like room lobby; the fixed
+// itself with its nodes — not in a multiplayer-like room lobby — and LEAVE
+// the player there: no auto-path, no fight started by the server; the fixed
 // schedule must speak in the open chat (15/10/5-minute warnings, the
 // opening, the attack release); the 5-minute countdown must run server-wide
-// (entering after it released starts the fight at once, no second wait);
+// (entering after it released only means the attack is already released —
+// the player attacks when he chooses, by clicking the boss node);
 // every finished attack must show the damage dealt and the gold received;
 // and the fight that lands the last hit must grant the boss title,
 // activated directly on the account, plus 5,000,000 gold.
@@ -311,9 +313,11 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
 
     // Enter the boss: the waiting place is the boss map itself — the
     // scene handoff (LoginState, RoomCreated, RoomEnter) must be followed
-    // by the node list, and because the 5-minute countdown already
-    // released the attack the fight must start at once (BattlePrepareMsg
-    // 157), with no second 5-minute wait.
+    // by the node list, and the player must STAY there: no auto-path
+    // (129), no fight started by the server (157), even though the
+    // 5-minute countdown already released the attack (11:36 > 11:35).
+    // The fight starts only when the player attacks — clicking the boss
+    // node (8255) below.
     const enterAt = client.received.length;
     client.send(8258, gameProto.worldmap.WorldBossMsg, { param1: 5001 });
     await client.waitFor('world boss node list (127)',
@@ -321,18 +325,37 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     const nodes = nodeIds(client, enterAt);
     assert.ok(nodes.includes(500101), `entry node 500101 in the waiting place: ${nodes.join(',')}`);
     assert.ok(nodes.includes(500102), `boss node 500102 in the waiting place: ${nodes.join(',')}`);
-    await client.waitFor('world boss battle starts immediately (157)',
-      () => client.findSince(enterAt, 157), 20000);
+    // No auto-path and no auto-fight: the server must not pull the player
+    // into the battle (Diego's report, 2026-12-30).
+    await sleep(2500);
+    assert.equal(client.count(129, enterAt), 0, 'entry sends no auto-path (129) to the boss node');
+    assert.equal(client.count(157, enterAt), 0, 'entry starts no fight by itself (157)');
+    const entryChats = client.received.slice(enterAt).filter((p) => p.code === 111)
+      .map((p) => gameProto.chat.ChatChannelMsg.decode(p.body).encodeMsg || '');
+    assert.ok(entryChats.some((text) => /foi liberado/.test(text)),
+      `entry tells the player the attack is released: ${entryChats.join(' | ')}`);
+    // Reporting the map scene (5035 state 4) must not bounce the player
+    // out of the waiting place: the orphan-scene recovery (134) used to
+    // throw him back to the multiplayer room screen.
+    const sceneAt = client.received.length;
+    client.send(5035, gameProto.player.LoginStateMsg, { playerId: userId, state: 4 });
+    await sleep(2000);
+    assert.equal(client.count(134, sceneAt), 0,
+      'scene-state report (5035 state 4) sends no orphan recovery (134)');
     // The client reports its battle assets loaded (10007) before the first
     // turn fires; without it the battle stays in "loading" forever.
-    const startBattle = (from) => {
+    const startBattle = async (from) => {
+      // The player attacks by clicking the boss node (8255).
+      client.send(8255, gameProto.campaign.CampaignNodeMsg, { campDataId: 500102 });
+      await client.waitFor('world boss battle starts on node click (157)',
+        () => client.findSince(from, 157), 20000);
       const preparePacket = client.findSince(from, 157);
       assert.ok(preparePacket, 'BattlePrepareMsg (157) received');
       const prepare = gameProto.battle.BattlePrepareMsg.decode(preparePacket.body);
       assert.ok(prepare.battleId, 'BattlePrepareMsg carries a battleId');
       client.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
     };
-    startBattle(enterAt);
+    await startBattle(enterAt);
 
     // Fight until the shared pool dies: every finished attack sends the
     // report (4203) with the damage dealt and the gold received. The
@@ -356,12 +379,17 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
         break;
       }
       // Not the last hit yet: re-enter and fight again — the pool keeps
-      // the damage from every fight.
+      // the damage from every fight. Re-entering re-sends the waiting
+      // place (node list) and still starts no fight by itself; the
+      // player attacks again by clicking the boss node.
       const reenterAt = client.received.length;
       client.send(8258, gameProto.worldmap.WorldBossMsg, { param1: 5001 });
-      await client.waitFor(`world boss battle ${fight + 1} starts (157)`,
-        () => client.count(157) > fight, 20000);
-      startBattle(reenterAt);
+      await client.waitFor(`world boss waiting place re-sent (127) for fight ${fight + 1}`,
+        () => nodeIds(client, reenterAt).length > 0, 20000);
+      await sleep(1500);
+      assert.equal(client.count(157, reenterAt), 0,
+        `re-entry ${fight + 1} starts no fight by itself (157)`);
+      await startBattle(reenterAt);
     }
     assert.ok(lastHitReport, 'the last hit must land within 15 fights');
     assert.ok(Number(lastHitReport.totalWound) > 0, 'last-hit report shows the total damage');

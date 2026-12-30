@@ -32909,28 +32909,41 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
     }, clientId);
     return true;
   }
-  if (session.worldBossWait) return true;
-  // The 5-minute countdown is server-wide (Diego's report, 2026-12-30): it
-  // starts at the opening time and runs whether the player is already
-  // inside or not. Entering late — after the 5 minutes — releases the
-  // attack immediately instead of waiting again.
+  // Diego's report (2026-12-30 ~18:49 -03): entering must land the player
+  // in the waiting place — the boss map itself — and LEAVE him there. The
+  // old entry (2c09eca) did three things that broke this: it sent an
+  // auto-path (129) to the boss node; it started the fight at once
+  // (BattlePrepare 157) whenever the 5-minute countdown had already
+  // released the attack, or armed a timer that started it when the
+  // countdown ended. The player must attack when HE chooses — clicking
+  // the boss node (8255), pressing enter-battle (8264), or walking up to
+  // the boss (5125) — never be pulled into the fight by the server.
+  //
+  // The 5-minute countdown is still server-wide (opening + 300 s): it
+  // only decides whether a player attack is accepted (see
+  // handleWorldBossMapAction) — it never starts a fight by itself.
+  //
+  // Re-entering (after a relog, or after a finished fight) re-sends the
+  // same scene handoff, so the client lands on the waiting place again:
+  // the old `if (session.worldBossWait) return true` answered nothing
+  // and left the client wherever it was.
   const now = new Date();
   const waitSeconds = worldBossSecondsToAttackUnlock(campaign, now, worldBossWaitSeconds());
-  const bossNode = campaignDataRows.find((row) => Number(row.CampaignId) === Number(campaignId)
-    && Number(row.BattleType) === 12 && String(row.Heros || '').trim());
   const roomPlayer = tutorialRoomPlayerPayload(account, Number(campaignId));
   // The waiting place is the boss map itself (map 5001/5003), not a
   // multiplayer room: the same scene handoff the tutorial and release
   // campaigns use — LoginState, RoomCreated, RoomEnter, node list, fog
-  // snapshot, quest update, auto-path to the boss node. The room packets
-  // stay (the client needs them to open the scene); the lobby UI the
-  // player saw before came from the missing node list, which left the
-  // client stuck on the room screen.
+  // snapshot, quest update. No auto-path (129): the player walks or uses
+  // autodirigir himself. The room packets stay: RoomEnter is how the
+  // client builds the army view, and the same 6/125/21/127 handoff shows
+  // no room lobby in the tutorial or the release campaigns — the lobby
+  // Diego saw came from the orphan-scene bounce (5035), not from these.
   session.localWorldBossMapId = Number(campaignId);
   session.localTutorialMapId = Number(campaignId);
   session.localTutorialSceneState = 4;
   session.localTutorialPosition = tutorialPositionForAccount(account, Number(campaignId));
   persistTutorialPosition(account, session.localTutorialPosition);
+  session.localTutorialTargetNodeId = null;
   sendGamePacket(session, 6, gameProto.player.LoginStateMsg, {
     playerId: account.userId, state: 4,
   }, clientId);
@@ -32966,47 +32979,15 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
   const bossMap = campaignMapRows.find((row) => Number(row.Id) === Number(campaignId));
   if (bossMap) sendCampaignFogSnapshot(session, account, Number(campaignId), bossMap, clientId);
   sendQuestUpdate(session, account, clientId);
-  if (bossNode) {
-    session.localTutorialTargetNodeId = Number(bossNode.Id);
-    sendGamePacket(session, 129, gameProto.campaign.CampaignNodeSuccMsg, {
-      nodeId: Number(bossNode.Id),
+  if (waitSeconds > 0) {
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: `O ataque ao ${worldBossCampaignName(campaign)} é liberado em ${formatWorldBossMinutes(waitSeconds)}. Aguarde na sala de espera!`,
+    }, clientId);
+  } else {
+    sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
+      encodeMsg: `O ataque ao ${worldBossCampaignName(campaign)} foi liberado! Clique no chefe ou use o autodirigir para atacar.`,
     }, clientId);
   }
-  if (waitSeconds <= 0) {
-    addEvent('world-boss-waiting-room-entered', {
-      userId: account.userId,
-      campaignId: Number(campaignId),
-      waitSeconds: 0,
-      releasedImmediately: true,
-    });
-    return startWorldBossBattle(session, account, campaignId, clientId);
-  }
-  sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-    encodeMsg: `O ataque ao ${worldBossCampaignName(campaign)} é liberado em ${formatWorldBossMinutes(waitSeconds)}. Prepare-se para a luta!`,
-  }, clientId);
-  const wait = {
-    campaignId: Number(campaignId),
-    clientId,
-    enteredAt: Date.now(),
-    deadline: Date.now() + waitSeconds * 1000,
-  };
-  session.worldBossWait = wait;
-  wait.timer = setTimeout(() => {
-    if (!session || session.socket.destroyed || session.worldBossWait !== wait) return;
-    session.worldBossWait = null;
-    session.worldBossWaitTimer = null;
-    const liveAccount = session.account || getAccountById(session.userId);
-    if (!liveAccount) return;
-    if (!worldBossCampaignIsOpen(wait.campaignId)) {
-      sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-        encodeMsg: `${campaign.CampaignName_pt || campaign.CampaignName_en} terminou por hoje.`,
-      }, wait.clientId);
-      return;
-    }
-    startWorldBossBattle(session, liveAccount, wait.campaignId, wait.clientId);
-  }, waitSeconds * 1000);
-  wait.timer.unref?.();
-  session.worldBossWaitTimer = wait.timer;
   addEvent('world-boss-waiting-room-entered', {
     userId: account.userId,
     campaignId: Number(campaignId),
@@ -58626,7 +58607,13 @@ function handleGamePacket(session, packet) {
         || session.localGuildChamberStarted
         || session.localWorgStarted || session.localBaylonStarted
         || session.localTempleStarted || session.localInnerTempleStarted
-        || session.localOrcPlainsStarted || session.localReleaseCampaign || session.localTutorialStarted);
+        || session.localOrcPlainsStarted || session.localReleaseCampaign || session.localTutorialStarted
+        // The World Boss waiting place is a server-started campaign map
+        // too: without this, the scene-state report (5035 state 4) after
+        // entering the boss map fell into the orphan path, which sends
+        // 134 and throws the client back to the multiplayer room screen
+        // (Diego's report, 2026-12-30).
+        || session.localWorldBossMapId);
       const pendingWorgReward = Boolean(session.pendingWorgRewardRestore
         || hasPendingWorgCampaignReward(account));
       if (Number(request.state) === 4 && account && isTutorialCampaignFinished(account)
@@ -58778,6 +58765,12 @@ function handleGamePacket(session, packet) {
         enterInnerTempleCampaignMap(session, account, packet.clientId);
       } else if (campaignId === ORC_PLAINS_CAMPAIGN_ID) {
         enterOrcPlainsCampaign(session, account, packet.clientId);
+      } else if (WORLD_BOSS_CAMPAIGN_IDS.includes(campaignId)) {
+        // The room lobby's "Começar" (5039) for a World Boss campaign:
+        // land on the waiting place instead of the release-campaign dead
+        // end ("This campaign is not available") — the boss has no
+        // release-campaign data.
+        enterWorldBossWaitingRoom(session, account, campaignId, packet.clientId);
       } else {
         enterReleaseCampaign(session, account, campaignId, packet.clientId);
       }
@@ -61209,6 +61202,20 @@ function handleGamePacket(session, packet) {
           return;
         }
         localGuildChamberWaterTree(session, account, guild, packet.clientId);
+        return;
+      }
+      if (account && session.localWorldBossMapId
+        && WORLD_BOSS_CAMPAIGN_IDS.includes(Number(session.localWorldBossMapId))) {
+        // Walking up to the boss is the player's own attack choice — the
+        // same as clicking the boss node (8255). handleWorldBossMapAction
+        // checks the release countdown and starts the fight only when it
+        // is released; otherwise it tells the player how long is left.
+        // Arrivals at any other node (the entry node) need no action.
+        const bossNode = campaignDataRows.find((row) => Number(row.CampaignId) === Number(session.localWorldBossMapId)
+          && Number(row.BattleType) === 12 && String(row.Heros || '').trim());
+        if (bossNode && Number(nodeId) === Number(bossNode.Id)) {
+          handleWorldBossMapAction(session, packet);
+        }
         return;
       }
       if (session.localReleaseCampaign) {

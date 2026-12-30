@@ -293,23 +293,52 @@ test('gateway recovery and Sylph Atoll entry use their native campaign packets',
     const worldBossEntryStart = received.length;
     send(8258, gameProto.worldmap.WorldBossMsg, { param1: 5001 });
     await waitForPackets(received, (packets) => packets.slice(worldBossEntryStart)
-      .some((packet) => packet.code === 157 || packet.code === 111),
+      .some((packet) => packet.code === 127 || packet.code === 111),
     child, diagnostics, 'World Boss entry request');
     const worldBossEntryPackets = received.slice(worldBossEntryStart);
     const worldBossPrepare = worldBossEntryPackets.find((packet) => packet.code === 157);
-    if (Number(bloodfangState.state) === 0 && worldBossPrepare) {
-      const worldBossBattle = gameProto.battle.BattlePrepareMsg.decode(worldBossPrepare.body);
-      assert.ok(worldBossBattle.heros.length > 0,
-        'an open scheduled World Boss returns a native battle preparation with its hero');
-      const worldBossLoadStart = received.length;
-      send(10007, gameProto.battle.LoadOverMsg, { battleId: worldBossBattle.battleId });
-      await waitForPackets(received, (packets) => packets.slice(worldBossLoadStart)
-        .some((packet) => packet.code === 156), child, diagnostics,
-      'World Boss battle starts after client assets load');
-      const worldBossStart = gameProto.battle.BattleStartMsg.decode(received.slice(worldBossLoadStart)
-        .find((packet) => packet.code === 156).body);
-      assert.equal(Number(worldBossStart.frame), 0,
-        'the native battle-start packet initializes the World Boss battle frame');
+    // Entering lands the player in the waiting place and leaves him
+    // there: the server starts no fight by itself (Diego, 2026-12-30).
+    assert.equal(worldBossPrepare, undefined,
+      'World Boss entry starts no fight by itself (157)');
+    if (Number(bloodfangState.state) === 0) {
+      // Open window: the waiting place (node list) arrived; the player
+      // attacks by clicking the boss node (8255), then the battle
+      // preparation (157) follows and starts after the client reports
+      // its assets loaded (10007).
+      const worldBossNodes = worldBossEntryPackets.find((packet) => packet.code === 127);
+      assert.ok(worldBossNodes, 'an open scheduled World Boss returns the waiting-place node list');
+      const nodeList = gameProto.campaign.CampaignNodeListMsg.decode(worldBossNodes.body);
+      assert.ok(nodeList.node.some((node) => Number(node.nodeId) === 500102),
+        'the waiting place includes the boss node 500102');
+      const worldBossAttackStart = received.length;
+      send(8255, gameProto.campaign.CampaignNodeMsg, { campDataId: 500102 });
+      await waitForPackets(received, (packets) => packets.slice(worldBossAttackStart)
+        .some((packet) => packet.code === 157 || packet.code === 111),
+      child, diagnostics, 'World Boss boss-node click');
+      const worldBossAttackPackets = received.slice(worldBossAttackStart);
+      const worldBossBattlePrepare = worldBossAttackPackets.find((packet) => packet.code === 157);
+      if (worldBossBattlePrepare) {
+        const worldBossBattle = gameProto.battle.BattlePrepareMsg.decode(worldBossBattlePrepare.body);
+        assert.ok(worldBossBattle.heros.length > 0,
+          'an open scheduled World Boss returns a native battle preparation with its hero');
+        const worldBossLoadStart = received.length;
+        send(10007, gameProto.battle.LoadOverMsg, { battleId: worldBossBattle.battleId });
+        await waitForPackets(received, (packets) => packets.slice(worldBossLoadStart)
+          .some((packet) => packet.code === 156), child, diagnostics,
+        'World Boss battle starts after client assets load');
+        const worldBossStart = gameProto.battle.BattleStartMsg.decode(received.slice(worldBossLoadStart)
+          .find((packet) => packet.code === 156).body);
+        assert.equal(Number(worldBossStart.frame), 0,
+          'the native battle-start packet initializes the World Boss battle frame');
+      } else {
+        // Inside the window but the attack is not released yet (the
+        // 5-minute countdown): the click is answered with the wait time.
+        const attackNotice = worldBossAttackPackets.find((packet) => packet.code === 111);
+        assert.ok(attackNotice, 'a not-yet-released World Boss answers the attack with a wait notice');
+        assert.match(gameProto.chat.ChatChannelMsg.decode(attackNotice.body).encodeMsg,
+          /liberado em/i);
+      }
     } else {
       const entryNotice = worldBossEntryPackets.find((packet) => packet.code === 111);
       assert.ok(entryNotice, 'a closed or unbuildable World Boss returns a visible rejection');
