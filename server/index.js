@@ -28463,6 +28463,17 @@ function tutorialBattleAttack(
     // THIS skill and must see that it is on cooldown instead of watching
     // another one fire. Automatic (AFK/idle) actions keep the fallback so
     // the turn still resolves.
+    //
+    // A timer-driven hero turn is an automatic action too, even with
+    // auto-fight OFF: the post-attack timer fires the queued skill (or the
+    // retry with no skill, which re-picks the same first skill). Without a
+    // fallback here both attempts reject on the cooldown and the timer
+    // callback gives up with no timer scheduled — the battle deadlocks
+    // (Cylon invisible-revive freeze, 2026-12-30): the turn chain stops,
+    // the queued Symbiosis revive announce is never sent, and the client
+    // shows both twins dead (bar 0) while the server fights on with the
+    // revived twin. The default attack has no cooldown, so it always
+    // resolves the turn — the same fallback the idle timer already uses.
     const fallback = !isExplicitPlayerRequest && (autoFightEnabled || isSylph)
       ? selectAutoFightAction({
         mode: autoFightMode,
@@ -28478,7 +28489,7 @@ function tutorialBattleAttack(
           rotationCursor: autoPickRotationCursor,
         },
       })
-      : 0;
+      : (!isExplicitPlayerRequest && isHero ? defaultSkillId : 0);
     if (!fallback) {
       if (isExplicitPlayerRequest) {
         battle.lastSkillRejection = {
@@ -30898,7 +30909,12 @@ function tutorialBattleAttack(
       const acted = tutorialBattleAttack(
         session, account, battle, 'hero', clientId, queuedSkillId || autoSkillId,
       );
-      if (!acted) tutorialBattleAttack(session, account, battle, 'hero', clientId);
+      // Same deadlock guard as the hero branch below: a double rejection
+      // must re-arm the player wait instead of leaving the battle with no
+      // timer scheduled (Cylon invisible-revive freeze, 2026-12-30).
+      if (!acted && !tutorialBattleAttack(session, account, battle, 'hero', clientId)) {
+        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'blessing-turn-rejected');
+      }
       return;
     }
     if (nextAttacker === 'guard-expedition') {
@@ -30925,7 +30941,16 @@ function tutorialBattleAttack(
       const acted = tutorialBattleAttack(
         session, account, battle, 'hero', clientId, queuedSkillId,
       );
-      if (!acted) tutorialBattleAttack(session, account, battle, 'hero', clientId);
+      // Both attempts rejected (e.g. every usable skill on cooldown): never
+      // leave the battle without a next step — re-arm the player wait so
+      // the idle timer fires the default attack. Returning here with no
+      // timer scheduled deadlocks the fight (Cylon invisible-revive
+      // freeze, 2026-12-30): no further order is ever built, so a queued
+      // Symbiosis revive announce is never sent and the client shows both
+      // twins dead while the server fights on with the revived twin.
+      if (!acted && !tutorialBattleAttack(session, account, battle, 'hero', clientId)) {
+        awaitTutorialBattleHeroAction(session, account, battle, clientId, 'hero-turn-rejected');
+      }
       return;
     }
     const acted = tutorialBattleAttack(session, account, battle, nextAttacker, clientId);
