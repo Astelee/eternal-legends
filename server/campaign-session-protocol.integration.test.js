@@ -268,14 +268,20 @@ test('gateway recovery and Sylph Atoll entry use their native campaign packets',
 
     const beforeWorldBossInfo = received.length;
     send(8259, gameProto.worldmap.WorldBossMsg, { mapId: 5001 });
+    // The 8259 answer must arrive on 4381 (U_C_WORLDBOSS_LOAD): that is
+    // the opcode the client dispatches to __worldBossLoadHandler — a 4171
+    // alone never reaches the handler (Diego 2026-12-30: the timer stayed
+    // 00:00:00 with the patched bundle served). 4171 is still sent too.
     await waitForPackets(received, (packets) => packets.slice(beforeWorldBossInfo)
-      .some((packet) => packet.code === 4171), child, diagnostics, 'scheduled World Boss details');
+      .some((packet) => packet.code === 4381), child, diagnostics, 'scheduled World Boss details');
     const worldBossInfo = gameProto.campaign.WorldBossInfoLoadMsg.decode(
-      received.slice(beforeWorldBossInfo).find((packet) => packet.code === 4171).body,
+      received.slice(beforeWorldBossInfo).find((packet) => packet.code === 4381).body,
     );
     assert.equal(Number(worldBossInfo.campaignId), 5001);
     assert.ok(Number(worldBossInfo.leftTime) >= 0,
       'the local schedule snapshot includes a nonnegative time to the next transition');
+    assert.ok(received.slice(beforeWorldBossInfo).some((packet) => packet.code === 4171),
+      'the 8259 answer still sends the historical 4171 as well');
 
     const worldBossStateStart = received.length;
     send(8271, null, {});

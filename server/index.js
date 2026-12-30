@@ -33021,6 +33021,24 @@ function ejectWorldBossMapPlayers(campaignId) {
   return ejected;
 }
 
+// Send the World Boss info-load (WorldBossInfoLoadMsg) on the opcode the
+// shipped clients actually dispatch to __worldBossLoadHandler:
+// U_C_WORLDBOSS_LOAD (4381). U_C_WORLD_BOSSINFO (4171) is in both
+// bundles' opcode tables but has NO listener in either the 4.2.1.0 or
+// the legacy 4.1.12.0 bundle (proven by grep: the enum names it, nothing
+// listens on it), so the 70a9b6c fix — which stashed the 4171 leftTime —
+// never ran in production and "Restante" stayed 00:00:00 even with the
+// patched bundle served (Diego 2026-12-30 ~20:47 -03). The same body
+// goes out on both opcodes: 4381 is the one the client acts on (its
+// handler reads WW = WorldBossInfoLoadMsg, stashes leftTime, and
+// preloads the boss map for one quarter of players), 4171 is kept for
+// the historical 8259 response contract and is ignored by both bundles.
+function sendWorldBossInfoLoad(session, campaignId, leftTime, clientId) {
+  const body = { campaignId: Number(campaignId), leftTime };
+  sendGamePacket(session, 4381, gameProto.campaign.WorldBossInfoLoadMsg, body, clientId);
+  sendGamePacket(session, 4171, gameProto.campaign.WorldBossInfoLoadMsg, body, clientId);
+}
+
 function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
   const campaign = campaignTemplates.get(Number(campaignId));
   const level = Math.max(1, Number(account && account.grade) || 1);
@@ -33073,21 +33091,22 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
   session.localTutorialPosition = tutorialPositionForAccount(account, Number(campaignId));
   persistTutorialPosition(account, session.localTutorialPosition);
   session.localTutorialTargetNodeId = null;
-  // Fresh 4171 before the scene handoff: the waiting-room timer
+  // Fresh info-load before the scene handoff: the waiting-room timer
   // ("Restante") is computed client-side from the config StopTime, which
   // is already past for a manual opening — and stale when the player asked
-  // for 4171 before the opening (Diego entered before the 15-minute
-  // warning) — so it reads 00:00:00 from the start. The client patch
-  // (world-boss-client-patch.js) stashes this leftTime and counts down
-  // from it; sending it here guarantees it is fresh at entry for both
-  // manual and scheduled openings. "Restante" is the remaining window
-  // time (stopAtMs − now for a manual opening, StopTime − now for a
-  // scheduled one) — the value the client has always rendered there; the
-  // attack-release countdown is shown by the chat line below.
-  sendGamePacket(session, 4171, gameProto.campaign.WorldBossInfoLoadMsg, {
-    campaignId: Number(campaignId),
-    leftTime: worldBossSecondsToNextTransition(campaignId, now),
-  }, clientId);
+  // for the info-load before the opening (Diego entered before the
+  // 15-minute warning) — so it reads 00:00:00 from the start. The client
+  // patch (world-boss-client-patch.js) stashes this leftTime and counts
+  // down from it; sending it here guarantees it is fresh at entry for
+  // both manual and scheduled openings. "Restante" is the remaining
+  // window time (stopAtMs − now for a manual opening, StopTime − now for
+  // a scheduled one) — the value the client has always rendered there;
+  // the attack-release countdown is shown by the chat line below.
+  // The load goes out on 4381 (U_C_WORLDBOSS_LOAD): that is the opcode
+  // the client dispatches to __worldBossLoadHandler — a 4171 alone never
+  // reaches the handler (see sendWorldBossInfoLoad).
+  sendWorldBossInfoLoad(session, Number(campaignId),
+    worldBossSecondsToNextTransition(campaignId, now), clientId);
   sendGamePacket(session, 6, gameProto.player.LoginStateMsg, {
     playerId: account.userId, state: 4,
   }, clientId);
@@ -66120,8 +66139,9 @@ function handleGamePacket(session, packet) {
         campaignId,
         leftTime: campaign ? worldBossSecondsToNextTransition(campaignId) : 0,
       };
-      sendGamePacket(session, 4171, gameProto.campaign.WorldBossInfoLoadMsg,
-        response, packet.clientId);
+      // 4381 (U_C_WORLDBOSS_LOAD) is the opcode the client dispatches to
+      // __worldBossLoadHandler — see sendWorldBossInfoLoad.
+      sendWorldBossInfoLoad(session, campaignId, response.leftTime, packet.clientId);
       addEvent(campaign ? 'world-boss-info-loaded' : 'world-boss-info-rejected', {
         userId: Number(account.userId) || 0,
         campaignId,

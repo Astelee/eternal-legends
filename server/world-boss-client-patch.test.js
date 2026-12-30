@@ -59,7 +59,7 @@ test('world boss client patch applies to both bundles, parses, and is idempotent
   assert.equal(patchWorldBossClientBundle42(patched42), patched42,
     'serving the already patched 4.2 bundle is idempotent');
   assert.match(patched42, /__wbLeft=\{left:e\.leftTime,at:/,
-    'the 4171 handler stashes the server leftTime');
+    'the load handler (4381) stashes the server leftTime');
   assert.match(patched42, /this\.updateChatMsgList\(\)\}/,
     'OnShowWind rebuilds the chat list');
   assert.match(patched42, /\(0==this\.state\|\|3==this\.state\)&&\(this\.openStatusTxt\.visible=!1/,
@@ -73,7 +73,7 @@ test('world boss client patch applies to both bundles, parses, and is idempotent
   assert.equal(patchWorldBossClientBundle(patchedLegacy), patchedLegacy,
     'serving the already patched legacy bundle is idempotent');
   assert.match(patchedLegacy, /__wbLeft=\{left:e\.leftTime,at:/,
-    'the legacy 4171 handler stashes the server leftTime');
+    'the legacy load handler (4381) stashes the server leftTime');
   assert.match(patchedLegacy, /\(0==this\.state\|\|3==this\.state\)&&\(this\.openStatusTxt\.visible=!1/,
     'the legacy panel shows the button for state 3 too');
 });
@@ -85,7 +85,58 @@ test('world boss client patch fails closed for an unrecognized bundle', () => {
     /Expected one legacy world boss load handler/);
 });
 
-// --- Timer: the 4171 handler stashes the server time, and updateTimeView
+// --- Opcode dispatch (Diego 2026-12-30 ~20:47 -03): the 70a9b6c timer
+// fix shipped and the patched bundle was served, yet "Restante" stayed
+// 00:00:00 on the phone. Root cause, proven against the real bundles:
+// the server sent WorldBossInfoLoadMsg on U_C_WORLD_BOSSINFO (4171),
+// which has NO listener in either shipped bundle — it appears in the
+// opcode tables and nowhere else — while __worldBossLoadHandler (the
+// only place the stash runs) is dispatched on U_C_WORLDBOSS_LOAD
+// (4381). A packet on the wrong opcode never reaches the handler, so
+// no stash existed and updateTimeView fell back to the config StopTime.
+// The server must send the load on 4381 (sendWorldBossInfoLoad).
+
+test('world boss timer: the info-load is dispatched to the load handler on 4381, not 4171', () => {
+  for (const [label, bundlePath, listen] of [
+    ['4.2', BUNDLE_42, 'ea.listen(Fn.U_C_WORLDBOSS_LOAD,this,this.__worldBossLoadHandler)'],
+    ['legacy', BUNDLE_LEGACY, 'Qn.listen(Mn.U_C_WORLDBOSS_LOAD,this,this.__worldBossLoadHandler)'],
+  ]) {
+    const source = fs.readFileSync(bundlePath, 'utf8');
+    assert.match(source, /U_C_WORLDBOSS_LOAD\s*=\s*4381/,
+      `${label}: U_C_WORLDBOSS_LOAD is 4381`);
+    assert.match(source, /U_C_WORLD_BOSSINFO\s*=\s*4171/,
+      `${label}: U_C_WORLD_BOSSINFO is 4171`);
+    assert.ok(source.includes(listen),
+      `${label}: __worldBossLoadHandler is registered on U_C_WORLDBOSS_LOAD (4381)`);
+    assert.ok(!source.includes('U_C_WORLD_BOSSINFO,this,this.__worldBossLoadHandler')
+      && !source.includes('U_C_WORLD_BOSSINFO, this, this.__worldBossLoadHandler'),
+      `${label}: nothing dispatches 4171 to the load handler`);
+    const listeners = source.match(/\.listen\([^)]*U_C_WORLD_BOSSINFO[^)]*\)/g) || [];
+    assert.equal(listeners.length, 0,
+      `${label}: no client code listens on U_C_WORLD_BOSSINFO (4171) at all — a 4171 alone is dropped`);
+    assert.ok(source.includes('WW=com.road.yishi.proto.campaign.WorldBossInfoLoadMsg')
+      || source.includes('WorldBossInfoLoadMsg'),
+      `${label}: the load handler decodes WorldBossInfoLoadMsg, the body the server sends`);
+  }
+  // End to end the way the client dispatches it: a 4381 carrying the
+  // manual window remaining (3400 s) stashes, and the waiting-room view
+  // then counts down from it — the exact path that was dead on 4171.
+  const patched = patchWorldBossClientBundle42(fs.readFileSync(BUNDLE_42, 'utf8'));
+  const f = makeTimerFakes(patched);
+  f.J2.Instance.currentPlayerModel.sysCurTimeBySecond = 1000000;
+  f.dic[5003] = { CampaignId: 5003, StopTime: '22:00' };
+  f.loadHandler.call({ thane: { grades: 160 } },
+    { readBody: () => ({ campaignId: 5003, leftTime: 3400 }) });
+  assert.deepEqual(f.dic[5003].__wbLeft, { left: 3400, at: 1000000 },
+    'a 4381 load stashes the server leftTime on the dic entry');
+  f.J2.Instance.currentPlayerModel.sysCurTimeBySecond = 1000010;
+  f.updateTimeView.call(f.view);
+  assert.equal(f.view._offTime, 3390,
+    'the timer counts down from the stashed server time after a 4381 dispatch');
+  assert.equal(f.calls.loop, 1, 'the countdown loop starts');
+});
+
+// --- Timer: the load handler (4381) stashes the server time, and updateTimeView
 // counts down from it (the manual-opening root cause: the config StopTime
 // computation alone gives 0 once the scheduled window has ended).
 
@@ -118,19 +169,19 @@ function makeTimerFakes(bundle42) {
   return { calls, dic, J2, JIt, UX, view, loadHandler, updateTimeView };
 }
 
-test('world boss timer: a fresh 4171 stash makes the manual opening count down (Diego 2026-12-30)', () => {
+test('world boss timer: a fresh 4381 load stash makes the manual opening count down (Diego 2026-12-30)', () => {
   const patched = patchWorldBossClientBundle42(fs.readFileSync(BUNDLE_42, 'utf8'));
   const f = makeTimerFakes(patched);
   // Manual opening, 22:37 server time: the scheduled StopTime (22:00) is
   // already past, so the config computation alone gives 0 (the bug).
-  // The server's fresh 4171 at entry carries leftTime 3400 (window
+  // The server's fresh 4381 load at entry carries leftTime 3400 (window
   // remaining); the handler stashes it with the client time.
   f.J2.Instance.currentPlayerModel.sysCurTimeBySecond = 1000000;
   f.dic[5003] = { CampaignId: 5003, StopTime: '22:00' };
   f.loadHandler.call({ thane: { grades: 160 } },
     { readBody: () => ({ campaignId: 5003, leftTime: 3400 }) });
   assert.deepEqual(f.dic[5003].__wbLeft, { left: 3400, at: 1000000 },
-    'the 4171 handler stashes the server leftTime on the dic entry');
+    'the load handler (4381) stashes the server leftTime on the dic entry');
   // Ten seconds later the waiting-room view mounts: it must count down
   // from the stashed server time (3390), not from the config StopTime.
   f.J2.Instance.currentPlayerModel.sysCurTimeBySecond = 1000010;
@@ -144,7 +195,7 @@ test('world boss timer: no stash falls back to the config StopTime (scheduled op
   const patched = patchWorldBossClientBundle42(fs.readFileSync(BUNDLE_42, 'utf8'));
   const f = makeTimerFakes(patched);
   // Scheduled opening, StopTime one hour after a fixed midday clock, no
-  // 4171 stash: the old config computation still runs.
+  // 4381 stash: the old config computation still runs.
   const base = new Date();
   base.setHours(12, 0, 0, 0);
   f.J2.Instance.currentPlayerModel.sysCurTimeBySecond = Math.floor(base.getTime() / 1000);
@@ -158,7 +209,7 @@ test('world boss timer: no stash falls back to the config StopTime (scheduled op
 test('world boss timer: a stale stash is ignored (Diego entered before the 15-minute warning)', () => {
   const patched = patchWorldBossClientBundle42(fs.readFileSync(BUNDLE_42, 'utf8'));
   const f = makeTimerFakes(patched);
-  // A 4171 requested before the opening (leftTime 3400, 10 minutes ago)
+  // A load requested before the opening (leftTime 3400, 10 minutes ago)
   // must not drive the timer: the aged value (2800) is stale, so the
   // config computation runs instead (3600 to a StopTime an hour ahead).
   const base = new Date();

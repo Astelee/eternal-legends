@@ -357,22 +357,26 @@ test('world boss manual open: admin opens the night boss outside the window, ent
     await client.waitFor('world boss node list (127)',
       () => nodeIds(client, enterAt).length > 0, 20000);
     const nodes = nodeIds(client, enterAt);
-    // Entry sends a fresh 4171 (WorldBossInfoLoadMsg) FIRST — before the
-    // scene handoff — with the window remaining from the manual opening
-    // (60 min at the frozen clock), so the waiting-room timer counts
-    // down from it instead of reading 00:00:00 (Diego 2026-12-30: the
-    // timer was zeroed from the start because it was computed from the
-    // scheduled StopTime, already past, or from a 4171 asked before the
-    // opening).
+    // Entry sends a fresh info-load (WorldBossInfoLoadMsg) FIRST — before
+    // the scene handoff — with the window remaining from the manual
+    // opening (60 min at the frozen clock), so the waiting-room timer
+    // counts down from it instead of reading 00:00:00 (Diego 2026-12-30:
+    // the timer was zeroed from the start because it was computed from
+    // the scheduled StopTime, already past, or from a load asked before
+    // the opening). The load MUST arrive on 4381 (U_C_WORLDBOSS_LOAD):
+    // that is the opcode the client dispatches to __worldBossLoadHandler
+    // — a 4171 alone never reaches the handler.
     const entryPackets = client.received.slice(enterAt);
-    const infoLoad = entryPackets.find((p) => p.code === 4171);
-    assert.ok(infoLoad, 'entry sends a fresh WorldBossInfoLoadMsg (4171)');
+    const infoLoad = entryPackets.find((p) => p.code === 4381);
+    assert.ok(infoLoad, 'entry sends a fresh WorldBossInfoLoadMsg on 4381 (U_C_WORLDBOSS_LOAD)');
     const info = gameProto.campaign.WorldBossInfoLoadMsg.decode(infoLoad.body);
     assert.equal(Number(info.campaignId), 5003);
     assert.equal(Number(info.leftTime), 3600,
-      'the 4171 leftTime is the manual window remaining (60 min)');
+      'the 4381 leftTime is the manual window remaining (60 min)');
     assert.ok(entryPackets.indexOf(infoLoad) < entryPackets.findIndex((p) => p.code === 127),
-      'the fresh 4171 arrives before the node list (127)');
+      'the fresh 4381 arrives before the node list (127)');
+    assert.ok(entryPackets.some((p) => p.code === 4171),
+      'entry still sends the historical 4171 as well');
     // Night boss nodes: 500301 entry, 500302 the boss (BattleType 12,
     // Heros 2002,6) — the 5001 campaign uses 500101/500102 instead.
     assert.ok(nodes.includes(500301), `entry node 500301 in the waiting place: ${nodes.join(',')}`);

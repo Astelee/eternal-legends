@@ -345,19 +345,26 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     const nodes = nodeIds(client, enterAt);
     assert.ok(nodes.includes(500101), `entry node 500101 in the waiting place: ${nodes.join(',')}`);
     assert.ok(nodes.includes(500102), `boss node 500102 in the waiting place: ${nodes.join(',')}`);
-    // Entry sends a fresh 4171 (WorldBossInfoLoadMsg) FIRST — before the
-    // scene handoff — with the window remaining (12:30 − 11:36 = 54 min
+    // Entry sends a fresh info-load (WorldBossInfoLoadMsg) FIRST — before
+    // the scene handoff — with the window remaining (12:30 − 11:36 = 54 min
     // at the frozen clock), so the waiting-room timer counts down from
-    // it even when the player asked for 4171 before the opening.
+    // it even when the player asked for the load before the opening. The
+    // load MUST arrive on 4381 (U_C_WORLDBOSS_LOAD): that is the opcode
+    // the client dispatches to __worldBossLoadHandler — a 4171 alone
+    // never reaches the handler (Diego 2026-12-30: "Restante: 00:00:00"
+    // with the patched bundle served). 4171 is still sent as well, for
+    // the historical 8259 contract.
     const entryPackets = client.received.slice(enterAt);
-    const infoLoad = entryPackets.find((p) => p.code === 4171);
-    assert.ok(infoLoad, 'entry sends a fresh WorldBossInfoLoadMsg (4171)');
+    const infoLoad = entryPackets.find((p) => p.code === 4381);
+    assert.ok(infoLoad, 'entry sends a fresh WorldBossInfoLoadMsg on 4381 (U_C_WORLDBOSS_LOAD)');
     const info = gameProto.campaign.WorldBossInfoLoadMsg.decode(infoLoad.body);
     assert.equal(Number(info.campaignId), 5001);
     assert.equal(Number(info.leftTime), 3240,
-      'the 4171 leftTime is the scheduled window remaining (54 min)');
+      'the 4381 leftTime is the scheduled window remaining (54 min)');
     assert.ok(entryPackets.indexOf(infoLoad) < entryPackets.findIndex((p) => p.code === 127),
-      'the fresh 4171 arrives before the node list (127)');
+      'the fresh 4381 arrives before the node list (127)');
+    assert.ok(entryPackets.some((p) => p.code === 4171),
+      'entry still sends the historical 4171 as well');
     // No auto-path and no auto-fight: the server must not pull the player
     // into the battle (Diego's report, 2026-12-30).
     await sleep(2500);

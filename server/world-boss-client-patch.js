@@ -10,22 +10,31 @@
 //    opening starting after the scheduled StopTime (22:37 > 22:00), the
 //    difference is negative, the countdown loop never starts, and the
 //    panel reads 00:00:00 from the start. Diego's "entered before the
-//    15 minutes" fits too: a 4171 requested before the opening returns
+//    15 minutes" fits too: a load requested before the opening returns
 //    leftTime 0 (the scheduled state was "after"), so any client-side
 //    value from before the opening is stale. The server already sends
 //    the right value — worldBossSecondsToNextTransition (manual:
-//    stopAtMs − now; scheduled: StopTime − now) as leftTime in the 4171
+//    stopAtMs − now; scheduled: StopTime − now) as leftTime in the
 //    WorldBossInfoLoadMsg (8259 response) — but the client only used it
 //    for the map-preload popup (new CW(campaignId, leftTime)) and never
 //    stored it. This patch stashes it on the worldBossDic entry in
 //    __worldBossLoadHandler and makes updateTimeView prefer the stashed
 //    server time (aged by elapsed time, trusted only while fresh, < 5
 //    min old) with fallback to the config StopTime computation. The
-//    server also sends a fresh 4171 at entry (enterWorldBossWaitingRoom),
-//    so the stash is fresh even when the player asked for 4171 before
+//    server also sends a fresh load at entry (enterWorldBossWaitingRoom),
+//    so the stash is fresh even when the player asked for the load before
 //    the opening. "Restante" keeps its established meaning — the
 //    remaining WINDOW time (stopAtMs − now / StopTime − now) — and the
 //    attack-release countdown is shown by the chat line at entry.
+//
+//    Opcode (Diego 2026-12-30 ~20:47 -03, after this patch shipped):
+//    the load MUST arrive on U_C_WORLDBOSS_LOAD (4381) — the opcode both
+//    shipped bundles dispatch to __worldBossLoadHandler. The server used
+//    to send it on U_C_WORLD_BOSSINFO (4171) only, which has NO listener
+//    in either bundle (it appears in the opcode tables and nowhere else),
+//    so the handler — and this stash — never ran and "Restante" stayed
+//    00:00:00 with the patched bundle served. server/index.js
+//    sendWorldBossInfoLoad sends the same body on 4381 and 4171.
 //
 // 2. Global announcements vanish when the chat is opened. The boss
 //    announcements go on packet 83 (U_CH_CHANNEL_CHA, channel 10,
