@@ -577,6 +577,13 @@ const {
   WILDS_UNLOCK_GRADE,
 } = require('./wilds');
 const {
+  wildsBossTierForRow,
+  selectWildsBossDrops,
+  wildsBossRewardAttemptCounts,
+  consumeWildsBossRewardAttempt,
+  wildsBossKillAnnouncementText,
+} = require('./wilds-boss-rewards');
+const {
   OUTER_CITY_MAP_ID,
   currentOuterCityPosition,
   defaultOuterCityPosition,
@@ -23907,6 +23914,21 @@ function finishTutorialBattle(session, account, battle, clientId) {
     return finishGuildChamberInvaderBattle(session, account, battle, clientId);
   }
   if (battle.campaignType === 'wilds') {
+    // Boss / elite / common Wilds kills (battleType 2) pay their release
+    // loot table: the position row's Property1 is the t_s_dropitem DropId.
+    // Cities (battleType 4), treasure mines (3) and gold mines (1) keep
+    // their existing settlement below; gold mines additionally capture the
+    // slot through completeWildsMineOccupation. Until now this branch sent
+    // BattleReportMsg with baseItem: [] and goldBonus: 0 for every Wilds
+    // victory, so a boss kill paid nothing at all.
+    const bossRow = !battle.wildsMineOccupation && Number(battle.battleType) === 2
+      ? wildsPositionRows.find((row) => Number(row.ID) === Number(battle.wildsTargetTemplateId))
+      : null;
+    const bossTier = bossRow ? wildsBossTierForRow(bossRow) : null;
+    let bossReward = { granted: null, deniedReason: '', announced: false };
+    if (victory && bossRow && bossTier) {
+      bossReward = settleWildsBossKillReward(session, account, bossRow, bossTier, clientId);
+    }
     sendGamePacket(session, 4103, gameProto.battle.BattleReportMsg, {
       battleId: battle.battleId,
       battleResult: battle.result,
@@ -23915,7 +23937,12 @@ function finishTutorialBattle(session, account, battle, clientId) {
       param1: 0,
       param2: 0,
       battleScene: Math.max(1, Number(battle.battleType) || 2),
-      baseItem: [],
+      baseItem: bossReward.granted
+        ? bossReward.granted.visibleDrops.map((drop) => ({
+          templateId: Number(drop.itemId),
+          count: Number(drop.count),
+        })) : [],
+      goldBonus: bossReward.granted ? Number(bossReward.granted.gold) || 0 : 0,
       signId: '',
     }, clientId);
     const mineCaptured = completeWildsMineOccupation(session, account, battle, clientId);
@@ -23936,6 +23963,10 @@ function finishTutorialBattle(session, account, battle, clientId) {
       targetTemplateId: Number(battle.wildsTargetTemplateId) || 0,
       result: battle.result,
       mineCaptured,
+      bossTier: bossTier || '',
+      bossRewardDenied: bossReward.deniedReason || '',
+      bossRewardAnnounced: bossReward.announced,
+      bossRewards: bossReward.granted ? bossReward.granted.drops : [],
       enemiesDefeated: battle.enemyHp.filter((hp) => hp <= 0).length,
       enemyCount: battle.enemyHp.length,
     });
@@ -36803,6 +36834,87 @@ function broadcastWildsMineOccupationUpdate(ownerSession, positionRow, mineRow, 
   }
 }
 
+function settleWildsBossKillReward(session, account, bossRow, bossTier, clientId) {
+  const result = { granted: null, deniedReason: '', announced: false };
+  const drops = selectWildsBossDrops(bossRow, campaignDropItems, Math.random,
+    embattleVisibleRewardOptions());
+  if (!drops.length) {
+    result.deniedReason = 'no-drop-table';
+    addEvent('wilds-boss-reward-denied', {
+      userId: Number(account.userId) || 0,
+      targetTemplateId: Number(bossRow.ID) || 0,
+      tier: bossTier,
+      reason: 'no-drop-table',
+    });
+    return result;
+  }
+  // Spend one daily reward attempt (boss 1, elite 3, common 5 — the MapBoss
+  // panel limits). The attempt is only recorded once the grant succeeds, so
+  // a failed grant never eats a reward.
+  const consumed = consumeWildsBossRewardAttempt(account.gameState || {}, bossTier);
+  if (!consumed.ok) {
+    result.deniedReason = consumed.reason;
+    sendBugleNotice(session, account,
+      'Você já usou todas as tentativas de recompensa de hoje para este tipo de monstro. Volte amanhã para ganhar loot de novo.',
+      clientId);
+    addEvent('wilds-boss-reward-denied', {
+      userId: Number(account.userId) || 0,
+      targetTemplateId: Number(bossRow.ID) || 0,
+      tier: bossTier,
+      reason: consumed.reason,
+      attempts: consumed.attempts,
+    });
+    return result;
+  }
+  // grantEmbattleDrops puts the items in the bag and falls back to mail when
+  // the bag is full; gold and other currencies are credited directly.
+  const granted = grantEmbattleDrops(account, drops);
+  if (!granted.ok) {
+    result.deniedReason = granted.reason || 'grant-failed';
+    sendBugleNotice(session, account,
+      'Você venceu o monstro, mas a recompensa não pôde ser entregue. Tente de novo.',
+      clientId);
+    addEvent('wilds-boss-reward-denied', {
+      userId: Number(account.userId) || 0,
+      targetTemplateId: Number(bossRow.ID) || 0,
+      tier: bossTier,
+      reason: result.deniedReason,
+    });
+    return result;
+  }
+  account.gameState = {
+    ...(account.gameState || {}),
+    wildsBossRewardAttempts: {
+      day: consumed.attempts.day,
+      boss: consumed.attempts.boss,
+      elite: consumed.attempts.elite,
+      common: consumed.attempts.common,
+    },
+  };
+  saveAccount(account);
+  session.account = account;
+  // Bag / mail / gold packets go out before the BattleReport opens the
+  // result window, same ordering as the UIPlay battles.
+  sendEmbattleRewardUpdates(session, account, granted, clientId);
+  result.granted = granted;
+  const announcement = wildsBossKillAnnouncementText(account.nickName, bossRow);
+  if (announcement) {
+    broadcastWildsBossKillAnnouncement(session, account, announcement, clientId);
+    result.announced = true;
+  }
+  addEvent('wilds-boss-reward-granted', {
+    userId: Number(account.userId) || 0,
+    targetTemplateId: Number(bossRow.ID) || 0,
+    tier: bossTier,
+    dropId: Math.floor(Number(bossRow.Property1) || 0),
+    rewards: granted.drops,
+    mailed: (granted.mails || []).length,
+    attempts: consumed.attempts,
+    announced: result.announced,
+  });
+  return result;
+}
+
 function completeWildsMineOccupation(session, account, battle, clientId) {
   const pending = battle && battle.wildsMineOccupation;
   if (!pending || Number(battle.result) !== 1) return false;
@@ -38741,6 +38853,35 @@ function sendBugleNotice(session, account, message, clientId = 0) {
     serverName: String(account && account.site || REALM_NAME),
     curTime: Date.now(),
   }, clientId);
+}
+
+// Announce a Wilds boss / elite kill to every connected player on the world
+// channel (10), exactly like a world (small-bullhorn) message: code 83
+// ChatChannelMsg built from the killer's account, plus the inter-realm
+// world-chat publish when the coordinator is enabled. Common monsters are
+// never announced (see wildsBossKillAnnouncementText).
+function broadcastWildsBossKillAnnouncement(killerSession, killerAccount, message,
+  killerClientId = 0) {
+  const payload = localChatPayload(killerAccount, 10, message);
+  for (const recipient of activeGameSessions) {
+    if (!recipient || !recipient.socket || recipient.socket.destroyed
+      || !Number(recipient.userId)) continue;
+    sendGamePacket(recipient, 83, gameProto.chat.ChatChannelMsg, payload,
+      recipient === killerSession ? killerClientId : 0);
+  }
+  if (interRealmClient.enabled) {
+    interRealmClient.publishWorldChat({ messageId: crypto.randomUUID(), payload })
+      .then((result) => {
+        if (!result.ok) addEvent('interrealm-world-chat-publish-failed', {
+          userId: Number(killerAccount.userId) || 0,
+          reason: String(result.error || 'coordinator-unavailable').slice(0, 160),
+        });
+      })
+      .catch((error) => addEvent('interrealm-world-chat-publish-failed', {
+        userId: Number(killerAccount.userId) || 0,
+        reason: String(error && error.message || error).slice(0, 160),
+      }));
+  }
 }
 
 function handleBugleChat(session, packet, isSmallBugle, options = {}) {
@@ -62418,10 +62559,15 @@ function handleGamePacket(session, packet) {
         state: 1,
         uuid: `wilds-${mapId}-${Number(position.id) || 0}`,
       }));
+      // count1/2/3 are the reward attempts already used today, in bosslist
+      // `type` order (1 = boss, 2 = elite, 3 = common) — the "used" half of
+      // the panel's Comum 0/5, Elite 0/3, CHEFÃO 0/1 display. They used to
+      // be hardcoded to 0, so the panel never showed any consumption.
+      const bossRewardCounts = wildsBossRewardAttemptCounts(
+        (session.account || getAccountById(session.userId) || {}).gameState || {},
+      );
       sendGamePacket(session, 4938, gameProto.army.MapBossMsg, {
-        count1: 0,
-        count2: 0,
-        count3: 0,
+        ...bossRewardCounts,
         bosslist,
         leftFogTime: wildsFogRemainingSeconds(wildsAccountsSnapshot(session.account || null)),
       }, packet.clientId);
@@ -62429,6 +62575,7 @@ function handleGamePacket(session, packet) {
         userId: Number(session.userId) || 0,
         mapId,
         bossCount: bosslist.length,
+        ...bossRewardCounts,
       });
       return;
     }
