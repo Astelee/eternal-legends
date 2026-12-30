@@ -228,6 +228,29 @@ function rageAccumulatesInBattle(campaignType, campaignId) {
   return isRageAccumulatingCampaignType(campaignType) || isLabyrinthCampaign(campaignId);
 }
 
+// Max-rage bonus (AttackType 71, "Max Rage +N") from an actor's
+// UseWay-2 skills: suite skills 242-246 carry +10..+30. The number is
+// folded into the payload cap at build time (the seeded AT71 status is
+// only a marker/buff-bar icon); reading the skill list here keeps the
+// fold and the seeding on the same source. `skillFor` maps a skill id
+// to its t_s_skilltemplate row; `bufferFor` maps a buffer id to its
+// t_s_skillbuffertemplate row.
+function rageCapBonusFromSkills(skillIds, { skillFor, bufferFor } = {}) {
+  let sum = 0;
+  for (const rawSkillId of Array.isArray(skillIds) ? skillIds : []) {
+    const skill = typeof skillFor === 'function' ? skillFor(Number(rawSkillId)) : null;
+    if (!skill || Number(skill.UseWay) !== 2) continue;
+    for (const rawBufferId of String(skill.BufferIds || '').split(/[|,;]/)) {
+      const bufferId = Number(rawBufferId);
+      if (!Number.isInteger(bufferId) || bufferId <= 0) continue;
+      const buffer = typeof bufferFor === 'function' ? bufferFor(bufferId) : null;
+      if (!buffer || Number(buffer.AttackType) !== 71) continue;
+      sum += Math.max(0, Number(buffer.AttackValue) || 0);
+    }
+  }
+  return sum;
+}
+
 module.exports = {
   MAX_TUTORIAL_RAGE,
   LOCAL_BATTLE_PLAYER_HERO_ID,
@@ -237,6 +260,7 @@ module.exports = {
   takeQueuedTutorialHeroSkill,
   persistedHeroRage,
   heroMaxRage,
+  rageCapBonusFromSkills,
   startingHeroRage,
   clampHeroRage,
   persistedGuardRage,

@@ -25,6 +25,7 @@ const {
   startingSylphRage,
   isRageAccumulatingCampaignType,
   rageAccumulatesInBattle,
+  rageCapBonusFromSkills,
   tutorialBattleCritChance,
   tutorialBattleCritMultiplier,
   rollTutorialBattleCrit,
@@ -203,6 +204,30 @@ test('max rage is the base 100 plus the initial-rage bonus (Diego rule 2026-12-3
   assert.equal(heroMaxRage(110), 210, 'maxed fashion (+110): cap 210');
   // A bigger initial rage from another source raises the cap the same way.
   assert.equal(heroMaxRage(150), 250);
+});
+
+test('rageCapBonusFromSkills: AttackType 71 (Max Rage) sums from UseWay-2 skills only', () => {
+  const bufferFile = fs.readdirSync(configDir)
+    .find((filename) => filename.startsWith('t_s_skillbuffertemplate-') && filename.endsWith('.json'));
+  assert.ok(bufferFile, 'bundled skill buffer template table is present');
+  const bufferRows = JSON.parse(fs.readFileSync(path.join(configDir, bufferFile), 'utf8')).t_s_skillbuffertemplate;
+  const bufferById = new Map(bufferRows.map((row) => [Number(row.Id), row]));
+  const lookup = {
+    skillFor: (skillId) => skillById.get(Number(skillId)) || null,
+    bufferFor: (bufferId) => bufferById.get(Number(bufferId)) || null,
+  };
+  // Suite skills 242-246 carry AT71 +10..+30 (Max Rage); 212 (AT6) and
+  // 1112 (AT11) carry no AT71 and contribute nothing.
+  assert.equal(rageCapBonusFromSkills([242], lookup), 10);
+  assert.equal(rageCapBonusFromSkills([246], lookup), 30);
+  assert.equal(rageCapBonusFromSkills([242, 246], lookup), 40);
+  assert.equal(rageCapBonusFromSkills([212, 1112], lookup), 0);
+  // UseWay-1 skills never contribute, even if they carried an AT71
+  // buffer (none do); unknown ids and empty lists are 0.
+  assert.equal(rageCapBonusFromSkills([10711], lookup), 0);
+  assert.equal(rageCapBonusFromSkills([999999], lookup), 0);
+  assert.equal(rageCapBonusFromSkills([], lookup), 0);
+  assert.equal(rageCapBonusFromSkills(null, lookup), 0);
 });
 
 test('rage accumulates only in World Boss, Battlefield, Labyrinth and the tutorial (Diego rule 2026-12-30)', () => {

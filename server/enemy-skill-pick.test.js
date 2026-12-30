@@ -133,6 +133,66 @@ test('pickEnemySkill: cooldowns are skipped, unaffordable ultimates are skipped,
   }), 10000);
 });
 
+test('enemy rage: AttackType 7 sums with AttackType 6 per action; AttackType 22 is a permanent discount', () => {
+  const livingId = 7;
+  const status = (attackType, fields) => ({
+    templateId: 1, sourceId: livingId, targetId: livingId, attackType,
+    expiresRound: Number.MAX_SAFE_INTEGER, permanent: true, ...fields,
+  });
+  // AT7 ("Receives N Rage per turn", skills 71505/71510) is the same
+  // effect as AT6 under a second type: +5 and +10 sum to +15 per action.
+  let battle = {
+    round: 0,
+    activeSkillBuffers: [
+      status(6, { valueAdd: 10 }),
+      status(7, { valueAdd: 5 }),
+      status(7, { valueAdd: 10 }),
+    ],
+  };
+  assert.equal(enemyRagePerAction(battle, livingId), 25);
+  // Basic attack (+5) then +25 per-action: 30.
+  assert.equal(applyEnemyRage({
+    battle, livingId, skill: skillTemplates.get(10000), currentRage: 0,
+  }).rage, 30);
+  // AT22 ("Rage Consumption -10%", pet skill 72010) is permanent: the
+  // ultimate costs -9 instead of -10, and the status is NOT consumed —
+  // the second use costs -9 again.
+  const permanent = status(22, { valuePercent: -10 });
+  battle = { round: 0, activeSkillBuffers: [permanent] };
+  assert.deepEqual(enemySkillCost(skillTemplates.get(10811), battle, livingId),
+    { cost: -9, discount: null });
+  const first = applyEnemyRage({
+    battle, livingId, skill: skillTemplates.get(10811), currentRage: 20,
+  });
+  assert.equal(first.rage, 11);
+  assert.equal(first.cost, -9);
+  assert.equal(permanent.remainingTriggers, undefined);
+  const second = applyEnemyRage({
+    battle, livingId, skill: skillTemplates.get(10811), currentRage: 20,
+  });
+  assert.equal(second.rage, 11);
+  assert.equal(second.cost, -9);
+  // AT11 + AT22 stack: -50% then -10% of the original cost = -60%,
+  // so the ultimate costs -4; the AT11 status is consumed, the AT22
+  // status is untouched.
+  const oneShot = status(11, { valuePercent: -50, remainingTriggers: 1 });
+  battle = { round: 0, activeSkillBuffers: [oneShot, permanent] };
+  assert.deepEqual(enemySkillCost(skillTemplates.get(10811), battle, livingId),
+    { cost: -4, discount: oneShot });
+  const combined = applyEnemyRage({
+    battle, livingId, skill: skillTemplates.get(10811), currentRage: 20,
+  });
+  assert.equal(combined.rage, 16);
+  assert.equal(combined.cost, -4);
+  assert.equal(oneShot.remainingTriggers, 0);
+  assert.equal(permanent.remainingTriggers, undefined);
+  // A free skill consumes neither discount.
+  battle = { round: 0, activeSkillBuffers: [oneShot, permanent] };
+  oneShot.remainingTriggers = 1;
+  applyEnemyRage({ battle, livingId, skill: skillTemplates.get(10000), currentRage: 0 });
+  assert.equal(oneShot.remainingTriggers, 1);
+});
+
 test('enemy rage: initial rage (AT23), per-action rage (AT6) and the -50% discount (AT11)', () => {
   const livingId = 7;
   const status = (attackType, fields) => ({

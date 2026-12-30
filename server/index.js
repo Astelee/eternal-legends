@@ -585,6 +585,7 @@ const {
   takeQueuedTutorialHeroSkill,
   startingHeroRage,
   heroMaxRage,
+  rageCapBonusFromSkills,
   clampHeroRage,
   persistedGuardRage,
   clampGuardRage,
@@ -1019,7 +1020,6 @@ const {
   kingTowerTrioFromCandidates,
   kingTowerFormationOrder,
   kingTowerBotStarDefaultSkills,
-  kingTowerBotRageStatuses,
   kingTowerRoomEntryPosition,
   kingTowerRecordEntry,
   kingTowerIsNoGainsRun,
@@ -17415,7 +17415,17 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // mechanics, read by the damage path / proc applier from these
   // statuses. 506 carries its HP threshold (buffer Param1) on the
   // status; 71/53 carry AttackValue like 16/31/43.
-  const supportedAttackTypes = new Set([1, 2, 3, 4, 14, 15, 16, 17, 20, 21, 24, 31, 32, 33, 34, 38, 39, 43,
+  // 6/7/11/22/23 are the rage economy (6 "Restores N Rage per turn",
+  // 7 "Receives N Rage per turn", 11 "Next skill's Rage Consumption
+  // -N%", 22 "Rage Consumption -10%" permanent, 23 "Initial Rage +N"):
+  // they were dropped here, so only the King Tower bots had them (via
+  // the kingTowerBotRageStatuses workaround, now superseded — the
+  // generic seeding below produces the same status shapes). The hero,
+  // the Sylph and every other actor read them through applyEnemyRage
+  // in enemy-skill-pick.js. 6/7/23 carry AttackValue; 11 carries its
+  // one-shot trigger (remainingTriggers 1 — "next skill"); 22 rides on
+  // valuePercent with no trigger count, so it is never consumed.
+  const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 20, 21, 22, 23, 24, 31, 32, 33, 34, 38, 39, 43,
     44, 45, 46, 47, 48, 49, 50, 53, 69, 70, 71, 506, 521, 522]);
   for (const rawSkillId of skillIds || []) {
     const skillId = Number(rawSkillId) || 0;
@@ -17513,6 +17523,14 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       };
       if (attackType === 38) status.remainingUses = Number.MAX_SAFE_INTEGER;
       if (attackType === 39) status.remainingTurns = Number.MAX_SAFE_INTEGER;
+      // Rage economy: 6/7/23 are AttackValue-based (rage per action,
+      // initial rage); 11 is a one-shot discount (remainingTriggers 1,
+      // "next skill" — the bot workaround used the same shape); 22 is a
+      // permanent discount on valuePercent, with no trigger count.
+      if (attackType === 6 || attackType === 7 || attackType === 23) {
+        status.valueAdd = (Number(template.AttackValue) || 0) * level;
+      }
+      if (attackType === 11) status.remainingTriggers = 1;
       if (attackType === 15 && Number(template.CountWay) > 0) {
         status.remainingTriggers = Number.MAX_SAFE_INTEGER;
       }
@@ -21570,6 +21588,15 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     ...battleFateSkillIds,
     ...equippedRunes.map((rune) => rune.skillTemplateId),
   ])];
+  // AttackType 71 ("Max Rage +N", suite skills 242-246): the cap bonus
+  // is folded into the hero's spMax below — the same pattern as the
+  // guard's AT71 fold (guardPassiveBattleEffects). The seeded AT71
+  // status is only a marker; the number lives here, never applied
+  // twice. Same source as the seeding (heroSkills).
+  const heroRageCapBonus = rageCapBonusFromSkills(heroSkills, {
+    skillFor: (skillId) => skillTemplates.get(skillId),
+    bufferFor: (bufferId) => sylphSkillBufferRowsById.get(bufferId),
+  });
   const supportPositions = BATTLE_FORMATION_POSITIONS;
   const backSupportPositions = BATTLE_BACK_ROW;
   const centerSupportPositions = BATTLE_MIDDLE_ROW;
@@ -22210,14 +22237,14 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
       // initial rage and the stored rage. See server/tutorial-combat.js.
       sp: rageAccumulatesInBattle(campaignType, Number(node && node.CampaignId) || 0)
         ? startingHeroRage(account.gameState, fashionEffects.initialRage,
-          heroMaxRage(fashionEffects.initialRage))
-        : Math.min(heroMaxRage(fashionEffects.initialRage),
+          heroMaxRage(fashionEffects.initialRage) + heroRageCapBonus)
+        : Math.min(heroMaxRage(fashionEffects.initialRage) + heroRageCapBonus,
           Math.max(0, Math.floor(Number(fashionEffects.initialRage) || 0))),
       awake: 0,
       // The shipped battle model clamps updateSp() to this field. Omitting it
       // leaves the client-side maximum at its default zero, so valid spAdded
       // deltas arrive over the wire but the visible rage bar never advances.
-      spMax: heroMaxRage(fashionEffects.initialRage),
+      spMax: heroMaxRage(fashionEffects.initialRage) + heroRageCapBonus,
       slotAvata: equippedAvatar(account, 101) || String(hero.ArmPath || ''),
       clothAvate: equippedAvatar(account, 104) || String(hero.ClothPath || ''),
       cloakPath: String(hero.CloakPath || ''),
@@ -28581,10 +28608,22 @@ function tutorialBattleAttack(
     : isHero
     ? isMarriageSkillRequest
       ? { rage: Math.max(0, Number(battle.heroSp) || 0), spAdded: 0, cost: 0, canUse: true }
-      : updateTutorialRage(battle.heroSp, {
-      ...skill,
-      Cost: rageFreeStatus ? 0 : adjustedSkillRageCost(skill.Cost, talentEffectTotals),
-    }, battle.heroMaxRage || MAX_TUTORIAL_RAGE)
+      // Hero rage (audit Fase 1, 2026-12-30): the hero now shares the
+      // enemy rage economy (applyEnemyRage) — pay the (possibly
+      // AT11/AT22-discounted) cost, then restore the per-action rage
+      // (AT6/AT7 statuses). The talent-effect discount
+      // (adjustedSkillRageCost) is applied first, then the status
+      // discounts stack on the result; a rage-free skill (Cost 0) pays
+      // nothing and consumes no discount.
+      : applyEnemyRage({
+        battle, livingId,
+        skill: {
+          ...skill,
+          Cost: rageFreeStatus ? 0 : adjustedSkillRageCost(skill.Cost, talentEffectTotals),
+        },
+        currentRage: battle.heroSp,
+        maxRage: battle.heroMaxRage || MAX_TUTORIAL_RAGE,
+      })
     : isGuard
       ? (() => {
         const current = Math.max(0, Number(guardActor.sp) || 0);
@@ -28603,12 +28642,23 @@ function tutorialBattleAttack(
       })()
       : isSylph
         ? (() => {
-          const base = updateTutorialRage(regularSylphDriver.sp, skill, MAX_TUTORIAL_RAGE);
-          // The pet's skills all carry Cost 0 in the data, so the Cost
-          // term above could never move its bar — the pet's rage never
-          // filled inside a fight, so there was nothing to carry into
-          // the next one (Diego, 2026-12-30 ~17:49). Like the guard, the
-          // pet gains its ragePerAction on every own action.
+          // Audit Fase 1: the pet shares the same economy — its AT22
+          // ("Rage Consumption -10%", skill 72010 on Eve/Hercules/Zeus/
+          // Thor) discounts rage-consuming skills and its AT7 ("Receives
+          // N Rage per turn", 71505/71510) restores rage per action, read
+          // from the pet's seeded statuses.
+          const base = applyEnemyRage({
+            battle, livingId, skill,
+            currentRage: regularSylphDriver.sp, maxRage: MAX_TUTORIAL_RAGE,
+          });
+          // Forest fix (Diego, 2026-12-30 ~17:49): the pet's skills all
+          // carry Cost 0 in the data, so the Cost term above could never
+          // move its bar — the pet's rage never filled inside a fight, so
+          // there was nothing to carry into the next one. Like the guard,
+          // the pet gains its ragePerAction (basic attack's Cost, 5 when
+          // the data carries none) on every own action, on top of the
+          // AT6/AT7 status restore above — different sources, no double
+          // count.
           const gain = Math.max(0, Number(regularSylphDriver.ragePerAction) || 0);
           const next = Math.min(MAX_TUTORIAL_RAGE, base.rage + gain);
           return {
@@ -32500,9 +32550,12 @@ function applyKingTowerDefenderToHero(enemy, defender) {
 //    player's Cosmos they get NO client buffer (battlePassiveSkillEffects
 //    withholds it when skillMeta is present — the client would render the
 //    value x level wrong).
-//  - The rage trio (AttackTypes 6/11/23) is seeded by
-//    kingTowerBotRageStatuses as explicit statuses, because
-//    battlePassiveSkillEffects drops those types for every actor.
+//  - The rage trio (AttackTypes 6/11/23) seeds here too, through
+//    battlePassiveSkillEffects (audit Fase 1): it used to drop those
+//    types, so the bots needed the kingTowerBotRageStatuses workaround
+//    — the generic seeding now produces the same status shapes, so the
+//    workaround is no longer called (keeping it would double-seed the
+//    bot: +20 rage per action instead of +10, two AT11 discounts).
 function seedKingTowerDefenderPassives(payload, enemy, defender) {
   if (!payload || !enemy || !defender || defender.kind !== 'bot') return false;
   const skillIds = [...new Set((Array.isArray(enemy.skillId) ? enemy.skillId : [])
@@ -32525,14 +32578,6 @@ function seedKingTowerDefenderPassives(payload, enemy, defender) {
   }
   if (Array.isArray(payload._passiveSkillProcs)) {
     payload._passiveSkillProcs.push(...(effects.procPassives || []));
-  }
-  const rageStatuses = kingTowerBotRageStatuses(defender, {
-    skillFor: (skillId) => skillTemplates.get(Number(skillId)),
-    bufferFor: (bufferId) => sylphSkillBufferRowsById.get(Number(bufferId)),
-    sourceId: Number(enemy.livingId) || 0,
-  });
-  if (rageStatuses.length && Array.isArray(payload._passiveSkillStatuses)) {
-    payload._passiveSkillStatuses.push(...rageStatuses);
   }
   return true;
 }

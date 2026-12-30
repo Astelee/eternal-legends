@@ -46,13 +46,20 @@
 //    track independently.
 //  - AttackType 6 ("Restores N Rage per turn", e.g. tower suite 1094)
 //    adds N rage on each of the enemy's own actions (one action per
-//    round, so per-action IS per-turn for that actor). AttackType 11
+//    round, so per-action IS per-turn for that actor). AttackType 7
+//    ("Receives N Rage per turn", e.g. 71505/71510 "+5/+10") is the same
+//    effect under a second type and sums with it. AttackType 11
 //    ("Next skill's Rage Consumption -50%", e.g. 1142) halves the next
 //    rage-consuming skill's cost (rounded, like adjustedSkillRageCost) and is consumed on that
-//    use; it is never consumed by a free skill. Both are read from the
+//    use; it is never consumed by a free skill. AttackType 22 ("Rage
+//    Consumption -10%", pet skill 72010) is a PERMANENT discount: it
+//    reduces every rage-consuming cost but is never consumed. Both are read from the
 //    live statuses in battle.activeSkillBuffers, so a dispelled buff
 //    stops applying on the next strike — the same rule as every other
 //    status in the engine.
+//  - The helpers are actor-agnostic (they only read statuses by
+//    livingId): the hero and the Sylph use the same applyEnemyRage as
+//    the enemy, so a rage status on any actor behaves the same way.
 
 const { selectAutoFightSkill } = require('./auto-fight');
 const { MAX_TUTORIAL_RAGE, updateTutorialRage } = require('./tutorial-combat');
@@ -127,11 +134,13 @@ function enemyInitialRage(battle, livingId) {
     .reduce((sum, entry) => sum + Math.max(0, Number(entry.valueAdd) || 0), 0);
 }
 
-// Rage restored per own action: AttackType 6 ("Restores N Rage per turn")
-// statuses (tower suite skills 1094/1084, +10 each).
+// Rage restored per own action: AttackType 6 ("Restores N Rage per
+// turn") and AttackType 7 ("Receives N Rage per turn") statuses — the
+// same effect under two types (tower suite 1094/1084 +10, skills
+// 71505/71510 +5/+10), summed.
 function enemyRagePerAction(battle, livingId) {
-  return liveStatuses(battle, livingId, 6)
-    .reduce((sum, entry) => sum + Math.max(0, Number(entry.valueAdd) || 0), 0);
+  return [6, 7].reduce((sum, attackType) => sum + liveStatuses(battle, livingId, attackType)
+    .reduce((typeSum, entry) => typeSum + Math.max(0, Number(entry.valueAdd) || 0), 0), 0);
 }
 
 // The live AttackType 11 status ("Next skill's Rage Consumption -50%",
@@ -141,25 +150,32 @@ function enemyRageDiscountStatus(battle, livingId) {
   return liveStatuses(battle, livingId, 11)[0] || null;
 }
 
-// Rage cost of one skill for an enemy, after the live AttackType 11
-// discount: a rage-consuming skill (Cost < 0) costs half (rounded, like
-// adjustedSkillRageCost). Free and rage-building skills are unaffected.
-// Returns { cost, discount } where discount is the status to consume
-// (null when the skill costs no rage).
+// Rage cost of one skill for an actor, after the live AttackType 11
+// and AttackType 22 discounts: a rage-consuming skill (Cost < 0) costs
+// less (rounded, like adjustedSkillRageCost). AttackType 11 is a
+// one-shot discount (its status is consumed on use); AttackType 22 is
+// permanent (pet skill 72010, -10%) and is never consumed, so it
+// contributes to the percent but is never returned as `discount`.
+// Free and rage-building skills are unaffected. Returns { cost,
+// discount } where discount is the status to consume (null when the
+// skill costs no rage or only the permanent discount applies).
 function enemySkillCost(skill, battle, livingId) {
   const cost = Number(skill && skill.Cost) || 0;
   if (cost >= 0) return { cost, discount: null };
   const discount = enemyRageDiscountStatus(battle, livingId);
-  if (!discount) return { cost, discount: null };
-  const percent = Number(discount.valuePercent) || 0;
+  const oneShot = discount && Number(discount.valuePercent) < 0 ? discount : null;
+  const permanent = liveStatuses(battle, livingId, 22)
+    .reduce((sum, entry) => sum + (Number(entry.valuePercent) || 0), 0);
+  const percent = (oneShot ? Number(oneShot.valuePercent) || 0 : 0) + permanent;
   if (percent >= 0) return { cost, discount: null };
-  return { cost: Math.round(cost * (1 + percent / 100)), discount };
+  return { cost: Math.round(cost * (1 + percent / 100)), discount: oneShot };
 }
 
-// Apply one enemy action's rage update, mirroring the hero economy:
+// Apply one actor's rage update, mirroring the hero economy:
 // pay the (possibly discounted) cost, then restore the per-action rage.
 // Consumes the AttackType 11 discount only when a rage-consuming skill
-// actually fired. Returns the updateTutorialRage-shaped object
+// actually fired; the AttackType 22 permanent discount is never
+// consumed. Returns the updateTutorialRage-shaped object
 // ({ rage, spAdded, cost, canUse }) for the caller to store per livingId.
 function applyEnemyRage({ battle, livingId, skill, currentRage = 0, maxRage = MAX_TUTORIAL_RAGE } = {}) {
   const max = Math.max(0, Math.floor(Number(maxRage) || 0));
