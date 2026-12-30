@@ -37,6 +37,45 @@ test('campaign node wander: only the weaker monsters wander, bosses stand still'
     'the four small mobs wander; the Cylon (MT66), the Chaotic Gate (MT41), the entry and the tomb do not');
 });
 
+test('campaign node wander: targets advance along the patrol route in data order', () => {
+  // The client now WALKS the mob to each refresh target along a path
+  // (see campaign-node-walk-client-patch.js), so the targets must
+  // progress along the route instead of jumping between random far
+  // points every slot — random targets would march the mob back and
+  // forth across the whole route. The slot alone decides the stop
+  // (slot % stops), so every player in a shared run still sees the
+  // same positions without any shared server state.
+  const nodes = forestNodes();
+  const dacia = nodes.find((row) => Number(row.Id) === 227102);
+  // Candidates in data order: (61, 194), (73, 203) — the spawn (60, 206)
+  // is filtered out. Consecutive slots walk them in that order.
+  const base = 1_700_000_000_000;
+  const order = [];
+  for (let step = 0; step < 6; step += 1) {
+    const target = wanderTargetForNode(dacia, base + step * WANDER_SLOT_MS);
+    order.push(`${target.x},${target.y}`);
+  }
+  assert.deepEqual(order,
+    ['61,194', '73,203', '61,194', '73,203', '61,194', '73,203'],
+    'the mob strolls its route stop by stop, in data order');
+  assert.deepEqual(
+    wanderTargetForNode(dacia, base + 2 * WANDER_SLOT_MS),
+    wanderTargetForNode(dacia, base + 2 * WANDER_SLOT_MS),
+    'the same slot still yields the same target for every session');
+
+  // The ring fallback cycles around the spawn in its fixed order too.
+  const bear = {
+    Id: 1000103, CampaignId: 10001, MasterType: 42, SonType: 2101, NodeState: 1,
+    Heros: 0, Soldiers: '2001,5', FixX: 911, FixY: 1170, PatrolPos: '',
+  };
+  const ring = [];
+  for (let step = 0; step < 8; step += 1) {
+    const target = wanderTargetForNode(bear, base + step * WANDER_SLOT_MS);
+    ring.push(`${target.x},${target.y}`);
+  }
+  assert.equal(new Set(ring).size, 8, 'the ring is walked all the way around, not re-rolled');
+});
+
 test('campaign node wander: patrol points are the mob\'s real route, however far out', () => {
   const nodes = forestNodes();
   const dacia = nodes.find((row) => Number(row.Id) === 227102);

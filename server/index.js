@@ -1265,6 +1265,7 @@ const RUNTIME_SOURCE_FILES = [
   'lost-tower-client-patch.js',
   'guard-arena-client-patch.js',
   'guard-skill-name-client-patch.js',
+  'campaign-node-walk-client-patch.js',
   'arcane-feast-client-patch.js',
   'persistent-client-fixes.js',
   'tattoo-client-patch.js',
@@ -11034,10 +11035,14 @@ function serveStatic(req, res, url) {
           const warfieldClientPatchPath = require.resolve('./warfield-client-patch');
           delete require.cache[warfieldClientPatchPath];
           const { patchWarfieldClientBundle } = require(warfieldClientPatchPath);
+          const campaignNodeWalkClientPatchPath = require.resolve('./campaign-node-walk-client-patch');
+          delete require.cache[campaignNodeWalkClientPatchPath];
+          const { patchCampaignNodeWalkClientBundle42 } = require(campaignNodeWalkClientPatchPath);
           bundleText = patchMultiplayerCampaignBlitzClientBundle(bundleText);
           bundleText = patchMountSpeedClientBundle(bundleText);
           bundleText = patchAutoFightClientBundle(bundleText);
           bundleText = patchWarfieldClientBundle(bundleText);
+          bundleText = patchCampaignNodeWalkClientBundle42(bundleText);
           const activeBundle = Buffer.from(bundleText);
           setCachedPatchedBundle(pathname, bundleFingerprint, activeBundle);
           headers['Content-Length'] = activeBundle.length;
@@ -11110,6 +11115,9 @@ function serveStatic(req, res, url) {
           const guardSkillNamePatchPath = require.resolve('./guard-skill-name-client-patch');
           delete require.cache[guardSkillNamePatchPath];
           const { patchGuardSkillNameClientBundle } = require(guardSkillNamePatchPath);
+          const campaignNodeWalkPatchPath = require.resolve('./campaign-node-walk-client-patch');
+          delete require.cache[campaignNodeWalkPatchPath];
+          const { patchCampaignNodeWalkClientBundle } = require(campaignNodeWalkPatchPath);
           const guardRosterPatchPath = require.resolve('./guard-roster-client-patch');
           delete require.cache[guardRosterPatchPath];
           const { patchGuardRosterClientBundle } = require(guardRosterPatchPath);
@@ -11188,6 +11196,7 @@ function serveStatic(req, res, url) {
           bundleText = patchEnchantLuckStoneClientBundle(bundleText);
           bundleText = patchGuardAwakeningClientBundle(bundleText);
           bundleText = patchGuardSkillNameClientBundle(bundleText);
+          bundleText = patchCampaignNodeWalkClientBundle(bundleText);
           bundleText = patchGuardRosterClientBundle(bundleText);
           bundleText = patchMazeContinueClientBundle(bundleText);
           bundleText = patchBattleProtectionClientBundle(bundleText);

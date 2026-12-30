@@ -11,9 +11,19 @@
 // (s.move(posX, posY)). The server never sent one, so every monster stood
 // frozen at its FixX/FixY.
 //
-// Wander targets are deterministic per 10 s slot (a hash of nodeId + slot),
-// so every player in a shared multiplayer run sees the same positions
-// without any shared server state. A target is either a PatrolPos point
+// Wander targets advance along the mob's route in data order, one stop
+// per 10 s slot (slot % stops): the PatrolPos points in the order the
+// data lists them, or the ring offsets clockwise for mobs with no patrol
+// data. The index depends only on the slot, so every player in a shared
+// multiplayer run still sees the same positions without any shared
+// server state — but the mob now strolls its route instead of jumping
+// between random far points. That matters since 2026-12-30: the client
+// applies a 4253 refresh by WALKING the node along a path (see
+// campaign-node-walk-client-patch.js), and a random target every slot
+// would march the mob back and forth across the whole route instead of
+// letting it patrol. A target equal to the mob's current cell is skipped
+// (the next stop is picked), and a mob with a single stop still walks
+// back to its spawn so it never freezes on that one cell.
 // from the data — the mob's real patrol route, which the original walks in
 // full (up to 26 cells from the spawn in the shipped data: e.g. the
 // Elemental Forest mobs patrol 12–17 cells out, node 225103 patrols 26) —
@@ -78,18 +88,6 @@ function spawnCell(row) {
   };
 }
 
-// Small deterministic hash (FNV-1a over the decimal text) so the wander
-// target for a node in a slot is stable across sessions and restarts.
-function hashSlot(nodeId, slot) {
-  const text = `${Number(nodeId) || 0}:${Math.floor(Number(slot) || 0)}`;
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
 function wanderCandidates(row) {
   const spawn = spawnCell(row);
   // The data's own patrol route, in full: every PatrolPos point except the
@@ -111,15 +109,15 @@ function wanderCandidates(row) {
   return { spawn, candidates: ring };
 }
 
-// The wander target for one node at one moment. Returns null when the node
-// cannot wander (not a small mob, or no candidate differs from where it
-// already is).
+// The wander target for one node at one moment: the next stop on its
+// route for this slot. Returns null when the node cannot wander (not a
+// small mob, or no candidate differs from where it already is).
 function wanderTargetForNode(row, nowMs = Date.now(), current = null) {
   if (!isWanderableCampaignNode(row)) return null;
   const { spawn, candidates } = wanderCandidates(row);
   if (!candidates.length) return null;
   const slot = Math.floor((Number(nowMs) || 0) / WANDER_SLOT_MS);
-  const start = hashSlot(Number(row.Id), slot) % candidates.length;
+  const start = ((slot % candidates.length) + candidates.length) % candidates.length;
   for (let step = 0; step < candidates.length; step += 1) {
     const point = candidates[(start + step) % candidates.length];
     if (!current || point.x !== Number(current.x) || point.y !== Number(current.y)) {
