@@ -609,7 +609,11 @@ test('item buffs and mighty weapons reach the hero sheet, HP pool and guard payl
   // them: only the displayed Battle Rating did.
   assert.equal(b.guard.phyAttack, a.guard.phyAttack + 18928,
     'guard weapon Attack reaches the guard payload');
-  assert.equal(b.guard.magAttack, a.guard.magAttack + 18928,
+  // P7: the guard's Cleric Instinct passive (+25% MagicAttack, AT3)
+  // now folds into the payload, so the weapon's own +18928 is scaled
+  // by 1.25 — 18928 * 1.25 = 23660. (The phyAttack delta stays 18928:
+  // this guard has no phyAttack passive.)
+  assert.equal(b.guard.magAttack, a.guard.magAttack + 23660,
     'guard weapon MagicAttack reaches the guard payload');
   assert.equal(b.guard.phyDefence, a.guard.phyDefence + 15143,
     'guard weapon Defence reaches the guard payload');
