@@ -638,6 +638,7 @@ const {
   skillDamageTargetIndexes,
 } = require('./skill-combat');
 const { enemyDefenderRoster, enemySkillTargets } = require('./battle-targets');
+const { guildPlayerGoldProductionPercent, guildPlayerSkillLevels, guildPlayerStatBonuses } = require('./local-guild-skills');
 const { BOSS_IMMUNE_RUNE_SON_TYPES, isBossEnemyTarget } = require('./battle-boss');
 const {
   activeSkillTalentEffectRows,
@@ -3580,47 +3581,18 @@ function localGuildLevelForType(guild, type, levels = localGuildLevels(guild)) {
 }
 
 function localGuildPlayerSkillLevels(account) {
-  const state = account && account.gameState || {};
-  const result = {};
-  const saved = state.guildSkillLevels && typeof state.guildSkillLevels === 'object'
-    ? state.guildSkillLevels : {};
-  for (const [type, field] of LOCAL_GUILD_PLAYER_SKILL_FIELDS) {
-    const legacyField = LOCAL_GUILD_PLAYER_SKILL_LEGACY_FIELDS.get(type);
-    result[type] = Math.max(0, Number(saved[type] ?? state[field]
-      ?? (legacyField ? state[legacyField] : undefined)) || 0);
-  }
-  const high = state.guildHighSkillLevels && typeof state.guildHighSkillLevels === 'object'
-    ? state.guildHighSkillLevels : {};
-  for (const type of LOCAL_GUILD_HIGH_SKILL_TYPES) result[type] = Math.max(0, Number(high[type]) || 0);
-  return result;
+  // Audit Fase 6, §15: the pure implementation lives in
+  // server/local-guild-skills.js (unit-tested); this is a thin wrapper
+  // so the call sites below keep working unchanged.
+  return guildPlayerSkillLevels(account && account.gameState);
 }
 
 function localGuildPlayerStatBonuses(account) {
-  const skills = localGuildPlayerSkillLevels(account);
-  const statByProperty = new Map([
-    [3001, 'Power'], [3002, 'Agility'], [3003, 'Intellect'],
-    [3004, 'Captain'], [3006, 'Physique'],
-  ]);
-  const bonuses = {};
-  for (const type of [6, 8, 9, 10, 12]) {
-    const level = Math.max(0, Number(skills[type]) || 0);
-    if (!level) continue;
-    const row = consortiaLevelRows.find((entry) => Number(entry.Types) === type
-      && Number(entry.Levels) === level);
-    const stat = row && statByProperty.get(Number(row.Property1));
-    const match = String(row && row.Description_en || '').match(/\+\s*([\d,]+)/);
-    if (stat && match) bonuses[stat] = Number(match[1].replace(/,/g, '')) || 0;
-  }
-  return bonuses;
+  return guildPlayerStatBonuses(localGuildPlayerSkillLevels(account), consortiaLevelRows);
 }
 
 function localGuildPlayerGoldProductionPercent(account) {
-  const level = Math.max(0, Number(localGuildPlayerSkillLevels(account)[11]) || 0);
-  if (!level) return 0;
-  const row = consortiaLevelRows.find((entry) => Number(entry.Types) === 11
-    && Number(entry.Levels) === level);
-  const match = String(row && row.Description_en || '').match(/\+\s*([\d,]+)\s*%/);
-  return match ? Math.max(0, Number(match[1].replace(/,/g, '')) || 0) : 0;
+  return guildPlayerGoldProductionPercent(localGuildPlayerSkillLevels(account), consortiaLevelRows);
 }
 
 function localGuildNameError(value) {
