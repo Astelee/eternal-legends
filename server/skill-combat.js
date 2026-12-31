@@ -17,11 +17,22 @@ const BATTLE_DEPTH_FRONT_COLUMN = [1, 4, 7];
 const BATTLE_DEPTH_MIDDLE_COLUMN = [2, 5, 8];
 const BATTLE_DEPTH_BACK_COLUMN = [3, 6, 9];
 
+// Audit Fase 6, §14 — Tenacity and ParryResistance were missing here,
+// so any passive source that produced them was dropped at the apply
+// step: originRelicSuitBonuses() folds both keys into flatStats /
+// percentStats, but applyPassiveSkillStatBonuses() below only iterates
+// this list. The official t_s_skillpropertytemplate has no such columns
+// (verified in 4.2 and 4.2.1.0), and the live relic property rows
+// (660001/660011) carry neither — so today the fix is future-proofing,
+// not a behaviour change for current data. Equipment Tenacity already
+// reaches combat through the sheet (totalTenacity -> combatStatsFrom
+// HeroSheet -> tenacityCritReduction); this list is the passive fold.
 const PASSIVE_STAT_KEYS = [
   'Attack', 'Defence', 'MagicAttack', 'MagicDefence', 'Live', 'Power', 'Agility',
   'Intellect', 'Captain', 'Physique', 'ForceHit', 'Parry', 'Conat',
   'DefensePenetration', 'CriticalResistance', 'ParryPenetration', 'ReduceResi',
   'FireResi', 'WaterResi', 'WindResi', 'ElectResi', 'DarkResi', 'LightResi',
+  'Tenacity', 'ParryResistance',
 ];
 
 function passiveSkillStatBonuses(skillIds, skillTemplates, skillPropertyRows) {

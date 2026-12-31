@@ -167,3 +167,23 @@ test('target selection never includes defeated groups', () => {
   assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(30811), [0, 0, 25]), [2]);
   assert.deepEqual(skillDamageTargetIndexes(skillTemplates.get(30811), [0, 0, 0]), []);
 });
+// Audit Fase 6, §14 — Tenacity and ParryResistance must survive the
+// passive fold: originRelicSuitBonuses() can emit both keys, but the
+// apply step used to iterate only PASSIVE_STAT_KEYS and drop them.
+// The official t_s_skillpropertytemplate has neither column (verified
+// in 4.2 and 4.2.1.0), and the live relic rows (660001/660011) carry
+// neither — so this is future-proofing, pinned here so a future row
+// that does carry them is not silently dropped.
+test('Tenacity and ParryResistance survive the passive-stat fold (audit Fase 6, §14)', () => {
+  assert.equal(skillPropertyRows.some((row) => 'Tenacity' in row || 'ParryResistance' in row), false,
+    'no official skill-property row carries Tenacity/ParryResistance today');
+  const applied = applyPassiveSkillStatBonuses(
+    { Tenacity: 1000, ParryResistance: 200 },
+    {
+      flatStats: { Tenacity: 50, ParryResistance: 10 },
+      percentStats: { Tenacity: 10, ParryResistance: 5 },
+    },
+  );
+  assert.deepEqual(applied, { Tenacity: 150, ParryResistance: 20 },
+    'flat + percent-of-base for both keys');
+});
