@@ -18,7 +18,6 @@ const FASHION_SETS = Object.freeze([
 const TOP_FASHION_SETS = Object.freeze([
   { name: 'Asas de Fadinha (Moda S)', weight: 1, ids: [1098105, 1108105, 1118105, 1128105] },
   { name: 'Romance Lunisolar (Moda S)', weight: 1, ids: [1098031, 1108031, 1118031, 1128031] },
-  { name: 'Pirata Fantasma (Moda S)', weight: 1, ids: [1098124, 1108124, 1118124, 1128124] },
 ]);
 
 // Each entry is one draw outcome. A fashion reward is always the full four-piece
@@ -38,7 +37,6 @@ const REWARD_POOL = Object.freeze([
   { key: 'Pedra da Lua', weight: 5, rewards: [{ itemId: 2125124, count: 1 }] },
   { key: 'Moda S', weight: 1, rewards: TOP_FASHION_SETS[0].ids.map((itemId) => ({ itemId, count: 1 })) },
   { key: 'Moda S', weight: 1, rewards: TOP_FASHION_SETS[1].ids.map((itemId) => ({ itemId, count: 1 })) },
-  { key: 'Moda S', weight: 1, rewards: TOP_FASHION_SETS[2].ids.map((itemId) => ({ itemId, count: 1 })) },
   { key: 'Baú Desfile Neo', weight: 1, rewards: [{ itemId: 2131168, count: 1 }] },
 ]);
 
