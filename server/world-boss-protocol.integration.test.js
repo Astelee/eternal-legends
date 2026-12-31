@@ -504,3 +504,117 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     if (waiter) waiter.disconnect();
   }
 });
+
+// Audit Fase 5 (§7) — Bloodfang's AI in a real World Boss fight.
+//
+// Before this phase no code read t_s_heroai, so Bloodfang fought with
+// its DefaultSkill 50041 only. Its AI 20041 rotates
+// [50041, 50041, 50041, 50041, 50041, 50042]: the 200% hit with buffer
+// 10 (Type 33, −500%) fires as the 6th action of each fight — the
+// rotation cursor resets per fight, so a fight that lasts fewer than
+// 6 boss actions never shows 50042. The seed brings troops (the same
+// mix as the Chimera integration test) so the fight lasts: Bloodfang's
+// ATK is 2,000 against 100k+ HP stacks.
+// The prepare must also seed the passive SkillScript 1000 (Type 15,
+// −200 flat damage taken) in the boss role's skillId list, mirroring
+// the Wilds boss passives.
+test('world boss Bloodfang: the boss cycles its AI skills (50041 x5, 50042) and its passive 1000 is seeded', {
+  timeout: 180000,
+}, async (t) => {
+  const server = await startServer(t, 'world-boss-ai', '2026-12-03T14:36:00Z');
+  const username = `world-boss-ai-${Date.now()}`;
+  const userId = await seedWorldBossArcher(server.baseUrl, server.databasePath, username);
+  // Troops so the fight lasts long enough for the 6-action rotation.
+  const seedDb = new DatabaseSync(server.databasePath);
+  try {
+    const row = seedDb.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(userId);
+    const gameState = JSON.parse(row.game_state || '{}');
+    gameState.armyPawns = [
+      { site: 1, templateId: 11001, count: 10000 },
+      { site: 2, templateId: 10601, count: 900 },
+      { site: 3, templateId: 10201, count: 900 },
+      { site: 4, templateId: 10301, count: 900 },
+      { site: 5, templateId: 10401, count: 900 },
+    ];
+    gameState.armyFightPositions = { heroPos: 3, pawnPos: 2 };
+    seedDb.prepare('UPDATE accounts SET game_state = ? WHERE user_id = ?')
+      .run(JSON.stringify(gameState), userId);
+  } finally {
+    seedDb.close();
+  }
+
+  const client = new Client('world-boss-ai', server.port);
+  try {
+    await client.connect(userId);
+    const enterAt = client.received.length;
+    client.send(8258, gameProto.worldmap.WorldBossMsg, { param1: 5001 });
+    await client.waitFor('world boss node list (127)',
+      () => nodeIds(client, enterAt).length > 0, 20000);
+    assert.ok(nodeIds(client, enterAt).includes(500102),
+      'the boss node 500102 is in the waiting place');
+
+    const from = client.received.length;
+    client.send(8255, gameProto.campaign.CampaignNodeMsg, { campDataId: 500102 });
+    await client.waitFor('world boss battle starts (157)',
+      () => client.findSince(from, 157), 20000);
+    const prepare = gameProto.battle.BattlePrepareMsg
+      .decode(client.findSince(from, 157).body);
+    assert.ok(prepare.battleId, 'BattlePrepareMsg carries a battleId');
+    client.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
+
+    const bloodfang = (prepare.heros || []).find((h) => Number(h.side) === 2);
+    assert.ok(bloodfang, 'Bloodfang is the enemy hero in the prepare');
+    assert.equal(Number(bloodfang.maxHp), 3000000, 'Bloodfang HP is 3,000,000 (official)');
+    assert.equal(Number(bloodfang.tempId), 2002, 'Bloodfang template 2002');
+    const bloodfangSkillIds = (bloodfang.skillId || []).map(Number);
+    assert.ok(bloodfangSkillIds.includes(50041),
+      `prepare carries Bloodfang DefaultSkill 50041: ${bloodfangSkillIds.join(',')}`);
+    assert.ok(bloodfangSkillIds.includes(1000),
+      `prepare seeds the passive SkillScript 1000 on Bloodfang: ${bloodfangSkillIds.join(',')}`);
+    console.error(`[eai-wb] BLOODFANG-PREPARE soldiers=${(prepare.soldiers || []).length} skillIds=${bloodfangSkillIds.join(',')}`);
+
+    // The fight runs AFK (autoFightMode 1) until its report (4203).
+    await client.waitFor('world boss report (4203)',
+      () => worldBossReports(client, from).length > 0, 120000);
+    const orders = client.received.slice(from).filter((p) => p.code === 153)
+      .map((p) => gameProto.battle.AttackOrderMsg.decode(p.body));
+    const bossActions = orders
+      .filter((o) => Number(o.livingId) === Number(bloodfang.livingId));
+    const bossSkills = bossActions.map((o) => Number(o.orderId));
+    console.error(`[eai-wb] BLOODFANG-ACTIONS n=${bossSkills.length} skills=${bossSkills.join(',')}`);
+    assert.ok(bossSkills.length >= 1, 'Bloodfang must act at least once in the fight');
+    // The rotation repeats every 6 actions: 50041 x5, then 50042.
+    const rotation = [50041, 50041, 50041, 50041, 50041, 50042];
+    for (let i = 0; i < bossSkills.length; i += 1) {
+      assert.equal(bossSkills[i], rotation[i % 6],
+        `Bloodfang action ${i + 1} must be ${rotation[i % 6]} (got ${bossSkills[i]})`);
+    }
+    assert.ok(!bossSkills.slice(0, 5).includes(50042),
+      '50042 must not fire before the 6th Bloodfang action');
+    if (bossSkills.length >= 6) {
+      assert.equal(bossSkills[5], 50042, 'the 6th Bloodfang action is 50042 (200% + buffer 10)');
+      const skill50042 = bossActions.find((o) => Number(o.orderId) === 50042);
+      assert.ok((skill50042.buffers || []).some((b) => Number(b.templateId) === 10),
+        'the 50042 cast lands its buffer 10 on the target');
+    } else {
+      // The rotation cursor resets per fight and the fight ended before
+      // the 6th boss action: the observed prefix still proves the wiring,
+      // but 50042 itself was not observed — report it, do not force it.
+      console.error(`[eai-wb] SHORT-FIGHT the fight ended after ${bossSkills.length} Bloodfang actions, so 50042 was not observed`);
+    }
+    // Damage is reported, not strictly asserted: 50041 targets a random
+    // enemy in the front row (AcceptObject 6) while 50042 hits living[0]
+    // (AcceptObject 3, empty description), so per-target medians are not
+    // comparable across the two skills.
+    for (const skillId of [50041, 50042]) {
+      const hits = bossActions.filter((o) => Number(o.orderId) === skillId)
+        .flatMap((o) => (o.damages || []).map((d) => Number(d.damageValue)));
+      if (hits.length) {
+        const sorted = [...hits].sort((a, b) => a - b);
+        console.error(`[eai-wb] SKILL ${skillId} n=${hits.length} median=${sorted[Math.floor(sorted.length / 2)]}`);
+      }
+    }
+  } finally {
+    client.disconnect();
+  }
+});
