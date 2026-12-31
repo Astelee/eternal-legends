@@ -161,13 +161,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
   </style>
 </head>
 <body>
-<main id="account-gate" class="account-gate" aria-label="Eternal Legends — entrar">
-  <canvas id="gate-particles" class="gate-canvas" aria-hidden="true"></canvas>
-  <img class="gate-heroine" src="res/game/login/skeleton-swimsuit-4592c971e8.png" alt="" aria-hidden="true">
-  <img class="gate-pegasus" src="res/game/login-web/pegasus.png" alt="" aria-hidden="true">
-  <button id="settings-open" class="gate-gear" type="button" aria-label="Abrir configurações" title="Configurações">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-  </button>
+<main id="account-gate" class="account-gate" aria-label="Eternal Legends — entrar pelo aplicativo">
   <div class="gate-inner">
     <div class="gate-hero">
       <img class="gate-logo" src="res/game/logo/eternal-legends-crest.png" alt="Eternal Legends">
@@ -177,39 +171,11 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       <p class="gate-realm">Eternal Legends &middot; v4.2.1.0</p>
       <p class="gate-tagline">Erga sua bandeira, explore a cidade e siga sua jornada. Seu reino começa aqui.</p>
     </div>
-    <section class="account-card" aria-label="Acesso à conta">
-      <h2 id="account-card-title">Bem-vindo de volta, Senhor</h2>
-      <p class="card-sub">Entre com sua conta para continuar sua jornada.</p>
-      <div id="account-tabs" class="account-tabs" role="group" aria-label="Ação da conta">
-        <button id="login-tab" class="account-tab" type="button" aria-pressed="true">Entrar</button>
-        <button id="register-tab" class="account-tab" type="button" aria-pressed="false">Criar conta</button>
-      </div>
-      <form id="account-form" novalidate>
-        <div class="account-fields">
-          <label class="account-field">Usuário
-            <span class="input-wrap"><input id="account-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]{3,32}" autocomplete="username" placeholder="3–32 caracteres" required></span>
-          </label>
-          <label class="account-field">Senha
-            <span class="input-wrap"><input id="account-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Mínimo de 8 caracteres" required>
-            <button id="password-toggle" class="password-toggle" type="button" aria-label="Mostrar senha" title="Mostrar senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
-          </label>
-          <label id="confirm-field" class="account-field" hidden>Confirmar senha
-            <span class="input-wrap"><input id="account-confirm" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Digite a senha novamente">
-            <button id="confirm-toggle" class="password-toggle" type="button" aria-label="Mostrar senha" title="Mostrar senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
-          </label>
-        </div>
-        <div class="account-row">
-          <label class="remember-me"><input id="remember-me" type="checkbox" checked> Lembrar-me</label>
-        </div>
-        <p id="account-message" class="account-message" role="status" aria-live="polite"></p>
-        <button id="account-submit" class="account-primary" type="submit">Entrar no Reino</button>
-      </form>
-      <section id="account-ready" hidden>
-        <p id="account-ready-message" class="account-message" data-tone="success" role="status"></p>
-        <p class="account-server">Reino: Eternal Legends</p>
-        <button id="launch-game" class="account-primary" type="button">Começar Jogo</button>
-        <button id="logout-account" class="account-secondary" type="button">Sair</button>
-      </section>
+    <section class="account-card" aria-label="Entrar pelo aplicativo">
+      <h2>Entre pelo aplicativo</h2>
+      <p class="card-sub">A tela de login antiga foi desativada. Baixe o aplicativo Eternal Legends Login e entre por ele — sua conta e seu progresso continuam os mesmos.</p>
+      <p id="gate-notice" class="account-message" role="status" aria-live="polite"></p>
+      <a class="account-primary" style="display:block;text-align:center;text-decoration:none;line-height:48px;box-sizing:border-box" href="https://muse.ai/files/993459807187668/1790587462397395/xoubbhp5qcmzzzi5a1fk3zjw/eternal-legends-login-web-release.apk">Baixar o aplicativo de login</a>
       <p class="account-footnote">Eternal Legends &middot; Sua conta e seu progresso ficam salvos no servidor.</p>
     </section>
   </div>
@@ -376,41 +342,13 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     document.body.appendChild(gameScript);
   };
   (function () {
-    var mode = 'login';
     var gate = document.getElementById('account-gate');
-    var form = document.getElementById('account-form');
-    var username = document.getElementById('account-username');
-    var password = document.getElementById('account-password');
-    var confirmPassword = document.getElementById('account-confirm');
-    var message = document.getElementById('account-message');
-    var submit = document.getElementById('account-submit');
-    var ready = document.getElementById('account-ready');
-    var readyMessage = document.getElementById('account-ready-message');
-    var tabs = document.getElementById('account-tabs');
-    var logout = document.getElementById('logout-account');
-    var rememberMe = document.getElementById('remember-me');
-    var cardTitle = document.getElementById('account-card-title');
-    // Tradução das mensagens do servidor (que chegam em inglês) para pt-BR.
-    var ERROR_PT = {
-      'Username must be 3–32 characters using letters, numbers, dot, dash, or underscore.': 'O usuário deve ter de 3 a 32 caracteres, usando letras, números, ponto, traço ou sublinhado.',
-      'Password must be between 8 and 128 characters.': 'A senha deve ter entre 8 e 128 caracteres.',
-      'That username is already registered.': 'Esse usuário já está registrado.',
-      'That realm account has credentials that could not be safely linked.': 'Essa conta do reino tem credenciais que não puderam ser vinculadas com segurança.',
-      'Username or password is incorrect.': 'Usuário ou senha incorretos.',
-      'This realm has an account with the same name that cannot be linked safely.': 'Este reino tem uma conta com o mesmo nome que não pode ser vinculada com segurança.',
-      'Guest login is disabled. Create an account and sign in with your password.': 'O login de visitante está desativado. Crie uma conta e entre com sua senha.',
-      'Sign in first.': 'Entre primeiro.',
-      'Session expired.': 'Sessão expirada.',
-      'Could not complete account request.': 'Não foi possível concluir a solicitação.',
-      'The local server could not be reached.': 'Não foi possível falar com o servidor.'
-    };
-    function translateError(text) {
-      if (!text) return 'Não foi possível concluir a solicitação.';
-      return ERROR_PT[text] || text;
-    }
-    // "Lembrar-me": marcado guarda a sessão no localStorage (persiste ao
-    // fechar o navegador); desmarcado guarda só na sessão da aba.
-    function tokenStore() { return (rememberMe && rememberMe.checked) ? localStorage : sessionStorage; }
+    var notice = document.getElementById('gate-notice');
+    // A tela antiga de login foi removida (Dec 31): não há mais formulário
+    // de usuário/senha nesta página. A única entrada é pela sessão: o
+    // cookie crossAccountSession (app de login, ?autostart=1) ou um token
+    // lembrado (Bearer em localStorage). Sem sessão válida, a página mostra
+    // o aviso para baixar o aplicativo Eternal Legends Login.
     function readStored(key) {
       try { return sessionStorage.getItem(key) || localStorage.getItem(key) || ''; } catch (error) { return ''; }
     }
@@ -418,36 +356,12 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       try { sessionStorage.removeItem(key); } catch (error) {}
       try { localStorage.removeItem(key); } catch (error) {}
     }
-    function storeAccount(token, account) {
-      var store = tokenStore();
-      try { sessionStorage.removeItem('localAccountToken'); localStorage.removeItem('localAccountToken'); } catch (error) {}
-      try {
-        store.setItem('localAccountToken', token);
-        store.setItem('localAccountUsername', account.userName);
-        store.setItem('localAccountNickname', account.nickName || account.userName);
-        if (account.userId) store.setItem('localAccountUserId', String(account.userId));
-      } catch (error) {}
-    }
-    // Estado "pronto para jogar" da tela de entrada: o formulário some e o
-    // botão "Começar Jogo" aparece em destaque. O cliente só começa a
-    // carregar depois do clique nesse botão (nunca sozinho).
-    function showReady(username, text) {
-      form.hidden = true;
-      tabs.hidden = true;
-      ready.hidden = false;
-      if (cardTitle) cardTitle.textContent = 'Pronto para jogar';
-      readyMessage.textContent = text || 'Você entrou como ' + username + '. Toque em "Começar Jogo" para abrir o jogo.';
-    }
-    // Abre o jogo: chamado SÓ quando o jogador toca em "Começar Jogo" na
-    // tela de entrada. É aqui — e só aqui — que o cliente LayaAir começa a
-    // carregar (~11 MB): o download acontece DEPOIS do clique, nunca antes.
-    // A URL ?user=&from=WAN é ajustada sem recarregar a página (o cliente lê
-    // os parâmetros em tempo de execução). A tela de entrada some e a tela de
-    // carregamento cobre o intervalo até o primeiro quadro do jogo.
+    // Entra no jogo: ajusta a URL (?user=&from=WAN), esconde o aviso e
+    // carrega o cliente. Usado pelo autostart e pela sessão lembrada.
     function goToGame(accountName) {
       var query = new URLSearchParams(location.search);
       if (query.get('user') === accountName && query.get('from') === 'WAN') {
-        gate.hidden = true;
+        if (gate) gate.hidden = true;
         if (typeof window.__elShowGameLoading === 'function') { try { window.__elShowGameLoading(); } catch (error) {} }
         window.startLocalGame();
         return;
@@ -458,113 +372,20 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         location.href = '/?user=' + encodeURIComponent(accountName) + '&from=WAN';
         return;
       }
-      gate.hidden = true;
+      if (gate) gate.hidden = true;
       if (typeof window.__elShowGameLoading === 'function') { try { window.__elShowGameLoading(); } catch (error) {} }
       window.startLocalGame();
     }
-    // Se o cliente falhar ao carregar depois do clique em "Começar Jogo",
-    // volta a mostrar a tela de entrada com o botão "Começar Jogo".
+    // Se o cliente falhar ao carregar, volta a mostrar o aviso (sem
+    // formulário) para o jogador reabrir pelo aplicativo de login.
     window.__elGameLoadFailed = function () {
       if (typeof window.__elHideGameLoading === 'function') { try { window.__elHideGameLoading(); } catch (error) {} }
-      gate.hidden = false;
-      var accountName = readStored('localAccountUsername');
-      if (accountName) showReady(accountName, 'Não foi possível carregar o jogo. Toque em "Começar Jogo" para tentar novamente.');
+      if (gate) gate.hidden = false;
+      if (notice) notice.textContent = 'Não foi possível carregar o jogo. Feche e abra o aplicativo de login novamente.';
     };
-
-    function setMode(nextMode) {
-      mode = nextMode;
-      var registering = mode === 'register';
-      document.getElementById('login-tab').setAttribute('aria-pressed', String(!registering));
-      document.getElementById('register-tab').setAttribute('aria-pressed', String(registering));
-      document.getElementById('confirm-field').hidden = !registering;
-      confirmPassword.required = registering;
-      password.autocomplete = registering ? 'new-password' : 'current-password';
-      submit.textContent = registering ? 'Criar conta' : 'Entrar no Reino';
-      if (cardTitle) cardTitle.textContent = registering ? 'Crie sua conta' : 'Bem-vindo de volta, Senhor';
-      message.textContent = '';
-      message.dataset.tone = '';
-    }
-
-    document.getElementById('login-tab').addEventListener('click', function () { setMode('login'); });
-    document.getElementById('register-tab').addEventListener('click', function () { setMode('register'); });
-
-    function wirePasswordToggle(buttonId, input) {
-      var button = document.getElementById(buttonId);
-      if (!button || !input) return;
-      button.addEventListener('click', function () {
-        var showing = input.type === 'text';
-        input.type = showing ? 'password' : 'text';
-        button.setAttribute('aria-label', showing ? 'Mostrar senha' : 'Ocultar senha');
-        button.title = showing ? 'Mostrar senha' : 'Ocultar senha';
-        input.focus();
-      });
-    }
-    wirePasswordToggle('password-toggle', password);
-    wirePasswordToggle('confirm-toggle', confirmPassword);
-
-    form.addEventListener('submit', async function (event) {
-      event.preventDefault();
-      var name = username.value.trim();
-      var pass = password.value;
-      if (mode === 'register' && pass !== confirmPassword.value) {
-        message.textContent = 'As senhas não coincidem.';
-        message.dataset.tone = 'error';
-        return;
-      }
-
-      submit.disabled = true;
-      submit.textContent = mode === 'register' ? 'Criando conta…' : 'Entrando…';
-      message.textContent = '';
-      try {
-        var registering = mode === 'register';
-        var response = await fetch('/api/auth/' + (registering ? 'register' : 'login'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: name, password: pass })
-        });
-        var result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not complete account request.');
-        password.value = '';
-        confirmPassword.value = '';
-        if (registering) {
-          clearStored('localAccountToken');
-          clearStored('localAccountUsername');
-          clearStored('localAccountNickname');
-          clearStored('localAccountUserId');
-          username.value = result.account.userName;
-          setMode('login');
-          message.textContent = 'Conta criada. Entre para criar seu personagem no jogo.';
-          message.dataset.tone = 'success';
-          submit.disabled = false;
-          submit.textContent = 'Entrar no Reino';
-          return;
-        }
-        storeAccount(result.token, result.account);
-        submit.disabled = false;
-        submit.textContent = 'Entrar no Reino';
-        // Login feito: mostra o botão "Começar Jogo" na mesma tela (sem
-        // recarregar e sem avançar sozinho para o cliente).
-        showReady(result.account.userName);
-      } catch (error) {
-        message.textContent = translateError(error.message) || 'Não foi possível falar com o servidor.';
-        message.dataset.tone = 'error';
-        submit.textContent = mode === 'register' ? 'Criar conta' : 'Entrar no Reino';
-        submit.disabled = false;
-      }
-    });
-
-    // Botão "Começar Jogo": único caminho para abrir o cliente. O download
-    // do jogo (~11 MB) só começa depois deste clique.
-    document.getElementById('launch-game').addEventListener('click', function () {
-      var accountName = readStored('localAccountUsername');
-      if (!accountName) { setMode('login'); form.hidden = false; tabs.hidden = false; ready.hidden = true; return; }
-      goToGame(accountName);
-    });
-    // Encerra a sessão (revoga no servidor e limpa o token) e volta para a
-    // tela de login. Usado pelo "Sair", pelo "Mudar de conta" da engrenagem
-    // e pelo "Retornar ao login" da tela de carregamento.
-    // Guarda contra dois logouts simultâneos (dois cliques, ou o "Sair" e o
-    // "Retornar ao login" ao mesmo tempo): o segundo chamado é ignorado.
+    // Encerra a sessão (revoga no servidor e limpa o token) e recarrega
+    // para o aviso do aplicativo. Usado pelo "Retornar ao login" da tela de
+    // carregamento e pelo "Mudar de conta" das configurações.
     var logoutInFlight = false;
     async function performLogout(button) {
       if (logoutInFlight) return;
@@ -574,9 +395,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       if (button) { button.disabled = true; button.textContent = 'Saindo…'; }
       var revoked = false;
       try {
-        // Tempo limite: se o servidor não responder, não deixa a interface
-        // travada em "Saindo…" — a sessão local é limpa mesmo assim (a
-        // sessão no servidor expira sozinha) e o aviso explica isso.
         var logoutController = ('AbortController' in window) ? new AbortController() : null;
         var logoutTimeoutId = logoutController ? setTimeout(function () { try { logoutController.abort(); } catch (error) {} }, 8000) : null;
         var response = await fetch('/api/auth/logout', {
@@ -600,13 +418,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         : 'Você saiu neste navegador. O servidor não confirmou o encerramento da sessão.');
       location.reload();
     }
-    // A tela de carregamento usa o mesmo logout (botão "Retornar ao login"):
-    // o logout mora no escopo privado desta rotina, então é exposto aqui.
-    // O recarregamento mata o cliente do jogo (canvas, cenas, timers e
-    // conexões), sem deixar nada ativo em segundo plano. Personagem,
-    // progresso, inventário e configurações ficam salvos no servidor.
     window.__elPerformLogout = performLogout;
-    logout.addEventListener('click', function () { performLogout(logout); });
     var switchAccountBtn = document.getElementById('settings-switch-account');
     if (switchAccountBtn) switchAccountBtn.addEventListener('click', function () { performLogout(switchAccountBtn); });
     // Defesa: o cliente lê `isSwitchSite`/`siteData` do localStorage ao
@@ -629,16 +441,18 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     })();
     // Autostart do app de login (WebView): o servidor injeta
     // window.__elAutostart quando a URL traz ?autostart=1 e o cookie de
-    // sessão é válido. Pula a tela antiga de login e entra direto no jogo
-    // (conta existente) ou na criação de personagem (conta nova, sem
-    // personagem — o cliente mostra a criação quando a lista de jogadores
-    // vem vazia). A tela some na hora (sem piscar) e o jogo só começa
-    // depois que o DOM carrega, para a tela de carregamento já existir.
-    // O ?autostart=1 fica na URL para um recarregamento entrar de novo
-    // direto, sem voltar para a tela antiga.
+    // sessão é válido. Entra direto no jogo (conta existente) ou na
+    // criação de personagem (conta nova, sem personagem — o cliente mostra
+    // a criação quando a lista de jogadores vem vazia). O aviso some na
+    // hora (sem piscar) e o jogo só começa depois que o DOM carrega, para
+    // a tela de carregamento já existir. O ?autostart=1 fica na URL para
+    // um recarregamento entrar de novo direto, sem voltar para o aviso.
     if (typeof window.__elAutostart === 'object' && window.__elAutostart && window.__elAutostart.user) {
       var autostartName = String(window.__elAutostart.user);
-      gate.hidden = true;
+      try {
+        localStorage.setItem('localAccountUsername', autostartName);
+      } catch (error) {}
+      if (gate) gate.hidden = true;
       var startAutostartGame = function () {
         try {
           history.replaceState(null, '', '/?user=' + encodeURIComponent(autostartName) + '&from=WAN&autostart=1');
@@ -653,41 +467,28 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       }
       return;
     }
-    var savedToken = readStored('localAccountToken');
+    // Aviso de logout (se a página recarregou depois de um logout).
     var logoutNotice = sessionStorage.getItem('localLogoutNotice');
     if (logoutNotice) {
-      message.textContent = translateError(logoutNotice);
-      message.dataset.tone = sessionStorage.getItem('localLogoutRevoked') === 'true' ? 'success' : 'error';
+      if (notice) notice.textContent = logoutNotice;
       sessionStorage.removeItem('localLogoutNotice');
       sessionStorage.removeItem('localLogoutRevoked');
     }
-    var previousUsername = sessionStorage.getItem('localLogoutUsername');
-    if (previousUsername) {
-      username.value = previousUsername;
-      sessionStorage.removeItem('localLogoutUsername');
-    }
+    // Sessão lembrada (token Bearer guardado): valida no servidor e entra
+    // direto no jogo, sem formulário. Sem token válido, fica o aviso para
+    // baixar o aplicativo de login.
+    var savedToken = readStored('localAccountToken');
     if (savedToken) {
       fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + savedToken } })
         .then(async function (response) {
           var result = await response.json();
           if (!response.ok) throw new Error(result.error || 'Session expired.');
           try {
-            var store = tokenStore();
-            store.setItem('localAccountUsername', result.account.userName);
-            store.setItem('localAccountNickname', result.account.nickName || result.account.userName);
-            if (result.account.userId) store.setItem('localAccountUserId', String(result.account.userId));
+            localStorage.setItem('localAccountUsername', result.account.userName);
+            localStorage.setItem('localAccountNickname', result.account.nickName || result.account.userName);
+            if (result.account.userId) localStorage.setItem('localAccountUserId', String(result.account.userId));
           } catch (error) {}
-          // Sessão lembrada: mostra a tela de entrada com o botão "Começar
-          // Jogo" em destaque (não avança sozinho para o cliente — o
-          // download do jogo só começa depois do clique). Vale também para
-          // quem voltou do jogo pelo botão interno ("Retornar ao Login" da
-          // tela de configurações do cliente): a conta continua conectada
-          // e é só tocar em "Começar Jogo" de novo. O "Retornar ao login"
-          // da tela de carregamento, ao contrário, encerra a sessão (veja
-          // o botão game-loading-back) — por isso ele pede o login de novo.
-          showReady(result.account.userName, result.account.hasCharacter
-            ? 'Bem-vindo de volta, ' + result.account.userName + '. Toque em "Começar Jogo" para abrir o jogo.'
-            : 'Você entrou como ' + result.account.userName + '. Toque em "Começar Jogo" para criar seu personagem no jogo.');
+          goToGame(result.account.userName);
         })
         .catch(function () {
           clearStored('localAccountToken');
