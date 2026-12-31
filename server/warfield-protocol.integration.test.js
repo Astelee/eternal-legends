@@ -609,17 +609,27 @@ test('item buffs and mighty weapons reach the hero sheet, HP pool and guard payl
   // them: only the displayed Battle Rating did.
   assert.equal(b.guard.phyAttack, a.guard.phyAttack + 18928,
     'guard weapon Attack reaches the guard payload');
-  // P7: the guard's Cleric Instinct passive (+25% MagicAttack, AT3)
-  // now folds into the payload, so the weapon's own +18928 is scaled
-  // by 1.25 — 18928 * 1.25 = 23660. (The phyAttack delta stays 18928:
-  // this guard has no phyAttack passive.)
-  assert.equal(b.guard.magAttack, a.guard.magAttack + 23660,
+  // P7 + Fase 3: the guard's Cleric Instinct passive (+25% MagicAttack,
+  // AT3, skill 10030701) folds into the payload, and so does the
+  // Talentskill mastery (audit Fase 3, f02da97): Battle Cleric Mastery
+  // Skill 1 (10130100, "Upon entering combat, MATK increase 5%") adds
+  // +5% MATK, Skill 5 (10130500, "DEF increase 5%") adds +5% PDEF+MDEF,
+  // Skill 3 (10130300, "Max HP increase 5%") adds +5% Max HP — all from
+  // the official t_s_guardtalent / t_s_skilltemplate / t_s_skillbuffer
+  // rows, verified by guard-passives.test.js ("mastery: Battle Cleric").
+  // The percents are ADDITIVE, so the weapon's own +18928 MATK is scaled
+  // by 1.30 (18928 * 1.30 = 24606.4; the payload rounds each side's total,
+  // so the observed delta is 24607), its +15143 DEF by 1.05 and its
+  // +378575 HP by 1.05 (observed 15901 / 15900 / 397504 — the 1-point
+  // PDEF/MDEF split is the same per-total rounding). The phyAttack delta
+  // stays 18928: this guard has no phyAttack aura in either set.
+  assert.equal(b.guard.magAttack, a.guard.magAttack + 24607,
     'guard weapon MagicAttack reaches the guard payload');
-  assert.equal(b.guard.phyDefence, a.guard.phyDefence + 15143,
+  assert.equal(b.guard.phyDefence, a.guard.phyDefence + 15901,
     'guard weapon Defence reaches the guard payload');
-  assert.equal(b.guard.magDefence, a.guard.magDefence + 15143,
+  assert.equal(b.guard.magDefence, a.guard.magDefence + 15900,
     'guard weapon MagicDefence reaches the guard payload');
-  assert.equal(b.guard.maxHp, a.guard.maxHp + 378575,
+  assert.equal(b.guard.maxHp, a.guard.maxHp + 397504,
     'guard weapon Live reaches the guard payload');
   assert.deepEqual(b.sheet, a.sheet, 'the guard weapon does not touch the hero sheet');
 
