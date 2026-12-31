@@ -26,6 +26,11 @@ const {
 // (same OOM as the bundle chains in server/index.js — see there).
 function applyPersistentClientFixes(source, protocol) {
   let bundleText = String(source);
+  // Bolinha do Pacote de Nível: os Pacotes Especiais são pagos, não há o que coletar.
+  bundleText = bundleText.replace(
+    /[$\w]+\.Special==([$\w]+)&&!this\._displayedSpecialRedPoint\)/,
+    '!1)',
+  );
   bundleText = patchBagSaleClientBundle(bundleText);
   bundleText = patchQuestExpiryClientBundle(bundleText);
   if (protocol === '4.2') {
