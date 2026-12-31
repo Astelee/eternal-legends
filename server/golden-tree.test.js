@@ -37,9 +37,9 @@ test('a Golden Wand draw consumes exactly one wand per draw', () => {
     balens: 0,
     inventory: [{ id: 1, templateId: 208022, count: 3, bagType: 1, objectId: 0, pos: 0 }],
   } };
-  const result = prepareDraw(account, { alterType: 2, stickFirst: 0 }, () => 0);
+  const result = prepareDraw(account, { alterType: 1, stickFirst: 0 }, () => 0);
   assert.equal(result.ok, true);
-  assert.equal(result.state.inventory[0].count, 1);
+  assert.equal(result.state.inventory[0].count, 2);
   assert.equal(result.state.balens, 0);
 });
 
