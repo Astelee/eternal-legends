@@ -201,7 +201,22 @@ const THOR_PET = {
   changeSkills: '722001,723201,724101,726101,722201',
 };
 
-async function seedHohAccount(baseUrl, dataDir, tag, { withPet = false, critSetup = false } = {}) {
+// Hades (105101), the dark pet: change-skills carry Dementia (741201,
+// "Upon action, reduces a random enemy's Block rate by 10%, lasts 3
+// turns, stacks up to 3 times") — deterministic, so a real fight proves
+// the stack cap instead of a dice roll.
+const HADES_PET = {
+  petId: 1,
+  templateId: 105101,
+  petName: 'Hades',
+  isFight: true,
+  curGrade: 160,
+  quality: 36,
+  followSkills: '737101,738101,739101',
+  changeSkills: '740001,741201,742101,744101',
+};
+
+async function seedHohAccount(baseUrl, dataDir, tag, { withPet = false, critSetup = false, pet = null } = {}) {
   const username = `pet-battle-${tag}-${Date.now().toString(36)}`;
   const login = await registerAndLogin(baseUrl, username);
   assert.equal(login.status, 200);
@@ -231,7 +246,7 @@ async function seedHohAccount(baseUrl, dataDir, tag, { withPet = false, critSetu
     { id: 1, templateId: 2019101, count: 1, bagType: 4, objectId: userId, pos: 0, bind: false, strengthenGrade: 0 },
     { id: 2, templateId: 1180010, count: 1, bagType: 4, objectId: userId, pos: 1, bind: false, strengthenGrade: 0 },
   ];
-  if (withPet) gameState.sylphs = [{ ...THOR_PET }];
+  if (withPet) gameState.sylphs = [pet || { ...THOR_PET }];
   if (critSetup) {
     // Grade-10 Vantagem (ForceHit 3240) + Crueldade (+20% crit passive):
     // hero crit base is 5 + 3250/150 + 20 = 46.67%, so crits land often
@@ -471,5 +486,80 @@ test('pet passives apply, stack and show: Salpico aura at start, Tensão 1→2�
     `every hero crit chance must be base + 5×stacks with 0–3 stacks (implied: [${impliedStacks.join(',')}])`);
   assert.ok(impliedStacks.includes(3),
     `at least one hero crit must land at base + 15% (3 stacks) (hero crits (round, chance): [${critEvents.map((e) => `(${Number(e.round)},${Number(e.chance).toFixed(2)})`).join(', ')}]; stack events (round, stacks): [${stackEvents.map((e) => `(${Number(e.round)},${Number(e.stacks)})`).join(', ')}])`);
+  assert.equal(child.exitCode, null, 'server stays alive');
+});
+
+test('Dementia stacks cap at 3 in a real fight: pressedNum never exceeds 3', {
+  timeout: 300000,
+}, async (t) => {
+  // Audit Fase 3, §4: the proc applier appended a new status on every
+  // fire, so Dementia (-10% block per stack, "stacks up to 3 times")
+  // reached -40% after 4 hero actions and Scorching Shield doubled to
+  // +60%. Dementia is deterministic (Random 100, onAct), so a real HoH
+  // fight with Hades proves the cap end to end: the debuff rides the
+  // hero's attack orders as a client buffer with pressedNum = the live
+  // stack count on that target, and it must climb 1 → 2 → 3 and stay
+  // there while the hero keeps acting. The old code always sent
+  // pressedNum 1 and stacked the status without bound, so both halves
+  // of this assertion fail on it.
+  const { baseUrl, port, dataDir, child } = await startServer(t, 'pet-dementia-cap');
+  const userId = await seedHohAccount(baseUrl, dataDir, 'dementia', {
+    withPet: true, pet: { ...HADES_PET },
+  });
+  const client = new Client('dementia', port);
+  await client.connect(userId);
+  const fights = [];
+  try {
+    await enterHoh(client, userId);
+    for (const nodeId of [209102, 209103]) {
+      fights.push(await fightNode(client, 2091, nodeId));
+      await resumeOnMap(client, 2091, nodeId);
+    }
+    fights.push(await fightNode(client, 2091, 209104));
+  } finally {
+    client.disconnect();
+  }
+  const dementiaBuffers = [];
+  for (const fight of fights) {
+    for (const order of heroOrders(fight.orders)) {
+      for (const buffer of order.buffers || []) {
+        if (Number(buffer.templateId) === 741201) {
+          dementiaBuffers.push({
+            targetId: Number(buffer.targetId),
+            pressedNum: Number(buffer.pressedNum),
+            bufferId: Number(buffer.bufferId),
+          });
+        }
+      }
+    }
+  }
+  assert.ok(dementiaBuffers.length >= 4,
+    `at least 4 hero actions must carry a Dementia buffer (got ${dementiaBuffers.length})`);
+  assert.ok(dementiaBuffers.every((entry) => entry.pressedNum >= 1 && entry.pressedNum <= 3),
+    `no Dementia stack count may exceed the 3-stack cap (got [${dementiaBuffers.map((e) => e.pressedNum).join(',')}])`);
+  assert.ok(dementiaBuffers.some((entry) => entry.pressedNum === 3),
+    `Dementia must reach 3 stacks on some target (got [${dementiaBuffers.map((e) => e.pressedNum).join(',')}])`);
+  // Each stack carries its own runtime buffer id (unlike the on-act
+  // stacker, which shares the template id): a stack that expires after
+  // its 3 rounds is replaced by a fresh one with a fresh id, so the
+  // distinct ids per target grow over a long fight. The cap is what
+  // bounds the live pile-up: at most 3 live Dementia icons per target,
+  // which the pressedNum assertions above already pin (no fire ever
+  // reports a 4th live stack). The refresh reuses the oldest live
+  // stack's id, so a refresh never adds a 4th icon while 3 are live.
+  // The server-side proc events confirm the cap was actually exercised:
+  // some target was fired on at least 3 times.
+  const procEvents = [];
+  for (const fight of fights) {
+    procEvents.push(...readEvents(dataDir, 'tutorial-battle-proc-passive', userId, fight.battleId)
+      .filter((event) => Number(event.procTemplateId) === 741201));
+  }
+  const firesByTarget = new Map();
+  for (const event of procEvents) {
+    const key = Number(event.targetId);
+    firesByTarget.set(key, (firesByTarget.get(key) || 0) + 1);
+  }
+  assert.ok([...firesByTarget.values()].some((count) => count >= 3),
+    `some target must be fired on 3+ times (fires by target: ${JSON.stringify([...firesByTarget])})`);
   assert.equal(child.exitCode, null, 'server stays alive');
 });

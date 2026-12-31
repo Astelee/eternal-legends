@@ -30,6 +30,7 @@ const {
   applyBattleProcPassives,
   battleRoleHp,
   classifyPassiveProc,
+  resolveSylphProcPassives,
   setBattleRoleHp,
 } = require('./battle-proc-passives');
 const { applyStarBattleTriggers } = require('./star-battle');
@@ -438,4 +439,120 @@ test('AT20 speed rows are flagged isSpeed in the proc path, damage rows are not'
   const damageProc = classifyReal(20251);
   assert.ok(damageProc, 'Perspicácia 20251 must classify as a proc');
   assert.equal(damageProc.isSpeed, false, 'a damage AT20 proc is not a speed row');
+});
+
+// Audit Fase 3, §4 — proc stacking: the damage path sums every live
+// status of a type, so a proc that refires must respect the buffer's
+// PressCount (stack cap) and refresh at the cap instead of appending
+// forever. Dementia 741201 stacks to 3 (-10% block each); Scorching
+// Shield 704201 does not stack (PressCount 0) — a refire refreshes the
+// single +30% status instead of doubling it to +60%.
+function sylphBattle(procIds, { round = 1 } = {}) {
+  return {
+    round,
+    awaken: 100,
+    heroHp: 5000,
+    heroMaxHp: 10000,
+    sylphActor: { livingId: 1001, hp: 4000, maxHp: 8000 },
+    guardActor: { livingId: 1002, hp: 9000, maxHp: 9000 },
+    allyLivingIds: [],
+    allyHp: [],
+    allyMaxHp: [],
+    enemyLivingIds: [ENEMY_ID],
+    enemyHp: [8000],
+    enemyMaxHp: [8000],
+    activeSkillBuffers: [],
+    clientBufferSeq: 0,
+    procPassives: resolveSylphProcPassives(procIds, {
+      skillTemplates, bufferRowsById, ownerLivingId: HERO_ID,
+    }),
+  };
+}
+
+test('Dementia 741201 caps at 3 stacks: a 4th fire refreshes, never -40% block', () => {
+  const [proc] = resolveSylphProcPassives([741201], {
+    skillTemplates, bufferRowsById, ownerLivingId: HERO_ID,
+  });
+  assert.ok(proc, 'Dementia must resolve as a proc');
+  assert.equal(proc.maxStacks, 3, 'PressCount 3 is the stack cap');
+  assert.equal(proc.chance, 100, 'Dementia is deterministic (Random 100, no chance text)');
+  const battle = sylphBattle([741201]);
+  for (let action = 0; action < 4; action += 1) {
+    const outcome = applyBattleProcPassives(battle, {
+      actorId: HERO_ID, targetId: ENEMY_ID, actorDealtDamage: true,
+      targetWasAttacked: true, random: () => 0,
+    });
+    assert.equal(outcome.fired.length, 1, `action ${action + 1} fires Dementia`);
+  }
+  const stacks = battle.activeSkillBuffers.filter((entry) => Number(entry.templateId) === 741201);
+  assert.equal(stacks.length, 3, 'four fires leave exactly 3 live stacks');
+  assert.equal(stacks.reduce((sum, entry) => sum + (Number(entry.valueAdd) || 0), 0), -30,
+    'the summed block mod is -30%, never -40%');
+  assert.ok(stacks.every((entry) => Number(entry.expiresRound) >= 1),
+    'every stack is live in round 1');
+});
+
+test('Scorching Shield 704201 refire refreshes the single +30% status, never +60%', () => {
+  const [proc] = resolveSylphProcPassives([704201], {
+    skillTemplates, bufferRowsById, ownerLivingId: HERO_ID,
+  });
+  assert.ok(proc, 'Scorching Shield must resolve as a proc');
+  assert.equal(proc.maxStacks, 1, 'PressCount 0 means no stacking');
+  assert.equal(proc.chance, 15, 'the 15% comes from the buffer Random');
+  assert.equal(proc.isSpeed, false, '"DMG Dealt +30%" is damage, not a speed row');
+  const battle = sylphBattle([704201]);
+  const first = applyBattleProcPassives(battle, {
+    actorId: ENEMY_ID, targetId: HERO_ID, actorDealtDamage: true,
+    targetWasAttacked: true, random: () => 0,
+  });
+  assert.equal(first.buffers.length, 1, 'first fire adds one status + buffer');
+  const firstBufferId = first.buffers[0].bufferId;
+  battle.round = 2;
+  const second = applyBattleProcPassives(battle, {
+    actorId: ENEMY_ID, targetId: HERO_ID, actorDealtDamage: true,
+    targetWasAttacked: true, random: () => 0,
+  });
+  assert.equal(second.buffers.length, 1, 'the refire still reports one buffer (refresh)');
+  assert.equal(second.buffers[0].bufferId, firstBufferId,
+    'the refresh reuses the live stack\'s client buffer id');
+  assert.equal(second.buffers[0].pressedNum, 1, 'one live stack after the refresh');
+  const statuses = battle.activeSkillBuffers.filter((entry) => Number(entry.templateId) === 704201);
+  assert.equal(statuses.length, 1, 'exactly one live Scorching Shield status');
+  assert.equal(statuses[0].valuePercent, 30, 'the bonus stays +30%, never +60%');
+  assert.equal(statuses[0].expiresRound, 4, 'round 2 + 3 turns - 1: the duration refreshes');
+});
+
+test('Radiant Soul 749201 caps at 3 stacks like Dementia', () => {
+  const [proc] = resolveSylphProcPassives([749201], {
+    skillTemplates, bufferRowsById, ownerLivingId: HERO_ID,
+  });
+  assert.ok(proc, 'Radiant Soul must resolve as a proc');
+  assert.equal(proc.maxStacks, 3, 'PressCount 3 is the stack cap');
+  const battle = sylphBattle([749201]);
+  for (let action = 0; action < 5; action += 1) {
+    applyBattleProcPassives(battle, {
+      actorId: HERO_ID, targetId: ENEMY_ID, actorDealtDamage: true,
+      targetWasAttacked: true, random: () => 0,
+    });
+  }
+  const stacks = battle.activeSkillBuffers.filter((entry) => Number(entry.templateId) === 749201);
+  assert.equal(stacks.length, 3, 'five fires leave exactly 3 live stacks');
+  assert.equal(stacks.reduce((sum, entry) => sum + (Number(entry.valueAdd) || 0), 0), -30,
+    'the summed crit mod is -30%, never -50%');
+});
+
+test('classifyPassiveProc carries maxStacks: Perspicácia refreshes instead of doubling', () => {
+  const proc = classifyReal(20251);
+  assert.equal(proc.maxStacks, 1, 'Perspicácia PressCount 0: no stacking');
+  const battle = {
+    round: 5, activeSkillBuffers: [], procPassives: [{ ...perspicaciaProc(), maxStacks: 1 }],
+  };
+  for (let fire = 0; fire < 2; fire += 1) {
+    applyBattleProcPassives(battle, {
+      actorId: HERO_ID, targetId: ENEMY_ID, actorDealtDamage: true, random: () => 0.05,
+    });
+  }
+  const statuses = battle.activeSkillBuffers.filter((entry) => Number(entry.templateId) === 20251);
+  assert.equal(statuses.length, 1, 'two fires leave one live -30% status');
+  assert.equal(statuses[0].valuePercent, -30, 'the enemy damage cut stays -30%, never -60%');
 });

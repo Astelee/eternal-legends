@@ -127,6 +127,11 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
   // damage exists to heal from).
   const trigger = attackType === 21
     ? 'onAttack' : classifyProcTrigger(skill, attackData);
+  // Stack cap (audit Fase 3, §4): the buffer's PressCount is the stack
+  // cap (Dementia 741201: 3). PressCount 0 means the proc does not
+  // stack — a refire refreshes the live status instead of adding a
+  // second one (Scorching Shield 704201: +30% DMG, not +60% on refire).
+  // applyBattleProcPassives enforces it; the descriptor only carries it.
   return {
     skillId: Number(skill.TemplateId) || 0,
     templateId: Number(template.Id) || Number(template.TemplateId) || 0,
@@ -134,6 +139,7 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
     target: attackData === 2 ? 'enemy' : 'self',
     chance,
     durationRounds,
+    maxStacks: Math.max(1, Number(template.PressCount) || 1),
     attackType,
     valuePercent: Number(template.ValuePercent) || 0,
     valueAdd: VALUE_ADD_ATTACK_TYPES.has(attackType)
@@ -361,10 +367,21 @@ function resolveSylphProcPassives(passiveSkillIds, {
         target,
         chance,
         durationRounds: Math.max(1, Number(template.ValidCount) || 1),
+        // Stack cap (audit Fase 3, §4): the buffer's PressCount
+        // (Dementia/Radiant Soul/Tainted Blood/Master of Light/
+        // Redeeming Light: 3). PressCount 0 means no stacking — a
+        // refire refreshes the live status (Scorching Shield,
+        // Static Field, Breath Shield) instead of doubling it.
+        maxStacks: Math.max(1, Number(template.PressCount) || 1),
         attackType,
         valuePercent: Number(template.ValuePercent) || 0,
         valueAdd: VALUE_ADD_ATTACK_TYPES.has(attackType) || attackType === 51
           ? Number(template.AttackValue) || 0 : 0,
+        // AttackType 20 speed rows ("Speed -50%"): flagged like the
+        // generic proc path so the damage sum does not count a speed
+        // change as a damage change. Scorching Shield's "DMG Dealt
+        // +30%" is damage, not speed, and is not flagged.
+        isSpeed: attackType === 20 && /speed/i.test(String(template.BufferName_en || '')),
         countWay: clientBufferCountWay(template),
         ownerLivingId: Number(ownerLivingId) || 0,
       });
@@ -548,6 +565,60 @@ function applyBattleProcPassives(battle, {
       if (healed) healResults.push(healed);
       continue;
     }
+    // Stack cap (audit Fase 3, §4): the damage path sums every live
+    // status of a type (battleCombatModifiers / damageTakenPercentForTarget),
+    // so appending blindly stacked past the buffer's PressCount —
+    // Dementia reached -40% block after 4 actions (cap 3, -30%) and a
+    // Scorching Shield refire doubled the bonus to +60%. Live stacks
+    // are the statuses of this template on this target from this owner
+    // (another owner's same-template debuff on the same target is a
+    // separate stack); at the cap the oldest stack's expiry is refreshed
+    // instead of adding another, and a non-stacking proc (maxStacks 1)
+    // refreshes its single live status. The client buffer reuses the
+    // refreshed stack's id with pressedNum = the live stack count, so
+    // the buff bar shows one icon per (template, target) like the
+    // on-act stacker does.
+    const maxStacks = Math.max(1, Number(proc.maxStacks) || 1);
+    const liveStacks = (battle.activeSkillBuffers || []).filter((entry) => Number(entry.templateId) === Number(proc.templateId)
+      && Number(entry.targetId) === target
+      && Number(entry.sourceId) === owner
+      && Number(entry.expiresRound) >= round
+      && (entry.remainingUses == null || Number(entry.remainingUses) > 0)
+      && (entry.remainingTurns == null || Number(entry.remainingTurns) > 0)
+      && (entry.remainingTriggers == null || Number(entry.remainingTriggers) > 0));
+    if (liveStacks.length >= maxStacks) {
+      const oldest = [...liveStacks]
+        .sort((a, b) => Number(a.expiresRound) - Number(b.expiresRound))[0];
+      if (oldest) {
+        oldest.expiresRound = round + duration - 1;
+        if (Number(proc.attackType) === 38) oldest.remainingUses = duration;
+        if (Number(proc.attackType) === 39) oldest.remainingTurns = duration;
+        if (Number(proc.attackType) === 15 && Number(proc.countWay) > 0) {
+          oldest.remainingTriggers = Math.floor(Number(proc.countWay));
+        }
+      }
+      const bufferId = Number(oldest && oldest.clientBufferId) || nextClientBufferId(battle);
+      if (oldest && !Number(oldest.clientBufferId)) oldest.clientBufferId = bufferId;
+      buffers.push({
+        bufferId,
+        templateId: Number(proc.templateId) || 0,
+        sourceId: owner,
+        targetId: target,
+        curTurn: duration,
+        execFrame: 0,
+        seeType: 0,
+        exeWay: 1,
+        pressedNum: liveStacks.length,
+        damage: [],
+        maxTurn: duration,
+        unSkillIds: [],
+        isPermanent: false,
+        curRound: Number(proc.countWay) || -1,
+        maxRound: Number(proc.countWay) || -1,
+        level: 1,
+      });
+      continue;
+    }
     const status = {
       templateId: Number(proc.templateId) || 0,
       sourceId: owner,
@@ -573,7 +644,7 @@ function applyBattleProcPassives(battle, {
     status.clientMaxTurn = duration;
     status.clientCountWay = Number(proc.countWay) || -1;
     status.clientExeWay = 1;
-    status.clientPressedNum = 1;
+    status.clientPressedNum = liveStacks.length + 1;
     battle.activeSkillBuffers = (battle.activeSkillBuffers || [])
       .filter((entry) => Number(entry.expiresRound) >= round)
       .concat(status);
@@ -586,7 +657,7 @@ function applyBattleProcPassives(battle, {
       execFrame: 0,
       seeType: 0,
       exeWay: 1,
-      pressedNum: 1,
+      pressedNum: liveStacks.length + 1,
       damage: [],
       maxTurn: duration,
       unSkillIds: [],
