@@ -132,11 +132,11 @@ function goldenTreeDropList(now = Date.now(), state = {}) {
 function goldenTreeScorePayload(state = {}, alterBottle = false) {
   const normalized = normalizeGoldenTreeState(state);
   return {
-    personRecord: normalized.history.map((entry) => entry.count).join(','),
+    personRecord: normalized.claimedCount.join(','),
     count: normalized.count,
     openView: false,
     alterBottle: Boolean(alterBottle),
-    serverRecord: '',
+    serverRecord: normalized.claimedFloor.join(','),
     curCount: normalized.count,
   };
 }
