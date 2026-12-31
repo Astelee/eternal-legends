@@ -112,7 +112,7 @@ test('bound Balens and VIP EXP rewards update their local account balances', () 
   }
 });
 
-test('a full bag blocks item claims without consuming the reserved draw', () => {
+test('a full bag sends the reward by mail and consumes the draw', () => {
   const bagCapacity = 1;
   const fullInventory = [
     { id: 1, templateId: 100, count: 1, bagType: 1, objectId: 0, pos: 0 },
@@ -122,8 +122,8 @@ test('a full bag blocks item claims without consuming the reserved draw', () => 
   gameState = { ...gameState, onlineRewardProgress: draw.progress };
   const result = claimOnlineReward(gameState, [draw.reward], [rewards[0]],
     new Map([[208056, { MaxCount: 10 }]]), bagCapacity, [], NOW);
-  assert.equal(result.ok, false);
-  assert.equal(result.reason, 'bag-full');
-  assert.equal(gameState.onlineRewardProgress.claimedDraws, 0);
-  assert.equal(gameState.onlineRewardProgress.pendingReward.id, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.gameState.mailbox[0].attachments[0].templateId, 208056);
+  assert.equal(result.gameState.onlineRewardProgress.claimedDraws, 1);
+  assert.equal(result.gameState.onlineRewardProgress.pendingReward, null);
 });
