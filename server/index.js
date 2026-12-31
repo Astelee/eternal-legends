@@ -204,6 +204,7 @@ const {
   DEMON_DRAGON_LAIR_CAMPAIGN_ID,
   GUARD_WAR_CAMPAIGN_ID,
   SYLPH_ATOLL_CAMPAIGN_ID,
+  TARA_TEMPLE_CAMPAIGN_ID,
   campaignRewardAttemptCampaignIdForItem,
   supportsCampaignRewardAttempts,
   campaignRewardAttemptState,
@@ -18266,7 +18267,8 @@ function campaignUsesRewardAttempts(campaignId) {
   return isHallOfHeroesCampaign(campaignId)
     || isSpireDungeon(campaignId)
     || Number(campaignId) === DEMON_DRAGON_LAIR_CAMPAIGN_ID
-    || Number(campaignId) === GUARD_WAR_CAMPAIGN_ID;
+    || Number(campaignId) === GUARD_WAR_CAMPAIGN_ID
+    || Number(campaignId) === TARA_TEMPLE_CAMPAIGN_ID;
 }
 
 function localCampaignRoomPlayerPayload(account, roomId, campaignId, playerState = 2) {
@@ -25801,7 +25803,9 @@ function finishTutorialBattle(session, account, battle, clientId) {
               : isHallOfHeroesCampaign(releaseContext.campaignId)
                 ? 'Hall of Heroes'
                 : Number(releaseContext.campaignId) === GUARD_WAR_CAMPAIGN_ID
-                  ? 'Guard War' : 'Demon Dragon Lair';
+                  ? 'Guard War'
+                  : Number(releaseContext.campaignId) === TARA_TEMPLE_CAMPAIGN_ID
+                    ? 'Tara Temple' : 'Demon Dragon Lair';
             sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
               encodeMsg: `${activityName} reward attempt used. ${completedAttempt.attempts.campaignCount}/${completedAttempt.attempts.campaignMaxcount} remain today.`,
             }, clientId);
@@ -25810,7 +25814,9 @@ function finishTutorialBattle(session, account, battle, clientId) {
               : isHallOfHeroesCampaign(releaseContext.campaignId)
                 ? 'hall-of-heroes-reward-attempt-used'
                 : Number(releaseContext.campaignId) === GUARD_WAR_CAMPAIGN_ID
-                  ? 'guard-war-reward-attempt-used' : 'demon-dragon-lair-reward-attempt-used';
+                  ? 'guard-war-reward-attempt-used'
+                  : Number(releaseContext.campaignId) === TARA_TEMPLE_CAMPAIGN_ID
+                    ? 'tara-temple-reward-attempt-used' : 'demon-dragon-lair-reward-attempt-used';
             addEvent(attemptEvent, {
               userId: account.userId,
               campaignId: releaseContext.campaignId,
@@ -25827,14 +25833,18 @@ function finishTutorialBattle(session, account, battle, clientId) {
                   ? 'No Hall of Heroes reward attempt was available when the dungeon cleared.'
                   : Number(releaseContext.campaignId) === GUARD_WAR_CAMPAIGN_ID
                     ? 'No Guard War reward attempt was available when the dungeon cleared.'
-                    : 'No Demon Dragon Lair reward attempt was available when the dungeon cleared.',
+                    : Number(releaseContext.campaignId) === TARA_TEMPLE_CAMPAIGN_ID
+                      ? 'No Tara Temple reward attempt was available when the dungeon cleared.'
+                      : 'No Demon Dragon Lair reward attempt was available when the dungeon cleared.',
             }, clientId);
             const attemptEvent = isSpireDungeon(releaseContext.campaignId)
               ? 'spire-reward-attempt-rejected'
               : isHallOfHeroesCampaign(releaseContext.campaignId)
                 ? 'hall-of-heroes-reward-attempt-rejected'
                 : Number(releaseContext.campaignId) === GUARD_WAR_CAMPAIGN_ID
-                  ? 'guard-war-reward-attempt-rejected' : 'demon-dragon-lair-reward-attempt-rejected';
+                  ? 'guard-war-reward-attempt-rejected'
+                  : Number(releaseContext.campaignId) === TARA_TEMPLE_CAMPAIGN_ID
+                    ? 'tara-temple-reward-attempt-rejected' : 'demon-dragon-lair-reward-attempt-rejected';
             addEvent(attemptEvent, {
               userId: account.userId,
               campaignId: releaseContext.campaignId,
@@ -60013,7 +60023,9 @@ function handleGamePacket(session, packet) {
               ? 'Você não tem tentativas de recompensa do Salão dos Heróis disponíveis hoje. Use a Cruzada do Império para adicionar uma.'
               : Number(selectedCampaignId) === GUARD_WAR_CAMPAIGN_ID
                 ? 'Você não tem tentativas de recompensa da Guerra da Guarda disponíveis hoje. Use a Cruzada da Guerra da Guarda para adicionar uma.'
-                : 'Você não tem tentativas de recompensa do Covil do Dragão Demoníaco disponíveis hoje. Use uma Ordem de Conquista do Covil do Dragão Demoníaco para adicionar uma.';
+                : Number(selectedCampaignId) === TARA_TEMPLE_CAMPAIGN_ID
+                  ? 'Você não tem tentativas de recompensa do Templo de Marte disponíveis hoje. Use a Cruzada do Templo de Marte para adicionar uma.'
+                  : 'Você não tem tentativas de recompensa do Covil do Dragão Demoníaco disponíveis hoje. Use uma Ordem de Conquista do Covil do Dragão Demoníaco para adicionar uma.';
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: unavailableMessage,
           }, packet.clientId);
@@ -60036,7 +60048,9 @@ function handleGamePacket(session, packet) {
               ? 'hall-of-heroes-reward-attempt-selected'
               : Number(selectedCampaignId) === GUARD_WAR_CAMPAIGN_ID
                 ? 'guard-war-reward-attempt-selected'
-                : 'demon-dragon-lair-reward-attempt-selected';
+                : Number(selectedCampaignId) === TARA_TEMPLE_CAMPAIGN_ID
+                  ? 'tara-temple-reward-attempt-selected'
+                  : 'demon-dragon-lair-reward-attempt-selected';
           addEvent(attemptEvent, {
             userId: account.userId,
             campaignId: selectedCampaignId,
@@ -60490,7 +60504,9 @@ function handleGamePacket(session, packet) {
               ? 'Você não tem tentativas de recompensa do Salão dos Heróis disponíveis hoje. Use a Cruzada do Império para adicionar uma.'
               : Number(room.campaignId) === GUARD_WAR_CAMPAIGN_ID
                 ? 'Você não tem tentativas de recompensa da Guerra da Guarda disponíveis hoje. Use a Cruzada da Guerra da Guarda para adicionar uma.'
-                : 'Você não tem tentativas de recompensa do Covil do Dragão Demoníaco disponíveis hoje. Use uma Ordem de Conquista do Covil do Dragão Demoníaco para adicionar uma.';
+                : Number(room.campaignId) === TARA_TEMPLE_CAMPAIGN_ID
+                  ? 'Você não tem tentativas de recompensa do Templo de Marte disponíveis hoje. Use a Cruzada do Templo de Marte para adicionar uma.'
+                  : 'Você não tem tentativas de recompensa do Covil do Dragão Demoníaco disponíveis hoje. Use uma Ordem de Conquista do Covil do Dragão Demoníaco para adicionar uma.';
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: unavailableMessage,
           }, packet.clientId);
@@ -64578,6 +64594,8 @@ function handleGamePacket(session, packet) {
             ? 'Você atingiu o número máximo de tentativas extras de recompensa da Campanha dos Silfos. O item não foi consumido.'
             : activityCampaignId === DEMON_DRAGON_LAIR_CAMPAIGN_ID
             ? 'Você atingiu o número máximo de tentativas extras de recompensa do Covil do Dragão Demoníaco. A ordem não foi consumida.'
+            : activityCampaignId === TARA_TEMPLE_CAMPAIGN_ID
+            ? 'Você atingiu o número máximo de tentativas extras de recompensa do Templo de Marte. O item não foi consumido.'
             : 'Você atingiu o limite diário de tentativas extras de recompensa do Salão dos Heróis. O item não foi consumido.';
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: limitMessage,

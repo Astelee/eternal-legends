@@ -859,7 +859,15 @@ function completeReleaseCampaignNode(gameState, campaignId, node, nodes, options
           && releaseCampaignLastRouteNodeCleared(nodes, run.mapId, clearedNodeIds)));
   const terminalMasterTypes = Array.isArray(options.terminalMasterTypes)
     ? options.terminalMasterTypes.map(Number).filter(Number.isInteger)
-    : GUARD_WAR_MAP_IDS.has(Number(run.mapId)) ? [42] : [41];
+    // Default: a run completes on the final map when the whole route is
+    // cleared and the last node is a boss (MT 41 or MT 42). The old
+    // [41]-only default could never complete campaigns whose route ends
+    // on an MT 42 boss — Tara Temple (5902: final node 235304 "Árbitro
+    // Escuro", MT 42; its MT 41 node 235305 is a non-combat exit) and
+    // Demon Dragon Lair (4201: no MT 41 node at all). That made quest
+    // 971 ("Complete o Templo de Terra", the 1st Class Change) impossible
+    // even after clearing Tara. Guard War floors keep their [42] only.
+    : GUARD_WAR_MAP_IDS.has(Number(run.mapId)) ? [42] : [41, 42];
   const campaignComplete = routeComplete
     && run.mapIndex >= run.mapIds.length - 1
     && terminalMasterTypes.includes(Number(node.MasterType));

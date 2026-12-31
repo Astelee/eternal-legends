@@ -6,6 +6,17 @@ const DEMON_DRAGON_LAIR_CAMPAIGN_ID = 4201;
 const GUARD_WAR_CAMPAIGN_ID = 5911;
 const GUARD_WAR_CRUSADE_ITEM_ID = 208085;
 const GUARD_WAR_DAILY_REWARD_ATTEMPTS = 1;
+// Tara Temple (Templo de Marte, release CampaignId 5902): the 3-player
+// release campaign behind the 1st Class Change ("Complete o Templo de
+// Terra", quest 971 — the same place; the pt-BR quest text says "Terra"
+// while the campaign itself is "Tara"). Its Crusade scroll (208062,
+// "Cruzada do Templo de Tara") adds +1 reward attempt, mirroring the
+// Guard War Crusade (208085 -> 5911). Diego, 2026-12-30: the scroll
+// failed with "unsupported-item-effect" because 5902 was not wired into
+// this system at all.
+const TARA_TEMPLE_CAMPAIGN_ID = 5902;
+const TARA_TEMPLE_CRUSADE_ITEM_ID = 208062;
+const TARA_TEMPLE_DAILY_REWARD_ATTEMPTS = 1;
 const SYLPH_ATOLL_CAMPAIGN_ID = 20000;
 const DEMON_DRAGON_LAIR_ORDER_EFFECT = 31;
 const MAX_CAMPAIGN_REWARD_ATTEMPTS = 999;
@@ -18,6 +29,7 @@ function campaignRewardAttemptDayKey(nowMs = Date.now()) {
 function campaignRewardAttemptCampaignIdForItem(template) {
   if (!template || Number(template.MasterType) !== 2 || Number(template.SonType) !== 203) return 0;
   if (Number(template.TemplateId) === GUARD_WAR_CRUSADE_ITEM_ID) return GUARD_WAR_CAMPAIGN_ID;
+  if (Number(template.TemplateId) === TARA_TEMPLE_CRUSADE_ITEM_ID) return TARA_TEMPLE_CAMPAIGN_ID;
   if (Number(template.Property1) === DEMON_DRAGON_LAIR_ORDER_EFFECT) {
     return DEMON_DRAGON_LAIR_CAMPAIGN_ID;
   }
@@ -25,7 +37,8 @@ function campaignRewardAttemptCampaignIdForItem(template) {
 }
 
 function supportsCampaignRewardAttempts(campaignId) {
-  return [DEMON_DRAGON_LAIR_CAMPAIGN_ID, GUARD_WAR_CAMPAIGN_ID, SYLPH_ATOLL_CAMPAIGN_ID]
+  return [DEMON_DRAGON_LAIR_CAMPAIGN_ID, GUARD_WAR_CAMPAIGN_ID, SYLPH_ATOLL_CAMPAIGN_ID,
+    TARA_TEMPLE_CAMPAIGN_ID]
     .includes(Number(campaignId));
 }
 
@@ -39,9 +52,11 @@ function campaignRewardAttemptState(
   }
   const dailyCount = id === GUARD_WAR_CAMPAIGN_ID
     ? GUARD_WAR_DAILY_REWARD_ATTEMPTS
-    : id === SYLPH_ATOLL_CAMPAIGN_ID
-      ? Math.max(0, Math.min(MAX_CAMPAIGN_REWARD_ATTEMPTS,
-        Math.floor(Number(initialDailyCount) || 0))) : 0;
+    : id === TARA_TEMPLE_CAMPAIGN_ID
+      ? TARA_TEMPLE_DAILY_REWARD_ATTEMPTS
+      : id === SYLPH_ATOLL_CAMPAIGN_ID
+        ? Math.max(0, Math.min(MAX_CAMPAIGN_REWARD_ATTEMPTS,
+          Math.floor(Number(initialDailyCount) || 0))) : 0;
   const stored = gameState && gameState.campaignRewardAttempts
     && gameState.campaignRewardAttempts[String(id)];
   if (!stored || stored.dayKey !== dayKey) {
@@ -104,6 +119,9 @@ module.exports = {
   GUARD_WAR_CAMPAIGN_ID,
   GUARD_WAR_CRUSADE_ITEM_ID,
   GUARD_WAR_DAILY_REWARD_ATTEMPTS,
+  TARA_TEMPLE_CAMPAIGN_ID,
+  TARA_TEMPLE_CRUSADE_ITEM_ID,
+  TARA_TEMPLE_DAILY_REWARD_ATTEMPTS,
   SYLPH_ATOLL_CAMPAIGN_ID,
   campaignRewardAttemptCampaignIdForItem,
   supportsCampaignRewardAttempts,
