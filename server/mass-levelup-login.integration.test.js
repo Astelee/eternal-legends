@@ -22,6 +22,10 @@ const gameProto = globalThis.com.road.yishi.proto;
 const DEFAULT_KEY = [174, 191, 86, 120, 171, 205, 239, 241];
 const EXP_BOOK = 2030706;
 const MAX_CURRENCY = 2147483647;
+// The safe wallet cap (INT32_MAX minus 100,000 headroom): admin grants and
+// all currency gains clamp here, because the client black-screens when a
+// currency sits exactly at INT32_MAX (Ivoneide / Neide, Dec 31, 2026).
+const { SAFE_CURRENCY_CAP } = require('./currencies');
 
 function checksum(packet) {
   let sum = 119;
@@ -175,6 +179,9 @@ test('mass level-up state: grade 100 + max Balens/vipGp, then fresh WS login', {
     const { account, token } = await login.json();
     // Mirror the live incident: Mage (job 3), grade 100, max currencies, max vipGp /
     // rechargedBalens (the live grant set both to INT32_MAX), firstCharge.
+    // The values are written straight to the DB at the absolute max (the
+    // broken live state); the load clamp must repair them to the safe cap
+    // so the fresh login succeeds.
     const setupDb = new DatabaseSync(databasePath);
     const row = setupDb.prepare('SELECT game_state FROM accounts WHERE user_id = ?').get(account.userId);
     const state = JSON.parse(row.game_state || '{}');
@@ -219,14 +226,16 @@ test('mass level-up live path: grant max Balens + 9999 EXP books, use them to gr
       .run('MassLevelupLive', JSON.stringify(state), account.userId);
     setupDb.close();
 
-    // Exact live grant: max gold/Balens/boundBalens + 9999 EXP books.
+    // Exact live grant, at the safe cap: max gold/Balens/boundBalens + 9999 EXP books.
+    // (The admin grant caps at SAFE_CURRENCY_CAP — the absolute INT32_MAX
+    // black-screens the client, so grants top up to the safe cap instead.)
     const grant = await fetch(`${adminBase}/api/admin/grants`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         accountId: account.userId,
         characterId: account.userId,
-        currencies: { gold: MAX_CURRENCY - 500000, balens: MAX_CURRENCY, boundBalens: MAX_CURRENCY },
+        currencies: { gold: SAFE_CURRENCY_CAP - 500000, balens: SAFE_CURRENCY_CAP, boundBalens: SAFE_CURRENCY_CAP },
         item: { templateId: EXP_BOOK, count: 9999 },
       }),
     });

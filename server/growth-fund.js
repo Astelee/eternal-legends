@@ -4,6 +4,7 @@ const { grantCampaignDrop } = require('./campaign-drops');
 const { createItemDeliveryMail } = require('./local-mail');
 const { vipGradeForExperience } = require('./online-rewards');
 const { parsePackItems } = require('./vip-system');
+const { SAFE_CURRENCY_CAP } = require('./currencies');
 
 const MAX_CURRENCY = 0x7fffffff;
 const GOLD_ITEM_ID = -100;
@@ -70,7 +71,9 @@ function grantFundRewards(account, row, {
 
     if (field) {
       const current = nonNegative(working.gameState[field]);
-      if (current + count > MAX_CURRENCY) return { ok: false, reason: 'currency-limit', field };
+      // Reject a currency reward that would push the wallet over the safe
+      // cap (never over INT32_MAX — the client black-screens at the max).
+      if (current + count > SAFE_CURRENCY_CAP) return { ok: false, reason: 'currency-limit', field };
       working.gameState[field] = current + count;
       deliveries.push({ itemId, count, delivery: 'balance' });
       continue;

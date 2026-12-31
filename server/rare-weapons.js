@@ -1,5 +1,7 @@
 'use strict';
 
+const { clampCurrency } = require('./currencies');
+
 const PLAYER_BAG_TYPE = 1;
 const DEFAULT_PLAYER_BAG_CAPACITY = 100;
 const ATTRIBUTES = Object.freeze({
@@ -355,7 +357,8 @@ function performRareWeaponOperation(account, request, config = {}) {
     const goldRefunded = Math.ceil(resetGold * refundGoldPercent / 100);
     return {
       ok: true, changed: true, action: pos === 0 ? 'reset-level' : 'reset-full',
-      info, inventory: refunded.inventory, gold: gold + goldRefunded,
+      // Clamp the refunded gold to the safe currency cap (never over INT32_MAX).
+      info, inventory: refunded.inventory, gold: clampCurrency(gold + goldRefunded),
       goldRefunded, rareWeaponState: info,
     };
   }

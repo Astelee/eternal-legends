@@ -3,6 +3,7 @@
 const { grantCampaignDrop } = require('./campaign-drops');
 const { createItemDeliveryMail } = require('./local-mail');
 const { vipGradeForExperience } = require('./online-rewards');
+const { SAFE_CURRENCY_CAP } = require('./currencies');
 
 const MAX_CURRENCY = 0x7fffffff;
 const VIP_DAILY_GIFT = -1;
@@ -118,8 +119,8 @@ function grantVipPackItem(account, item, itemTemplates, bagCapacity, now) {
     const current = nonNegativeInt(account.gameState.vipGp ?? account.gameState.vipExp);
     // VIP XP must never block a package purchase. At max VIP the XP is
     // meaningless, but the package's other items still have to deliver, so
-    // clamp to the currency cap instead of failing with 'vip-exp-limit'.
-    account.gameState.vipGp = Math.min(MAX_CURRENCY, current + item.count);
+    // clamp to the safe currency cap instead of failing with 'vip-exp-limit'.
+    account.gameState.vipGp = Math.min(SAFE_CURRENCY_CAP, current + item.count);
     return { ok: true, delivery: 'vip-exp', reward: item };
   }
   if ([VIP_RUNE_GEM_SHARD_ITEM_ID, VIP_SYLPH_SOUL_CRYSTAL_ITEM_ID].includes(item.itemId)) {

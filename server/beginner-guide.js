@@ -1,8 +1,12 @@
 'use strict';
 
+const { SAFE_CURRENCY_CAP } = require('./currencies');
+
 const MAX_GUIDE_PROGRESS = 0x7fffffff;
 const GIFT_BALENS_ITEM_ID = -500;
-const MAX_BOUND_BALENS = 0x7fffffff;
+// Bound-Balens rewards stop at the safe currency cap (never over INT32_MAX
+// — the client black-screens when a currency sits at the absolute max).
+const MAX_BOUND_BALENS = SAFE_CURRENCY_CAP;
 
 function int(value, fallback = 0) {
   const parsed = Number(value);

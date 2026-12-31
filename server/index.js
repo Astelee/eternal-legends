@@ -563,7 +563,10 @@ const {
 const {
   CASTLE_YIELD_UPDATE_CODE,
   CASTLE_UPDATE_REQUEST_CODE,
+  SAFE_CURRENCY_CAP,
   nonNegativeInt,
+  clampCurrency,
+  clampGameStateCurrencies,
   playerCurrencyFields,
   castleYieldFields,
 } = require('./currencies');
@@ -3025,6 +3028,15 @@ function rowToAccount(row) {
   if (!row) return null;
   let gameState = {};
   try { gameState = JSON.parse(row.game_state || '{}'); } catch {}
+  // Repair accounts whose wallet sits at/over the absolute INT32_MAX: the
+  // release client black-screens on login when a currency is exactly at
+  // 2,147,483,647 (Ivoneide and Neide, Dec 31). Neide's gold was 5,000 over
+  // it (gameplay gold added on top of a maxed grant without clamping).
+  // Clamping on load repairs the account the next time it is read, before
+  // any packet is built from it.
+  if (gameState && typeof gameState === 'object' && !Array.isArray(gameState)) {
+    clampGameStateCurrencies(gameState);
+  }
   return {
     userId: Number(row.user_id),
     globalAccountId: Number(row.global_account_id) || null,
@@ -3382,6 +3394,14 @@ function withConfiguredRealmDatabase(realm, callback) {
 }
 
 function saveAccount(account, { updateAdminCoins = false } = {}) {
+  // Never persist a wallet currency at/over the absolute INT32_MAX: clamp to
+  // the safe cap first, so no gameplay gain can leave an over-max value in
+  // the database (and the in-memory account is repaired too). This is the
+  // persistence chokepoint every mutation path routes through.
+  if (account && account.gameState && typeof account.gameState === 'object'
+    && !Array.isArray(account.gameState)) {
+    clampGameStateCurrencies(account.gameState);
+  }
   const existing = db.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
     .get(Number(account && account.userId));
   let guildTaskProgressChanged = false;
@@ -7632,8 +7652,9 @@ function guildDungeonGrantRewards(account, rewardText) {
     if (!Number.isInteger(templateId) || !amount) continue;
     if (templateId === -500) {
       const current = Math.max(0, Number(working.gameState.boundBalens ?? working.gameState.giftToken) || 0);
-      working.gameState.boundBalens = current + amount;
-      if (working.gameState.giftToken !== undefined) working.gameState.giftToken = current + amount;
+      // Clamp the bound-Balens reward to the safe currency cap.
+      working.gameState.boundBalens = clampCurrency(current + amount);
+      if (working.gameState.giftToken !== undefined) working.gameState.giftToken = clampCurrency(current + amount);
       continue;
     }
     if (templateId === -4700) {
@@ -42319,8 +42340,13 @@ function settleWildsMineIncome(account, nowMs = Date.now()) {
     changed = true;
   }
   const currentGold = Math.max(0, Math.floor(Number(state.gold) || 0));
-  const goldAdded = Math.min(Math.max(0, Number.MAX_SAFE_INTEGER - currentGold),
-    Math.max(0, Math.floor(earned)));
+  // Clamp the mine income to the safe currency cap: a maxed account (grant
+  // left Neide at 2,147,483,647) must not gain gold on top of the cap — the
+  // unclamped add pushed her to 2,147,488,647 and the client black-screened.
+  const goldAdded = Math.min(
+    Math.max(0, SAFE_CURRENCY_CAP - currentGold),
+    Math.max(0, Math.floor(earned)),
+  );
   if (goldAdded > 0) state.gold = currentGold + goldAdded;
   if (changed) account.gameState = { ...state, wildsMineOccupations: entries };
   return { changed, goldAdded, occupiedSites };
@@ -65526,7 +65552,8 @@ function handleGamePacket(session, packet) {
       account.gameState = {
         ...gameState,
         inventory: result.inventory,
-        gold: currentGold + result.goldAdded,
+        // Clamp the sale gold to the safe currency cap (never over INT32_MAX).
+        gold: clampCurrency(currentGold + result.goldAdded),
       };
       saveAccount(account);
       sendBagUpdate(session, account, packet.clientId);
@@ -65568,7 +65595,8 @@ function handleGamePacket(session, packet) {
       account.gameState = {
         ...gameState,
         inventory: result.inventory,
-        gold: currentGold + result.goldAdded,
+        // Clamp the batch-sale gold to the safe currency cap (never over INT32_MAX).
+        gold: clampCurrency(currentGold + result.goldAdded),
       };
       saveAccount(account);
       session.account = account;

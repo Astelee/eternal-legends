@@ -1,5 +1,7 @@
 'use strict';
 
+const { SAFE_CURRENCY_CAP } = require('./currencies');
+
 const MAX_CURRENCY = 0x7fffffff;
 
 function integer(value, fallback = 0) {
@@ -102,7 +104,7 @@ function claimLegacyGrowthFundReward(account, gradeValue, schedule) {
   const reward = grade === 0
     ? { grade: 0, amount: schedule.initialAmount }
     : schedule.rewards.find((entry) => entry.grade === grade);
-  if (!reward || nonNegative(account.gameState.boundBalens ?? account.gameState.giftToken) + reward.amount > MAX_CURRENCY) {
+  if (!reward || nonNegative(account.gameState.boundBalens ?? account.gameState.giftToken) + reward.amount > SAFE_CURRENCY_CAP) {
     return { ok: false, reason: 'currency-limit', ...legacyGrowthFundSnapshot(account, schedule) };
   }
 

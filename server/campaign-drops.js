@@ -1,5 +1,7 @@
 'use strict';
 
+const { SAFE_CURRENCY_CAP } = require('./currencies');
+
 const CAMPAIGN_NODE_DROP_CONDITION = 22;
 const CAMPAIGN_BATTLE_DROP_CONDITION = 4;
 const CAMPAIGN_GOLD_ITEM_ID = -100;
@@ -328,7 +330,9 @@ function grantCampaignDrop(account, drop, itemTemplates, bagCapacity = 100) {
   if (Number(drop.itemId) === -400) {
     const current = Math.max(0, Math.floor(Number(gameState.balens ?? gameState.point) || 0));
     const added = Math.floor(Number(drop.count));
-    if (current + added > 0x7fffffff) return { ok: false, reason: 'balens-limit' };
+    // Reject a Balens drop that would push the wallet over the safe cap
+    // (never over INT32_MAX — the client black-screens at the absolute max).
+    if (current + added > SAFE_CURRENCY_CAP) return { ok: false, reason: 'balens-limit' };
     gameState.balens = current + added;
     if (gameState.point !== undefined) gameState.point = current + added;
     account.gameState = gameState;
@@ -340,7 +344,8 @@ function grantCampaignDrop(account, drop, itemTemplates, bagCapacity = 100) {
   // rather than creating a phantom inventory item.
   if (Number(drop.itemId) === -500) {
     const current = Math.max(0, Math.floor(Number(gameState.boundBalens ?? gameState.giftToken) || 0));
-    const next = Math.min(0x7fffffff, current + Math.floor(Number(drop.count)));
+    // Clamp the bound-Balens drop to the safe cap (never over INT32_MAX).
+    const next = Math.min(SAFE_CURRENCY_CAP, current + Math.floor(Number(drop.count)));
     gameState.boundBalens = next;
     if (gameState.giftToken !== undefined) gameState.giftToken = next;
     account.gameState = gameState;

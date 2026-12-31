@@ -5,6 +5,7 @@ const { grantVipPackItem, parsePackItems } = require('./vip-system');
 const { growthFundSchedule, legacyGrowthFundState, markLegacyGrowthFundPurchased } = require('./legacy-growth-fund');
 const { localMonthKey, recordDailyRechargeAmount } = require('./hot-events');
 const { vipGradeForExperience } = require('./online-rewards');
+const { SAFE_CURRENCY_CAP } = require('./currencies');
 
 const MAX_CURRENCY = 0x7fffffff;
 const SUPPORTED_PACK_TYPES = new Set([4, 7, 8]);
@@ -381,7 +382,7 @@ function purchaseLocalShopProduct(account, product, {
     }
     const gameState = JSON.parse(JSON.stringify(account.gameState || {}));
     const currentVipExperience = Math.max(0, int(gameState.vipGp ?? gameState.vipExp));
-    if (currentVipExperience + vipExperience > MAX_CURRENCY) return { ok: false, reason: 'currency-limit' };
+    if (currentVipExperience + vipExperience > SAFE_CURRENCY_CAP) return { ok: false, reason: 'currency-limit' };
     const nextVipExperience = currentVipExperience + vipExperience;
     gameState.vipGp = nextVipExperience;
     if (gameState.vipExp !== undefined) gameState.vipExp = nextVipExperience;
@@ -471,8 +472,8 @@ function purchaseLocalShopProduct(account, product, {
     const gameState = JSON.parse(JSON.stringify(account.gameState || {}));
     const currentBalens = Math.max(0, int(gameState.balens ?? gameState.point));
     const currentVipExperience = Math.max(0, int(gameState.vipGp ?? gameState.vipExp));
-    if (currentBalens + immediateBalens > MAX_CURRENCY
-      || currentVipExperience + vipExperience > MAX_CURRENCY) {
+    if (currentBalens + immediateBalens > SAFE_CURRENCY_CAP
+      || currentVipExperience + vipExperience > SAFE_CURRENCY_CAP) {
       return { ok: false, reason: 'currency-limit' };
     }
     gameState.balens = currentBalens + immediateBalens;
@@ -524,7 +525,7 @@ function purchaseLocalShopProduct(account, product, {
     if (previous[passField]) return { ok: false, reason: 'welfare-pass-card-already-purchased' };
     const currentVipExperience = Math.max(0, int(state.vipGp ?? state.vipExp));
     const vipExperience = Math.max(0, int(product.vipExperience));
-    if (currentVipExperience + vipExperience > MAX_CURRENCY) return { ok: false, reason: 'currency-limit' };
+    if (currentVipExperience + vipExperience > SAFE_CURRENCY_CAP) return { ok: false, reason: 'currency-limit' };
     const nextVipExperience = currentVipExperience + vipExperience;
     passes[String(passIndex)] = { ...previous, [passField]: true };
     account.adminCoins = coinBalance - cost;
@@ -562,7 +563,7 @@ function purchaseLocalShopProduct(account, product, {
     }
     const gameState = JSON.parse(JSON.stringify(account.gameState || {}));
     const currentVipExperience = Math.max(0, int(gameState.vipGp ?? gameState.vipExp));
-    if (currentVipExperience + vipExperience > MAX_CURRENCY) return { ok: false, reason: 'currency-limit' };
+    if (currentVipExperience + vipExperience > SAFE_CURRENCY_CAP) return { ok: false, reason: 'currency-limit' };
     const nextVipExperience = currentVipExperience + vipExperience;
     gameState.vipGp = nextVipExperience;
     gameState.vipGrade = vipGradeForExperience(nextVipExperience, vipGradeThresholds);

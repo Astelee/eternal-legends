@@ -2,7 +2,7 @@
 
 const { bagItemResourceType, usePlayerBagItem } = require('./inventory');
 const { applyPlayerExperience } = require('./tutorial-progression');
-const { nonNegativeInt } = require('./currencies');
+const { clampCurrency, nonNegativeInt } = require('./currencies');
 const { MAX_STORED_STAMINA, NORMAL_STAMINA_CAP } = require('./player-stamina');
 const { activateAvatarFrameItem, activateAvatarItem } = require('./cosmetics');
 const {
@@ -632,10 +632,11 @@ function useBagItemForAccount(
   if (!result.ok) return result;
 
   const nextState = { ...gameState, inventory: result.inventory };
-  if (result.goldAdded) nextState.gold = resourceBalanceFor(gameState, 'gold') + result.goldAdded;
-  if (result.balensAdded) nextState.balens = resourceBalanceFor(gameState, 'balens') + result.balensAdded;
+  // Clamp item-granted currencies to the safe cap (never over INT32_MAX).
+  if (result.goldAdded) nextState.gold = clampCurrency(resourceBalanceFor(gameState, 'gold') + result.goldAdded);
+  if (result.balensAdded) nextState.balens = clampCurrency(resourceBalanceFor(gameState, 'balens') + result.balensAdded);
   if (result.boundBalensAdded) {
-    nextState.boundBalens = resourceBalanceFor(gameState, 'boundBalens') + result.boundBalensAdded;
+    nextState.boundBalens = clampCurrency(resourceBalanceFor(gameState, 'boundBalens') + result.boundBalensAdded);
   }
   if (result.honorAdded) {
     nextState.geste = resourceBalanceFor(gameState, 'honor') + result.honorAdded;

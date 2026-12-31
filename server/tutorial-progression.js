@@ -1,6 +1,7 @@
 'use strict';
 
 const { equipmentPositionsForTemplate, isEquipmentAllowed } = require('./inventory');
+const { clampCurrency } = require('./currencies');
 
 function applyPlayerExperience(account, amount, playerGradeExp) {
   if (!account) return 0;
@@ -125,7 +126,9 @@ function applyTutorialQuestRewards(
   const repute = Math.max(0, Math.floor(Number(template.RewardPlayerOffer) || 0));
   const consortiaOffer = Math.max(0, Math.floor(Number(template.RewardConsortiaOffer) || 0));
   const strategy = Math.max(0, Math.floor(Number(template.RewardStrategy) || 0));
-  gameState.gold = Math.max(0, Number(gameState.gold) || 0) + gold;
+  // Clamp the quest-reward gold to the safe currency cap: a maxed account
+  // must not gain gold on top of the cap (Neide's gold went 5,000 over it).
+  gameState.gold = clampCurrency(Math.max(0, Number(gameState.gold) || 0) + gold);
   gameState.crystals = Math.max(0, Number(gameState.crystals) || 0) + crystals;
   gameState.repute = Math.max(0, Number(gameState.repute ?? gameState.playerOffer) || 0) + repute;
   gameState.consortiaOffer = Math.max(0, Number(gameState.consortiaOffer) || 0) + consortiaOffer;

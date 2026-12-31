@@ -3,6 +3,7 @@
 const { CAMPAIGN_GOLD_ITEM_ID, grantCampaignDrops, grantCampaignDrop } = require('./campaign-drops');
 const { createItemDeliveryMail } = require('./local-mail');
 const { vipGradeForExperience } = require('./online-rewards');
+const { SAFE_CURRENCY_CAP } = require('./currencies');
 
 const MAX_CURRENCY = 0x7fffffff;
 const FIRST_RECHARGE_DAYS = [1, 2, 3];
@@ -85,7 +86,9 @@ function applyAdminGrant(account, request, {
   if (adminCoins) balances.adminCoins = working.adminCoins;
   for (const [field, amount] of Object.entries(currencies)) {
     const current = Math.max(0, Math.floor(Number(state[field]) || 0));
-    if (current + amount > MAX_CURRENCY) return { ok: false, reason: 'currency-limit', currency: field };
+    // Cap the resulting wallet balance at the safe cap (never the absolute
+    // INT32_MAX — the client black-screens when a currency sits at the max).
+    if (current + amount > SAFE_CURRENCY_CAP) return { ok: false, reason: 'currency-limit', currency: field };
     state[field] = current + amount;
     balances[field] = state[field];
   }
@@ -93,7 +96,7 @@ function applyAdminGrant(account, request, {
   if (currencies.balens) {
     const recharged = Math.max(0, Math.floor(Number(state.rechargedBalens) || 0));
     const vipGp = Math.max(0, Math.floor(Number(state.vipGp ?? state.vipExp) || 0));
-    if (recharged + currencies.balens > MAX_CURRENCY || vipGp + currencies.balens > MAX_CURRENCY) {
+    if (recharged + currencies.balens > SAFE_CURRENCY_CAP || vipGp + currencies.balens > SAFE_CURRENCY_CAP) {
       return { ok: false, reason: 'recharge-limit' };
     }
     state.rechargedBalens = recharged + currencies.balens;

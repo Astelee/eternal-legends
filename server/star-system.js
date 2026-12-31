@@ -1,5 +1,7 @@
 'use strict';
 
+const { clampCurrency } = require('./currencies');
+
 const STAR_BAG = Object.freeze({
   TEMP: 0,
   PLAYER: 1,
@@ -974,7 +976,8 @@ function pickOrSellTemporaryStars(account, request, options = {}) {
   account.gameState = {
     ...(account.gameState || {}),
     starItems: next,
-    ...(sold.length ? { gold: goldBefore + sellGold } : {}),
+    // Clamp the sale gold to the safe currency cap (never over INT32_MAX).
+    ...(sold.length ? { gold: clampCurrency(goldBefore + sellGold) } : {}),
   };
   return {
     ok: true,
@@ -1028,7 +1031,8 @@ function performBatchStarOperation(account, request, options = {}) {
     account.gameState = {
       ...(account.gameState || {}),
       starItems: accountStars(account).filter((star) => !selectedIds.has(integer(star && star.id, 0))),
-      gold: goldBefore + sellGold,
+      // Clamp the sale gold to the safe currency cap (never over INT32_MAX).
+      gold: clampCurrency(goldBefore + sellGold),
     };
     return {
       ok: true,
