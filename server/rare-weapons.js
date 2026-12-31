@@ -661,6 +661,34 @@ function rareWeaponBonuses(account, templateRows = [], upgradeRows = [], resonan
   return result;
 }
 
+// Audit Fase 6, §12: the equipped rare-weapon SKILLS for combat. Same equip
+// rule as the attributes (P9): the player owns the weapon (level >= 0) and
+// it is equipped on the player (index === 0, not on a guard), and the
+// account passed the grade-81 unlock. The template is resolved by the
+// weapon's tempId (TemplateId = Type*100 + Star); the type-based fallback
+// covers saved entries whose tempId does not match any template row.
+// The skill ids feed heroCombatSkillIdsForAccount, so the four weapon
+// skills (50000031-50000096) reach the battle seeding / proc machinery.
+function equippedRareWeaponSkillIds(account, templateRows = []) {
+  if (!account || int(account.grade) < 81) return [];
+  const templates = new Map(templateRows.map((row) => [int(row.TemplateId), row]));
+  const byType = new Map();
+  for (const row of templateRows) {
+    const type = int(row.Type);
+    if (!byType.has(type)) byType.set(type, row);
+  }
+  const info = normalizeRareWeaponInfo(account.gameState || {}, templateRows);
+  const ids = [];
+  for (const weapon of info) {
+    if (weapon.level < 0 || weapon.index !== 0) continue;
+    const row = templates.get(int(weapon.tempId))
+      || byType.get(int(weapon.type));
+    const skillId = row ? int(row.SkillId) : 0;
+    if (skillId > 0) ids.push(skillId);
+  }
+  return [...new Set(ids)];
+}
+
 module.exports = {
   defaultRareWeaponInfo,
   rareWeaponMainSnapshot,
@@ -668,6 +696,7 @@ module.exports = {
   performRareWeaponOperation,
   performRareWeaponDrawOperation,
   rareWeaponBonuses,
+  equippedRareWeaponSkillIds,
   rareWeaponGuardCapacities,
   rareWeaponBattlePropertiesForGuard,
   rareWeaponPlayerOtherAddProperties,

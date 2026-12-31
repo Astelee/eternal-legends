@@ -9,6 +9,7 @@ const {
   performRareWeaponOperation,
   performRareWeaponDrawOperation,
   rareWeaponBonuses,
+  equippedRareWeaponSkillIds,
   rareWeaponGuardCapacities,
   rareWeaponBattlePropertiesForGuard,
 } = require('./rare-weapons');
@@ -414,4 +415,34 @@ test('socketed donor weapons resonate into the host at the configured 25% (slot 
     Live: 378575,
     DefensePenetration: 7571,
   });
+});
+
+// Audit Fase 6, §12: the equipped rare-weapon SKILLS reach combat.
+test('equipped rare weapon skills: one per equipped type, grade gate 81', () => {
+  const account = accountWith({
+    grade: 160,
+    gameState: {
+      rareWeaponInfo: [
+        { tempId: 402, type: 4, level: 3, index: 0, holePos: -1 },
+        { tempId: 500, type: 5, level: 0, index: 0, holePos: -1 },
+        { tempId: 1003, type: 10, level: 1, index: 0, holePos: -1 },
+        // Owned but on a guard (index 2): attributes only, no player skill.
+        { tempId: 603, type: 6, level: 5, index: 2, holePos: -1 },
+        // Not owned (level -1): nothing.
+        { tempId: 601, type: 6, level: -1, index: 0, holePos: -1 },
+      ],
+    },
+  });
+  assert.deepEqual(equippedRareWeaponSkillIds(account, templates), [
+    50000033, 50000041, 50000094,
+  ]);
+  // Below the grade-81 unlock nothing is equipped for combat.
+  assert.deepEqual(
+    equippedRareWeaponSkillIds(accountWith({
+      grade: 80,
+      gameState: { rareWeaponInfo: [{ tempId: 402, type: 4, level: 3, index: 0, holePos: -1 }] },
+    }), templates),
+    [],
+  );
+  assert.deepEqual(equippedRareWeaponSkillIds(accountWith({}), templates), []);
 });
