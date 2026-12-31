@@ -14,6 +14,7 @@ const {
   skillTalentEffectTotals,
   specialBuffDamageBonusPercent,
 } = require('./skill-specialization-effects');
+const { applyEnemyRage } = require('./enemy-skill-pick');
 
 const configDirectory = path.join(__dirname, '..', 'res', 'release', 'config');
 
@@ -153,4 +154,61 @@ test('poison specialization bonus resolves from EffSkillType -2 rows', () => {
     [10060801], skillTemplates, bufferMap, effectMap, 501), 0);
   assert.equal(specialBuffDamageBonusPercent(
     [10060801], skillTemplates, bufferMap, effectMap, 519), 0);
+});
+
+// Audit Fase 2, §13 + rage verification: the hero cast path (index.js
+// ~29598) applies the talent discount FIRST via adjustedSkillRageCost
+// and then feeds the adjusted Cost to applyEnemyRage, which stacks only
+// the live AT11 (one-shot) / AT22 (permanent) status discounts on it.
+// The talent discount must be applied exactly once — never again inside
+// the enemy economy — and the cooldown flows through
+// adjustedSkillCooldown with the hero's own totals (the guard uses
+// guardTalentEffectTotals, index.js ~31823).
+test('rage economy: talent discount applies once, then AT11/AT22 stack on the adjusted cost', () => {
+  const livingId = 7;
+  const status = (attackType, fields) => ({
+    templateId: 1, sourceId: livingId, targetId: livingId, attackType,
+    expiresRound: Number.MAX_SAFE_INTEGER, permanent: true, ...fields,
+  });
+  const ultimate = skillTemplates.get(10811); // Cost -10.
+  assert.equal(Number(ultimate.Cost), -10);
+  const talentTotals = { EffSpPercent: -50, EffSpValue: 0 };
+  // Talent alone: -10 at -50% = -5.
+  assert.equal(adjustedSkillRageCost(Number(ultimate.Cost), talentTotals), -5);
+  // Talent + AT22 (-10% permanent): -5 at -10% = -4.5 -> -4. A second
+  // talent application would give -2 instead, so -4 proves single use.
+  const permanent = status(22, { valuePercent: -10 });
+  const battle = { round: 0, activeSkillBuffers: [permanent] };
+  const adjusted = applyEnemyRage({
+    battle, livingId,
+    skill: { ...ultimate, Cost: adjustedSkillRageCost(Number(ultimate.Cost), talentTotals) },
+    currentRage: 20,
+  });
+  assert.equal(adjusted.cost, -4);
+  assert.equal(adjusted.rage, 16);
+  assert.equal(permanent.remainingTriggers, undefined,
+    'AT22 is never consumed');
+  // Talent + AT11 (-50% one-shot) + AT22 (-10%): -5 at -60% = -2, and
+  // only the AT11 status is consumed.
+  const oneShot = status(11, { valuePercent: -50, remainingTriggers: 1 });
+  const battle2 = { round: 0, activeSkillBuffers: [oneShot, permanent] };
+  const combined = applyEnemyRage({
+    battle: battle2, livingId,
+    skill: { ...ultimate, Cost: adjustedSkillRageCost(Number(ultimate.Cost), talentTotals) },
+    currentRage: 20,
+  });
+  assert.equal(combined.cost, -2);
+  assert.equal(combined.rage, 18);
+  assert.equal(oneShot.remainingTriggers, 0);
+  assert.equal(permanent.remainingTriggers, undefined);
+  // A rage-free skill (Cost 0) pays nothing and consumes no discount.
+  const free = applyEnemyRage({
+    battle: battle2, livingId,
+    skill: { ...ultimate, Cost: 0 },
+    currentRage: 0,
+  });
+  assert.equal(free.cost, 0);
+  assert.equal(oneShot.remainingTriggers, 0);
+  // Cooldown flows through the same totals: 30 s at -25% and -20 s.
+  assert.equal(adjustedSkillCooldown(30000, { EffCdPercent: -25, EffCdValue: -20000 }), 2500);
 });
