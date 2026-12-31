@@ -15,6 +15,8 @@ test('Golden Tree exposes native reward and milestone packages', () => {
   assert.equal(snapshot.open, true);
   assert.equal(snapshot.activeUuid, 'astelye-golden-tree');
   assert.ok(snapshot.dropItem.length > 20);
+  assert.ok(snapshot.startTime > 1_000_000_000_000, 'native client timestamps are milliseconds');
+  assert.ok(snapshot.endTime > snapshot.startTime);
   assert.deepEqual(snapshot.score.map((entry) => entry.param), [10, 50, 100, 300, 500]);
   assert.deepEqual(snapshot.storey.map((entry) => entry.param), [5, 10, 20, 30, 50]);
   assert.ok(snapshot.dropItem.every((entry) => entry.tempId > 0 && entry.count > 0));
