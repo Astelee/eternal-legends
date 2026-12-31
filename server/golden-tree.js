@@ -100,9 +100,9 @@ function bottleItem(reward, special = false, weight = 1) {
     count: Number(reward.count) || 1,
     isShow: true,
     isNewItems: false,
-    rate: 0,
+    rate: Math.max(1, Math.round(weight)),
     isSpecial: Boolean(special),
-    clientRate: 0,
+    clientRate: Math.max(1, Math.round(weight)),
   };
 }
 function milestonePayload(rows) {
@@ -115,7 +115,9 @@ function goldenTreeDropList(now = Date.now(), state = {}) {
   const normalized = normalizeGoldenTreeState(state);
   const displayed = [];
   for (const entry of REWARD_POOL) {
-    for (const reward of entry.rewards) displayed.push(bottleItem(reward, entry.weight <= 1, entry.weight));
+    for (const reward of entry.rewards) displayed.push(bottleItem(
+      reward, entry.weight <= 1, entry.weight,
+    ));
   }
   return {
     dropItem: displayed,
