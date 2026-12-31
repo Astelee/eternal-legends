@@ -820,13 +820,6 @@ const {
   settleExpiredDeferredDamage,
   splitDeferredDamage,
 } = require('./battle-deferred-damage');
-const {
-  resolveSymbiosisRevives,
-  symbiosisCarriersFromRoles,
-  createSymbiosisRoundState,
-  recordSymbiosisRoundDeaths,
-  takeDueSymbiosisRoundDeaths,
-} = require('./battle-symbiosis');
 const { shouldGrantDinahBlessing, shouldGrantDinahBlessingAtBattleStart } = require('./tutorial-blessing');
 const {
   BOUND_BALENS_ITEM_ID,
@@ -990,6 +983,7 @@ const {
   writeRun: writeGenericReleaseCampaignState,
   isReleaseCampaignCombatNode,
   isHallOfHeroesSmallMob,
+  isHallOfHeroesBossNode,
   isHallOfHeroesOptionalEncounterNode,
   isHallOfHeroesFinalBossNode,
   isReleaseCampaignFloorSequence,
@@ -1099,6 +1093,7 @@ const {
   isVisibleItem: isVisibleCampaignItem,
   selectHallOfHeroesBattleDrops,
   selectHallOfHeroesChestDrops,
+  selectHallOfHeroesCatalogDrop,
 } = require('./hall-of-heroes-drops');
 const {
   selectSylphAtollBattleDrops,
@@ -25108,6 +25103,7 @@ function finishTutorialBattle(session, account, battle, clientId) {
   let completedTutorialQuestId = null;
   let releaseCampaignRespawnPending = false;
   let originSanctuaryCompleted = false;
+  let releaseCampaignCompleted = false;
   if (victory && isSylphAwakeningChallenge) {
     const node = releaseContext && releaseContext.nodes
       .find((row) => Number(row.Id) === Number(battle.nodeId));
@@ -25768,6 +25764,12 @@ function finishTutorialBattle(session, account, battle, clientId) {
       }
       if (activityComplete) {
         originSanctuaryCompleted = ORIGIN_SANCTUARY_CAMPAIGN_IDS.has(Number(releaseContext.campaignId));
+        // The campaign finished on this battle (final boss dead). The loot
+        // block below pays the type-3 completion drops for it — the generic
+        // branch only adds them for Origin Sanctuary, so the boss auto-grant
+        // adds them for every other campaign (Diego, 2026-12-30: boss loot
+        // goes straight to the bag, including the completion reward).
+        releaseCampaignCompleted = Boolean(progression.campaignComplete);
         // Reward attempts are charged only after the selected run is cleared.
         // Leaving or losing the dungeon never spends one.
         const attemptSelection = isSpireDungeon(releaseContext.campaignId)
@@ -26299,6 +26301,82 @@ function finishTutorialBattle(session, account, battle, clientId) {
         floor: kingTowerClearedFloor,
         reason: granted.reason || 'unknown',
       });
+    }
+  }
+  const isHallBossRewardBattle = victory && isReleaseCampaignBattle && releaseContext
+    && battleNode && isHallOfHeroesBossNode(battleNode)
+    && releaseRunPaysRewards && !isSylphAwakeningChallenge && !isSpireDungeonBattle
+    && !sylphAtollRewardAutoGranted && !kingTowerRewardAutoGranted;
+  if (isHallBossRewardBattle) {
+    // Hall boss loot goes straight to the bag (Diego, 2026-12-30): the
+    // Cylon's guaranteed drops arrived as an empty "Itens" chest, and the
+    // Chaotic Gate paid nothing at all in Inferno. No chest is ever born
+    // for a boss node — the drops are granted here, the bag is updated,
+    // and battleDrops is emptied so no signId/chest is created below.
+    // Same shape as the King Tower / Sylph Atoll auto-grants above; a full
+    // bag keeps the normal chest claim so the reward stays recoverable.
+    let bossDrops = [...battleDrops];
+    if (!bossDrops.length) {
+      // A final boss with no drop lines of its own (the Chaotic Gate):
+      // its battle loot is one draw from the campaign's release catalog.
+      // The Hall fallback block above already covers Normal/Hero; in
+      // Inferno (9213, outside isHallOfHeroesCampaign) it never runs, so
+      // draw the catalog item here. No-gains runs never reach this block
+      // (releaseRunPaysRewards is false and battleDrops is empty).
+      bossDrops = selectHallOfHeroesCatalogDrop(
+        releaseContext.campaign && releaseContext.campaign.Item, itemTemplates,
+      );
+    }
+    if (releaseCampaignCompleted && !originSanctuaryCompleted) {
+      // Campaign completion reward (condition type 3): the final boss
+      // killed the run's last node. The generic branch only adds it for
+      // Origin Sanctuary; pay it here for every other campaign, straight
+      // to the bag with the boss loot. Inferno pays 2129819 Titan Heart
+      // Shard x30/40/50 (one weighted draw, bound).
+      bossDrops = [...bossDrops, ...selectCampaignCompletionDrops(
+        Number(releaseContext.campaignId), campaignDropConditions, campaignDropItems,
+      )];
+    }
+    bossDrops = campaignBattleClientVisibleDrops(bossDrops, itemTemplates);
+    if (bossDrops.length) {
+      const rewardAccount = { ...account, gameState: { ...(account.gameState || {}) } };
+      const granted = grantCampaignDrops(
+        rewardAccount,
+        bossDrops,
+        itemTemplates,
+        playerBagCapacity(rewardAccount, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE),
+      );
+      if (granted.ok) {
+        account.gameState = rewardAccount.gameState;
+        session.account = account;
+        saveAccount(account);
+        sendBagUpdate(session, account, 0);
+        const received = formatGainRewardsText(granted.rewards).replace(/\+/g, '');
+        const bossMessage = `Recompensa do chefe coletada: ${received}.`;
+        sendCampaignRewardToast(session,
+          bossMessage,
+          clientId,
+          Number(releaseContext.campaignId) || 0,
+        );
+        sendSystemGainMessage(session, account, bossMessage, clientId);
+        battleDrops = [];
+        addEvent('hall-boss-battle-reward-granted', {
+          userId: Number(account.userId) || 0,
+          campaignId: Number(releaseContext.campaignId) || 0,
+          mapId: Number(battleNode && battleNode.CampaignId) || 0,
+          nodeId: Number(battle.nodeId) || 0,
+          campaignCompleted: releaseCampaignCompleted,
+          rewards: granted.rewards,
+        });
+      } else {
+        addEvent('hall-boss-battle-reward-grant-failed', {
+          userId: Number(account.userId) || 0,
+          campaignId: Number(releaseContext.campaignId) || 0,
+          mapId: Number(battleNode && battleNode.CampaignId) || 0,
+          nodeId: Number(battle.nodeId) || 0,
+          reason: granted.reason || 'unknown',
+        });
+      }
     }
   }
   if (isSylphAtollRewardBattle) {
@@ -28332,81 +28410,7 @@ function battleCombatModifiers(battle, attackerLivingId, defenderLivingId) {
   return modifiers;
 }
 
-// Current HP of one battle actor, for the Symbiosis revive check (P10):
-// the same stores the damage loop writes (hero, guard, sylph, enemy and
-// ally stacks). Unknown livingIds read as 0 (not alive).
-function battleActorHp(battle, livingId) {
-  const id = Number(livingId) || 0;
-  if (!battle || id <= 0) return 0;
-  if (id === LOCAL_BATTLE_PLAYER_HERO_ID) return Math.max(0, Number(battle.heroHp) || 0);
-  if (Number(battle.guardActor && battle.guardActor.livingId) === id) {
-    return Math.max(0, Number(battle.guardActor.hp) || 0);
-  }
-  if (Number(battle.sylphActor && battle.sylphActor.livingId) === id) {
-    return Math.max(0, Number(battle.sylphActor.hp) || 0);
-  }
-  const enemyIndex = (battle.enemyLivingIds || []).map(Number).indexOf(id);
-  if (enemyIndex >= 0) return Math.max(0, Number((battle.enemyHp || [])[enemyIndex]) || 0);
-  const allyIndex = (battle.allyLivingIds || []).map(Number).indexOf(id);
-  if (allyIndex >= 0) return Math.max(0, Number((battle.allyHp || [])[allyIndex]) || 0);
-  return 0;
-}
-
-// Write one battle actor's HP, mirroring the damage loop's stores.
-function setBattleActorHp(battle, livingId, hp) {
-  const id = Number(livingId) || 0;
-  const value = Math.max(0, Number(hp) || 0);
-  if (!battle || id <= 0) return false;
-  if (id === LOCAL_BATTLE_PLAYER_HERO_ID) { battle.heroHp = value; return true; }
-  if (Number(battle.guardActor && battle.guardActor.livingId) === id) {
-    battle.guardActor.hp = value;
-    syncGuardExpeditionActorToParty(battle, battle.guardActor);
-    return true;
-  }
-  if (Number(battle.sylphActor && battle.sylphActor.livingId) === id) {
-    battle.sylphActor.hp = value;
-    return true;
-  }
-  const enemyIndex = (battle.enemyLivingIds || []).map(Number).indexOf(id);
-  if (enemyIndex >= 0) { battle.enemyHp[enemyIndex] = value; return true; }
-  const allyIndex = (battle.allyLivingIds || []).map(Number).indexOf(id);
-  if (allyIndex >= 0) { battle.allyHp[allyIndex] = value; return true; }
-  return false;
-}
-
-// Symbiosis round-deferred revive resolution (Cylon freeze fix,
-// 2026-12-30; see server/battle-symbiosis.js): at the start of an
-// attack, carriers that died during a PREVIOUS round revive when a
-// partner carrier is still alive — the "same turn" of skill 65998 is a
-// round, not one attack. The HP is written here, before target
-// selection, so the revived twin is targetable in this attack and
-// re-enters the enemy turn queue when it is rebuilt; the ANNOUNCE (heal
-// damage entry + AttackOrderMsg.waitRevives) rides in this attack's
-// order — see the revive block after the damage loop — and lives on the
-// battle (`symbiosisReviveAnnounce`) until an order carries it, so an
-// attack that dies before its order is built does not lose the revive.
-// No-op for fights without carriers.
-function resolveDueSymbiosisRevives(battle) {
-  if (!battle || !Array.isArray(battle.symbiosisCarriers)
-    || !battle.symbiosisCarriers.length) return;
-  const due = takeDueSymbiosisRoundDeaths(battle.symbiosisRound, battle.round);
-  if (!due.length) return;
-  const revives = resolveSymbiosisRevives({
-    carriers: battle.symbiosisCarriers,
-    deaths: due,
-    isAlive: (id) => battleActorHp(battle, id) > 0,
-  });
-  for (const revive of revives) {
-    if (battleActorHp(battle, revive.livingId) > 0) continue;
-    if (!setBattleActorHp(battle, revive.livingId, revive.reviveHp)) continue;
-    (battle.symbiosisReviveAnnounce ||= []).push({
-      livingId: revive.livingId,
-      reviveHp: revive.reviveHp,
-    });
-  }
-}
-
-// Advance the battle after an actor's action// Advance the battle after an actor's action — or after an actor LOSES
+// Advance the battle after an actor's action — or after an actor LOSES
 // its turn (stun, audit Fase 1, AttackType 19). This is the tail of
 // tutorialBattleAttack: the victory/defeat check, the next-attacker
 // computation (fixed roster order), the Sylph insertion, and the timer
@@ -28722,10 +28726,9 @@ function advanceBattleToNextTurn(session, account, battle, clientId, ctx = {}) {
       // Both attempts rejected (e.g. every usable skill on cooldown): never
       // leave the battle without a next step — re-arm the player wait so
       // the idle timer fires the default attack. Returning here with no
-      // timer scheduled deadlocks the fight (Cylon invisible-revive
-      // freeze, 2026-12-30): no further order is ever built, so a queued
-      // Symbiosis revive announce is never sent and the client shows both
-      // twins dead while the server fights on with the revived twin.
+      // timer scheduled deadlocks the fight (Cylon turn-chain freeze,
+      // 2026-12-30): no further order is ever built and the client waits
+      // forever for a battle result.
       if (!acted && !tutorialBattleAttack(session, account, battle, 'hero', clientId)) {
         awaitTutorialBattleHeroAction(session, account, battle, clientId, 'hero-turn-rejected');
       }
@@ -28790,7 +28793,6 @@ function advanceBattleToNextTurn(session, account, battle, clientId, ctx = {}) {
   });
   return true;
 }
-
 function tutorialBattleAttack(
   session, account, battle, attackerType, clientId, requestedSkillId = 0, requestedKind = 'skill',
   onActionAccepted = null,
@@ -28801,10 +28803,6 @@ function tutorialBattleAttack(
   // Expired temporary Max-HP scaling (guard Battle Instinct) is reversed
   // before any damage is computed for this strike.
   revertExpiredHpScalingStatuses(battle);
-  // Symbiosis revives due from the previous round resolve here, before
-  // target selection, so the revived twin can be hit in this attack and
-  // fights again in this round (see resolveDueSymbiosisRevives).
-  resolveDueSymbiosisRevives(battle);
   const guardOnlyBattle = isGuardOnlyBattle(battle);
 
   const isHero = attackerType === 'hero';
@@ -29249,10 +29247,9 @@ function tutorialBattleAttack(
     // retry with no skill, which re-picks the same first skill). Without a
     // fallback here both attempts reject on the cooldown and the timer
     // callback gives up with no timer scheduled — the battle deadlocks
-    // (Cylon invisible-revive freeze, 2026-12-30): the turn chain stops,
-    // the queued Symbiosis revive announce is never sent, and the client
-    // shows both twins dead (bar 0) while the server fights on with the
-    // revived twin. The default attack has no cooldown, so it always
+    // (Cylon turn-chain freeze, 2026-12-30): the turn chain stops and no
+    // further order is ever built, so the client waits forever for a
+    // battle result. The default attack has no cooldown, so it always
     // resolves the turn — the same fallback the idle timer already uses.
     const fallback = !isExplicitPlayerRequest && (autoFightEnabled || isSylph)
       ? selectAutoFightAction({
@@ -30075,13 +30072,8 @@ function tutorialBattleAttack(
   const attackElementCode = isEnemy
     ? elementFromPawnTemplate(attackerTemplate)
     : elementFromSkillTemplate(skill);
-  // P10: Symbiosis (skill 65998) tracks carriers that died to THIS
-  // attack. The revive resolves after the loop and the DoT tick, so a
-  // partner killed by the same attack (or its DoT) still counts as
-  // "died in the same turn" and revives nobody. The list is declared
-  // before the heal/DoT loop above — an AT33 damage tick can kill the
-  // acting actor before the strike, and that death is recorded there.
-  // Defence-ignore sources for this strike (AttackType 28): direct AT28  // buffers on the skill (Delphic Annihilating Fury: "this attack ignores
+  // Defence-ignore sources for this strike (AttackType 28): direct AT28
+  // buffers on the skill (Delphic Annihilating Fury: "this attack ignores
   // N% of the target's PDEF") apply to every target; AT511-linked AT28
   // buffers (Darkness Enshroud 7053001: "If the target has [Blight],
   // ignore 40% of the target's defense") apply only to targets carrying
@@ -30113,13 +30105,9 @@ function tutorialBattleAttack(
       }
     }
   }
-  // Cylon Twins (Diego's report, 2026-12-30, problem 4 — freeze):
-  // carriers revived by this attack, for AttackOrderMsg.waitRevives
-  // below. The client only plays a revive (reliveRole) for roles
-  // listed there; without it a revived twin stays dead on screen
-  // (isLiving=false, buffers cleaned) while the server keeps fighting
-  // with it — the two views diverge and the fight stalls.
-  const symbiosisRevived = [];
+  // Cylon Twins (Diego's report, 2026-12-30): the Symbiosis revive
+  // (skill 65998) was removed — when a twin dies it stays dead, so
+  // there is no revive list to carry into AttackOrderMsg.waitRevives.
   // Passive penetration (AttackType 28 PDEF / 29 MDEF, audit Fase 1):
   // live statuses on the attacker — the UseWay-2 rows 1044/1054/1074
   // (flat 1000/1500/2000 PDEF) and 3044/3054/3074 (flat 1000/1500/2000
@@ -30626,10 +30614,6 @@ function tutorialBattleAttack(
     } else if (isEnemy) battle.allyHp[target.index] = leftHp;
     else battle.enemyHp[target.index] = leftHp;
     syncGuardExpeditionActorsFromParty(battle);
-    // P10: Symbiosis death tracking — see the declaration above the loop.
-    if (!isHealingTarget && currentHp > 0 && leftHp === 0) {
-      symbiosisDeaths.push(targetLivingId);
-    }
     if (!isHealingTarget || leftHp > currentHp) damageResults.push({
       livingId: targetLivingId,
       // The client adds -damageValue to the target's HP bar, so healing must
@@ -30684,11 +30668,6 @@ function tutorialBattleAttack(
     if (!attackerHp) continue;
     const attackerHpAfter = Math.max(0, attackerHp.hp - reflected);
     setBattleRoleHp(battle, livingId, attackerHpAfter);
-    // A Symbiosis carrier killed by reflected damage died in this attack,
-    // so it counts for the round's revive decision below. The old code
-    // never recorded it, so a reflect kill never revived the twin.
-    if (attackerHpAfter === 0 && attackerHp.hp > 0
-      && !symbiosisDeaths.includes(livingId)) symbiosisDeaths.push(livingId);
     // The guard's HP is dual-booked in guard-only battles (guardActor
     // plus the party array); keep the party copy in sync or the next
     // strike's syncGuardExpeditionActorsFromParty would undo the hit.
@@ -30768,10 +30747,6 @@ function tutorialBattleAttack(
       damageOverTimeStatuses.reduce(
         (sum, status) => sum + Math.max(1, Math.floor(Number(status.damagePerTick) || 1)), 0)));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
-    // P10: a Symbiosis carrier killed by this DoT tick died in the same
-    // attack as the strike, so it counts for the revive decision below.
-    // The victim is the acting afflicted actor itself (livingId).
-    if (hpAfterTick === 0 && hpBeforeTick > 0) symbiosisDeaths.push(livingId);
     if (damageOverTimeGuardTarget) {
       battle.guardActor.hp = hpAfterTick;
       syncGuardExpeditionActorToParty(battle, battle.guardActor);
@@ -30831,10 +30806,6 @@ function tutorialBattleAttack(
     else if (damageOverTimeAllyIndex >= 0) battle.allyHp[damageOverTimeAllyIndex] = hpAfterTick;
     else if (damageOverTimeEnemyIndex >= 0) battle.enemyHp[damageOverTimeEnemyIndex] = hpAfterTick;
     damageOverTimeHp = hpAfterTick;
-    // P10: like the bleed tick above, a Symbiosis carrier killed by
-    // this poison tick died in the same attack as the strike, so it
-    // counts for the revive decision below.
-    if (hpAfterTick === 0 && hpBeforeTick > 0) symbiosisDeaths.push(livingId);
     damageResults.push({
       livingId,
       damageValue: tickDamage,
@@ -30845,76 +30816,6 @@ function tutorialBattleAttack(
       index: 0,
       isHarmful: true,
     });
-  }
-  // Symbiosis (P10, skill 65998) — round-deferred revive (Cylon freeze
-  // fix, 2026-12-30; see server/battle-symbiosis.js and the top of this
-  // function). Deaths in this attack — strike, reflect, bleed or poison
-  // tick — join the round's accumulator; they resolve at the start of
-  // the next round, not here. A partner killed by the same attack still
-  // counts as "died in the same turn", and a same-round double kill
-  // revives nobody, so the victory check below fires in the attack that
-  // killed the second twin. The old code resolved the revive here, in
-  // the killing attack — that made the twins' fight unwinnable (no
-  // single attack can kill both twins, one immune to each damage type,
-  // so the survivor's partner always came back at 50% and enemyHp never
-  // all reached 0) and the fight looped forever. The block only runs
-  // when something died, and damageResults is already non-empty then,
-  // so sylphBufferTargets below is unaffected.
-  if (symbiosisDeaths.length && Array.isArray(battle.symbiosisCarriers)
-    && battle.symbiosisCarriers.length) {
-    recordSymbiosisRoundDeaths(
-      battle.symbiosisRound ||= createSymbiosisRoundState(),
-      battle.round,
-      symbiosisDeaths,
-    );
-  }
-  // Announce the revives resolved at the top of this attack (deaths of
-  // the previous round): the heal rides in this order as a negative
-  // damageValue, and the order's waitRevives (below) carries them to the
-  // client (reliveInfo/reliveRole), so the revived twin reappears on
-  // screen before its next turn. The announce lives on the battle until
-  // an order carries it, so an attack that dies before its order is
-  // built does not lose the revive. The twin is targetable again from
-  // the top of this attack, so it may already have been hit again in
-  // this order: the heal reports the HP it actually has now
-  // (currentHp), not the revive HP — the client last saw it dead (0),
-  // so the net heal is -currentHp and leftValue is currentHp, which
-  // keeps every channel (heal entry, waitRevives hp) on the true HP.
-  // If it died again in this attack, skip the announce entirely: the
-  // client never saw it come back, the strike's death entry already
-  // tells it the twin is dead, and the death is recorded for the next
-  // round's revive.
-  if (Array.isArray(battle.symbiosisCarriers) && battle.symbiosisCarriers.length
-    && Array.isArray(battle.symbiosisReviveAnnounce)
-    && battle.symbiosisReviveAnnounce.length) {
-    const announce = battle.symbiosisReviveAnnounce;
-    battle.symbiosisReviveAnnounce = [];
-    for (const revive of announce) {
-      const carrier = battle.symbiosisCarriers.find((entry) => Number(entry.livingId) === Number(revive.livingId));
-      const maxHp = Math.max(1, Number(carrier && carrier.maxHp) || 1);
-      const currentHp = battleActorHp(battle, revive.livingId);
-      if (currentHp <= 0) continue;
-      symbiosisRevived.push({ livingId: revive.livingId, reviveHp: currentHp });
-      damageResults.push({
-        livingId: revive.livingId,
-        damageValue: -currentHp,
-        absorbedValue: 0,
-        leftValue: currentHp,
-        hpLimit: maxHp,
-        order: damageResults.length,
-        index: 0,
-        isHarmful: false,
-      });
-      addEvent('tutorial-battle-symbiosis-revive', {
-        userId: Number(account.userId) || 0,
-        battleId: String(battle.battleId || ''),
-        nodeId: Number(battle.nodeId) || 0,
-        round: Number(battle.round) || 0,
-        livingId: Number(revive.livingId) || 0,
-        reviveHp: Number(revive.reviveHp) || 0,
-        maxHp,
-      });
-    }
   }
   const sylphBufferTargets = damageResults.length ? damageResults : sylphTargets;
   const marriageBufferIds = isMarriageSkill
@@ -31610,22 +31511,10 @@ function tutorialBattleAttack(
     cdTime: 0,
     awake: 0,
     awakeAdd: 0,
-    // Symbiosis revives (Cylon Twins, Diego's report 2026-12-30,
-    // problem 4 — freeze): the client only revives a role listed in
-    // waitRevives (WaitReviveMsg {battleId, livingId, sp, hp} feeds
-    // reliveInfo/reliveRole). This was always sent empty, so a revived
-    // twin stayed dead on screen while the server kept fighting with
-    // it — the fight stalled. sp 0: the revived carrier returns with no
-    // rage (its HP is restored by the heal damage entry above). hp is
-    // the HP the twin has when this order is built — the 50% revive HP
-    // when it was not hit again in this order, less when it was (the
-    // twin is targetable again from the top of the attack).
-    waitRevives: symbiosisRevived.map((revive) => ({
-      battleId: battle.battleId,
-      livingId: revive.livingId,
-      sp: 0,
-      hp: revive.reviveHp,
-    })),
+    // No revive is ever announced: the Symbiosis revive (skill 65998)
+    // was removed (Diego, 2026-12-30) — when a twin dies it stays dead,
+    // so waitRevives is always empty.
+    waitRevives: [],
     curTurn,
   };
   if (isMorphRequest) {
@@ -32282,11 +32171,6 @@ function startTutorialBattle(session, account, node, clientId, options = {}) {
     // seeds them; mirror it here so the same passives reach the roll.
     activeSkillBuffers: Array.isArray(payload._passiveSkillStatuses)
       ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
-    // Symbiosis (P10, skill 65998): carriers computed from the payload
-    // roles (prepare heros) — the paired bosses revive each other while
-    // a partner lives. Stored as a plain array (the battle state is
-    // JSON-safe); empty for every fight without a carrier.
-    symbiosisCarriers: [...symbiosisCarriersFromRoles(payload.heros || []).values()],
     activeSkillShields: Array.isArray(payload._passiveSkillShields)
       ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
     procPassives: Array.isArray(payload._passiveSkillProcs)

@@ -1,7 +1,5 @@
 'use strict';
 
-const { symbiosisCarriersFromRoles } = require('./battle-symbiosis');
-
 function createWorgBattleState({ battleId, node, payload } = {}) {
   if (!node || !payload || !Array.isArray(payload.soldiers) || !Array.isArray(payload.heros)) {
     return null;
@@ -132,13 +130,6 @@ function createWorgBattleState({ battleId, node, payload } = {}) {
     guardFollowupPending: false,
     activeSkillBuffers: Array.isArray(payload._passiveSkillStatuses)
       ? payload._passiveSkillStatuses.map((status) => ({ ...status })) : [],
-    // Symbiosis (P10, skill 65998): carriers computed from the payload
-    // roles (prepare heros) — the paired bosses revive each other while
-    // a partner lives. Stored as a plain array (the battle state is
-    // JSON-safe); empty for every fight without a carrier. This is the
-    // builder release-campaign battles use (startReleaseCampaignBattle);
-    // startTutorialBattle seeds the same field for tutorial battles.
-    symbiosisCarriers: [...symbiosisCarriersFromRoles(payload.heros || []).values()],
     activeSkillShields: Array.isArray(payload._passiveSkillShields)
       ? payload._passiveSkillShields.map((shield) => ({ ...shield })) : [],
     procPassives: Array.isArray(payload._passiveSkillProcs)

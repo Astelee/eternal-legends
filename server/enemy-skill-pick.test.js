@@ -42,7 +42,9 @@ test('enemyActiveSkillIds: class templates register their actives, bosses do not
   // Cylon (3141/3142): SkillScript holds ONLY the UseWay-2 passives
   // (Symbiosis 65998, Physical Immunity 65999) — no active exists to use,
   // so "only basic attack" is correct-by-data for the Cylon. Its passives
-  // are the immunities/symbiosis workstream, not this one.
+  // are the immunities workstream, not this one (the Symbiosis revive
+  // 65998 was removed 2026-12-30, so it is now a passive with no combat
+  // effect).
   assert.deepEqual(enemyActiveSkillIds(heroTemplates.get(3141), skillTemplates), []);
   assert.deepEqual(enemyActiveSkillIds(heroTemplates.get(3142), skillTemplates), []);
   // Pawns have no SkillScript at all: Acas (2009) fights with its

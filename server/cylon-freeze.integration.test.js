@@ -1,6 +1,7 @@
 'use strict';
 
-// Cylon Twins freeze-after-victory (Diego's live test, 2026-12-30 ~17:48 -03).
+// Cylon Twins freeze-after-victory (Diego's live test, 2026-12-30 ~17:48 -03)
+// and the Symbiosis revive removal (Diego, 2026-12-30 21:49 -03).
 //
 // Live symptom (server 20:46, code P10 + 2nd push, BEFORE the d6e62a4
 // waitRevives fix): Diego killed both Cylon twins — the boss HP bar read
@@ -8,25 +9,21 @@
 // guard stood in fighting stance — but the fight never ended in victory.
 // The game froze solid and he had to close it.
 //
-// The d6e62a4 waitRevives fix closed the VISUAL half: a Symbiosis-revived
-// twin stayed dead on screen (no reliveInfo) while the server kept
-// fighting with it, so the two views diverged and the client stalled
-// waiting for a result the server never sent.
+// The d6e62a4 waitRevives fix closed the VISUAL half, and the per-round
+// revive (e2723a0) made the cycle killable — but Diego then asked for the
+// revive to be removed entirely ("tirar o revive completamente e deixa
+// só morreu acaba a luta", 2026-12-30 21:49): when a twin dies it stays
+// dead, and the fight ends in victory as soon as both are dead. The
+// Symbiosis revive (skill 65998) had no other effect, so removing it
+// removes the skill's combat effect entirely — the immunities
+// (65999/66000) stay.
 //
-// What d6e62a4 did NOT fix is the MECHANICAL half, and this file proves
-// it: the revive resolved per-ATTACK (deaths inside one
-// tutorialBattleAttack call), but skill 65998 reads "Revives teammates
-// as long as they don't die in the same turn" — a TURN is a round
-// (hero + guard + troops + enemies), not one attack. Per-attack
-// resolution makes the counterplay impossible: no single attack can kill
-// both twins, because each twin is immune to one damage type (physical /
-// magical) and every attack deals one type — so at most one twin can die
-// per attack, the survivor's partner always revives it at 50%, and
-// `battle.enemyHp.every(hp => hp <= 0)` can never become true. The fight
-// can only end in defeat or loop forever: kill one twin, it revives;
-// kill the other, it revives. The full cycle below (kill -> revive 50%
-// -> kill again -> kill the partner -> victory with BattleReportMsg)
-// is the test that proves the fix.
+// What this file proves now:
+//   - the probe: the physical-immune twin is damageable at all (guard
+//     magic / bleed) — the premise the fight can end;
+//   - the full fight: both twins die, NEITHER revives (no revive heal,
+//     no waitRevives entry), and the fight ends in victory with the
+//     BattleReportMsg (4103, result 1).
 //
 // Run: node --test server/cylon-freeze.integration.test.js
 
@@ -504,7 +501,7 @@ test('probe: both twins take damage — the magic guard reaches the physical-imm
   }
 });
 
-test('Cylon Twins full cycle: kill -> revive 50% -> kill again -> kill the partner -> victory with battle report', {
+test('Cylon Twins: both twins die, neither revives, victory with battle report', {
   timeout: 300000,
 }, async (t) => {
   const { baseUrl, port, dataDir } = await startServer(t, 'cylon-freeze-full');
@@ -533,28 +530,25 @@ test('Cylon Twins full cycle: kill -> revive 50% -> kill again -> kill the partn
     console.log(`[cylon-freeze] finished=${fight.finished} elapsed=${(fight.elapsedMs / 1000).toFixed(0)}s `
       + `deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])} `
       + `waitRevives=${fight.waitRevives.length} report=${fight.report ? `result=${fight.report.battleResult}` : 'none'}`);
-    // The Symbiosis cycle must have run at least once: a twin died and
-    // came back at 50% while its partner lived. Without it the fight
-    // below proves nothing about the revive path.
+    // No revive, ever: a twin that dies stays dead (Diego, 2026-12-30).
+    // Any revive heal — or any waitRevives entry — is the removed
+    // mechanism still firing.
     const totalRevives = [...revives.values()].reduce((sum, n) => sum + n, 0);
-    assert.ok(totalRevives >= 1,
-      `at least one twin must die and revive (Symbiosis) during the fight; deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])}`);
-    // Every revive the server performed must have been announced to the
-    // client in waitRevives (d6e62a4) — otherwise the client shows the
-    // twin dead while the server fights on, which is the freeze.
-    assert.ok(fight.waitRevives.length >= totalRevives,
-      `every revive heal must be announced in waitRevives; revive heals ${totalRevives}, waitRevives ${fight.waitRevives.length}`);
+    assert.equal(totalRevives, 0,
+      `no twin may revive after dying; revive heals=${JSON.stringify([...revives])}`);
+    assert.equal(fight.waitRevives.length, 0,
+      `no revive may be announced in waitRevives; got ${fight.waitRevives.length}`);
     // The fight must END: PrepareOver (154) plus the BattleReportMsg
     // (4103) with victory. A fight that never ends is the freeze —
     // both twins dead on screen, bar 0, no result.
     assert.ok(fight.finished,
-      `the fight must end in PrepareOver within the timeout; deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])} — the twins kept reviving and victory never came`);
+      `the fight must end in PrepareOver within the timeout; deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])} — the fight never ended (freeze)`);
     assert.ok(fight.report, 'BattleReportMsg (4103) must follow PrepareOver');
     assert.equal(Number(fight.report.battleResult), 1,
       `the battle report must be a victory (1); got ${fight.report.battleResult}`);
-    // Both twins must have died, and the LAST death of each twin must
-    // not be followed by a revive: they died in the same round, so
-    // neither revived — the same-turn double kill that ends the fight.
+    // Both twins must have died, and stayed dead: no heal entry follows
+    // any death (already proven by totalRevives === 0, restated per twin
+    // so a failure names the twin).
     for (const twinId of twinIds) {
       assert.ok((deaths.get(twinId) || 0) >= 1, `twin ${twinId} must die at least once`);
       const entries = fight.damage.filter((e) => e.livingId === twinId);
@@ -562,7 +556,7 @@ test('Cylon Twins full cycle: kill -> revive 50% -> kill again -> kill the partn
       assert.ok(lastDeathAt >= 0, `twin ${twinId} must have a death entry`);
       const reviveAfterLastDeath = entries.some((e, i) => i > lastDeathAt && !e.isHarmful && e.damage < 0);
       assert.ok(!reviveAfterLastDeath,
-        `twin ${twinId} must stay dead after its final death (same-round double kill); a revive followed it`);
+        `twin ${twinId} must stay dead after its final death; a revive followed it`);
     }
   } finally {
     client.disconnect();

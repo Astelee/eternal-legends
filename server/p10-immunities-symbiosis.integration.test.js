@@ -532,6 +532,19 @@ test('P10 immunity: physical hits deal exactly 0 to the Physical Immune Cylon, r
     // gone. The immune twin's 0 is now proven by an AREA skill:
     // Lunatic Fire (20951, all enemies) hits both twins in one order,
     // 0 on 4131 and real damage on 4132.
+    //
+    // No-revive note (Diego, 2026-12-30): the routing only holds WHILE
+    // the partner lives. Once 4132 dies it stays dead (no revive), and
+    // 4131 becomes the only target left — the hero's basics MUST land
+    // on it then (for 0). So every "no basic on 4131" check counts only
+    // the entries before 4132's first death.
+    const partnerDeathIdx = (entries, magicId) => {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (e.livingId === magicId && e.isHarmful && e.leftValue === 0) return i;
+      }
+      return entries.length;
+    };
     const fight = await fightHoHNode(client, 228104, 2281, 1510, 2890, {
       spamNuke: false,
       skillCycle: [20751, 20751, 20751, 20751, 20951],
@@ -540,7 +553,8 @@ test('P10 immunity: physical hits deal exactly 0 to the Physical Immune Cylon, r
         const magic = (ctx && ctx.enemyHeros || []).find((h) => Number(h.tempId) === 4132);
         if (!phys || !magic) return false;
         const heroId = ctx.heroId;
-        const basicOnPhys = damage.filter((e) => e.attacker === heroId
+        const deathIdx = partnerDeathIdx(damage, Number(magic.livingId));
+        const basicOnPhys = damage.filter((e, i) => i < deathIdx && e.attacker === heroId
           && e.skillId === ctx.basicSkillId && e.livingId === Number(phys.livingId) && e.isHarmful);
         const basicOnMagic = damage.filter((e) => e.attacker === heroId
           && e.skillId === ctx.basicSkillId && e.livingId === Number(magic.livingId) && e.isHarmful);
@@ -548,7 +562,7 @@ test('P10 immunity: physical hits deal exactly 0 to the Physical Immune Cylon, r
           && e.livingId === Number(phys.livingId) && e.isHarmful);
         const aoeOnMagic = damage.filter((e) => e.skillId === 20951
           && e.livingId === Number(magic.livingId) && e.isHarmful);
-        return basicOnPhys.length === 0 && basicOnMagic.length >= 6
+        return basicOnPhys.length === 0 && basicOnMagic.length >= 3
           && basicOnMagic.every((e) => e.damage > 0)
           && aoeOnPhys.some((e) => e.damage === 0)
           && aoeOnMagic.some((e) => e.damage > 0);
@@ -561,14 +575,15 @@ test('P10 immunity: physical hits deal exactly 0 to the Physical Immune Cylon, r
     assert.ok(fight.skillIds.includes(20951), 'the hero must own Lunatic Fire (20951)');
     const physId = Number(physTwin.livingId);
     const magicId = Number(magicTwin.livingId);
-    const heroBasicOn = (id) => fight.damage.filter((e) => e.attacker === fight.heroId
-      && e.skillId === fight.basicSkillId && e.livingId === id && e.isHarmful);
-    const basicOnPhys = heroBasicOn(physId);
+    const deathIdx = partnerDeathIdx(fight.damage, magicId);
+    const heroBasicOn = (id, beforeIdx = fight.damage.length) => fight.damage.filter((e, i) => i < beforeIdx
+      && e.attacker === fight.heroId && e.skillId === fight.basicSkillId && e.livingId === id && e.isHarmful);
+    const basicOnPhys = heroBasicOn(physId, deathIdx);
     const basicOnMagic = heroBasicOn(magicId);
     assert.equal(basicOnPhys.length, 0,
       `no hero basic may land on the Physical Immune twin while its partner lives (routing); got ${basicOnPhys.length}`);
-    assert.ok(basicOnMagic.length >= 6,
-      `the hero must land 6+ basics on the Magic Immune twin (got ${basicOnMagic.length})`);
+    assert.ok(basicOnMagic.length >= 3,
+      `the hero must land 3+ basics on the Magic Immune twin (got ${basicOnMagic.length})`);
     assert.ok(basicOnMagic.every((e) => e.damage > 0),
       `every routed physical basic on the Magic Immune twin must deal real damage; got ${JSON.stringify(basicOnMagic.map((e) => e.damage))}`);
     assert.ok(basicOnMagic.some((e) => e.damage > 0 && e.leftValue < e.hpLimit),
@@ -605,6 +620,19 @@ test('P10 immunity: magical hits deal exactly 0 to the Magic Immune Cylon, real 
     // random single enemy) routes to the Physical Immune twin (4131),
     // never to the Magic Immune twin (4132) while 4131 lives; Rain of
     // Fire (30851, all enemies) proves the 0 on 4132 in one order.
+    //
+    // No-revive note (Diego, 2026-12-30): the routing only holds WHILE
+    // the partner lives. Once 4131 dies it stays dead (no revive), and
+    // 4132 becomes the only target left — the hero's basics MUST land
+    // on it then (for 0). So every "no basic on 4132" check counts only
+    // the entries before 4131's first death.
+    const partnerDeathIdx = (entries, physId) => {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (e.livingId === physId && e.isHarmful && e.leftValue === 0) return i;
+      }
+      return entries.length;
+    };
     const fight = await fightHoHNode(client, 228104, 2281, 1510, 2890, {
       spamNuke: false,
       skillCycle: [30751, 30751, 30751, 30751, 30851],
@@ -613,7 +641,8 @@ test('P10 immunity: magical hits deal exactly 0 to the Magic Immune Cylon, real 
         const magic = (ctx && ctx.enemyHeros || []).find((h) => Number(h.tempId) === 4132);
         if (!phys || !magic) return false;
         const heroId = ctx.heroId;
-        const basicOnMagic = damage.filter((e) => e.attacker === heroId
+        const deathIdx = partnerDeathIdx(damage, Number(phys.livingId));
+        const basicOnMagic = damage.filter((e, i) => i < deathIdx && e.attacker === heroId
           && e.skillId === ctx.basicSkillId && e.livingId === Number(magic.livingId) && e.isHarmful);
         const basicOnPhys = damage.filter((e) => e.attacker === heroId
           && e.skillId === ctx.basicSkillId && e.livingId === Number(phys.livingId) && e.isHarmful);
@@ -621,7 +650,7 @@ test('P10 immunity: magical hits deal exactly 0 to the Magic Immune Cylon, real 
           && e.livingId === Number(magic.livingId) && e.isHarmful);
         const aoeOnPhys = damage.filter((e) => e.skillId === 30851
           && e.livingId === Number(phys.livingId) && e.isHarmful);
-        return basicOnMagic.length === 0 && basicOnPhys.length >= 6
+        return basicOnMagic.length === 0 && basicOnPhys.length >= 3
           && basicOnPhys.every((e) => e.damage > 0)
           && aoeOnMagic.some((e) => e.damage === 0)
           && aoeOnPhys.some((e) => e.damage > 0);
@@ -634,14 +663,15 @@ test('P10 immunity: magical hits deal exactly 0 to the Magic Immune Cylon, real 
     assert.ok(fight.skillIds.includes(30851), 'the hero must own Rain of Fire (30851)');
     const physId = Number(physTwin.livingId);
     const magicId = Number(magicTwin.livingId);
-    const heroBasicOn = (id) => fight.damage.filter((e) => e.attacker === fight.heroId
-      && e.skillId === fight.basicSkillId && e.livingId === id && e.isHarmful);
-    const basicOnMagic = heroBasicOn(magicId);
+    const deathIdx = partnerDeathIdx(fight.damage, physId);
+    const heroBasicOn = (id, beforeIdx = fight.damage.length) => fight.damage.filter((e, i) => i < beforeIdx
+      && e.attacker === fight.heroId && e.skillId === fight.basicSkillId && e.livingId === id && e.isHarmful);
+    const basicOnMagic = heroBasicOn(magicId, deathIdx);
     const basicOnPhys = heroBasicOn(physId);
     assert.equal(basicOnMagic.length, 0,
       `no hero basic may land on the Magic Immune twin while its partner lives (routing); got ${basicOnMagic.length}`);
-    assert.ok(basicOnPhys.length >= 6,
-      `the hero must land 6+ basics on the Physical Immune twin (got ${basicOnPhys.length})`);
+    assert.ok(basicOnPhys.length >= 3,
+      `the hero must land 3+ basics on the Physical Immune twin (got ${basicOnPhys.length})`);
     assert.ok(basicOnPhys.every((e) => e.damage > 0),
       `every routed magical basic on the Physical Immune twin must deal real damage; got ${JSON.stringify(basicOnPhys.map((e) => e.damage))}`);
     const aoeOnMagic = fight.damage.filter((e) => e.skillId === 30851 && e.livingId === magicId && e.isHarmful);
@@ -656,7 +686,7 @@ test('P10 immunity: magical hits deal exactly 0 to the Magic Immune Cylon, real 
   }
 });
 
-test('P10 symbiosis: killing one Twin of Water revives it at 50% HP while its partner lives, and it fights again', {
+test('P10 no symbiosis: killing one Twin of Water does NOT revive it — it stays dead while its partner lives', {
   timeout: 180000,
 }, async (t) => {
   const { baseUrl, port, dataDir } = await startServer(t, 'p10-symbiosis');
@@ -673,55 +703,48 @@ test('P10 symbiosis: killing one Twin of Water revives it at 50% HP while its pa
   const client = await connectWithSeededRun(port, dataDir, account.userId, 2271, 'p10-sym');
   try {
     const fight = await fightHoHNode(client, 227104, 2271, 1510, 2890, {
-      until: (damage) => {
-        // A revive: some twin reached 0 HP, then a heal restored it to
-        // 50% of its max HP, then it took damage again afterwards.
-        const ids = [...new Set(damage.map((e) => e.livingId))];
-        return ids.some((id) => {
-          const entries = damage.filter((e) => e.livingId === id);
-          const deathAt = entries.findIndex((e) => e.isHarmful && e.leftValue === 0);
-          if (deathAt < 0) return false;
-          const reviveAt = entries.findIndex((e, i) => i > deathAt && !e.isHarmful && e.damage < 0 && e.leftValue > 0);
-          if (reviveAt < 0) return false;
-          return entries.some((e, i) => i > reviveAt && e.isHarmful && e.damage > 0);
-        });
+      until: (damage, ctx) => {
+        // A twin died, and the fight kept going afterwards: 20+ more
+        // damage entries (the partner still lives and fights, the hero
+        // still attacks). A revive, if it existed, resolves at the top
+        // of the next attack — well within 20 entries — so its absence
+        // here proves it is gone. (If both twins die first, the fight
+        // ends in victory and the loop breaks on PrepareOver instead.)
+        const twinIds = new Set((ctx.enemyHeros || []).map((h) => Number(h.livingId)));
+        let lastDeathIdx = -1;
+        for (let i = 0; i < damage.length; i++) {
+          const e = damage[i];
+          if (twinIds.has(e.livingId) && e.isHarmful && e.leftValue === 0) lastDeathIdx = i;
+        }
+        return lastDeathIdx >= 0 && damage.length - lastDeathIdx >= 20;
       },
       timeoutMs: 120000,
     });
     const twins = fight.enemyHeros.filter((h) => [3141, 3142].includes(Number(h.tempId)));
     assert.equal(twins.length, 2, 'both Twins of Water must be in the fight');
     const twinIds = new Set(twins.map((h) => Number(h.livingId)));
-    const maxHpById = new Map(twins.map((h) => [Number(h.livingId), Number(h.maxHp)]));
-    let proof = null;
-    for (const id of twinIds) {
-      const entries = fight.damage.filter((e) => e.livingId === id);
-      const deathAt = entries.findIndex((e) => e.isHarmful && e.leftValue === 0);
-      if (deathAt < 0) continue;
-      const reviveAt = entries.findIndex((e, i) => i > deathAt && !e.isHarmful && e.damage < 0 && e.leftValue > 0);
-      if (reviveAt < 0) continue;
-      const hitAgain = entries.some((e, i) => i > reviveAt && e.isHarmful && e.damage > 0);
-      if (hitAgain) { proof = { id, revive: entries[reviveAt] }; break; }
+    // Every twin death, and every heal that follows one: a heal after a
+    // death is a revive (the twins have no healing skill of their own).
+    const deaths = [];
+    const reviveHeals = [];
+    const diedBefore = new Set();
+    for (const entry of fight.damage) {
+      if (!twinIds.has(entry.livingId)) continue;
+      if (entry.isHarmful && entry.leftValue === 0) {
+        deaths.push(entry);
+        diedBefore.add(entry.livingId);
+      } else if (!entry.isHarmful && entry.damage < 0 && diedBefore.has(entry.livingId)) {
+        reviveHeals.push(entry);
+      }
     }
-    assert.ok(proof, 'a twin must die, be revived by Symbiosis, and take damage again afterwards');
-    const expectedHp = Math.floor((maxHpById.get(proof.id) || 0) / 2);
-    // Round-deferred revive (Cylon freeze fix, 2026-12-30): the revive
-    // heal reports the HP the twin has when the order carrying the
-    // revive is built — the twin is targetable again from the top of
-    // that attack, so it may already have been hit again in the same
-    // order and sit below the 50% revive HP. The heal is exactly the HP
-    // it has, and never more than 50% of max.
-    assert.ok(proof.revive.leftValue > 0 && proof.revive.leftValue <= expectedHp,
-      `the revive heal must leave the twin alive at no more than 50% of its max HP (${expectedHp}); got ${proof.revive.leftValue}`);
-    assert.equal(proof.revive.damage, -proof.revive.leftValue,
-      `the revive heals exactly the HP the twin has when announced (${proof.revive.leftValue}); got ${proof.revive.damage}`);
-    // The exact 50% is a server-side fact, proven by the revive event
-    // (reviveHp + maxHp), not by the order's heal entry.
+    assert.ok(deaths.length >= 1, 'at least one twin must die during the fight');
+    assert.equal(reviveHeals.length, 0,
+      `no twin may revive after dying; revive heals=${JSON.stringify(reviveHeals)}`);
+    // No revive event may be recorded either (the server-side record
+    // of the removed mechanism).
     const reviveEvents = readEvents(dataDir, 'tutorial-battle-symbiosis-revive', account.userId);
-    assert.ok(reviveEvents.length >= 1, 'at least one symbiosis revive event must be recorded');
-    for (const event of reviveEvents) {
-      assert.equal(Number(event.reviveHp), Math.floor((Number(event.maxHp) || 0) / 2),
-        `a revived twin must return with exactly 50% of max HP; event ${JSON.stringify(event)}`);
-    }
+    assert.equal(reviveEvents.length, 0,
+      `no symbiosis revive event may be recorded; got ${JSON.stringify(reviveEvents)}`);
   } finally {
     client.disconnect();
   }

@@ -7,11 +7,11 @@
 //      in the fight, with multiLanNickName (lan 5 pt, lan 3 en) and the
 //      Portuguese team name — the node name used to be the English one
 //      for both twins.
-//   2. Symbiosis revive on the wire: AttackOrderMsg.waitRevives carries
-//      the revived twin, so the client plays the revive instead of
-//      leaving the twin dead on screen while the server keeps fighting
-//      with it (the total freeze). The revive heal + the twin fighting
-//      again afterwards prove the fight continues.
+//   2. No Symbiosis revive (Diego, 2026-12-30 21:49): the revive was
+//      removed completely — when a twin dies it stays dead, no
+//      waitRevives entry is ever sent, and the fight ends in victory
+//      as soon as both are dead. (The revive was the Symbiosis skill's
+//      only effect; the immunities 65999/66000 stay.)
 //   3. Bleed on an immunized strike: Redemoinho (41401, all enemies)
 //      hits the Physical Immune twin for 0, but its bleed must tick
 //      from the pre-immunity strike damage — not 1. (The ValuePercent
@@ -243,6 +243,19 @@ function seedHoHHero(dataDir, userId, job, mapId, extra = {}) {
     gameState.skillTree = Object.fromEntries(
       (SKILL_TREE_MAX_BY_JOB[job] || []).map((templateId, index) => [String(index), templateId]));
     gameState.armyPawns = [{ site: 1, templateId: 10101, count: 1000 }];
+    // A fighting magic guard (opt-in): the hero's attacks are physical,
+    // so only the guard's magic can hurt the Physical Immune twin
+    // (3141/4131). Without it that twin is unkillable and a fight to
+    // the end can never finish. Same guard as cylon-freeze.
+    if (extra.guard) {
+      gameState.guardMasteryGuards = [{
+        guardId: 4, guardStar: 5, guardStage: 4, talentLv: 30, isFight: true,
+        guardName: 'Mago da Condenação Divina',
+        equipInfos: [],
+        skills: '10040110,10040210,10040310,10040410,10040510,10040610,10040701,10040801,10040901,10041001,10041101',
+      }];
+      gameState.combatGuardians = [{ templateId: 4, level: 300, star: 5 }];
+    }
     if (Number(extra.heroRage) > 0) gameState.heroRage = Number(extra.heroRage);
     if (Array.isArray(extra.extraJobs)) gameState.extraJobs = extra.extraJobs;
     db.prepare('UPDATE accounts SET job = ?, sex = 0, grade = 160, has_character = 1, game_state = ? WHERE user_id = ?')
@@ -505,75 +518,61 @@ test('Twins prepare: each twin shows its own Portuguese name, its own immunity b
   }
 });
 
-test('Twins symbiosis: the revived twin arrives in waitRevives on the wire, and the fight continues (no freeze)', {
+test('Twins no revive: a twin that dies stays dead, no waitRevives entry, the fight ends', {
   timeout: 180000,
 }, async (t) => {
-  const { baseUrl, port, dataDir } = await startServer(t, 'twins-waitrevives');
-  const login = await registerAndLogin(baseUrl, `twins-wr-${Date.now().toString(36)}`);
+  const { baseUrl, port, dataDir } = await startServer(t, 'twins-norevive');
+  const login = await registerAndLogin(baseUrl, `twins-nr-${Date.now().toString(36)}`);
   assert.equal(login.status, 200);
   const { account } = await login.json();
-  seedHoHHero(dataDir, account.userId, 2, 2271);
+  seedHoHHero(dataDir, account.userId, 2, 2271, { guard: true });
   await maxOutHero(baseUrl, account.userId);
-  const client = await connectWithSeededRun(port, dataDir, account.userId, 2271, 'twins-wr');
+  // The Physical Immune twin (3141) is killed by the guard's magic — the
+  // seeded guard alone is too weak to kill it (3M HP) in the timeout,
+  // so max the guard too (same as cylon-freeze, which wins in ~3s).
+  await adminMax(baseUrl, account.userId, 'guards', 'max-all');
+  const client = await connectWithSeededRun(port, dataDir, account.userId, 2271, 'twins-nr');
   try {
+    // No `until`: the fight runs until PrepareOver (154) or the timeout.
+    // The normal-map fight ends in victory in ~23s once both twins die.
+    // Same skill cycle as cylon-freeze (which wins in ~3s): the default
+    // spam (nuke every 5th tick) never kills the Physical Immune twin
+    // in the timeout, so the fight cannot end on it.
     const fight = await fightHoHNode(client, 227104, 2271, 1510, 2890, {
-      until: (damage, ctx) => {
-        // A revive with its wire entry: some twin died, the same order
-        // (or a later one) carries a waitRevives entry for it, a heal
-        // restored it to 50% of max HP, and it took damage again
-        // afterwards — the fight kept going instead of stalling.
-        const ids = [...new Set(damage.map((e) => e.livingId))];
-        return ids.some((id) => {
-          const entries = damage.filter((e) => e.livingId === id);
-          const deathAt = entries.findIndex((e) => e.isHarmful && e.leftValue === 0);
-          if (deathAt < 0) return false;
-          const reviveAt = entries.findIndex((e, i) => i > deathAt && !e.isHarmful && e.damage < 0 && e.leftValue > 0);
-          if (reviveAt < 0) return false;
-          const hitAgain = entries.some((e, i) => i > reviveAt && e.isHarmful && e.damage > 0);
-          if (!hitAgain) return false;
-          return (ctx.waitRevives || []).some((r) => r.livingId === id && r.hp > 0);
-        });
-      },
+      spamNuke: false,
+      skillCycle: [20751, 20751, 20751, 20751, 20951],
       timeoutMs: 120000,
     });
     const twins = fight.enemyHeros.filter((h) => [3141, 3142].includes(Number(h.tempId)));
     assert.equal(twins.length, 2, 'both Twins of Water must be in the fight');
-    const maxHpById = new Map(twins.map((h) => [Number(h.livingId), Number(h.maxHp)]));
-    let proof = null;
-    for (const twin of twins) {
-      const id = Number(twin.livingId);
-      const entries = fight.damage.filter((e) => e.livingId === id);
-      const deathAt = entries.findIndex((e) => e.isHarmful && e.leftValue === 0);
-      if (deathAt < 0) continue;
-      const reviveAt = entries.findIndex((e, i) => i > deathAt && !e.isHarmful && e.damage < 0 && e.leftValue > 0);
-      if (reviveAt < 0) continue;
-      const hitAgain = entries.some((e, i) => i > reviveAt && e.isHarmful && e.damage > 0);
-      if (!hitAgain) continue;
-      const wire = fight.waitRevives.find((r) => r.livingId === id && r.hp > 0);
-      if (wire) { proof = { id, revive: entries[reviveAt], wire }; break; }
+    // Deaths and (absence of) revive heals, per twin. A heal after a
+    // death is a revive — the twins have no healing skill of their own.
+    const deaths = new Map();
+    const revives = new Map();
+    const diedBefore = new Set();
+    for (const entry of fight.damage) {
+      if (entry.isHarmful && entry.leftValue === 0) {
+        deaths.set(entry.livingId, (deaths.get(entry.livingId) || 0) + 1);
+        diedBefore.add(entry.livingId);
+      } else if (!entry.isHarmful && entry.damage < 0 && diedBefore.has(entry.livingId)) {
+        revives.set(entry.livingId, (revives.get(entry.livingId) || 0) + 1);
+      }
     }
-    assert.ok(proof, 'a twin must die, be revived with a waitRevives entry on the wire, and take damage again');
-    const expectedHp = Math.floor((maxHpById.get(proof.id) || 0) / 2);
-    // Per-round Symbiosis (cylon-freeze fix): the revive resolves at the
-    // top of the next attack at exactly 50%, but the heal/waitRevives
-    // announce is carried by an order of that same attack — the twin may
-    // already have been hit again by then, so both the heal leftValue and
-    // the wire HP are its CURRENT HP at announce time (<= 50%), not the
-    // revive HP. The exact 50% is proven server-side by the revive event
-    // in p10-immunities-symbiosis and by the unit tests in
-    // battle-symbiosis.test.js (reviveHp 1500000).
-    assert.ok(proof.revive.leftValue > 0 && proof.revive.leftValue <= expectedHp,
-      `the revive heal must leave the twin alive at no more than 50% of its max HP (${expectedHp}); got ${proof.revive.leftValue}`);
-    // Per-round Symbiosis (cylon-freeze fix): the revive resolves at the
-    // top of the next attack at exactly 50%, but the waitRevives announce
-    // is carried by an order of that same attack — the twin may already
-    // have been hit again by then, so the wire HP is its CURRENT HP at
-    // announce time (<= 50%), not the revive HP. The exact 50% is proven
-    // by the heal entry above and by the server event in
-    // cylon-freeze.integration.test.js.
-    assert.ok(proof.wire.hp > 0 && proof.wire.hp <= expectedHp,
-      `waitRevives must carry the revived twin's current HP (<= 50% = ${expectedHp}); got ${proof.wire.hp}`);
-    assert.equal(proof.wire.sp, 0, 'a revived twin returns with no rage (sp 0)');
+    const twinIds = twins.map((h) => Number(h.livingId));
+    console.log(`[twins-norevive] finished=${fight.finished} deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])} waitRevives=${fight.waitRevives.length}`);
+    // Both twins must have died.
+    for (const twinId of twinIds) {
+      assert.ok((deaths.get(twinId) || 0) >= 1, `twin ${twinId} must die at least once`);
+    }
+    // No twin may ever revive (Diego, 2026-12-30): no revive heal and
+    // no waitRevives entry on the wire.
+    assert.equal([...revives.values()].reduce((sum, n) => sum + n, 0), 0,
+      `no twin may revive after dying; revive heals=${JSON.stringify([...revives])}`);
+    assert.equal(fight.waitRevives.length, 0,
+      `no revive may be announced in waitRevives; got ${JSON.stringify(fight.waitRevives)}`);
+    // The fight must END (PrepareOver). Victory with the battle report
+    // is proven by cylon-freeze on the same map.
+    assert.ok(fight.finished, 'the fight must end in PrepareOver within the timeout — a fight that never ends is the freeze');
   } finally {
     client.disconnect();
   }

@@ -1,26 +1,25 @@
 'use strict';
 
-// Cylon Twins INVISIBLE revive (Diego's live test, 2026-12-30 ~19:15 -03,
-// AFTER the e2723a0 per-round revive fix).
+// Cylon Twins NO revive on Inferno (Diego, 2026-12-30 21:49 —
+// "tirar o revive completamente e deixa só morreu acaba a luta").
 //
-// Live symptom (server 22:13, code e2723a0): Diego killed both Cylon twins
-// on the INFERNO map (2341, node 234104, twins 221321/221322, 12M HP each
-// = 24M bar) — the boss HP bar read 0 / 24,000,000, no enemy was visible
-// in the arena, but the fight never ended in victory. One twin revived
-// INVISIBLY: the server kept fighting with it while the client showed
-// both twins dead, so the player could not kill it and the fight could
-// never end.
+// Live symptom that led here (server 22:13, code e2723a0, BEFORE the
+// removal): Diego killed both Cylon twins on the INFERNO map (2341, node
+// 234104, twins 221321/221322, 12M HP each = 24M bar) — the boss HP bar
+// read 0 / 24,000,000, no enemy was visible in the arena, but the fight
+// never ended in victory. One twin revived INVISIBLY: the server kept
+// fighting with it while the client showed both twins dead, so the
+// player could not kill it and the fight could never end.
 //
-// The e2723a0 fix made the revive per-round and asserted (cylon-freeze
-// test, normal map 2271) that every revive heal is announced in
-// AttackOrderMsg.waitRevives. This file reproduces Diego's exact map
-// (inferno 2341) and the nightmare map (2281) and checks the same cycle
-// there: kill -> revive 50% -> kill again -> kill the partner -> victory,
-// with every revive announced. It also tracks the client-visible bar
-// (sum of the twins' last leftValue) so a stall with bar 0 is visible
-// in the log even when the server thinks a twin is alive.
+// The revive is now gone entirely: a twin that dies stays dead, no
+// waitRevives entry is ever sent, and the fight ends (victory or
+// defeat) as soon as its end condition is met. This file reproduces
+// Diego's exact map (inferno 2341) and checks the new behavior there:
+// no revive ever fires, and the fight ENDS. It also tracks the
+// client-visible bar (sum of the twins' last leftValue) so a stall with
+// bar 0 is visible in the log even when the server thinks a twin is alive.
 //
-// Run: node --test server/cylon-revive-inferno.integration.test.js
+// Run: node --test server/cylon-no-revive-inferno.integration.test.js
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -531,7 +530,7 @@ test('probe inferno (2341): both twins take damage — the magic guard reaches t
     const heroEntry = (fight.prepare.heros || []).find((h) => Number(h.side) === 1);
     console.log(`[cylon-revive-probe] hero hp=${heroEntry && heroEntry.hp} maxHp=${heroEntry && heroEntry.maxHp} `
       + `incoming to hero=${JSON.stringify(fight.damage.filter((e) => e.livingId === 1 && e.isHarmful).slice(-5))}`);
-    // The premise of the full-cycle test: the physical-immune twin must
+    // The premise of the no-revive test: the physical-immune twin must
     // be damageable at all (guard magic / bleed). If it never takes
     // damage, the fight cannot end no matter how the revive is timed.
     const physTwin = twins.find((h) => Number(h.tempId) === 221321);
@@ -544,21 +543,21 @@ test('probe inferno (2341): both twins take damage — the magic guard reaches t
   }
 });
 
-test('Cylon Twins inferno (2341): revive cycle announced, no stall, fight ends (victory proven on the normal map)', {
-  // Consolidation (2026-12-30): this test used to require VICTORY on
-  // inferno (both twins dead in the same round), and it won 4 times on
-  // the Cylon worker's branch (48s–186s) — with the 1000 Lancers in the
-  // fight. C2 (Diego) removed troops from MP, and without them the
-  // maxed seed wipes at ~52s: the Cleric kills the physical-immune twin
-  // far faster than the hero kills the magic-immune one, so the cycles
-  // never align into a same-round double kill before the party dies.
-  // The victory MECHANIC (same-round double kill -> PrepareOver +
-  // report 1) is unchanged and is proven by cylon-freeze on the normal
-  // map (2271, 2/2, victory in 23s on this tree). What inferno must
-  // prove — the D report — is that the fight ENDS (no freeze), every
-  // revive is announced with visible HP, and revived twins are
-  // killable again. The fight ends in defeat at ~52s, so 120s is ample.
-  timeout: 240000,
+test('Cylon Twins inferno (2341): no revive, fight ends (victory proven on the normal map)', {
+  // Consolidation (2026-12-30): this test used to require the revive
+  // cycle (kill -> revive 50% -> kill again) and VICTORY on inferno.
+  // With the revive removed (Diego, 2026-12-30 21:49) there is no cycle
+  // to prove. What inferno must prove is that the fight ENDS (no
+  // freeze) and no revive ever fires. The victory MECHANIC (both twins
+  // dead -> PrepareOver + report 1) is unchanged and is proven by
+  // cylon-freeze on the normal map (2271, victory in 23s). The result
+  // here may be defeat (the maxed seed wiped at ~52s with the revive
+  // in place; without it one twin stays dead, so the party may also
+  // win) — what matters is that the fight TERMINATES with a report.
+  // The fight timeout is 270s (the test timeout 300s): without the
+  // revive the party survives longer, so the fight may run past the
+  // old 52s wipe.
+  timeout: 300000,
 }, async (t) => {
   const { baseUrl, port, dataDir } = await startServer(t, 'cylon-revive-full-2341');
   const login = await registerAndLogin(baseUrl, `cylon-revive-${Date.now().toString(36)}`);
@@ -582,7 +581,7 @@ test('Cylon Twins inferno (2341): revive cycle announced, no stall, fight ends (
     const fight = await fightHoHNodeToEnd(client, 234104, 2341, 1510, 2890, {
       spamNuke: false,
       skillCycle: [20751, 20751, 20751, 20751, 20951],
-      timeoutMs: 120000,
+      timeoutMs: 270000,
     });
     const twins = fight.enemyHeros.filter((h) => [221321, 221322].includes(Number(h.tempId)));
     assert.equal(twins.length, 2, 'both Twins of Water must be in the fight');
@@ -592,16 +591,16 @@ test('Cylon Twins inferno (2341): revive cycle announced, no stall, fight ends (
     console.log(`[cylon-revive] finished=${fight.finished} elapsed=${(fight.elapsedMs / 1000).toFixed(0)}s client-visible bar sum=${barSum} lastTwinHp=${JSON.stringify(fight.lastTwinHp)} `
       + `deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])} `
       + `waitRevives=${fight.waitRevives.length} report=${fight.report ? `result=${fight.report.battleResult}` : 'none'}`);
-    // The Symbiosis cycle must have run at least once: a twin died and
-    // came back at 50% while its partner lived. Without it the fight
-    // below proves nothing about the revive path. Count ONLY the twins:
-    // the Cleric's heals also land on the hero after a death (the hero
-    // died twice here and was healed back once mid-fight — a plain heal
-    // on a player actor, which never leaves the scene, not a Symbiosis
-    // revive), and those must not be counted against waitRevives.
+    // No revive, ever (Diego, 2026-12-30): a twin that dies stays dead.
+    // Count ONLY the twins: the Cleric's heals also land on the hero
+    // after a death (the hero died twice here and was healed back once
+    // mid-fight — a plain heal on a player actor, which never leaves
+    // the scene, not a Symbiosis revive), and those must not be counted.
     const twinRevives = twinIds.reduce((sum, id) => sum + (revives.get(id) || 0), 0);
-    assert.ok(twinRevives >= 1,
-      `at least one twin must die and revive (Symbiosis) during the fight; deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])}`);
+    assert.equal(twinRevives, 0,
+      `no twin may revive after dying; twin revive heals=${twinRevives}, all=${JSON.stringify([...revives])}`);
+    assert.equal(fight.waitRevives.length, 0,
+      `no revive may be announced in waitRevives; got ${fight.waitRevives.length}`);
     // Stall regression (the cooldown-trap deadlock, 2026-12-30): if the
     // fight was still running at 60s, the 153 order stream must have kept
     // flowing between the 30s and 60s samples — a frozen damage count
@@ -612,37 +611,23 @@ test('Cylon Twins inferno (2341): revive cycle announced, no stall, fight ends (
       assert.ok(s60.damage > s30.damage,
         `the turn chain must keep flowing while the fight runs (stall regression); damage entries at 30s=${s30.damage}, 60s=${s60.damage}`);
     }
-    // Every revive the server performed must have been announced to the
-    // client in waitRevives (d6e62a4) — otherwise the client shows the
-    // twin dead while the server fights on, which is the freeze.
-    assert.ok(fight.waitRevives.length >= twinRevives,
-      `every twin revive heal must be announced in waitRevives; twin revive heals ${twinRevives}, waitRevives ${fight.waitRevives.length}`);
-    // Every waitRevives entry must carry the HP the twin actually has
-    // (the 50% revive HP, less if it was hit again in the same order) so
-    // the client draws the revived twin with a visible bar — a 0 HP
-    // announce would leave it dead on screen.
-    for (const revive of fight.waitRevives) {
-      assert.ok(Number(revive.hp) > 0,
-        `waitRevives for twin ${revive.livingId} must carry HP > 0; got ${revive.hp}`);
-    }
     // The fight must END: PrepareOver (154) plus the BattleReportMsg
     // (4103). A fight that never ends is the freeze — both twins dead
-    // on screen, bar 0, no result. The result here is defeat (the seed
-    // wipes at ~52s without the Lancers): what matters is that the
-    // fight TERMINATES with a report, not that it is a victory —
-    // victory on the same mechanic is proven by cylon-freeze (2271).
+    // on screen, bar 0, no result. The result here is defeat or victory
+    // (the seed may wipe, or win now that a dead twin stays dead) —
+    // what matters is that the fight TERMINATES with a report, not
+    // which result it is. Victory on the same mechanic is proven by
+    // cylon-freeze (2271).
     assert.ok(fight.finished,
       `the fight must end in PrepareOver within the timeout; deaths=${JSON.stringify([...deaths])} revives=${JSON.stringify([...revives])} — the fight never ended (freeze)`);
     assert.ok(fight.report, 'BattleReportMsg (4103) must follow PrepareOver');
-    // Both twins must have died at least once AND been killed again
-    // after reviving: a revived twin that the client cannot see or hit
-    // could never die twice. Repeated deaths prove the revived twins
-    // are visible and killable.
-    for (const twinId of twinIds) {
-      assert.ok((deaths.get(twinId) || 0) >= 1, `twin ${twinId} must die at least once`);
-    }
-    assert.ok(twinRevives >= 2,
-      `the revive cycle must run more than once (a revived twin must die again); twin revive heals ${twinRevives}`);
+    // At least one twin must have died: the physical-immune twin is
+    // killed fast by the Cleric's magic. (The magic-immune twin may
+    // survive if the party wipes first — that is a defeat, not a
+    // revive, and the fight still ends.)
+    const twinDeaths = twinIds.reduce((sum, id) => sum + (deaths.get(id) || 0), 0);
+    assert.ok(twinDeaths >= 1,
+      `at least one twin must die during the fight; deaths=${JSON.stringify([...deaths])}`);
   } finally {
     client.disconnect();
   }

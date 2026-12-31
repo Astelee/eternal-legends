@@ -22,7 +22,8 @@
 //    No campaign boss registers a UseWay-1 active, so the fix changes
 //    nothing for them either — including the Cylon (3141/3142), whose only
 //    attack is DefaultSkill 10000 (100%). Its passives are a separate
-//    workstream (immunities/symbiosis).
+//    workstream (immunities; the Symbiosis revive 65998 was removed
+//    2026-12-30, so the skill is now a passive with no combat effect).
 //  - King Tower bot defenders: their battle shell is a class template
 //    (1/2/3) whose SkillScript IS the class actives — Slasher 10711 /
 //    Ultimate Slasher 10811, Arrow Strike 20711 / Multi-shot 20811,

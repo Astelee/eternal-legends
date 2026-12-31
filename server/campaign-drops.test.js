@@ -9,12 +9,14 @@ const {
   selectCampaignNodeDrop,
   selectCampaignNodeDrops,
   selectCampaignBattleDrops,
+  selectCampaignCompletionDrops,
   hasCampaignBattleDropCondition,
   campaignBattleDropPosition,
   selectCampaignNodeParamReward,
   grantCampaignDrop,
   grantCampaignDrops,
 } = require('./campaign-drops');
+const { selectHallOfHeroesCatalogDrop } = require('./hall-of-heroes-drops');
 
 function loadRows(name) {
   const directory = path.join(__dirname, '..', 'res', 'release', 'config');
@@ -390,4 +392,71 @@ test('Elemental Forest road mobs have no configured battle drop (Diego, 2026-12-
     'a Worg small mob (102102) keeps its configured battle drop');
   assert.equal(hasCampaignBattleDropCondition(0, dropConditions), false);
   assert.equal(hasCampaignBattleDropCondition(227102, []), false);
+});
+
+test('Cylon boss loot: official guaranteed drops per difficulty, direct to bag (Diego, 2026-12-30)', () => {
+  const dropConditions = loadRows('t_s_dropcondition');
+  const dropItems = loadRows('t_s_dropitem');
+  // Type 4, AppearType 1 = guaranteed, all IsBind=1. The deterministic
+  // roll (random () => 0) takes every guaranteed row.
+  assert.deepEqual(selectCampaignBattleDrops(227104, dropConditions, dropItems, () => 0), [
+    { itemId: 2129813, count: 20, isBind: true },
+  ], 'Cylon Normal (DropId 49013): Pure Energy x20');
+  assert.deepEqual(selectCampaignBattleDrops(228104, dropConditions, dropItems, () => 0), [
+    { itemId: 2129816, count: 20, isBind: true },
+    { itemId: 2129813, count: 20, isBind: true },
+    { itemId: 2129811, count: 10, isBind: true },
+    { itemId: 2129812, count: 10, isBind: true },
+  ], 'Cylon Hero (DropId 49113): Divine Energy x20, Pure Energy x20, Ice Spirit Fragment x10, Soul Fragment x10');
+  assert.deepEqual(selectCampaignBattleDrops(234104, dropConditions, dropItems, () => 0), [
+    { itemId: 2129814, count: 10, isBind: true },
+    { itemId: 2129815, count: 10, isBind: true },
+    { itemId: 2129816, count: 20, isBind: true },
+  ], 'Cylon Inferno (DropId 49213): Ice Spirit Core x10, Soul Core x10, Divine Energy x20');
+  // The Chaotic Gate has no drop lines of its own in any difficulty —
+  // its battle loot is the catalog draw below, not a type-4 roll.
+  for (const gateNodeId of [227107, 228107, 234107]) {
+    assert.deepEqual(selectCampaignBattleDrops(gateNodeId, dropConditions, dropItems, () => 0), [],
+      `the Chaotic Gate (${gateNodeId}) has no configured battle drop`);
+  }
+});
+
+test('Chaotic Gate Inferno: completion pays Titan Heart Shard x30/40/50 (type 3, DropId 39213)', () => {
+  const dropConditions = loadRows('t_s_dropcondition');
+  const dropItems = loadRows('t_s_dropitem');
+  // One weighted draw from the three rows (weights 50/30/20 over 100):
+  // random 0.0 -> 30, 0.6 -> 40, 0.9 -> 50. Bound (IsBind=1).
+  const counts = [0, 0.6, 0.9].map((roll) => {
+    const drops = selectCampaignCompletionDrops(9213, dropConditions, dropItems, () => roll);
+    assert.equal(drops.length, 1, `one completion item must be drawn (roll ${roll})`);
+    assert.equal(drops[0].itemId, 2129819, 'the Inferno completion item is the Titan Heart Shard');
+    assert.equal(drops[0].isBind, true, 'the completion item is bound');
+    return drops[0].count;
+  });
+  assert.deepEqual(counts, [30, 40, 50]);
+  // Normal/Hero completion draws their own shards, not the Titan Heart.
+  assert.deepEqual(
+    selectCampaignCompletionDrops(9013, dropConditions, dropItems, () => 0).map((d) => d.itemId),
+    [2129811], 'Normal completion (39013) draws an Ice Spirit Fragment');
+  assert.deepEqual(
+    selectCampaignCompletionDrops(9113, dropConditions, dropItems, () => 0).map((d) => d.itemId),
+    [2129814], 'Hero completion (39113) draws an Ice Spirit Core');
+});
+
+test('Hall catalog draw: one visible item x1 bound from the campaign Item array', () => {
+  const itemTemplates = new Map(loadRows('t_s_itemtemplate')
+    .map((row) => [Number(row.TemplateId), row]));
+  // The 4 "Drops Possíveis" panel icons (campaign 9213 `Item` array).
+  const catalog = [2129819, 2129814, 2129815, 2129816];
+  for (const [roll, expected] of [[0, 2129819], [0.25, 2129814], [0.5, 2129815], [0.75, 2129816]]) {
+    assert.deepEqual(
+      selectHallOfHeroesCatalogDrop(catalog, itemTemplates, () => roll),
+      [{ itemId: expected, count: 1, isBind: true }],
+      `catalog draw (roll ${roll}) must be ${expected} x1 bound`);
+  }
+  // Invisible items (no Icon) are never drawn; an empty catalog pays nothing.
+  assert.deepEqual(selectHallOfHeroesCatalogDrop([999999999], itemTemplates, () => 0), [],
+    'an item with no template/icon is not a visible catalog draw');
+  assert.deepEqual(selectHallOfHeroesCatalogDrop([], itemTemplates, () => 0), [],
+    'an empty catalog pays nothing');
 });

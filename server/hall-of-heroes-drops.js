@@ -14,6 +14,23 @@ function isVisibleItem(itemId, itemTemplates) {
   return id > 0 && Boolean(template && String(template.Icon || '').trim());
 }
 
+// One draw from a campaign's release catalog (`t_s_campaign` Item):
+// a single visible item x1, bound. This is the last step of the Hall
+// chest fallback below, and the battle loot of a final boss with no
+// drop lines of its own (the Chaotic Gate, 227107/228107/234107) —
+// including in Inferno (9213), which sits outside isHallOfHeroesCampaign
+// and so never reaches the fallback. Kept separate so both paths draw
+// from the same catalog with the same rules.
+function selectHallOfHeroesCatalogDrop(campaignItems, itemTemplates, random = Math.random) {
+  const visible = (itemId) => isVisibleItem(itemId, itemTemplates);
+  const catalogItems = Array.isArray(campaignItems) ? campaignItems : [];
+  const visibleCatalogItems = [...new Set(catalogItems.map(Number).filter(visible))];
+  if (!visibleCatalogItems.length) return [];
+  const index = Math.min(visibleCatalogItems.length - 1,
+    Math.floor(Math.max(0, Number(random()) || 0) * visibleCatalogItems.length));
+  return [{ itemId: visibleCatalogItems[index], count: 1, isBind: true }];
+}
+
 function selectHallOfHeroesBattleDrops(nodeId, dropConditions, dropItems, itemTemplates,
   random = Math.random) {
   const visible = (itemId) => isVisibleItem(itemId, itemTemplates);
@@ -72,15 +89,12 @@ function selectHallOfHeroesChestDrops(context, preferredNode = null, mapId = 0, 
 
   const catalogItems = Array.isArray(context.campaign && context.campaign.Item)
     ? context.campaign.Item : [];
-  const visibleCatalogItems = [...new Set(catalogItems.map(Number).filter(visible))];
-  if (!visibleCatalogItems.length) return [];
-  const index = Math.min(visibleCatalogItems.length - 1,
-    Math.floor(Math.max(0, Number(random()) || 0) * visibleCatalogItems.length));
-  return [{ itemId: visibleCatalogItems[index], count: 1, isBind: true }];
+  return selectHallOfHeroesCatalogDrop(catalogItems, itemTemplates, random);
 }
 
 module.exports = {
   isVisibleItem,
   selectHallOfHeroesBattleDrops,
   selectHallOfHeroesChestDrops,
+  selectHallOfHeroesCatalogDrop,
 };
