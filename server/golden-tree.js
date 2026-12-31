@@ -163,6 +163,7 @@ function prepareDraw(account, request, random = Math.random) {
   const drawType = int(request.alterType);
   const count = DRAW_COUNTS[drawType];
   if (!count) return { ok: false, reason: 'invalid-draw-count' };
+  if (tree.count + count > 500) return { ok: false, reason: 'golden-tree-draw-limit-reached' };
   if (tree.pending && !tree.pending.claimed) return { ok: false, reason: 'pending-draw-not-finalized' };
   const useWands = int(request.stickFirst) === 0;
   let nextState = { ...state };
