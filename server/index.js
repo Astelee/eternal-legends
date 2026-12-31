@@ -38272,9 +38272,10 @@ function sendPlayerInfo(session, account, clientId = 0) {
     Date.now(),
     HONOR_DAILY_LIMIT,
   ), clientId);
-  // The native TopToolsBar only creates the Golden Tree entry after it has
-  // received an active BottleDropList snapshot. Prime it with the login/player
-  // snapshot; waiting for opType=4 would make the entry impossible to open.
+  // Bootstrap system availability and the active Golden Tree state during login.
+  // The client needs both the system-open catalogue and BottleDropList before
+  // TopToolsBar can expose the native entry; do not wait for the first click.
+  sendSystemOpenList(session, clientId);
   sendGoldenTreeSnapshot(session, account, clientId);
 }
 
