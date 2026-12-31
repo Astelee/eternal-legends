@@ -30288,12 +30288,15 @@ function tutorialBattleAttack(
 
   // Boss immunity (audit Fase 6, §10): Chaos (9006), Amnesia (9007),
   // Blood (9008) and Mire (9010) runes are "(ineffective on BOSS)" per
-  // their official descriptions. Refuse the cast before any cooldown,
-  // use-count or rage is spent (those writes are at the end of this
-  // function). An explicit player tap gets a 'boss-immune' rejection;
-  // automatic/idle callers already fall back to a basic attack when
-  // this returns false.
-  if (isHero && heroRune && BOSS_IMMUNE_RUNE_SON_TYPES.has(skillSonType)
+  // their official descriptions. The immunity is a property of the
+  // SKILL (SonTypes 9006/9007/9008/9010 contain only the 10 rune ranks
+  // each), not of how the hero obtained it — an equipped rune and a
+  // skill-tree grant of the same skill are refused alike. Refuse the
+  // cast before any cooldown, use-count or rage is spent (those writes
+  // are at the end of this function). An explicit player tap gets a
+  // 'boss-immune' rejection; automatic/idle callers already fall back
+  // to a basic attack when this returns false.
+  if (isHero && BOSS_IMMUNE_RUNE_SON_TYPES.has(skillSonType)
     && normalTargetIndexes.some((index) => isBossEnemyTarget(battle,
       Number(battle.enemyLivingIds[index]) || 0))) {
     if (isExplicitPlayerRequest) {

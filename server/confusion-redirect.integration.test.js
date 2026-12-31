@@ -210,28 +210,19 @@ async function startFixtureServer(t, label, grade) {
   gameState.weary = 200;
   gameState.tutorialCompletedAt = Date.now();
   gameState.starterKitGranted = true;
-  gameState.armyPawns = [{ site: 0, templateId: 10101, count: 900 }];
+  // Weak fixture on purpose: no gear, a 1-unit troop. The confused
+  // pawn is a 2-unit stack (~48k HP); a geared grade-160 hero one-shots
+  // it before its 2nd confused attack, so the 2-use expiry would never
+  // be observable. Ungeared, the hero's basic attack takes ~10 hits to
+  // kill it and the pawn acts 3 times.
+  gameState.armyPawns = [{ site: 0, templateId: 10101, count: 1 }];
   gameState.armyFightPositions = { heroPos: 3, pawnPos: 2 };
   gameState.heroRage = 100;
   // Chaos Rune 9603 (skill-tree index 11): UseWay 1, Cost 0, 100%
   // chance, ValidCount 2 — "make the target's next 2 attacks
   // indiscriminate (ineffective on BOSS)".
   gameState.skillTree = { 11: 9603 };
-  const equipped = Array.isArray(gameState.inventory) ? gameState.inventory : [];
-  const nextItemId = equipped.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
-  for (const [index, templateId] of [2019101, 1180010, 2019106].entries()) {
-    equipped.push({
-      id: nextItemId + index,
-      templateId,
-      count: 1,
-      bagType: 4,
-      objectId: account.userId,
-      pos: 100 + index,
-      strengthenGrade: 80,
-      bind: true,
-    });
-  }
-  gameState.inventory = equipped;
+  gameState.inventory = Array.isArray(gameState.inventory) ? gameState.inventory : [];
   database.prepare('UPDATE accounts SET grade = ?, job = ?, game_state = ? WHERE user_id = ?')
     .run(grade, 2, JSON.stringify(gameState), account.userId);
   database.close();
@@ -306,30 +297,31 @@ function decodeOrders(packets) {
     .map((packet) => gameProto.battle.AttackOrderMsg.decode(packet.body));
 }
 
-test('Chaos Rune 9603: the confused Chimera hits the troop twice, then the confusion expires', {
+test('Chaos Rune 9603: the confused pawn hits its own side twice, then the confusion expires', {
   timeout: 120000,
 }, async (t) => {
-  const fixture = await startFixtureServer(t, 'confusion-chimera', 160);
+  // Audit Fase 6, §10: Chaos is "(ineffective on BOSS)", so this test
+  // no longer casts on the Wilds Chimera (the Fase 1 version did — the
+  // boss gate now rejects it). The redirect mechanic is proven here on
+  // a Red Claw pawn army (node 601, no hero enemies): a confused pawn
+  // hits a random target on EITHER side, including its own allies —
+  // something a non-confused pawn never does.
+  const fixture = await startFixtureServer(t, 'confusion-pawns', 160);
   try {
-    const chimeraSpawn = fixture.grid.wildLand.find((entry) => Number(entry.templateId) === 419);
-    assert.ok(chimeraSpawn, 'the Chimera must have a live spawn on the Wilds map');
-    assert.equal(Number(chimeraSpawn.level), 160);
+    const spawn = fixture.grid.wildLand.find((entry) => Number(entry.templateId) === 601);
+    assert.ok(spawn, 'the Red Claw spawn must be on the Wilds map');
 
-    const { prepare, beforeFight } = await fixture.attackWilds(chimeraSpawn, 'chimera confusion fight');
-    const bossRole = (prepare.heros || [])
-      .filter((entry) => Number(entry.side) === 2)
-      .find((entry) => Number(entry.maxHp) === 72_000_000);
-    assert.ok(bossRole, 'the Chimera hero role must be in the BattlePrepareMsg');
-    const chimeraLivingId = Number(bossRole.livingId) || 0;
-    assert.ok(chimeraLivingId > 0, 'the Chimera must have a livingId');
+    const { prepare, beforeFight } = await fixture.attackWilds(spawn, 'pawn confusion fight');
+    assert.equal((prepare.heros || []).filter((entry) => Number(entry.side) === 2).length, 0,
+      'node 601 has no enemy hero (boss)');
+    const enemyPawns = (prepare.soldiers || []).filter((entry) => Number(entry.side) === 2);
+    assert.ok(enemyPawns.length >= 2, 'the pawn army must field several stacks');
+    const enemyPawnIds = new Set(enemyPawns.map((entry) => Number(entry.livingId) || 0));
+    assert.ok([...enemyPawnIds].every((id) => id > 0), 'every pawn must have a livingId');
     const troopRoles = (prepare.soldiers || [])
       .filter((entry) => Number(entry.side) === 1);
     assert.ok(troopRoles.length > 0, 'the hero troops must be in the BattlePrepareMsg');
-    // One armyPawns entry fields TWO soldier units (livingIds 2 and 3);
-    // either is a friendly-fire target for the confusion.
     const troopLivingIds = new Set(troopRoles.map((entry) => Number(entry.livingId) || 0));
-    assert.ok([...troopLivingIds].every((id) => id > 0 && id !== 1),
-      'the troops must have their own livingIds');
 
     fixture.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
     // Queue Chaos Rune for the hero's turn (10008 = U_B_HERO_ORDER).
@@ -346,31 +338,43 @@ test('Chaos Rune 9603: the confused Chimera hits the troop twice, then the confu
     sendSkillOrder();
     const orderRetry = setInterval(sendSkillOrder, 700);
 
-    // Wait for: the hero's Chaos cast, then 3 Chimera orders (the 2
-    // confused attacks on the troop + the first normal attack after the
+    // Wait for: the hero's Chaos cast, then 3 orders from the confused
+    // pawn (its 2 confused attacks + the first normal attack after the
     // confusion expires). Later hero turns resolve through the 400 ms
     // idle timer with the basic attack, so the fight runs on its own.
     const waitDeadline = Date.now() + 90000;
     let heroCastIndex = -1;
-    let chimeraOrdersAfterCast = [];
+    let confusedPawnId = 0;
+    let confusedPawnOrders = [];
     while (Date.now() < waitDeadline) {
       const orders = decodeOrders(fixture.received.slice(beforeFight));
       if (heroCastIndex < 0) {
         heroCastIndex = orders.findIndex((order) => Number(order.livingId) === 1
           && Number(order.orderId) === 9603);
-        if (heroCastIndex >= 0) clearInterval(orderRetry);
+        if (heroCastIndex >= 0) {
+          clearInterval(orderRetry);
+          // The confused pawn is the one carrying the 9603 buffer on
+          // the cast order (the single-target pick, not necessarily the
+          // first pawn in the prepare list).
+          const cast = orders[heroCastIndex];
+          const applied = (cast.buffers || [])
+            .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 9603);
+          confusedPawnId = applied ? Number(applied.targetId) || 0 : 0;
+        }
       }
-      if (heroCastIndex >= 0) {
-        chimeraOrdersAfterCast = orders.slice(heroCastIndex + 1)
-          .filter((order) => Number(order.livingId) === chimeraLivingId);
-        if (chimeraOrdersAfterCast.length >= 3) break;
+      if (heroCastIndex >= 0 && confusedPawnId > 0) {
+        confusedPawnOrders = orders.slice(heroCastIndex + 1)
+          .filter((order) => Number(order.livingId) === confusedPawnId);
+        if (confusedPawnOrders.length >= 3) break;
       }
       await sleep(500);
     }
     clearInterval(orderRetry);
     assert.ok(heroCastIndex >= 0, 'the hero must cast Chaos Rune (orderId 9603)');
-    assert.ok(chimeraOrdersAfterCast.length >= 3,
-      `need 3 Chimera orders after the cast, got ${chimeraOrdersAfterCast.length}`);
+    assert.ok(confusedPawnId > 0, 'the cast must put the 9603 buffer on a pawn');
+    assert.ok(enemyPawnIds.has(confusedPawnId), 'the confused target must be an enemy pawn');
+    assert.ok(confusedPawnOrders.length >= 3,
+      `need 3 confused-pawn orders after the cast, got ${confusedPawnOrders.length}`);
 
     const orders = decodeOrders(fixture.received.slice(beforeFight));
     const heroCast = orders[heroCastIndex];
@@ -380,36 +384,48 @@ test('Chaos Rune 9603: the confused Chimera hits the troop twice, then the confu
     assert.equal(Number(firstHeroOrder.orderId), 9603,
       `Chaos must fire on the hero's first turn, got first hero orderId ${Number(firstHeroOrder.orderId)}`);
 
-    // (a) The cast order carries the 9603 client buffer on the Chimera,
-    // lasting 2 turns: the skill fired and the confusion is displayed, so
-    // the redirected attacks below are meaningful and not "the skill
-    // never fired".
-    const chimeraBuffer = (heroCast.buffers || [])
+    // (a) The cast order carries the 9603 client buffer on the pawn,
+    // lasting 2 turns: the skill fired and the confusion is displayed.
+    const pawnBuffer = (heroCast.buffers || [])
       .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 9603
-        && Number(buffer.targetId) === chimeraLivingId);
-    assert.ok(chimeraBuffer, `the 9603 buffer must be on the Chimera; got ${JSON.stringify(heroCast.buffers)}`);
-    assert.equal(Number(chimeraBuffer.curTurn), 2, 'the Chimera confusion lasts 2 turns');
+        && Number(buffer.targetId) === confusedPawnId);
+    assert.ok(pawnBuffer, `the 9603 buffer must be on the pawn; got ${JSON.stringify(heroCast.buffers)}`);
+    assert.equal(Number(pawnBuffer.curTurn), 2, 'the pawn confusion lasts 2 turns');
 
-    // (b) The Chimera's first 2 attacks after the cast hit the TROOP
-    // (friendly fire): the confusion pick with the test's deterministic
-    // random 0.99 lands on the second target in the [hero, troop] list.
-    // The hero takes no damage from either confused attack.
-    const firstTwo = chimeraOrdersAfterCast.slice(0, 2);
+    // (b) The confused pawn's first 2 attacks hit its OWN side
+    // (friendly fire): with the test's deterministic random 0.99 the
+    // pick lands on the last target in the [hero, troops, enemy pawns]
+    // list — a fellow pawn. A non-confused pawn only ever hits the
+    // player's side. The hero takes no damage from either attack.
+    const firstTwo = confusedPawnOrders.slice(0, 2);
     for (const [index, order] of firstTwo.entries()) {
-      const hitTroop = (order.damages || [])
-        .some((result) => troopLivingIds.has(Number(result.livingId))
+      const hitOwnSide = (order.damages || [])
+        .some((result) => enemyPawnIds.has(Number(result.livingId))
+          && Number(result.livingId) !== confusedPawnId
           && Number(result.damageValue) > 0);
-      assert.ok(hitTroop,
-        `confused Chimera attack ${index + 1} must hit the troop; got ${JSON.stringify(order.damages)}`);
+      assert.ok(hitOwnSide,
+        `confused pawn attack ${index + 1} must hit its own side; got ${JSON.stringify(order.damages)}`);
       const hitHero = (order.damages || [])
         .some((result) => Number(result.livingId) === 1 && Number(result.damageValue) > 0);
       assert.ok(!hitHero,
-        `confused Chimera attack ${index + 1} must not hit the hero; got ${JSON.stringify(order.damages)}`);
+        `confused pawn attack ${index + 1} must not hit the hero; got ${JSON.stringify(order.damages)}`);
     }
 
-    // (c) A 3rd Chimera order arrives: the confusion expired after its 2
-    // uses (ValidCount 2) and the fight continues — no stall.
-    assert.ok(chimeraOrdersAfterCast[2], 'the Chimera must act a 3rd time after the confusion expires');
+    // (c) A 3rd pawn order arrives and hits the PLAYER's side: the
+    // confusion expired after its 2 uses and normal targeting resumed.
+    const third = confusedPawnOrders[2];
+    assert.ok(third, 'the pawn must act a 3rd time after the confusion expires');
+    const hitPlayerSide = (third.damages || [])
+      .some((result) => (Number(result.livingId) === 1 || troopLivingIds.has(Number(result.livingId)))
+        && Number(result.damageValue) > 0);
+    assert.ok(hitPlayerSide,
+      `3rd pawn attack must hit the player's side again; got ${JSON.stringify(third.damages)}`);
+    const hitOwnSideThird = (third.damages || [])
+      .some((result) => enemyPawnIds.has(Number(result.livingId))
+        && Number(result.livingId) !== confusedPawnId
+        && Number(result.damageValue) > 0);
+    assert.ok(!hitOwnSideThird,
+      `3rd pawn attack must no longer hit its own side; got ${JSON.stringify(third.damages)}`);
 
     assert.deepEqual(fixture.packetErrors, [], 'protocol packets decode cleanly');
   } finally {
