@@ -638,6 +638,7 @@ const {
   skillDamageTargetIndexes,
 } = require('./skill-combat');
 const { enemyDefenderRoster, enemySkillTargets } = require('./battle-targets');
+const { BOSS_IMMUNE_RUNE_SON_TYPES, isBossEnemyTarget } = require('./battle-boss');
 const {
   activeSkillTalentEffectRows,
   adjustedSkillCooldown,
@@ -30284,6 +30285,26 @@ function tutorialBattleAttack(
   else if (!isBattleEffectSkill && !isSylphHeal && !isTroopHeal
     && !(isEnemy ? normalEnemyTargets.length : normalTargetIndexes.length)) return false;
   else if (isBattleEffectSkill && (isSylphDamage || isSylphHeal) && !sylphTargets.length) return false;
+
+  // Boss immunity (audit Fase 6, §10): Chaos (9006), Amnesia (9007),
+  // Blood (9008) and Mire (9010) runes are "(ineffective on BOSS)" per
+  // their official descriptions. Refuse the cast before any cooldown,
+  // use-count or rage is spent (those writes are at the end of this
+  // function). An explicit player tap gets a 'boss-immune' rejection;
+  // automatic/idle callers already fall back to a basic attack when
+  // this returns false.
+  if (isHero && heroRune && BOSS_IMMUNE_RUNE_SON_TYPES.has(skillSonType)
+    && normalTargetIndexes.some((index) => isBossEnemyTarget(battle,
+      Number(battle.enemyLivingIds[index]) || 0))) {
+    if (isExplicitPlayerRequest) {
+      battle.lastSkillRejection = {
+        reason: 'boss-immune',
+        skillId: Number(requestedSkill) || 0,
+        at: Date.now(),
+      };
+    }
+    return false;
+  }
 
   const damageResults = [];
   // A Symbiosis carrier killed by a periodic tick in this attack counts
