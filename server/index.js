@@ -27878,10 +27878,23 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // player ally array by an enemy livingId and always came up empty.
       if (!targetIds.length) targetIds = livingFriendlyIds;
     } else if ((isGuardSource || options.useTemplateTargets)
-      && Number(template.TargetType) === 2) {
+      && Number(template.TargetType) === 2
+      && !(attackType === 33 && Number(template.ValuePercent) < 0)) {
       // Guard skills can combine enemy damage with a TargetType=2 self-heal
       // buffer. The attack result list contains the enemies hit, so using it
       // as the buffer target list incorrectly heals those enemies.
+      // The exclusion is for a HARMFUL AT33 (negative ValuePercent — a
+      // damage-over-time debuff, "Lose N% HP each round"): it must stay on
+      // the skill's damage targets, not be handed to the caster. The only
+      // TargetType-2 AT33-negative buffers in the 4.2 data are Scarlett's
+      // five (23030303-7, "Lose 1-4% HP each round"); every other
+      // TargetType-2 AT33 is a positive heal, so the self-redirect is
+      // unchanged for them. Without this, Scarlett (Phase 5 AI wiring now
+      // casts her scripted 23030301/2/3 instead of DefaultSkill 60091)
+      // applied her own -3%/round DoT to herself: 3% of 72M = 2.16M per
+      // stack per action, stacking to 4-6, so she suicided in ~2.3s and
+      // the fight ended before the hero's rotation reached basic attack
+      // 20000 (audit Fase 7, p6-scarlett-video).
       targetIds = [sourceId];
     } else if (templateTargetsEnemies
       || (!/\ballies\b|\bteammates\b/.test(descriptions) && /\benem(?:y|ies)\b/.test(descriptions))) {
@@ -27947,6 +27960,27 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       if (!resurrectedIds.length) continue;
       targetIds = resurrectedIds.filter((id) => livingFriendlyIds.includes(Number(id)));
       if (!targetIds.length) continue;
+    }
+    // A drain / damage-over-time debuff never targets its own caster.
+    // The caster reaches the default target list only through its own
+    // periodic ticks: the attack's damageResults carry the Burn/DoT/
+    // poison tick the caster took at the start of its own action, so the
+    // caster's livingId sits in defaultTargets next to the real targets
+    // — and a debuff resolved against that list lands on the caster too.
+    // Scarlett (audit Fase 7, p6-scarlett-video): after the TargetType-2
+    // exclusion above, her -3%/round DoT (23030303) still reached her
+    // from the 8th cast on, once a Burn tick (4, 61857) had put her in
+    // her own damageResults — 2.16M per stack per action, suiciding in
+    // ~1.4s. The three types are unambiguous drains by their own data:
+    // AT33 ValuePercent < 0 ("Lose N% HP each round"), AT6 AttackValue
+    // < 0 ("Reduce target N rage" / "decreases their Rage"), AT51
+    // AttackValue < 0 ("reduces their Awakening Points"). A genuine
+    // self-only drain is unaffected: the empty-list fallback below
+    // re-adds the caster when nothing else remains.
+    if ((attackType === 33 && Number(template.ValuePercent) < 0)
+      || (attackType === 6 && Number(template.AttackValue) < 0)
+      || (attackType === 51 && Number(template.AttackValue) < 0)) {
+      targetIds = targetIds.filter((id) => Number(id) !== Number(sourceId));
     }
     if (isGuardHealingEffect) {
       targetIds = targetIds.filter((id) => livingFriendlyIds.includes(Number(id))
