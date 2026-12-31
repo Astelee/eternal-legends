@@ -295,7 +295,16 @@ test('Target resolution: the 9 damaging HighSkills resolve per their AcceptObjec
   }
   // Dead enemies are never targeted.
   assert.deepEqual(skillDamageTargetIndexes(byId.get(21), [0, 800, 0, 300], maxHp, positions), [1, 3]);
-  assert.deepEqual(skillDamageTargetIndexes(byId.get(11), [0, 800, 500, 300], maxHp, positions), [1],
+  // Skill 11 with the front target dead falls back to the nearest occupied
+  // column (middle). The pick inside that column is RANDOM by design (same
+  // as the two-front case above: pinning the first roster entry would hand
+  // every such attack to the same actor), so assert membership in the
+  // middle column ([1] position 2, [3] position 5), not a single index.
+  // (Phase 7: this assertion used to pin [1] and was flaky — it passed
+  // ~2/3 of runs and failed whenever the random pick landed on [3].)
+  const deadFront = skillDamageTargetIndexes(byId.get(11), [0, 800, 500, 300], maxHp, positions);
+  assert.equal(deadFront.length, 1, 'skill 11 with the front target dead hits one target');
+  assert.ok([1, 3].includes(deadFront[0]),
     'skill 11 with the front target dead falls back to the nearest occupied column (middle)');
   // The Chimera's own skill 60091 (AO 1, EMPTY description) falls through
   // to living[0] — that is why the Wilds Chimera always hits the first
