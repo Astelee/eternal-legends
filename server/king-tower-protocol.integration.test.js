@@ -1072,3 +1072,116 @@ test('King Tower: AT40 617601 reduces the debuffed bots damage by 30%', { timeou
   assert.ok(ratio < 0.95 && ratio > 0.45,
     `the Warrior bot's first two attacks must deal ~30% less under AT40 (ratio ${ratio.toFixed(2)}: control ${controlDamage}, debuffed ${debuffedDamage})`);
 });
+
+test('King Tower: Blood Storm 10050601 (AT504) defers 40% — the bots deal ~60% now', { timeout: 480000 }, async (t) => {
+  const control = await runTowerFight(t, 'at504-control', {}, 0);
+  const controlDamage = control.warriorOrders.slice(0, 2)
+    .reduce((sum, order) => sum + damageToHero(order), 0);
+  assert.ok(controlDamage > 0, `the Warrior bot must damage the hero in the control fight, got ${controlDamage}`);
+
+  const embraced = await runTowerFight(t, 'at504-embraced', { skillTree: { 11: 10050601 } }, 10050601);
+  assert.ok(embraced.heroCastIndex >= 0, 'the hero must cast Blood Storm (10050601)');
+  const cast = embraced.orders[embraced.heroCastIndex];
+  const embraceBuffer = (cast.buffers || [])
+    .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 10050601
+      && Number(buffer.targetId) === 1);
+  assert.ok(embraceBuffer, `the 10050601 embrace must be on the hero; got ${JSON.stringify(cast.buffers)}`);
+  assert.equal(Number(embraceBuffer.curTurn), 3, 'the embrace lasts 3 turns (ValidCount 3)');
+
+  const embracedDamage = embraced.warriorOrders.slice(0, 2)
+    .reduce((sum, order) => sum + damageToHero(order), 0);
+  assert.ok(embracedDamage > 0, `the Warrior bot must damage the hero in the Blood Storm fight, got ${embracedDamage}`);
+  // [Blood Embrace] (AT504, VP 60): only 60% of the damage taken
+  // applies now; the other 40% is deferred and settles on expiry
+  // (proven at unit level in battle-deferred-damage.test.js). The
+  // tower is NOT deterministic-random, so a 5% crit can inflate one
+  // hit — the band is wide around the expected 0.60.
+  const ratio = embracedDamage / controlDamage;
+  assert.ok(ratio < 0.80 && ratio > 0.40,
+    `the Warrior bot's first two attacks must deal ~40% less under Blood Embrace (ratio ${ratio.toFixed(2)}: control ${controlDamage}, embraced ${embracedDamage})`);
+});
+
+test('King Tower: Flame Tornado 31611 (AT54 skill split) divides the damage among all 3 bots', { timeout: 480000 }, async (t) => {
+  // Delphic Flame Tornado (MasterType 3 Mage, Cost -100, AO 1):
+  // "Deal 550% MDMG, shared among all enemy targets" (buffer 31611,
+  // AT54 AttackData 2). The damage is SPLIT among all living enemies,
+  // not dealt in full to one. The hero is an Archer here but casts
+  // the Mage skill via UseSkillMsg (class is not checked); the
+  // heroBaseAttack is the physical attack from the DEX gear, and the
+  // mitigation uses the bots' magic defence (it is an MDMG skill).
+  // The hero needs attack, so this fight does NOT use equipHpOnly —
+  // the default DEX gear from seedKingTowerArcher stays. The cast
+  // needs 100 rage, so it fires on a later turn; the retry loop
+  // queues it. The hero may die before casting if the bots focus him
+  // — the test waits for the cast and fails if it never lands.
+  const { baseUrl, port, databasePath } = await startServer(t, 'flame-tornado');
+  const userId = await seedKingTowerArcher(baseUrl, databasePath, `flame-${Date.now()}`, {
+    skillTree: { 11: 31611 },
+    // Maxed fashion (grade 200) starts the hero at 110 rage, so the
+    // 100-rage Flame Tornado is affordable on turn 1 — without it the
+    // hero kills the trio with basic attacks before accumulating 100
+    // rage, and the cast never lands.
+    fashionGrade: 200,
+  });
+  const client = new Client('king-tower-flame-tornado', port);
+  await client.connect(userId);
+  t.after(() => client.disconnect());
+
+  let mark = client.received.length;
+  client.send(5038, gameProto.campaign.CampaignReqMsg, { paraInt1: 8200 });
+  await client.waitFor('map preload (5038)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 5038));
+  client.send(5039, gameProto.campaign.CampaignReqMsg, { paraInt2: 8200 });
+  await client.waitFor('tower entry node list (127)', (packets) => packets.slice(mark)
+    .some((packet) => packet.code === 127));
+
+  const before = client.received.length;
+  const prepare = await confirmAndStartFloor(client, userId, 820002, before);
+  const enemies = (prepare.heros || []).filter((hero) => Number(hero.side) === 2);
+  assert.equal(enemies.length, 3, 'the floor-1 trio must have 3 bots');
+  const enemyLivingIds = enemies.map((hero) => Number(hero.livingId));
+
+  client.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
+  const sendSkillOrder = () => {
+    try {
+      client.send(10008, gameProto.battle.UseSkillMsg, {
+        battleId: prepare.battleId, heroId: 1, skillId: 31611,
+      });
+    } catch {}
+  };
+  sendSkillOrder();
+  const orderRetry = setInterval(sendSkillOrder, 700);
+
+  const waitDeadline = Date.now() + 180000;
+  let castOrder = null;
+  while (Date.now() < waitDeadline) {
+    const orders = decodeOrders(client.received.slice(before));
+    castOrder = orders.find((order) => Number(order.livingId) === 1
+      && Number(order.orderId) === 31611);
+    if (castOrder) break;
+    await sleep(500);
+  }
+  clearInterval(orderRetry);
+  assert.ok(castOrder, 'the hero must cast Flame Tornado (orderId 31611)');
+  // The split hits ALL THREE bots in the same order, each with roughly
+  // a third of the total. Without the split only one bot would be hit
+  // (AcceptObject 1 falls through to living[0]).
+  const hits = enemyLivingIds.map((livingId) => (castOrder.damages || [])
+    .find((result) => Number(result.livingId) === livingId
+      && Number(result.damageValue) > 0));
+  for (const [index, livingId] of enemyLivingIds.entries()) {
+    assert.ok(hits[index],
+      `Flame Tornado must hit bot ${livingId}; got ${JSON.stringify(castOrder.damages)}`);
+  }
+  const damages = hits.map((hit) => Number(hit.damageValue));
+  const total = damages.reduce((sum, value) => sum + value, 0);
+  assert.ok(total > 0, 'Flame Tornado must deal damage');
+  // Each bot takes roughly a third (within a wide band: the bots have
+  // different magic defence, and the tower is not deterministic, so a
+  // crit on one hit can skew it).
+  for (const [index, value] of damages.entries()) {
+    const share = value / total;
+    assert.ok(share > 0.15 && share < 0.55,
+      `bot ${enemyLivingIds[index]} must take roughly a third of ${total} (share ${share.toFixed(2)}, damage ${value})`);
+  }
+});

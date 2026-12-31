@@ -59,12 +59,32 @@ function damageTakenPercentForTarget({ battle, targetId, attackerId = 0 }) {
         && Number(status.templateId) === 704102
         && Number(status.expiresRound) >= round
         && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0));
-  return (Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [])
+  const statuses = Array.isArray(battle.activeSkillBuffers) ? battle.activeSkillBuffers : [];
+  const base = statuses
     .filter((status) => Number(status.targetId) === Number(targetId)
       && Number(status.attackType) === 15
       && Number(status.expiresRound) >= round
       && (status.remainingTriggers == null || Number(status.remainingTriggers) > 0)
       && (!status.onlyVsBurnAttacker || attackerHasBurn))
+    .reduce((sum, status) => sum + (Number(status.valuePercent) || 0), 0);
+  // AttackType 502 (Sacred Knight Mastery 10110200/10110400/10110600:
+  // "Reduce 10/20/30% DMG taken when protected by shield", ValuePercent
+  // -10/-20/-30, ValidCount -1 permanent passive): counts only while
+  // the target has a LIVE shield (an activeSkillShields entry with
+  // remaining HP that has not expired) — without a shield the mastery
+  // does nothing. The shield itself still absorbs first (the per-target
+  // loop), so this is the extra reduction on the damage that gets
+  // through, applied in the same percentModifier as AT15.
+  const hasLiveShield = (Array.isArray(battle.activeSkillShields) ? battle.activeSkillShields : [])
+    .some((shield) => Number(shield.targetId) === Number(targetId)
+      && Number(shield.expiresRound) >= round
+      && Number(shield.remainingHp) > 0);
+  if (!hasLiveShield) return base;
+  return base + statuses
+    .filter((status) => Number(status.targetId) === Number(targetId)
+      && Number(status.attackType) === 502
+      && Number(status.expiresRound) >= round
+      && (status.remainingTurns == null || Number(status.remainingTurns) > 0))
     .reduce((sum, status) => sum + (Number(status.valuePercent) || 0), 0);
 }
 

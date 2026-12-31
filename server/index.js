@@ -816,6 +816,11 @@ const {
   bleedDurationForTemplate,
 } = require('./battle-bleed');
 const {
+  bloodEmbraceStatus,
+  settleExpiredDeferredDamage,
+  splitDeferredDamage,
+} = require('./battle-deferred-damage');
+const {
   resolveSymbiosisRevives,
   symbiosisCarriersFromRoles,
   createSymbiosisRoundState,
@@ -17438,7 +17443,7 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // turns — see consumeStunTurn in battle-stun.js). A stun with no
   // ValidCount defaults to 1 turn, never permanent.
   const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 28, 29, 31, 32, 33, 34, 38, 39, 40, 43,
-    44, 45, 46, 47, 48, 49, 50, 53, 69, 70, 71, 506, 521, 522,
+    44, 45, 46, 47, 48, 49, 50, 53, 54, 69, 70, 71, 500, 502, 503, 504, 506, 521, 522,
     // Bleed family (300-309/400-409): only the "Bleed Lv." infliction
     // markers (see the gate below) — a bleed needs an originating strike
     // to calculate its per-tick value, so no other bleed buffer seeds a
@@ -17565,6 +17570,25 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       if (attackType === 19) {
         status.remainingTurns = Math.max(1, Number(template.ValidCount) || 1);
       }
+      // Damage sharing (audit Fase 1, Commit 6): 500 (Warlord Will /
+      // Rebirth "Share DMG", VP% to the source), 54 (Spirit Chain "All
+      // allies share DMG Taken", equal split) and 504 ([Blood Embrace],
+      // deferred damage) are cast statuses with a ValidCount duration —
+      // the passive path is only a fallback shape (no UseWay-2 skill
+      // carries them in the 4.2 data), so remainingTurns carries the
+      // ValidCount while expiresRound stays permanent; the cast path
+      // (tutorialSylphSkillBuffers) sets the real expiry. 502/503 are
+      // permanent UseWay-2 masteries (ValidCount -1): 502 needs no
+      // duration field (the shield check in damageTakenPercentForTarget
+      // gates it), 503 carries its HP threshold (buffer Param1, 60) on
+      // the status for the heal path to read.
+      if (attackType === 500 || attackType === 54 || attackType === 504) {
+        status.remainingTurns = Math.max(1, Number(template.ValidCount) || 1);
+      }
+      if (attackType === 503) {
+        status.thresholdPercent = Number(template.Param1) || 0;
+      }
+      if (attackType === 504) status.deferredDamage = 0;
       // Rage economy: 6/7/23 are AttackValue-based (rage per action,
       // initial rage); 11 is a one-shot discount (remainingTriggers 1,
       // "next skill" — the bot workaround used the same shape); 22 is a
@@ -27747,9 +27771,16 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // ("All resistances increase 200%", "Controlled", "Engulf
       // Minions", "Take 0 DMG each action") store nothing — their percent
       // is 0 and the old code would have ticked them for 1.
-      if (!isImmediateHealBuffer && ([14, 15, 16, 17, 19, 20, 21, 28, 29, 31, 38, 39, 40, 43, 50, 51, 501, 508, 509, 510, 525].includes(attackType)
+      if (!isImmediateHealBuffer && ([14, 15, 16, 17, 19, 20, 21, 28, 29, 31, 38, 39, 40, 43, 50, 51, 54, 500, 501, 502, 503, 504, 508, 509, 510, 525].includes(attackType)
         || isBleedAttackType(attackType))
-        && (Number(template.ValuePercent) || [19, 38, 39].includes(attackType)
+        // AttackType 54 has two shapes: AttackData 1 is the link-share
+        // status (Spirit Chain 40001301, "All allies share DMG Taken")
+        // and IS stored; AttackData 2 is the skill-level split (Flame
+        // Tornado 31611, "Deal 550% MDMG, shared among all enemy
+        // targets") — a property of the skill, not a status on a target,
+        // read at cast time in tutorialBattleAttack instead.
+        && !(attackType === 54 && Number(template.AttackData) === 2)
+        && (Number(template.ValuePercent) || [19, 38, 39, 54].includes(attackType)
           || isBleedAttackType(attackType)
           || ((attackType === 43 || attackType === 16 || attackType === 31 || attackType === 51
             || attackType === 15 || attackType === 28 || attackType === 29)
@@ -27793,6 +27824,26 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         // stunned actor loses that many turns (consumeStunTurn in
         // battle-stun.js, at the start of the actor's turn).
         if (attackType === 19) status.remainingTurns = validCount;
+        // Damage sharing (audit Fase 1, Commit 6): 500/54/504 carry
+        // their ValidCount as remainingTurns (the end-of-action
+        // consumption decrements it, like AT39); 502/503 are permanent
+        // masteries (ValidCount -1) — remainingTurns and expiresRound
+        // are permanent so the live filter never drops them. 503 carries
+        // its HP threshold (buffer Param1, 60) for the heal path. 504
+        // starts with an empty deferred-damage accumulator.
+        if (attackType === 500 || attackType === 54 || attackType === 504) {
+          status.remainingTurns = validCount;
+        }
+        if (attackType === 502 || attackType === 503) {
+          if (Number(template.ValidCount) < 0) {
+            status.remainingTurns = Number.MAX_SAFE_INTEGER;
+            status.expiresRound = Number.MAX_SAFE_INTEGER;
+          }
+        }
+        if (attackType === 503) {
+          status.thresholdPercent = Number(template.Param1) || 0;
+        }
+        if (attackType === 504) status.deferredDamage = 0;
         // AttackType 51 (awakening points): AttackWay 1 is a per-turn
         // grant (Wind of Swiftness 7041001: +400 per turn for 3 turns).
         // The cast itself is turn 1 — the meter rises when the buffer
@@ -29718,6 +29769,17 @@ function tutorialBattleAttack(
   // recorded for the same decision.
   const symbiosisDeaths = [];
   let dotKilledActor = false;
+  // [Blood Embrace] (AT504, audit Fase 1, Commit 6): deferred damage
+  // settles when the effect expires. The settlement runs here, at the
+  // start of the acting actor's turn, BEFORE the HoT-loop prune below
+  // removes expired statuses — an expired status is no longer "live",
+  // so settleExpiredDeferredDamage reads the raw activeSkillBuffers.
+  // A bearer it kills is recorded for the Symbiosis revive decision
+  // below, like the DoT kills. LIMITATION: the settlement has no
+  // separate damage number in this order — the HP bar syncs on the
+  // next order; the damage result is pushed so the client shows it
+  // then.
+  settleExpiredDeferredDamage(battle, { damageResults, symbiosisDeaths });
   for (const status of tutorialBattleActiveStatuses(battle, livingId, 33)
     .filter((entry) => Number(entry.remainingTurns) > 0)) {
     const targetId = Number(status.targetId);
@@ -29907,6 +29969,35 @@ function tutorialBattleAttack(
   // modifiers (see combat-mechanics.js).
   const hasDamagingTarget = !isSylphHeal && !isTroopHeal && !isUnMorphRequest
     && targets.some((target) => target && !target.isHeal);
+  // AttackType 54, skill-level split (audit Fase 1, Commit 6): Delphic
+  // Flame Tornado 31611-31651 ("Deal 550-675% MDMG, shared among all
+  // enemy targets", AT54 AttackData 2) — the damage is SPLIT among all
+  // enemy targets, not dealt in full to one. The skill's AcceptObject
+  // (1) would otherwise send the whole 550% to a single target
+  // (skillDamageTargetIndexes falls through to living[0] — the
+  // description has no "random"), so the AT54 AD-2 buffer expands the
+  // target list to every living enemy here. The damage is divided by the
+  // count just before the per-target loop (damageSplitDivisor below);
+  // the divisor is 1 for a single enemy, so a lone boss takes the full
+  // damage. LIMITATION: the split applies to hero (player-side) casts
+  // only — no enemy skill carries an AT54 AD-2 buffer in the 4.2 data,
+  // so the enemy side is not wired.
+  let damageSplitDivisor = 1;
+  if (hasDamagingTarget && !isEnemy) {
+    const splitBuffer = String(skill.BufferIds || '').split(/[|,;]/).map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0)
+      .map((id) => sylphSkillBufferRowsById.get(id))
+      .find((row) => row && Number(row.AttackType) === 54 && Number(row.AttackData) === 2);
+    if (splitBuffer) {
+      const livingEnemyTargets = (battle.enemyLivingIds || [])
+        .map((livingId, index) => ({ index, livingId: Number(livingId) || 0, isEnemy: true }))
+        .filter((target) => target.livingId > 0);
+      if (livingEnemyTargets.length > 1) {
+        targets = livingEnemyTargets;
+        damageSplitDivisor = livingEnemyTargets.length;
+      }
+    }
+  }
   const firstDamagingTarget = hasDamagingTarget
     ? targets.find((target) => target && !target.isHeal) || null : null;
   const attackerCombatStats = hasDamagingTarget
@@ -30055,6 +30146,13 @@ function tutorialBattleAttack(
   };
   const passivePhysicalIgnore = passiveDefenceIgnore(28);
   const passiveMagicIgnore = passiveDefenceIgnore(29);
+  // AttackType 54 skill split (see above): the skill's total damage is
+  // divided among the targets. Divided here, after the crit and AT1/3
+  // folds, so the split applies to the final total — not to the raw
+  // Parameter1 alone. A divisor of 1 (single enemy) leaves it whole.
+  if (damageSplitDivisor > 1) {
+    baseDamage = Math.max(1, Math.floor(baseDamage / damageSplitDivisor));
+  }
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -30176,6 +30274,16 @@ function tutorialBattleAttack(
           && Number(entry.targetId) === Number(livingId))
           .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
       }
+      // AttackType 503 (Battle Cleric Mastery 10130200/10130400/10130600:
+      // "Healing effect increase 10/20/30% when HP is lower than 60%",
+      // ValuePercent +10/+20/+30, buffer Param1 = 60): rides on the
+      // CASTER (the healer), and counts only when the healed target's
+      // current HP is below the threshold (stored on the status as
+      // thresholdPercent at seeding). A self-heal counts it once.
+      percentModifier += activeBuffers.filter((entry) => Number(entry.attackType) === 503
+        && Number(entry.targetId) === Number(livingId)
+        && currentHp / Math.max(1, maxHp) * 100 < (Number(entry.thresholdPercent) || 0))
+        .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
     }
     const runeTargetDamage = isRunePercentDamage
       ? Math.floor(maxHp * runePercentDamage / 100) : baseDamage;
@@ -30369,7 +30477,129 @@ function tutorialBattleAttack(
         if (outstanding <= 0) break;
       }
     }
-    const hpDamage = Math.max(0, damage - absorbed);
+    const hpDamageRaw = Math.max(0, damage - absorbed);
+    let hpDamage = hpDamageRaw;
+    // AttackType 54, link-share (audit Fase 1, Commit 6): Spirit Chain
+    // 1110030 ("All allies share DMG Taken for 2 turns", buffer 40001301
+    // AttackData 1). When a carrier takes damage, the damage is split
+    // EQUALLY among every live AT54 carrier on the same side — the
+    // target takes its share, each other carrier takes the same share
+    // as true damage (no mitigation/block/resistance, no re-share, so
+    // no double-counting and no recursion). A lone carrier takes the
+    // full damage. The shared damage is applied immediately (HP write
+    // + damage result + Symbiosis death tracking), like reflect.
+    // LIMITATION: shared damage is not deferred by the recipients'
+    // AT504 (Blood Embrace) — only the target's own share goes through
+    // the deferral below.
+    if (!isHealingTarget && hpDamage > 0) {
+      const linkShare = tutorialBattleActiveStatuses(battle, targetLivingId, 54)[0];
+      if (linkShare) {
+        const sameSideIds = (battle.enemyLivingIds || []).includes(targetLivingId)
+          ? (battle.enemyLivingIds || [])
+          : [
+            LOCAL_BATTLE_PLAYER_HERO_ID,
+            ...(battle.allyLivingIds || []),
+            ...(battle.guardActor ? [Number(battle.guardActor.livingId)] : []),
+            ...(battle.sylphActor ? [Number(battle.sylphActor.livingId)] : []),
+          ];
+        const carriers = sameSideIds.filter((id) => Number(id) > 0
+          && tutorialBattleActiveStatuses(battle, Number(id), 54).length > 0);
+        if (carriers.length > 1) {
+          const share = Math.floor(hpDamage / carriers.length);
+          hpDamage = share;
+          for (const carrierId of carriers) {
+            if (Number(carrierId) === targetLivingId) continue;
+            const carrierHp = battleRoleHp(battle, Number(carrierId));
+            if (!carrierHp) continue;
+            const carrierHpAfter = Math.max(0, carrierHp.hp - share);
+            setBattleRoleHp(battle, Number(carrierId), carrierHpAfter);
+            if (battle.guardActor && Number(battle.guardActor.livingId) === Number(carrierId)) {
+              syncGuardExpeditionActorToParty(battle, battle.guardActor);
+            }
+            if (carrierHp.hp > 0 && carrierHpAfter === 0) {
+              symbiosisDeaths.push(Number(carrierId));
+            }
+            damageResults.push({
+              livingId: Number(carrierId),
+              damageValue: share,
+              absorbedValue: 0,
+              leftValue: carrierHpAfter,
+              hpLimit: carrierHp.maxHp,
+              order: damageResults.length,
+              index: 0,
+              isHarmful: true,
+              isCrit: false,
+              isParry: false,
+              resistValue: 0,
+              resistType: 0,
+              resistPercent: 0,
+            });
+          }
+        }
+      }
+    }
+    // AttackType 500, damage share (audit Fase 1, Commit 6): Warlord
+    // Will 11711 ("Guard the allied unit with the lowest percentage
+    // HP, reduce 10% DMG taken and sharing 20% of the DMG taken",
+    // buffer 11711 VP 20) and Delphic Rebirth from Doom 10070601-
+    // 10070610 (buffer 10070611 VP 15, "[Guard] effect"). When a bearer
+    // takes damage, VP% of the damage taken is redirected to the
+    // status's SOURCE (the guard/caster) as true damage — the bearer
+    // takes (100 - VP)%, the source takes VP%: a true share, not extra
+    // damage on top (the companion AT15 -10% on Warlord Will already
+    // reduces what the bearer takes). Multiple AT500 statuses apply
+    // sequentially to the remaining damage. Shared damage is never
+    // re-shared and never deferred by the source's AT504. LIMITATION:
+    // the AT500 heal-transfer shape (buffers 10040401-10040410,
+    // "16-34% of the healing received is transferred to the Scourge
+    // Mage") is NOT this — it is a heal-path effect and is not
+    // implemented here.
+    if (!isHealingTarget && hpDamage > 0) {
+      for (const shareStatus of tutorialBattleActiveStatuses(battle, targetLivingId, 500)) {
+        const sourceId = Number(shareStatus.sourceId) || 0;
+        if (!sourceId || sourceId === targetLivingId) continue;
+        const percent = Number(shareStatus.valuePercent) || 0;
+        if (percent <= 0 || hpDamage <= 0) continue;
+        const shared = Math.max(1, Math.floor(hpDamage * percent / 100));
+        const sourceHp = battleRoleHp(battle, sourceId);
+        if (!sourceHp) continue;
+        hpDamage -= shared;
+        const sourceHpAfter = Math.max(0, sourceHp.hp - shared);
+        setBattleRoleHp(battle, sourceId, sourceHpAfter);
+        if (battle.guardActor && Number(battle.guardActor.livingId) === sourceId) {
+          syncGuardExpeditionActorToParty(battle, battle.guardActor);
+        }
+        if (sourceHp.hp > 0 && sourceHpAfter === 0) {
+          symbiosisDeaths.push(sourceId);
+        }
+        damageResults.push({
+          livingId: sourceId,
+          damageValue: shared,
+          absorbedValue: 0,
+          leftValue: sourceHpAfter,
+          hpLimit: sourceHp.maxHp,
+          order: damageResults.length,
+          index: 0,
+          isHarmful: true,
+          isCrit: false,
+          isParry: false,
+          resistValue: 0,
+          resistType: 0,
+          resistPercent: 0,
+        });
+      }
+    }
+    // AttackType 504 [Blood Embrace] (audit Fase 1, Commit 6): only
+    // ValuePercent% of the damage taken applies now; the rest is
+    // deferred on the status and settles when it expires (see
+    // settleExpiredDeferredDamage at the start of the next attack).
+    if (!isHealingTarget && hpDamage > 0) {
+      const embrace = bloodEmbraceStatus(battle, targetLivingId);
+      if (embrace) {
+        const split = splitDeferredDamage(embrace, hpDamage);
+        hpDamage = split.immediate;
+      }
+    }
     const healed = isHealingTarget ? Math.min(maxHp, currentHp + damage) : currentHp;
     const leftHp = isHealingTarget ? healed : Math.max(0, currentHp - hpDamage);
     if (sylphArenaBattle) {
@@ -31548,6 +31778,15 @@ function tutorialBattleAttack(
       // ValidCount times (one action per round per actor made the two
       // counts coincide in practice; extra actions would have over-ticked).
       status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
+    } else if ((Number(status.attackType) === 500 || Number(status.attackType) === 54
+      || Number(status.attackType) === 504) && status.remainingTurns != null) {
+      // Damage sharing (audit Fase 1, Commit 6): 500 (Warlord Will /
+      // Rebirth share), 54 (Spirit Chain link-share) and 504 ([Blood
+      // Embrace]) carry their ValidCount as remainingTurns — one action
+      // per round per actor, so one turn per action. 502/503 are
+      // permanent masteries (remainingTurns is MAX_SAFE_INTEGER) and are
+      // not consumed here.
+      status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
     }
   }
   battle.activeSkillBuffers = (battle.activeSkillBuffers || []).filter((entry) =>

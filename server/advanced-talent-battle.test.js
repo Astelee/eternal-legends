@@ -169,3 +169,49 @@ test('flat damage-taken reduction honors expiry and trigger limits', () => {
   };
   assert.equal(damageTakenFlatForTarget({ battle: exhausted, targetId: 2002 }), 0);
 });
+
+test('AT502 shield-conditional reduction counts only with a live shield', () => {
+  // Sacred Knight Mastery 10110200: -10% DMG taken when protected by
+  // shield (ValuePercent -10, permanent passive). Without a shield the
+  // mastery does nothing; with a live shield it rides in the same
+  // percentModifier as AT15.
+  const mastery = {
+    templateId: 10110200, sourceId: 2002, targetId: 2002, attackType: 502,
+    valuePercent: -10, expiresRound: Number.MAX_SAFE_INTEGER,
+  };
+  const at15 = {
+    templateId: 1000, sourceId: 2002, targetId: 2002, attackType: 15,
+    valuePercent: -5, expiresRound: Number.MAX_SAFE_INTEGER,
+  };
+  const shielded = {
+    round: 0,
+    activeSkillBuffers: [mastery, at15],
+    activeSkillShields: [{ templateId: 1, targetId: 2002, remainingHp: 500, expiresRound: 2 }],
+  };
+  assert.equal(damageTakenPercentForTarget({ battle: shielded, targetId: 2002 }), -15,
+    'shield live: AT502 -10% + AT15 -5%');
+  const unshielded = { round: 0, activeSkillBuffers: [mastery, at15], activeSkillShields: [] };
+  assert.equal(damageTakenPercentForTarget({ battle: unshielded, targetId: 2002 }), -5,
+    'no shield: only AT15 counts');
+  const depletedShield = {
+    round: 0,
+    activeSkillBuffers: [mastery, at15],
+    activeSkillShields: [{ templateId: 1, targetId: 2002, remainingHp: 0, expiresRound: 2 }],
+  };
+  assert.equal(damageTakenPercentForTarget({ battle: depletedShield, targetId: 2002 }), -5,
+    'a shield with 0 HP left is not live');
+  const expiredShield = {
+    round: 3,
+    activeSkillBuffers: [mastery, at15],
+    activeSkillShields: [{ templateId: 1, targetId: 2002, remainingHp: 500, expiresRound: 2 }],
+  };
+  assert.equal(damageTakenPercentForTarget({ battle: expiredShield, targetId: 2002 }), -5,
+    'an expired shield is not live');
+  const otherTargetShield = {
+    round: 0,
+    activeSkillBuffers: [mastery, at15],
+    activeSkillShields: [{ templateId: 1, targetId: 2003, remainingHp: 500, expiresRound: 2 }],
+  };
+  assert.equal(damageTakenPercentForTarget({ battle: otherTargetShield, targetId: 2002 }), -5,
+    'a shield on someone else does not count');
+});
