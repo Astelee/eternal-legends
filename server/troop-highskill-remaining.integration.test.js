@@ -24,32 +24,57 @@
 //   and proves the 51 (AT20) and 96 (AT15) debuffs actually change the
 //   damage the Chimera deals to the measurement stack.
 //
-// Vehicle: Wilds Chimera (hero template 16371, 72M HP, DefaultSkill
-// 60091, AcceptObject 1 with an EMPTY description). `skillDamageTargetIndexes`
-// therefore resolves its target to living[0] — the FIRST living troop —
-// and each hit is min(raw ~1.8M, maxHp/20). The probe that fixed this
-// design showed the first troop dying after exactly maxHp/(maxHp/20) = 20
-// capped hits. So the measurement stack is placed FIRST (site 1) with
-// count 10000 (Knight 10601: 50.49M HP, cap 2.52M; Demon Knight 11001:
-// 149.95M HP, cap 7.5M) — the Chimera's raw ~1.8M hit is then BELOW the
-// cap and a -15%/-10% debuff is visible; the stack survives ~28 hits.
-// Every other stack is 900-count and is never hit (it is not living[0]).
+// Vehicle: Wilds Chimera (hero template 16371, 72M HP). The Chimera does
+// NOT fight with its DefaultSkill 60091: its template AI id 229504 points
+// at a t_s_heroai profile whose Skills rotation is [23030401, 23030401,
+// 23030402, 23030401, 23030402, 23030403] (CrazySkill 60997 on turn 15),
+// all Cost 0 / CoolDown 0, so the rotation is always usable and 60091
+// never fires (Fase 7 probe: 0 casts in 3 x 122 Chimera actions; the old
+// CHIMERA_SKILL = 60091 filter therefore matched nothing and the fight
+// always ran the 150 s timeout). The Chimera's damaging orders are the
+// rotation skills (plus 60997 / 60091 if either ever fires), so the
+// measurement below takes ANY Chimera order that damages the stack.
+// The rotation's AcceptObjects (1 / 21 / 3) spread the hits across the
+// stacks — the Chimera focuses the first living stack for ~20 hits, then
+// the next — so the measurement stack is placed FIRST (site 1) with a
+// count that puts the per-hit cap ABOVE the Chimera's raw damage
+// (Knight 10601: count 20000, 100.98M HP, cap 5.05M; Demon Knight
+// 11001: count 10000, 149.95M HP, cap 7.5M). The stack takes ~28 hits
+// (Knight) and dies; every other stack is 900-count and is hit in turn
+// after it.
+//
+// The per-hit cap (maxHp/20 in the Wilds, index.js:30313) shapes what is
+// measurable on each stack, and the count is chosen so the cap sits
+// ABOVE the rotation's raw damage (1.8M x 155-235% = 2.79-4.23M):
+//   - Knight (cap 5.05M at count 20000): every rotation hit is below
+//     the cap, so the -15% debuff shows its full 0.85x and a Chimera
+//     crit shows its 1.5x. (At the old count 10000 the cap was 2.52M,
+//     BELOW the raw: every hit landed on the cap and the debuff showed
+//     at best 2.37/2.52 = 0.94x on the one skill whose debuffed raw
+//     fell below the cap — the 0.92 bound was unachievable. The count
+//     is the fixture that restores the design's own premise, "the raw
+//     hit is below the cap"; the 0.85x expectation and 0.92x bound are
+//     unchanged.)
+//   - Demon Knight (cap 7.5M): the raw hit is BELOW the cap, so the
+//     -10% debuff and the 1.05x (86-covered) vs 1.5x crit levels are
+//     directly visible.
 //
 // Effect measurement is A/B across two fights (a within-fight
 // before/after window is unusable: all troops act before the Chimera in
 // round 1, so the first Priest/Dark Angel cast usually lands before the
 // Chimera's first hit). Test fight vs control fight differ ONLY by the
 // presence of the debuff family; the measurement stack, its count, and
-// the other families are identical in both. The median of the Chimera's
-// basic hits on the measurement stack after the first debuff (test) is
-// compared with the median of all its basic hits (control):
+// the other families are identical in both. The Q1 of the Chimera's
+// hits on the measurement stack after the first debuff (test) is
+// compared with the Q1 of all its hits (control):
 //   51: expect ~0.85x (bound 0.92x); 96: expect ~0.90x (bound 0.96x).
-// Medians are robust to the Chimera's crits (<50% rate, capped at 2.5M
-// on the Knight) and to the other families' debuffs, which are present
-// in BOTH fights and do not change the Chimera's non-crit basic damage
-// (21/31 raise the chance the Chimera RECEIVES crits; 41/91 cut healing
-// the Chimera never receives; 61 cuts the Chimera's crit rate in both;
-// 81 cuts the Chimera's block; 86 cuts the Chimera's crit DAMAGE).
+// Q1 sits below the crit cluster (see the quartile comment below), so
+// it is robust to the Chimera's crits and to the other families'
+// debuffs, which are present in BOTH fights and do not change the
+// Chimera's non-crit basic damage (21/31 raise the chance the Chimera
+// RECEIVES crits; 41/91 cut healing the Chimera never receives; 61 cuts
+// the Chimera's crit rate in both; 81 cuts the Chimera's block; 86 cuts
+// the Chimera's crit DAMAGE).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -70,7 +95,9 @@ const gameProto = globalThis.com.road.yishi.proto;
 const DEFAULT_KEY = [174, 191, 86, 120, 171, 205, 239, 241];
 const CONFIG_DIR = path.resolve(__dirname, '..', 'res', 'release', 'config');
 const CHIMERA_MAX_HP = 72_000_000;
-const CHIMERA_SKILL = 60091;
+// The Chimera's damaging orders are its AI-rotation skills (23030401 /
+// 23030402 / 23030403, Crazy 60997 on turn 15); its DefaultSkill 60091
+// never fires while the rotation is usable. See the header above.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function releaseTable(name) {
@@ -281,6 +308,11 @@ function summarizeFight(orders, prepare, highSkillIds, debuffId, debuffOnAlly = 
   for (const id of highSkillIds) skillUse[id] = { orders: 0, buffers: 0 };
   let firstDebuffOrderIndex = -1;
   const firstCast = {};
+  // Every order index where a HighSkill's buffer actually landed on the
+  // Chimera (not just was cast): the live-window measurements below
+  // (21/31 both-live crits) reconstruct debuff liveness from these.
+  const castIndices = {};
+  for (const id of highSkillIds) castIndices[id] = [];
   for (let i = 0; i < orders.length; i += 1) {
     const o = orders[i];
     const id = Number(o.orderId);
@@ -289,15 +321,21 @@ function summarizeFight(orders, prepare, highSkillIds, debuffId, debuffOnAlly = 
       skillUse[id].orders += 1;
       const landed = (o.buffers || []).filter((b) => Number(b.templateId) === id && Number(b.targetId) === chimeraId).length;
       skillUse[id].buffers += landed;
+      if (landed > 0) castIndices[id].push(i);
       if (id === debuffId && firstDebuffOrderIndex < 0
         && (debuffOnAlly || landed > 0)) firstDebuffOrderIndex = i;
     }
   }
-  // The Chimera's basic hits on the measurement stack, with the on-wire
-  // crit flag (DamageMsg extraData 1 = crit, index.js:32060) kept per hit.
+  // The Chimera's hits on the measurement stack, with the on-wire crit
+  // flag (DamageMsg extraData 1 = crit, index.js:32060) kept per hit.
+  // ANY Chimera order that damages the stack counts — its damaging
+  // skills are the AI rotation (23030401/02/03) plus Crazy 60997, not
+  // its DefaultSkill 60091, which never fires (see the header). The old
+  // filter (orderId === 60091) matched nothing, so allHits/afterHits
+  // were always empty and every fight ran the 150 s timeout.
   const chimeraBasic = orders
     .map((o, i) => ({ o, i }))
-    .filter(({ o }) => Number(o.livingId) === chimeraId && Number(o.orderId) === CHIMERA_SKILL)
+    .filter(({ o }) => Number(o.livingId) === chimeraId)
     .flatMap(({ o, i }) => (o.damages || [])
       .filter((d) => Number(d.livingId) === measureId)
       .map((d) => ({ i, value: Number(d.damageValue), isCrit: Number(d.extraData) === 1 })));
@@ -322,7 +360,7 @@ function summarizeFight(orders, prepare, highSkillIds, debuffId, debuffOnAlly = 
   });
   const troopHitsOnChimera = troopHitFractions(troopHitList, 0);
   return {
-    chimeraId, measureId, troopByLivingId, skillUse, firstDebuffOrderIndex, firstCast,
+    chimeraId, measureId, troopByLivingId, skillUse, firstDebuffOrderIndex, firstCast, castIndices,
     allHits, afterHits, allCritValues, afterCritValues,
     troopHitsOnChimera, troopHitList,
   };
@@ -342,12 +380,56 @@ function troopHitFractions(list, fromIndex = 0) {
   };
 }
 
+// Crit fraction over the troops' hits on the Chimera while BOTH AT31
+// debuffs (21 +30, 31 +50) are live. A debuff lives ValidCount 2 rounds
+// (expiresRound = castRound + 1, index.js:28266): a hit counts as live
+// when the latest landed cast of EACH skill is within LIVE_WINDOW orders
+// (7 orders ≈ 1 round — the cast's position inside its round makes the
+// true live window 7-14 orders, so 7 is the safe side). Measuring over
+// "everything after the first cast of both" is wrong: the debuffs are
+// re-cast only on ~50% of the casters' turns (SkillRandom 50) and the
+// casters die mid-fight (the Hunter ~order 262, the Paladin ~order 363),
+// so most of that window is un-debuffed and the fraction dilutes to
+// 11-22% across runs (the Fase 7 sweep saw 11.1%) against a >15% bound
+// — flaky by construction. The live window measures the effect itself:
+// Fase 7 probe, 3 fights, window 7: both-live 34.3% / 30.2% / 51.7%
+// (pooled 67/171 = 39.2%, vs the unit expectation ~45%), only-31
+// 16.5% / 14.0% / 15.8% (unit: 15.4%), only-21 and neither at the 2%
+// floor — the production stacking is correct, the old window was not.
+// The 0.25 bound sits between the only-31 level (~15%) and the
+// both-live level (~39%): it proves the two debuffs STACK, with margin
+// on both sides.
+const AT31_LIVE_WINDOW = 7;
+function bothLiveCritFraction(troopHitList, castIndices21, castIndices31) {
+  const lastBefore = (arr, i) => {
+    let v = -Infinity;
+    for (const x of arr) if (x <= i) v = x;
+    return v;
+  };
+  const hits = (troopHitList || []).filter((h) => {
+    const d21 = h.i - lastBefore(castIndices21 || [], h.i);
+    const d31 = h.i - lastBefore(castIndices31 || [], h.i);
+    return d21 < AT31_LIVE_WINDOW && d31 < AT31_LIVE_WINDOW;
+  });
+  const total = hits.length;
+  const crits = hits.filter((h) => h.isCrit).length;
+  return { total, crits, critFrac: total ? crits / total : 0 };
+}
+
 test('Troop HighSkills 21/31/41/51/61 cast, land, and 51 cuts the Chimera damage', { timeout: 420_000 }, async (t) => {
   const highIds = [21, 31, 41, 51, 61];
   // Test fight: Knight FIRST (measurement stack) + Hunter + Paladin +
   // Griffin + Priest. Control fight: same minus the Priest.
+  // Knight count 20000 (not 10000): the AI rotation's raw damage is
+  // 1.8M x 155-235% = 2.79-4.23M, so a 10000-count Knight (cap 2.52M)
+  // caps EVERY hit and the -15% debuff shows at best 2.37/2.52 = 0.94x
+  // on the one skill whose debuffed raw falls below the cap (23030402)
+  // — the 0.92 bound is unachievable on that stack. At 20000 the cap
+  // is 5.05M, above every rotation raw, so the debuff shows its full
+  // 0.85x on all three skills (and the stack survives ~28 hits, so the
+  // control's 20-hit requirement has margin).
   const testStacks = [
-    { templateId: 10601, count: 10000 },
+    { templateId: 10601, count: 20000 },
     { templateId: 10201, count: 900 },
     { templateId: 10301, count: 900 },
     { templateId: 10401, count: 900 },
@@ -356,7 +438,12 @@ test('Troop HighSkills 21/31/41/51/61 cast, land, and 51 cuts the Chimera damage
   const controlStacks = testStacks.slice(0, 4);
   const testFight = await runChimeraFight(t, 'thsr-a-test', testStacks, (orders, prepare) => {
     const s = summarizeFight(orders, prepare, highIds, 51);
-    return highIds.every((id) => s.skillUse[id].buffers > 0) && s.afterHits.length >= 12;
+    // 18 after-hits (not 12): the 21/31 both-live crit proof needs >= 20
+    // troop hits inside the tight 7-order live window, and a 12-hit
+    // fight ends after ~13 rounds with only ~9 such hits (observed).
+    // The Knight survives ~28 hits at count 20000, so 18 post-51 hits
+    // still leave margin.
+    return highIds.every((id) => s.skillUse[id].buffers > 0) && s.afterHits.length >= 18;
   });
   const testSummary = summarizeFight(testFight.orders, testFight.prepare, highIds, 51);
   console.error(`[thsr-a-test] SKILL-USE ${JSON.stringify(testSummary.skillUse)}`);
@@ -364,18 +451,19 @@ test('Troop HighSkills 21/31/41/51/61 cast, land, and 51 cuts the Chimera damage
   // Bonus — 21/31 (AT31, enemy crit effect +30/+50): the troops' hits on
   // the Chimera crit far more often than the 2% floor (their ForceHit 64
   // vs the Chimera's CriticalResistance 6000 gives a -34.6% base, so
-  // without the debuffs the fraction would sit at the 2% floor).
-  // Windowed after the first cast of BOTH 21 and 31 (earlier hits are
-  // un-debuffed by construction). Bonus — no 81 here: the Chimera blocks
+  // without the debuffs the fraction would sit at the 2% floor) — but
+  // ONLY while both debuffs are live (see bothLiveCritFraction): the
+  // old "everything after the first cast of both" window dilutes to
+  // 11-22% and is flaky by construction. Bonus — no 81 here: the Chimera blocks
   // ~40% of the troops' hits (base 0% + Parry 6000/150); battle B is the
   // 81 counter-proof.
-  const aTroop = troopHitFractions(testSummary.troopHitList,
-    Math.max(testSummary.firstCast[21] ?? 0, testSummary.firstCast[31] ?? 0));
+  const aTroop = bothLiveCritFraction(testSummary.troopHitList,
+    testSummary.castIndices[21], testSummary.castIndices[31]);
   const aParryFrac = testSummary.troopHitsOnChimera.parryFrac;
-  console.error(`[thsr-a-test] TROOP-HITS-ON-CHIMERA total=${aTroop.total} critFrac=${aTroop.critFrac.toFixed(3)} parryFrac=${aParryFrac.toFixed(3)}`);
-  assert.ok(aTroop.total >= 30, 'enough troop hits on the Chimera to measure crit/block fractions');
-  assert.ok(aTroop.critFrac > 0.15,
-    `21/31 (AT31) must raise the troops' crit rate on the Chimera above the 2% floor: got ${(aTroop.critFrac * 100).toFixed(1)}% of ${aTroop.total} hits`);
+  console.error(`[thsr-a-test] TROOP-HITS-ON-CHIMERA bothLiveTotal=${aTroop.total} bothLiveCritFrac=${aTroop.critFrac.toFixed(3)} parryFrac=${aParryFrac.toFixed(3)}`);
+  assert.ok(aTroop.total >= 20, 'enough troop hits on the Chimera while both 21/31 are live to measure the crit rate');
+  assert.ok(aTroop.critFrac > 0.25,
+    `21/31 (AT31) must raise the troops' crit rate on the Chimera well above the 2% floor while both debuffs are live (unit: ~45%, only-31: ~15%): got ${(aTroop.critFrac * 100).toFixed(1)}% of ${aTroop.total} hits`);
   assert.ok(aParryFrac > 0.25,
     `without 81 the Chimera must block ~40% of the troops' hits: got ${(aParryFrac * 100).toFixed(1)}% of ${testSummary.troopHitsOnChimera.total} hits`);
   for (const s of testStacks) {
@@ -387,7 +475,7 @@ test('Troop HighSkills 21/31/41/51/61 cast, land, and 51 cuts the Chimera damage
     assert.ok(testSummary.skillUse[id].orders >= 1, `skill ${id} cast at least once`);
     assert.ok(testSummary.skillUse[id].buffers >= 1, `skill ${id} landed its buffer on the Chimera`);
   }
-  assert.ok(testSummary.afterHits.length >= 12, 'enough Chimera hits after 51');
+  assert.ok(testSummary.afterHits.length >= 18, 'enough Chimera hits after 51');
 
   const controlFight = await runChimeraFight(t, 'thsr-a-control', controlStacks, (orders, prepare) => {
     const s = summarizeFight(orders, prepare, [61], 0);
@@ -411,13 +499,17 @@ test('Troop HighSkills 21/31/41/51/61 cast, land, and 51 cuts the Chimera damage
   console.error(`[thsr-a-control] 61-CRITS crits=${controlSummary.allCritValues.length}/${controlSummary.allHits.length} frac=${aControlCritFrac.toFixed(3)}`);
   assert.ok(aControlCritFrac <= 0.30,
     `61 (AT16 -50% crit) must suppress the Chimera crits on the Knight (base 45%): got ${(aControlCritFrac * 100).toFixed(1)}% of ${controlSummary.allHits.length} hits`);
-  // The crits that do land carry the base 1.5x multiplier (no 86 in this
-  // fight): each crit value must be ~1.5x the non-crit level.
-  for (const value of controlSummary.allCritValues) {
-    const ratio = value / controlQ1;
-    assert.ok(ratio > 1.4 && ratio < 1.6,
-      `a Chimera crit on the Knight must be ~1.5x the non-crit level (no 86 here): got ${value} / ${controlQ1} = ${ratio.toFixed(3)}`);
-  }
+  // No crit-VALUE check here (the old loop asserted every Chimera crit
+  // on the Knight was ~1.5x the non-crit level): the rotation skills
+  // have different raws (1.8M x 155/175/235%), so there is no single
+  // "non-crit level" to compare a crit against — a 23030401 crit is
+  // 1.69x the 23030402-level Q1 and a 23030403 crit is re-capped to
+  // 1.19x it, and either breaks a 1.4-1.6 band that was written for the
+  // single DefaultSkill 60091 world. The 1.5x multiplier itself is
+  // proven at the reader level by the unit test (critMultiplier) and
+  // end to end by battle B's 86 assertion, where the median crit vs
+  // control Q1 separates the 1.05x (86-covered) regime from the 1.5x
+  // regime.
 });
 
 test('DefaultSpecialTemps 300/400/1000 (Paladin/Griffin/Demon Knight) add 5% of troop Live to hero HP', { timeout: 300_000 }, async (t) => {
