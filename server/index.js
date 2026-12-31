@@ -31094,12 +31094,16 @@ function tutorialBattleAttack(
   // per-tick damage was fixed at application (15% of the applying
   // guard's PATK, or ValuePercent% of the originating strike for a
   // non-guard source — hero Mortal Strike 11811, "40% of PDMG" — on the
-  // status as damagePerTick). Wind Mark (guard 6) raises the
-  // detonation/tick damage by 20% when the poison came from that guard.
-  // True damage: no mitigation, block or resistance. EVERY live stack
-  // ticks (up to 4, per the [Poisoned] marker's PressCount): the old
-  // code ticked only the first status ([0]) and silently dropped the
-  // rest — the same single-stack bug the bleed tick had.
+  // status as damagePerTick). The +20% tick bonus comes from the
+  // Windwhisper Ranger Mastery skills 10160400/10160600 (EffBuffPercent
+  // 20, EffBufferType 501, EffSkillType -2 — audit Fase 2, §13), NOT
+  // from Wind Mark (10060801): Wind Mark's +20% is the Secret Arts /
+  // detonation bonus (EffBufferType 519, applied at the AT519
+  // detonation below). True damage: no mitigation, block or resistance.
+  // EVERY live stack ticks (up to 4, per the [Poisoned] marker's
+  // PressCount): the old code ticked only the first status ([0]) and
+  // silently dropped the rest — the same single-stack bug the bleed
+  // tick had.
   const poisonOverTimeStatuses = tutorialBattleActiveStatuses(battle, livingId, 501)
     .filter((entry) => Number(entry.damagePerTick) > 0);
   if (poisonOverTimeStatuses.length && damageOverTimeHp > 0) {
@@ -31109,13 +31113,19 @@ function tutorialBattleAttack(
         ? battle.guardActor.passiveSkillIds
         : (Array.isArray(battle.guardPassiveSkillIds) ? battle.guardPassiveSkillIds : []))
         .map(Number) : [];
+    // The Mastery bonus is a property of the poison's applier: only
+    // the stacks the guard carrying Mastery 4/6 applied get +20%. A
+    // hero's poison (Mortal Strike) ticks flat — the hero learns no
+    // EffBufferType-501 specialization.
+    const poisonBonusPercent = specialBuffDamageBonusPercent(
+      guardPassiveIds, skillTemplates, sylphSkillBufferRowsById,
+      talentEffectTemplateById, 501);
     const tickDamage = Math.min(hpBeforeTick, Math.max(1, Math.floor(
       poisonOverTimeStatuses.reduce((sum, entry) => {
-        // Wind Mark applies per stack, only to the poison that came
-        // from the guard carrying it — a hero's poison ticks flat.
-        const windMarkBonus = Number(entry.sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
-          && guardPassiveIds.includes(WIND_MARK_SKILL_ID) ? 1.2 : 1;
-        return sum + Number(entry.damagePerTick) * windMarkBonus;
+        const masteryBonus = Number(entry.sourceId)
+          === Number(battle.guardActor && battle.guardActor.livingId)
+          ? 1 + poisonBonusPercent / 100 : 1;
+        return sum + Number(entry.damagePerTick) * masteryBonus;
       }, 0))));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);
     if (damageOverTimeGuardTarget) {
@@ -31671,9 +31681,14 @@ function tutorialBattleAttack(
     // [Poisoned] (template 10060301) for additional TRUE damage equal
     // to stacks x ValuePercent% (19-23%) of the strike damage dealt
     // to that target. The detonated stacks are consumed (removed).
-    // LIMITATION: the Wind Mark +20% detonation bonus (skill
-    // 10060801, marker buffer AT10060804) is NOT applied — it needs
-    // the marker status seeded (guard-side, Fase 3).
+    // Wind Mark +20% detonation (audit Fase 2, §13): the caster's
+    // talent-effect totals carry EffBuffPercent 20 for buffer type 519
+    // (row 10060802, reached when the guard casts Hurricane Shot with
+    // Wind Mark learned). It multiplies ONLY the detonation: the strike
+    // damage already carries the same row's EffDamPercent 20 via
+    // adjustedSkillDamage, so the detonation bonus is the row's
+    // separate EffBuffPercent field — not a second helping of the
+    // strike bonus.
     {
       const skillBufferIds = String(skill && skill.BufferIds || '').split(',')
         .map((id) => Number(id)).filter((id) => id > 0);
@@ -31692,6 +31707,8 @@ function tutorialBattleAttack(
             strikeDamageByTarget.set(targetId,
               (strikeDamageByTarget.get(targetId) || 0) + Number(result.damageValue));
           }
+          const detonateBonusPercent = buffDamageBonusPercent(
+            (isGuard || enemyIsGuard) ? guardTalentEffectTotals : talentEffectTotals, 519);
           for (const [targetId, strikeDamage] of strikeDamageByTarget) {
             if (strikeDamage <= 0) continue;
             const poisonStacks = tutorialBattleActiveStatuses(battle, targetId, 501)
@@ -31701,7 +31718,8 @@ function tutorialBattleAttack(
               ? Math.min(poisonStacks.length, maxStacks) : poisonStacks.length;
             if (detonated <= 0) continue;
             const extraDamage = Math.max(1, Math.floor(
-              detonated * detonatePercent / 100 * strikeDamage));
+              detonated * detonatePercent / 100 * strikeDamage
+              * (1 + detonateBonusPercent / 100)));
             const targetHp = battleRoleHp(battle, targetId);
             if (!targetHp || targetHp.hp <= 0) continue;
             const leftHp = Math.max(0, targetHp.hp - extraDamage);
