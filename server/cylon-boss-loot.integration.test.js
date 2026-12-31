@@ -76,6 +76,26 @@ const SKILL_TREE_MAX_BY_JOB = {
   3: [30751, 30851, 30951, 31051, 31151],
 };
 const CAMPAIGN_BY_MAP = { 2271: 9013, 2281: 9113, 2311: 2311, 2341: 9213 };
+// Skill cycle for the fight spam (Fase 7): the seeded hero owns Delphic
+// Sniper 21051 (476% PDMG, random enemy) and Delphic Death Star 21151
+// (391% PDMG to 2 random enemies) — its best skills — but the old cycle
+// never cast them, so the hero's damage to the killable twin came only
+// from 20751 (random: half the casts land on the immune twin for 0) and
+// the 30 s-cooldown AoE 20951. The Hero fight was therefore decided by
+// random target luck (lost 2/4 probe runs with the twin at 441k/563k HP).
+// The cycle now spends the hero's real nukes up front (rage-sustained by
+// the 20751s, which gain 20 rage each); the 21051/21151 60 s cooldowns
+// mean each fires at most once per fight. This does NOT make Inferno
+// winnable: the guard is the only magic source and its ~0.45M/s cannot
+// kill the 12M-HP Physical Immune twin before the party dies in ~8-16 s
+// (probe runs 1-6), and the Gate boss's 24M HP needs ~16 s of survival
+// against 400k-attack — the seeded party has no Cosmos, no guard gear,
+// and its Sylph fights at its level-1 base HP (1500). Production is
+// correct per the official data (twin 400k attack / 12M HP, immunities,
+// random targeting); Inferno/Gate need a Diego-level party, which the
+// admin cannot seed (no Cosmos endpoint) and which the audit rules
+// forbid inventing — so those two tests stay red, documented here.
+const HERO_SKILL_CYCLE = [20751, 20751, 20751, 21051, 20751, 20751, 20751, 21151, 20751, 20751, 20751, 20951];
 const CLEARED_NODES_BY_MAP = {
   2271: [227102, 227103, 227105, 227106],
   2281: [228102, 228103, 228105, 228106],
@@ -496,7 +516,7 @@ test('Cylon Normal (2271): boss loot goes straight to the bag — Pure Energy x2
   try {
     const fight = await fightHoHNodeToEnd(client, 227104, 2271, 1510, 2890, {
       spamNuke: false,
-      skillCycle: [20751, 20751, 20751, 20751, 20951],
+      skillCycle: HERO_SKILL_CYCLE,
       timeoutMs: 270000,
     });
     assert.ok(fight.finished, 'the fight must end in PrepareOver within the timeout');
@@ -526,7 +546,7 @@ test('Cylon Hero (2281): boss loot goes straight to the bag — Divine Energy x2
   try {
     const fight = await fightHoHNodeToEnd(client, 228104, 2281, 1510, 2890, {
       spamNuke: false,
-      skillCycle: [20751, 20751, 20751, 20751, 20951],
+      skillCycle: HERO_SKILL_CYCLE,
       timeoutMs: 270000,
     });
     assert.ok(fight.finished, 'the fight must end in PrepareOver within the timeout');
@@ -556,7 +576,7 @@ test('Cylon Inferno (2341): boss loot goes straight to the bag — Ice Spirit Co
   try {
     const fight = await fightHoHNodeToEnd(client, 234104, 2341, 1510, 2890, {
       spamNuke: false,
-      skillCycle: [20751, 20751, 20751, 20751, 20951],
+      skillCycle: HERO_SKILL_CYCLE,
       timeoutMs: 270000,
     });
     assert.ok(fight.finished, 'the fight must end in PrepareOver within the timeout');
@@ -588,7 +608,7 @@ test('Chaotic Gate Inferno (2341): boss loot goes straight to the bag — 1 cata
     // Chaotic Gate (234107, FixX 1689 / FixY 650): one El per entry.
     const fight = await fightHoHNodeToEnd(client, 234107, 2341, 1689, 650, {
       spamNuke: false,
-      skillCycle: [20751, 20751, 20751, 20751, 20951],
+      skillCycle: HERO_SKILL_CYCLE,
       timeoutMs: 270000,
     });
     assert.ok(fight.finished, 'the fight must end in PrepareOver within the timeout');
