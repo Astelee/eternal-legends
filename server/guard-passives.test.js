@@ -39,6 +39,11 @@ const {
   guardOnStrikeTalentEffects,
 } = require('./guard-passives');
 
+const {
+  skillTalentEffectTotals,
+  buffDamageBonusPercent,
+} = require('./skill-specialization-effects');
+
 const CONFIG_DIR = path.join(__dirname, '..', 'res', 'release', 'config');
 
 function table(name) {
@@ -269,6 +274,35 @@ test('resolver: Windwhisper Poison Arrow fires on its arrow skills with a 35% ch
     passives, 100603, skillTemplates, skillBufferRowsById, talentEffectTemplateById).length, 0);
 });
 
+// Audit Fase 2, §13: the 35% Poison Arrow chance is the effect row's
+// EffCtPercent (-65 on 10060901-03: 100 - 65 = 35), not just the marker
+// buffer's Random — the totals now carry the field and the chance reads
+// it first, with the marker as fallback for rows without EffCtPercent.
+test('trigger chance: EffCtPercent on the effect row beats the marker Random', () => {
+  const passives = passiveSkillIdsForGuard(6);
+  const rows = guardSkillTalentEffectRows(
+    passives, 100601, skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(rows.length, 1);
+  assert.equal(Number(rows[0].EffCtPercent), -65,
+    'the release row carries EffCtPercent -65');
+  assert.equal(guardTalentEffectTriggerChance(rows[0], skillBufferRowsById), 35);
+  // The row wins even when the marker disagrees: a marker Random of 100
+  // must not turn the 35% proc into an always-on one.
+  const lyingMarker = new Map([[10060901, { Random: 100 }]]);
+  assert.equal(guardTalentEffectTriggerChance(rows[0], lyingMarker), 35);
+  // Without EffCtPercent the marker is still the source (Delphic: 100).
+  const delphic = guardSkillTalentEffectRows(
+    passives, 100606, skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(delphic.length, 1);
+  assert.equal(Number(delphic[0].EffCtPercent) || 0, 0);
+  assert.equal(guardTalentEffectTriggerChance(delphic[0], skillBufferRowsById), 100);
+  // EffCtPercent clamps: a +20 row cannot exceed 100%.
+  assert.equal(guardTalentEffectTriggerChance(
+    { TemplateId: 1, EffCtPercent: 20 }, new Map()), 100);
+  assert.equal(guardTalentEffectTriggerChance(
+    { TemplateId: 1, EffCtPercent: -100 }, new Map()), 0);
+});
+
 test('resolver: no rows for a SonType the guard has no linked passive for', () => {
   assert.deepEqual(guardSkillTalentEffectRows(
     passiveSkillIdsForGuard(1), 100101,
@@ -366,4 +400,35 @@ test('reflect: Reverse Attack sums AT24 over the target statuses', () => {
   ]), 25);
   assert.equal(guardReflectPercent([{ attackType: 20, valuePercent: 30 }]), 0);
   assert.equal(guardReflectPercent([]), 0);
+});
+
+// Audit Fase 2, §13: the Wind Mark +20% detonation bonus (EffBuffPercent
+// type 519) reaches the guard's totals only through the guard linkage —
+// row 10060802 is a SIBLING row, not keyed by the passive skill id
+// (10060801), so the hero path (keyed by skill id) never sees it. The
+// guard resolves it via the Wind Mark marker buffer's TalentEffIds
+// (buffer 10060804 -> 10060802), and the detonation reads it as
+// buffDamageBonusPercent(totals, 519). A data audit of all 9569 UseWay-2
+// skills showed no hero-learnable passive has such a sibling row, so
+// the hero path is left as-is and this bonus is proven here, not with
+// a hero stand-in (see talent-specialization.integration.test.js).
+test('Wind Mark: guard 6 casting Hurricane Shot resolves row 10060802 for +20% detonation (519)', () => {
+  const passives = passiveSkillIdsForGuard(6);
+  assert.ok(passives.includes(10060801), 'guard 6 must learn Wind Mark 10060801');
+  const rows = guardSkillTalentEffectRows(
+    passives, 100606, skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  const windMark = rows.find((row) => Number(row.TemplateId) === 10060802);
+  assert.ok(windMark, `row 10060802 must resolve for SonType 100606; got ${JSON.stringify(rows.map((r) => r.TemplateId))}`);
+  assert.equal(Number(windMark.EffBuffPercent), 20);
+  assert.equal(Number(windMark.EffBufferType), 519);
+  assert.equal(Number(windMark.EffDamPercent), 20,
+    'the same row also carries the +20% Delphic strike damage — separate field, not double-counted');
+  const totals = skillTalentEffectTotals(rows);
+  assert.equal(buffDamageBonusPercent(totals, 519), 20);
+  assert.equal(buffDamageBonusPercent(totals, 501), 0,
+    'the 519 bonus must not leak into the [Poisoned] tick type');
+  // And the guard casting an unrelated skill sees no Wind Mark bonus.
+  const otherRows = guardSkillTalentEffectRows(
+    passives, 100601, skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(buffDamageBonusPercent(skillTalentEffectTotals(otherRows), 519), 0);
 });

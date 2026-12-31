@@ -218,8 +218,18 @@ function guardSkillTalentEffectRows(passiveSkillIds, skillSonType, skillTemplate
 // buffer — the buffer whose Id equals the effect row's TemplateId.
 // Poison Arrow's markers carry Random 35; the Delphic markers carry
 // Random 100. A missing marker means "always" (the hero path's
-// respectRandom default).
+// respectRandom default). When the effect row itself carries
+// EffCtPercent (audit Fase 2, §13), the chance comes from the row:
+// 100 + EffCtPercent — Poison Arrow 10060901-03 carry -65, i.e. a 35%
+// chance to apply [Poisoned] (buffer 10060301) when the guard attacks
+// with Wind-Piercing / Power / Snipe Arrow, exactly the marker's
+// Random 35. The row is the source of truth; the marker is the
+// fallback for rows without EffCtPercent.
 function guardTalentEffectTriggerChance(effectRow, skillBufferRowsById) {
+  const ctPercent = Number(effectRow && effectRow.EffCtPercent) || 0;
+  if (ctPercent !== 0) {
+    return Math.max(0, Math.min(100, 100 + ctPercent));
+  }
   const marker = skillBufferRowsById
     && skillBufferRowsById.get(Number(effectRow && effectRow.TemplateId));
   const chance = marker ? Number(marker.Random) : 100;
