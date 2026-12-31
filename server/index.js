@@ -49892,6 +49892,12 @@ function handleGoldenTreePacket(session, packet) {
 
     if (opType === 3) {
       const claim = claimGoldenTreePendingDraw(account);
+      // The native client can send a claim request after a rejected/empty draw.
+      // Treat that follow-up as a harmless refresh, not a second error message.
+      if (!claim.ok && claim.reason === 'no-pending-draw') {
+        sendGoldenTreeSnapshot(session, account, clientId, true);
+        return true;
+      }
       if (!claim.ok) throw new Error(claim.reason);
       if (!claim.alreadyClaimed) {
         const granted = grantAchievementRewards(account, claim.state, claim.rewards);
@@ -49938,8 +49944,15 @@ function handleGoldenTreePacket(session, packet) {
     throw new Error('unsupported-operation');
   } catch (error) {
     sendGoldenTreeSnapshot(session, account, clientId);
+    const reason = String(error.message || 'operação não concluída');
+    const friendlyReason = ({
+      'not-enough-golden-wands': 'Você não tem Varinhas Douradas suficientes para esse sorteio.',
+      'not-enough-balens': 'Você não tem Balens suficientes para esse sorteio.',
+      'pending-draw-not-finalized': 'Resgate o sorteio anterior antes de iniciar outro.',
+      'golden-tree-draw-limit-reached': 'Você atingiu o limite de sorteios da Árvore de Ouro.',
+    })[reason] || reason;
     sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: 'Árvore de Ouro: ' + String(error.message || 'operação não concluída'),
+      encodeMsg: 'Árvore de Ouro: ' + friendlyReason,
     }, clientId);
     addEvent('golden-tree-operation-rejected', {
       userId: Number(account.userId) || 0,

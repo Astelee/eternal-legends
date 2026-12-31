@@ -27,6 +27,7 @@ const REWARD_POOL = Object.freeze([
   { key: 'Rosas', weight: 30, rewards: [{ itemId: 2170003, count: 99 }] },
   { key: 'Núcleo da Moda', weight: 30, rewards: [{ itemId: 208020, count: 1 }] },
   { key: 'Chicote de Treino de Montaria', weight: 30, rewards: [{ itemId: 208017, count: 10 }] },
+  { key: 'Baú de Cultivo de Montaria', weight: 1, rewards: [{ itemId: 2060901, count: 1 }] },
   { key: 'Pacto de Silfo', weight: 8, rewards: [{ itemId: 2125042, count: 1 }] },
   { key: 'Cristal Potencial', weight: 8, rewards: [{ itemId: 208067, count: 1 }] },
   { key: 'Santo Graal', weight: 8, rewards: [{ itemId: 208055, count: 1 }] },

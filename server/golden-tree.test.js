@@ -22,6 +22,8 @@ test('Golden Tree exposes native reward and milestone packages', () => {
   assert.ok(snapshot.dropItem.every((entry) => entry.tempId > 0 && entry.count > 0));
   assert.ok(!snapshot.dropItem.some((entry) => [2030102, 2131168].includes(entry.tempId)),
     'the reward pool must not contain the rejected gold bag or fashion chest');
+  assert.ok(snapshot.dropItem.some((entry) => entry.tempId === 2060901),
+    'the rare mount cultivation chest must be present in the Golden Tree reward list');
   for (const set of [[1098105, 1108105, 1118105, 1128105], [1098031, 1108031, 1118031, 1128031]]) {
     assert.equal(set.every((itemId) => snapshot.dropItem.some((entry) => entry.tempId === itemId)), true,
       'Moda S rewards must include all four pieces of the set');
@@ -49,6 +51,12 @@ test('a Golden Wand draw consumes exactly one wand per draw', () => {
   assert.equal(result.ok, true);
   assert.equal(result.state.inventory[0].count, 2);
   assert.equal(result.state.balens, 0);
+});
+
+test('claim request without a pending draw is safely identified', () => {
+  const result = claimPendingDraw({ gameState: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'no-pending-draw');
 });
 
 test('pending draw is claimable once and cannot be claimed twice', () => {
