@@ -553,6 +553,35 @@ function guardPoisonDamageBonus(attackerStatuses, targetStatuses) {
 // bounces back to the attacker, summed over the target's live AT24
 // statuses. The caller applies it once per strike (no recursion: the
 // reflected hit never reflects again).
+// Wind Mark detonation bonus (AT519, audit Fase 3, §5): the linked row
+// 10060802 (Wind Mark, guard 6 star 2) carries EffBufferType 519 /
+// EffBuffPercent 20 — "increases the detonation damage by 20%". The
+// cast path resolves the rows for the cast's SonType
+// (guardSkillTalentEffectRows, chance-filtered); this sums the 519
+// bonus over them. Fase 1 applied the base 19% detonation but not the
+// bonus — its comment said the bonus "needs the marker status seeded
+// on the attacker"; the effect row IS the marker, no status is needed.
+// A cast with no 519 row (any other guard, or Wind Mark unlearned)
+// returns 0.
+function guardDetonationBonusPercent(guardTalentEffectRows) {
+  let bonus = 0;
+  for (const row of Array.isArray(guardTalentEffectRows) ? guardTalentEffectRows : []) {
+    if (Number(row.EffBufferType) === 519) bonus += Number(row.EffBuffPercent) || 0;
+  }
+  return bonus;
+}
+
+// The AT519 detonation damage itself: stacks x detonatePercent% of the
+// strike damage, times (1 + bonusPercent/100) for the Wind Mark bonus
+// above. Floor 1 — a detonation always deals at least 1 (it is TRUE
+// damage: no mitigation, block, resistance or strike ceiling).
+function poisonDetonationDamage(stacks, detonatePercent, strikeDamage, bonusPercent = 0) {
+  return Math.max(1, Math.floor(
+    Math.max(0, Number(stacks) || 0) * (Number(detonatePercent) || 0) / 100
+    * Math.max(0, Number(strikeDamage) || 0)
+    * (1 + (Number(bonusPercent) || 0) / 100)));
+}
+
 function guardReflectPercent(targetStatuses) {
   let percent = 0;
   for (const status of Array.isArray(targetStatuses) ? targetStatuses : []) {
@@ -621,6 +650,8 @@ module.exports = {
   guardTalentMasterySkillIds,
   guardExecuteDamageBonus,
   guardPoisonDamageBonus,
+  guardDetonationBonusPercent,
+  poisonDetonationDamage,
   guardReflectPercent,
   guardOnStrikeTalentEffects,
 };

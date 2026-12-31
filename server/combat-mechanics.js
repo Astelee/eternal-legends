@@ -343,6 +343,17 @@ function sumStatusModifier(statuses, valueKey) {
   return statuses.reduce((sum, entry) => sum + (Number(entry && entry[valueKey]) || 0), 0);
 }
 
+// A "Restore HP equal to N% of MDMG" heal (AT501, negative ValuePercent
+// — audit Fase 3, §5): the amount is |valuePercent|% of the caster's
+// magic damage (magic attack), floored, min 0. The caller caps it at the
+// target's missing HP. Only the caster's own MDMG counts — the target's
+// stats are irrelevant.
+function magicDamageHealAmount(casterMagicAttack, valuePercent) {
+  return Math.max(0, Math.floor(
+    Math.max(0, Number(casterMagicAttack) || 0)
+    * Math.abs(Number(valuePercent) || 0) / 100));
+}
+
 // Crit chance, in percent. Net precision is the attacker's ForceHit minus
 // the defender's CriticalResistance: a monster with high CriticalResistance
 // really does resist crits, and a hero with high ForceHit really does
@@ -476,6 +487,7 @@ module.exports = {
   combatStatsFromActor,
   emptyCombatModifiers,
   sumStatusModifier,
+  magicDamageHealAmount,
   critChancePercent,
   critMultiplier,
   rollCrit,

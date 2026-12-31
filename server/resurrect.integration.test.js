@@ -15,15 +15,18 @@
 //     (10040641, AT501 VP -97, "Restore HP equal to 97% of the MDMG")
 //     is a heal row, not a poison — it must store no poison tick. The
 //     test asserts the revived troop takes no 1-damage self-tick on
-//     its next action.
+//     its next action. The heal half itself is implemented in audit
+//     Fase 3, §5 (see the guard-cast test below): the row heals
+//     |ValuePercent|% of the caster's MDMG to each living ally at cast
+//     time, gated on the skill saying "MDMG" (AttackWay 4).
 //
-// LIMITATIONS: the heal half itself (97% of MDMG to all allies) is not
-// implemented in Fase 1 — only the poison-tick guard is. The guard-cast
-// vector (a Scourge Mage guard casting Redenção) has no cast vector in
-// this harness — the hero casting the skill is the test vector, and the
-// code path is the same (planResurrect + resurrectedTargetIds). Skill
-// 103's "random" revive pick is deterministic here: the first dead ally
-// in roster order.
+// LIMITATIONS: Skill 103's "random" revive pick is deterministic here:
+// the first dead ally in roster order. The guard-cast vector (a Scourge
+// Mage guard casting Redenção 10040610, rank 10: AT37 VP 29, AT501 VP
+// -132) is covered by the last test below (audit Fase 3, §5): the
+// Delphic resurrects the dead troop at 29% and heals the other allies
+// for 132% of the guard's MDMG, while the revived ally gets no heal
+// ([Exhausted] -100%).
 //
 // Run: node --test server/resurrect.integration.test.js
 //
@@ -158,7 +161,7 @@ function readGameState(database, userId) {
 // (10080601) / 6-round shield (10071101) expire first. The Rebirth and
 // Unstoppable tests need the Chimera to hit the hero on its first
 // action after the cast, so they run troop-less.
-async function startFixtureServer(t, label, grade, skillTree, randomValue = 0.99, withTroop = true) {
+async function startFixtureServer(t, label, grade, skillTree, randomValue = 0.99, withTroop = true, guard = null) {
   const tempRoot = createTestWorkspace(t, label);
   const dataDir = path.join(tempRoot, 'data');
   const logDir = path.join(tempRoot, 'logs');
@@ -228,6 +231,19 @@ async function startFixtureServer(t, label, grade, skillTree, randomValue = 0.99
   gameState.armyFightPositions = { heroPos: 3, pawnPos: 2 };
   gameState.heroRage = 100;
   gameState.skillTree = skillTree;
+  // A fighting guard (audit Fase 3, §5): the guard-cast vector of the
+  // same skill. guard = { guardId, guardStar, talentLv, skills }.
+  if (guard) {
+    gameState.guardMasteryGuards = [{
+      guardId: Number(guard.guardId), guardStar: Number(guard.guardStar) || 5,
+      guardStage: 4, talentLv: Number(guard.talentLv) || 30, isFight: true,
+      guardName: guard.guardName || 'GuardRedeem', equipInfos: [],
+      skills: String(guard.skills || ''),
+    }];
+    gameState.combatGuardians = [{
+      templateId: Number(guard.guardId), level: 300, star: Number(guard.guardStar) || 5,
+    }];
+  }
   const equipped = Array.isArray(gameState.inventory) ? gameState.inventory : [];
   const nextItemId = equipped.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
   for (const [index, templateId] of [2019101, 1180010, 2019106].entries()) {
@@ -315,6 +331,20 @@ async function startFixtureServer(t, label, grade, skillTree, randomValue = 0.99
 function decodeOrders(packets) {
   return packets.filter((packet) => packet.code === 153)
     .map((packet) => gameProto.battle.AttackOrderMsg.decode(packet.body));
+}
+
+// Server-side battle events of any name, for the live cast-vector proofs.
+function readEvents(dataDir, name, userId, battleId = null, limit = 500) {
+  const db = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+  try {
+    const rows = db.prepare(
+      'SELECT id, details_json FROM events WHERE name = ? ORDER BY id DESC LIMIT ?',
+    ).all(name, limit);
+    return rows
+      .map((row) => ({ id: row.id, ...JSON.parse(row.details_json || '{}') }))
+      .filter((event) => Number(event.userId) === Number(userId)
+        && (battleId === null || String(event.battleId) === String(battleId)));
+  } finally { db.close(); }
 }
 
 async function openChimeraFight(fixture) {
@@ -433,6 +463,156 @@ test('Redenção 10040601: resurrects the dead troop at 20% max HP with [Exhaust
     const selfTick = (troopOrder.damages || [])
       .find((result) => Number(result.livingId) === troopLivingId && result.isHarmful);
     assert.ok(!selfTick, `the revived troop must take no poison tick on its action; got ${JSON.stringify(troopOrder.damages)}`);
+    assert.deepEqual(fixture.packetErrors, [], 'protocol packets decode cleanly');
+  } finally {
+    await fixture.stop();
+  }
+});
+
+test('Redenção 10040610 (guard): the Scourge Mage Delphic resurrects the dead troop at 29% and heals allies for 132% of MDMG', {
+  timeout: 240000,
+}, async (t) => {
+  // The guard-cast vector (audit Fase 3, §5): the same skill the hero
+  // casts above, cast by a maxed Scourge Mage guard (rank 10: AT37 VP
+  // 29, AT501 VP -132). The Hall of Heroes harness cannot test this —
+  // Hall is multiplayer, so it never fields player troops — so the
+  // Wilds/Chimera fixture carries it: 900 Lancers, the Chimera kills a
+  // troop, the guard's EX meter fills after 10 guard turns, and the
+  // spammed awakening fires the Delphic.
+  const GUARD_4_ACTIVES = '10040110,10040210,10040310,10040410,10040510,10040610';
+  const GUARD_4_PASSIVES = '10040701,10040801,10040901,10041001,10041101';
+  const fixture = await startFixtureServer(t, 'resurrect-guard-37', 160, {}, 0.99, true, {
+    guardId: 4, guardStar: 5, talentLv: 30,
+    skills: `${GUARD_4_ACTIVES},${GUARD_4_PASSIVES}`,
+  });
+  try {
+    const { prepare, beforeFight, chimeraLivingId } = await openChimeraFight(fixture);
+    const guard = (prepare.guards || []).find((entry) => Number(entry.side) === 1);
+    assert.ok(guard, 'the Scourge Mage guard must be in the BattlePrepareMsg');
+    const guardLivingId = Number(guard.livingId);
+    const guardMagAttack = Number(guard.magAttack);
+    const guardMaxHp = Number(guard.maxHp);
+    assert.ok(guardMagAttack > 0, `the guard must have magAttack > 0 (got ${guardMagAttack})`);
+    const healCap = Math.floor(guardMagAttack * 132 / 100);
+    const hero = (prepare.heros || []).find((entry) => Number(entry.side) === 1);
+    const heroMaxHp = Number(hero.maxHp);
+    const troopRoles = (prepare.soldiers || [])
+      .filter((entry) => Number(entry.side) === 1);
+    assert.ok(troopRoles.length > 0, 'the hero troops must be in the BattlePrepareMsg');
+    const troopMaxHpById = new Map(troopRoles.map((entry) => [
+      Number(entry.livingId),
+      Number(entry.maxHp) || Number(entry.hp) || 0,
+    ]));
+    const troopLivingIds = [...troopMaxHpById.keys()];
+    // Step 1: wait for the Chimera to kill a troop (same as the
+    // hero-cast test above).
+    const deathOrders = await collectOrders(fixture, beforeFight, (list) => list
+      .some((order) => Number(order.livingId) === chimeraLivingId
+        && (order.damages || []).some((result) => troopLivingIds.includes(Number(result.livingId))
+          && Number(result.leftValue) === 0)), 120000);
+    const deathIndex = deathOrders.findIndex((order) => Number(order.livingId) === chimeraLivingId
+      && (order.damages || []).some((result) => troopLivingIds.includes(Number(result.livingId))
+        && Number(result.leftValue) === 0));
+    assert.ok(deathIndex >= 0, 'the Chimera must kill a troop');
+    // Step 2: wait until the OTHER troop stack has taken damage, so
+    // the heal half has a wounded ally to land on — the hero and the
+    // guard are still at full HP behind the troops, and the revived
+    // ally's heal is 0 by design. The guard's EX meter is long full
+    // by now (10 guard turns), so the spammed awakening fires on the
+    // guard's next turn.
+    const deadTroopId = Number((deathOrders[deathIndex].damages || [])
+      .find((result) => troopLivingIds.includes(Number(result.livingId))
+        && Number(result.leftValue) === 0).livingId);
+    const otherTroopId = troopLivingIds.find((id) => id !== deadTroopId);
+    assert.ok(otherTroopId, 'a second troop stack must exist');
+    await collectOrders(fixture, beforeFight, (list) => list
+      .some((order) => (order.damages || []).some((result) => Number(result.livingId) === otherTroopId
+        && Number(result.leftValue) > 0
+        && Number(result.leftValue) < Number(troopMaxHpById.get(otherTroopId)))), 120000);
+    const sendSkillOrder = () => {
+      try {
+        fixture.send(10008, gameProto.battle.UseSkillMsg, {
+          battleId: prepare.battleId, heroId: guardLivingId, skillId: 10040610,
+        });
+      } catch {}
+    };
+    sendSkillOrder();
+    const orderRetry = setInterval(sendSkillOrder, 700);
+    const orders = await collectOrders(fixture, beforeFight, (list) => list
+      .some((order) => Number(order.livingId) === guardLivingId && Number(order.orderId) === 10040610), 120000);
+    clearInterval(orderRetry);
+    const castIndex = orders.findIndex((order) => Number(order.livingId) === guardLivingId
+      && Number(order.orderId) === 10040610);
+    assert.ok(castIndex >= 0, 'the guard must cast Delphic Redemption (orderId 10040610)');
+    const castOrder = orders[castIndex];
+    const { account } = fixture;
+    // (a) The resurrect event: one ally, 29% of ITS max HP.
+    const resurrects = readEvents(fixture.dataDir, 'tutorial-battle-resurrect',
+      account.userId, prepare.battleId);
+    assert.ok(resurrects.length >= 1, `Redemption must resurrect at least once (got ${resurrects.length})`);
+    const resurrect = resurrects[0];
+    const revivedId = Number(resurrect.livingId);
+    const revivedMaxHp = troopMaxHpById.get(revivedId)
+      ?? (revivedId === 1 ? heroMaxHp : revivedId === guardLivingId ? guardMaxHp : Number(resurrect.maxHp));
+    assert.ok(revivedMaxHp > 0, `the revived ally ${revivedId} must have a known max HP`);
+    assert.equal(Number(resurrect.reviveHp), Math.floor(revivedMaxHp * 29 / 100),
+      `the revived ally must come back at 29% of ${revivedMaxHp} (got ${resurrect.reviveHp})`);
+    // (b) The revive rides the cast order as a negative entry, and
+    // waitRevives carries the revived ally to the client.
+    const reviveEntry = (castOrder.damages || [])
+      .find((result) => Number(result.livingId) === revivedId && Number(result.damageValue) < 0);
+    assert.ok(reviveEntry, `the cast must revive an ally; got ${JSON.stringify(castOrder.damages)}`);
+    assert.equal(Number(reviveEntry.damageValue), -Math.floor(revivedMaxHp * 29 / 100),
+      `the revive must heal ${Math.floor(revivedMaxHp * 29 / 100)} (29% of ${revivedMaxHp}); got ${JSON.stringify(reviveEntry)}`);
+    assert.equal(Number(reviveEntry.leftValue), Math.floor(revivedMaxHp * 29 / 100));
+    const waitRevive = (castOrder.waitRevives || [])
+      .find((entry) => Number(entry.livingId) === revivedId);
+    assert.ok(waitRevive, `waitRevives must carry the revived ally; got ${JSON.stringify(castOrder.waitRevives)}`);
+    // (c) The [Exhausted] companions land on the revived ally, and the
+    // heal buffer 10040650 rides the order.
+    for (const templateId of [10040610, 10040611, 10040621, 10040631, 10040650]) {
+      assert.ok((castOrder.buffers || []).some((entry) =>
+        Number(entry.templateId ?? entry.bufferId) === templateId),
+        `the Redemption order must carry buffer ${templateId}; got ${JSON.stringify(castOrder.buffers)}`);
+    }
+    const exhaustedTargets = new Set((castOrder.buffers || [])
+      .filter((buffer) => [10040611, 10040621, 10040631].includes(Number(buffer.templateId ?? buffer.bufferId)))
+      .map((buffer) => Number(buffer.targetId)));
+    assert.ok(exhaustedTargets.has(revivedId),
+      `[Exhausted] must land on the revived ally ${revivedId} (got targets [${[...exhaustedTargets].join(',')}])`);
+    // (d) The heal half (AT501 VP -132, Fase 3 §5): every OTHER living
+    // ally is healed min(missing HP, 132% of the guard's MDMG). The
+    // revived ally gets NO heal entry ([Exhausted] -100%). HP before
+    // the cast comes from the orders' leftValue trajectory. The exact
+    // 132% rate is proved by the HoH heal test in
+    // guard-passives.integration.test.js (the weakened hero there is
+    // missing far more than the cap); here the wounded troop's missing
+    // HP is below the cap, so its heal is the capped value — the
+    // formula, not the rate, is what this leg pins.
+    const maxHpById = new Map([[1, heroMaxHp], [guardLivingId, guardMaxHp], ...troopMaxHpById]);
+    const hpBefore = new Map([...maxHpById.entries()].map(([id, maxHp]) => [id, maxHp]));
+    for (const order of orders.slice(0, castIndex)) {
+      for (const result of order.damages || []) {
+        const id = Number(result.livingId);
+        if (hpBefore.has(id)) hpBefore.set(id, Number(result.leftValue));
+      }
+    }
+    const heals = (castOrder.damages || [])
+      .filter((result) => Number(result.damageValue) < 0 && Number(result.livingId) !== revivedId);
+    assert.ok(heals.length >= 1, `the Redemption order must heal at least one ally (got ${JSON.stringify(castOrder.damages)})`);
+    assert.ok(!(castOrder.damages || []).some((result) => Number(result.livingId) === revivedId
+      && Number(result.damageValue) < 0 && Number(result.damageValue) !== Number(reviveEntry.damageValue)),
+      `the revived ally ${revivedId} must get NO heal entry besides the revive ([Exhausted] -100%)`);
+    for (const entry of heals) {
+      const id = Number(entry.livingId);
+      const maxHp = maxHpById.get(id);
+      assert.ok(maxHp > 0, `the healed ally ${id} must have a known max HP`);
+      const missing = maxHp - (hpBefore.get(id) ?? maxHp);
+      const expected = Math.min(missing, healCap);
+      assert.equal(-Number(entry.damageValue), expected,
+        `the heal on ${id} must be min(missing ${missing}, 132% MDMG ${healCap}) = ${expected} (got ${-Number(entry.damageValue)})`);
+    }
+    console.error(`[resurrect] GUARD-REDEEM revived=${revivedId} reviveHp=${resurrect.reviveHp} heals=${heals.length} healCap=${healCap} guardMagAttack=${guardMagAttack}`);
     assert.deepEqual(fixture.packetErrors, [], 'protocol packets decode cleanly');
   } finally {
     await fixture.stop();

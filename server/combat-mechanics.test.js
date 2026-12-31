@@ -27,6 +27,7 @@ const {
   combatStatsFromActor,
   emptyCombatModifiers,
   sumStatusModifier,
+  magicDamageHealAmount,
   critChancePercent,
   critMaxChancePercent,
   critMinChancePercent,
@@ -406,6 +407,18 @@ test('status modifiers sum across active buffers', () => {
   ], 'valuePercent'), 20);
   assert.equal(sumStatusModifier(null, 'valueAdd'), 0);
   assert.equal(sumStatusModifier([], 'valueAdd'), 0);
+});
+
+// "Restore HP equal to N% of MDMG" (AT501, negative ValuePercent —
+// audit Fase 3, §5): the heal is |VP|% of the CASTER's magic damage.
+// Redemption rank 1 is 97%, rank 10 is 132%.
+test('MDMG heal: |ValuePercent|% of the caster magic attack', () => {
+  assert.equal(magicDamageHealAmount(100000, -97), 97000);
+  assert.equal(magicDamageHealAmount(100000, -132), 132000);
+  assert.equal(magicDamageHealAmount(175799, -132), 232054);
+  assert.equal(magicDamageHealAmount(0, -97), 0);
+  assert.equal(magicDamageHealAmount(100000, 0), 0);
+  assert.equal(magicDamageHealAmount(100000, 50), 50000);
 });
 
 // Hero sheet reader: totals plus the battle sylph's passive skills.

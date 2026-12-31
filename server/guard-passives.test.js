@@ -38,6 +38,8 @@ const {
   guardTalentMasterySkillIds,
   guardExecuteDamageBonus,
   guardPoisonDamageBonus,
+  guardDetonationBonusPercent,
+  poisonDetonationDamage,
   guardReflectPercent,
   guardOnStrikeTalentEffects,
 } = require('./guard-passives');
@@ -345,6 +347,39 @@ test('Wind Mark: the +20% Delphic damage already lives on talent-effect row 1006
     passiveSkillIdsForGuard(1), 100106,
     skillTemplates, skillBufferRowsById, talentEffectTemplateById)
     .filter((row) => Number(row.EffDamPercent) === 20).length, 0);
+});
+
+// ── Wind Mark detonation bonus (AT519, Fase 3 §5) ───────────────────────
+
+test('Wind Mark detonation: the +20% lives on the same row 10060802 (EffBufferType 519)', () => {
+  const rangerPassives = passiveSkillIdsForGuard(6);
+  const rows = guardSkillTalentEffectRows(
+    rangerPassives, 100606, skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(rows.length, 1);
+  assert.equal(Number(rows[0].EffBufferType), 519);
+  assert.equal(Number(rows[0].EffBuffPercent), 20);
+  assert.equal(guardDetonationBonusPercent(rows), 20);
+  // Guards without Wind Mark resolve no 519 row on their Delphic.
+  assert.equal(guardDetonationBonusPercent(guardSkillTalentEffectRows(
+    passiveSkillIdsForGuard(1), 100106,
+    skillTemplates, skillBufferRowsById, talentEffectTemplateById)), 0);
+  // A 519 row on the wrong SonType never resolves: Poison Arrow rows
+  // (EffSkillType 100601/100602/100604) carry no 519 bonus.
+  assert.equal(guardDetonationBonusPercent(guardSkillTalentEffectRows(
+    rangerPassives, 100601,
+    skillTemplates, skillBufferRowsById, talentEffectTemplateById)), 0);
+  assert.equal(guardDetonationBonusPercent([]), 0);
+  assert.equal(guardDetonationBonusPercent(null), 0);
+});
+
+test('poison detonation damage: stacks x 19% of the strike, x1.2 with Wind Mark', () => {
+  assert.equal(poisonDetonationDamage(2, 19, 10000, 0), 3800);
+  assert.equal(poisonDetonationDamage(2, 19, 10000, 20), 4560);
+  assert.equal(poisonDetonationDamage(4, 19, 5000, 20), 4560);
+  assert.equal(poisonDetonationDamage(1, 23, 1000, 20), 276);
+  assert.equal(poisonDetonationDamage(0, 19, 10000, 20), 1);
+  assert.equal(poisonDetonationDamage(2, 19, 0, 20), 1);
+  assert.equal(poisonDetonationDamage(2, 19, 10000), 3800);
 });
 
 // ── On-strike triggers: Smite / Inspire ──────────────────────────────────

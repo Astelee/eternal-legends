@@ -615,6 +615,7 @@ const {
   combatStatsFromActor,
   emptyCombatModifiers,
   sumStatusModifier,
+  magicDamageHealAmount,
   rollCrit,
   rollBlock,
   blockDamageMultiplier,
@@ -641,7 +642,6 @@ const {
   adjustedSkillCooldown,
   adjustedSkillDamage,
   adjustedSkillRageCost,
-  buffDamageBonusPercent,
   skillBoostTalentEffectRow,
   skillTalentEffectTotals,
 } = require('./skill-specialization-effects');
@@ -707,6 +707,8 @@ const {
   guardTalentMasterySkillIds,
   guardExecuteDamageBonus,
   guardPoisonDamageBonus,
+  guardDetonationBonusPercent,
+  poisonDetonationDamage,
   guardReflectPercent,
   guardOnStrikeTalentEffects,
   WIND_MARK_SKILL_ID,
@@ -27746,8 +27748,18 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
     const templateTargetsEnemies = /\benem(?:y|ies)\b/.test(name);
     const skillTargetsAllies = /\b(?:ally|allies|teammate|teammates)\b/.test(descriptions);
     const isGuardSource = Number(battle.guardActor && battle.guardActor.livingId) === Number(sourceId);
+    // The Redemption MDMG heal (AT501, VP < 0, AttackWay 4, "Restore HP
+    // equal to N% of the MDMG ... to all allied targets") heals ALL living
+    // allies, not the attack-result IDs: planResurrect pushes the revived
+    // ally into damageResults before the buffers run, so the generic allies
+    // branch would route the heal to the revived ally alone (whose
+    // [Exhausted] AT14 -100% zeroes it) and skip the rest of the team.
+    const isGuardMdmHeal = isGuardSource && attackType === 501
+      && Number(template.ValuePercent) < 0 && Number(template.AttackWay) === 4
+      && /mdmg/.test(descriptions);
     const isGuardHealingEffect = isGuardSource && (attackType === 33
-      || (attackType === 305 && /restor|heal/i.test(name)));
+      || (attackType === 305 && /restor|heal/i.test(name))
+      || isGuardMdmHeal);
     const enemyIds = new Set(opposingPetIds);
     const livingFriendlyIds = allyIds.filter((id) => {
       if (enemyIds.has(id)) return false;
@@ -27773,9 +27785,12 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // Guard restoration effects use the attack result IDs by default, which
       // are enemy IDs for a hybrid strike. Resolve self/allied targets first
       // and reject every hostile ID before the buffer is emitted.
+      // The Redemption MDMG heal names "all allied targets" in the SKILL
+      // description (the buffer name carries no "allies" word), so it heals
+      // the whole living team.
       targetIds = Number(template.TargetType) === 2
         ? livingFriendlyIds.filter((id) => id === Number(sourceId))
-        : templateTargetsAllies ? livingFriendlyIds
+        : (templateTargetsAllies || isGuardMdmHeal) ? livingFriendlyIds
           : defaultTargets.filter((id) => livingFriendlyIds.includes(Number(id)));
       if (!targetIds.length && livingFriendlyIds.includes(Number(sourceId))) {
         targetIds = [Number(sourceId)];
@@ -27870,12 +27885,13 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
     // resurrect itself). The config is unambiguous — AcceptObject 27 is
     // used by exactly 4 buffers, all from Redenção (10040611/21/31,
     // 10040802), and 28 by the 10 ranks of its resurrect (10040601-10).
-    // The server does not implement AT37 resurrect, so no cast ever
-    // resurrects anyone: these buffers have no target and are SKIPPED
-    // (continue), never falling back to the caster or — the bug — to
-    // every ally the skill healed, pet included. Callers that implement
-    // a resurrect pass the resurrected ally in
+    // The server implements AT37 resurrect (planResurrect, Fase 1):
+    // a cast that resurrected an ally passes it in
     // options.resurrectedTargetIds and the buffers land on it alone.
+    // A cast with no resurrected ally has no target for these buffers
+    // and they are SKIPPED (continue), never falling back to the
+    // caster or — the bug — to every ally the skill healed, pet
+    // included.
     if (Number(template.AcceptObject) === 27 || Number(template.AcceptObject) === 28) {
       const resurrectedIds = Array.isArray(options.resurrectedTargetIds)
         ? options.resurrectedTargetIds.map(Number).filter((id) => id > 0) : [];
@@ -28336,10 +28352,62 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           // all heals (Redenção 10040641-50, "Restore HP equal to 97-132%
           // of the MDMG"). The old code stored a tick for every row (the
           // Math.max(1, ...) floor), so a heal row poisoned its target
-          // for 1 per action. The heal itself is not implemented in
-          // Fase 1 (Commit 8 limitation) — the row stores no tick.
+          // for 1 per action. The heal itself was not implemented in
+          // Fase 1 (Commit 8 limitation) — the row stored no tick.
+          // Implemented in audit Fase 3, §5 (below): a row whose skill
+          // says "Restore HP equal to N% of MDMG" (AttackWay 4) heals
+          // |ValuePercent|% of the caster's magic damage, once, at cast
+          // time. The other negative-VP rows are NOT MDMG heals: Anthem
+          // 31711-51 is AttackWay 1 and heals a max-HP percent from
+          // Parameter1 (30-50%), the 2295xx / 23030101 / 2801444 rows
+          // are unnamed boss internals with no description, and the
+          // boss passive 23040101 is AttackWay 1 — only Redenção
+          // 10040601-10 matches the gate. A non-guard caster has no
+          // MDMG readable here, so its heal is skipped rather than
+          // invented. The target's live healing-received modifier
+          // (AT14) applies — the revived ally carries [Exhausted]
+          // AT14 -100% (buffer 10040631, resolved earlier in this same
+          // call and sitting in `applied` until the merge below), so
+          // its Redemption heal is 0, as the design intends ("stops
+          // the revived ally being topped up immediately after").
           if (Number(template.ValuePercent) < 0) {
             status.damagePerTick = 0;
+            const description = String(skill && (skill.Description_en
+              || skill.Description_pt || ''));
+            const casterIsGuard = battle.guardActor
+              && Number(battle.guardActor.livingId) === Number(sourceId);
+            if (Number(template.AttackWay) === 4 && /MDMG/i.test(description)
+              && casterIsGuard) {
+              const targetHp = battleRoleHp(battle, targetId);
+              const healReceivedModifier = [
+                ...tutorialBattleActiveStatuses(battle, targetId, 14),
+                ...applied.filter((entry) => Number(entry.attackType) === 14
+                  && Number(entry.targetId) === Number(targetId)),
+              ].reduce((sum, entry) => sum + (Number(entry.valuePercent) || 0), 0);
+              const heal = Math.max(0, Math.floor(magicDamageHealAmount(
+                Number(battle.guardActor.magAttack) || 0,
+                Number(template.ValuePercent))
+                * (1 + healReceivedModifier / 100)));
+              if (targetHp && targetHp.hp > 0 && targetHp.maxHp > 0 && heal > 0) {
+                const leftHp = Math.min(targetHp.maxHp, targetHp.hp + heal);
+                setBattleRoleHp(battle, targetId, leftHp);
+                if (Number(battle.guardActor.livingId) === Number(targetId)) {
+                  syncGuardExpeditionActorToParty(battle, battle.guardActor);
+                }
+                if (leftHp > targetHp.hp && Array.isArray(options.damageResults)) {
+                  options.damageResults.push({
+                    livingId: targetId,
+                    damageValue: -(leftHp - targetHp.hp),
+                    absorbedValue: 0,
+                    leftValue: leftHp,
+                    hpLimit: targetHp.maxHp,
+                    order: options.damageResults.length,
+                    index: 0,
+                    isHarmful: false,
+                  });
+                }
+              }
+            }
           } else {
           const poisonSource = Number(sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
             ? battle.guardActor : null;
@@ -31829,14 +31897,20 @@ function tutorialBattleAttack(
     // [Poisoned] (template 10060301) for additional TRUE damage equal
     // to stacks x ValuePercent% (19-23%) of the strike damage dealt
     // to that target. The detonated stacks are consumed (removed).
-    // Wind Mark +20% detonation (audit Fase 2, §13): the caster's
-    // talent-effect totals carry EffBuffPercent 20 for buffer type 519
-    // (row 10060802, reached when the guard casts Hurricane Shot with
-    // Wind Mark learned). It multiplies ONLY the detonation: the strike
-    // damage already carries the same row's EffDamPercent 20 via
-    // adjustedSkillDamage, so the detonation bonus is the row's
-    // separate EffBuffPercent field — not a second helping of the
-    // strike bonus.
+    // Wind Mark +20% detonation (audit Fase 2, §13; Fase 3, §5): the
+    // guard's linked row 10060802 carries EffBufferType 519 /
+    // EffBuffPercent 20, resolved for this cast in
+    // guardTalentEffectRows above (Random 100, so it is always in
+    // when Wind Mark is learned). It multiplies ONLY the detonation,
+    // via guardDetonationBonusPercent(rows) — the Fase 2 application
+    // through buffDamageBonusPercent(totals, 519) was dropped in the
+    // rebase so the +20% is applied exactly once (x1.2, never x1.44).
+    // The strike damage already carries the same row's EffDamPercent
+    // 20 via adjustedSkillDamage, so the detonation bonus is the
+    // row's separate EffBuffPercent field — not a second helping of
+    // the strike bonus. Fase 1 said the bonus "needs the marker
+    // status seeded"; the effect row IS the marker, no status is
+    // needed.
     {
       const skillBufferIds = String(skill && skill.BufferIds || '').split(',')
         .map((id) => Number(id)).filter((id) => id > 0);
@@ -31855,8 +31929,9 @@ function tutorialBattleAttack(
             strikeDamageByTarget.set(targetId,
               (strikeDamageByTarget.get(targetId) || 0) + Number(result.damageValue));
           }
-          const detonateBonusPercent = buffDamageBonusPercent(
-            (isGuard || enemyIsGuard) ? guardTalentEffectTotals : talentEffectTotals, 519);
+          // Remove the Fase 2 totals-based detonation bonus: the
+          // detonation applies Wind Mark +20% exactly once, via
+          // guardDetonationBonusPercent(guardTalentEffectRows) below.
           for (const [targetId, strikeDamage] of strikeDamageByTarget) {
             if (strikeDamage <= 0) continue;
             const poisonStacks = tutorialBattleActiveStatuses(battle, targetId, 501)
@@ -31865,9 +31940,9 @@ function tutorialBattleAttack(
             const detonated = maxStacks > 0
               ? Math.min(poisonStacks.length, maxStacks) : poisonStacks.length;
             if (detonated <= 0) continue;
-            const extraDamage = Math.max(1, Math.floor(
-              detonated * detonatePercent / 100 * strikeDamage
-              * (1 + detonateBonusPercent / 100)));
+            const extraDamage = poisonDetonationDamage(detonated,
+              detonatePercent, strikeDamage,
+              guardDetonationBonusPercent(guardTalentEffectRows));
             const targetHp = battleRoleHp(battle, targetId);
             if (!targetHp || targetHp.hp <= 0) continue;
             const leftHp = Math.max(0, targetHp.hp - extraDamage);

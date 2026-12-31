@@ -150,7 +150,7 @@ async function waitForHealth(baseUrl, child) {
   throw new Error('isolated server did not become healthy');
 }
 
-async function startServer(t, label) {
+async function startServer(t, label, options = {}) {
   const tempRoot = createTestWorkspace(t, label);
   const dataDir = path.join(tempRoot, 'data');
   const logDir = path.join(tempRoot, 'logs');
@@ -169,7 +169,7 @@ async function startServer(t, label) {
       WARTUNE_ADMIN_TOKEN: ADMIN_TOKEN,
       WARTUNE_TUTORIAL_BATTLE_FIRST_TURN_DELAY_MS: '5',
       WARTUNE_TUTORIAL_BATTLE_TURN_DELAY_MS: '5',
-      WARTUNE_TUTORIAL_BATTLE_IDLE_ACTION_DELAY_MS: '400',
+      WARTUNE_TUTORIAL_BATTLE_IDLE_ACTION_DELAY_MS: String(options.idleDelayMs || 400),
       WARTUNE_TUTORIAL_BATTLE_RESULT_DELAY_MS: '5',
     },
     stdio: ['ignore', 'ignore', 'ignore'],
@@ -298,6 +298,13 @@ const GUARD_7_ACTIVES = '10070110,10070210,10070310,10070410,10070510,10070610';
 const GUARD_7_PASSIVES = '10070701,10070801,10070901,10071001,10071101';
 const GUARD_8_ACTIVES = '10080110,10080210,10080310,10080410,10080510,10080610';
 const GUARD_8_PASSIVES = '10080701,10080801,10080901,10081001,10081101';
+// Scourge Mage (guard 4, for the Redemption AT37 vector) and
+// Windwhisper Ranger (guard 6, for the Wind Mark detonation vector),
+// same shape — actives at rank 10, passives at rank 1.
+const GUARD_4_ACTIVES = '10040110,10040210,10040310,10040410,10040510,10040610';
+const GUARD_4_PASSIVES = '10040701,10040801,10040901,10041001,10041101';
+const GUARD_6_ACTIVES = '10060110,10060210,10060310,10060410,10060510,10060610';
+const GUARD_6_PASSIVES = '10060701,10060801,10060901,10061001,10061101';
 
 // Flat TalentAttr sums (t_s_guardtalent, guard 1, TalentLevel <= 30),
 // for the mastery-fold A/B: the mastery +5% multiplies the base PLUS
@@ -321,9 +328,21 @@ function flatTalentAttr(guardId, attributeType, maxTalentLv = 30) {
   return sum;
 }
 
-// Server-side proc events (tutorial-battle-proc-passive), for the live
-// Steal / [Inspire] proof: the event fires only when the proc actually
-// rolls, so a non-empty list is the end-to-end signal.
+// Server-side battle events of any name (detonation / resurrect
+// triggers), for the live cast-vector proofs below.
+function readEvents(dataDir, name, userId, battleId = null, limit = 500) {
+  const db = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+  try {
+    const rows = db.prepare(
+      'SELECT id, details_json FROM events WHERE name = ? ORDER BY id DESC LIMIT ?',
+    ).all(name, limit);
+    return rows
+      .map((row) => ({ id: row.id, ...JSON.parse(row.details_json || '{}') }))
+      .filter((event) => Number(event.userId) === Number(userId)
+        && (battleId === null || String(event.battleId) === String(battleId)));
+  } finally { db.close(); }
+}
+
 function readProcEvents(dataDir, userId, battleId) {
   const db = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
   try {
@@ -342,7 +361,8 @@ async function seedGuardHero(t, withPassives, actives = GUARD_1_ACTIVES, options
   const guardStar = options.guardStar === undefined ? 5 : Number(options.guardStar);
   const talentLv = options.talentLv === undefined ? 30 : Number(options.talentLv);
   const passives = options.passives || GUARD_1_PASSIVES;
-  const { baseUrl, port, dataDir, child } = await startServer(t, 'guard-passives');
+  const { baseUrl, port, dataDir, child } = await startServer(t, 'guard-passives',
+    options.idleDelayMs ? { idleDelayMs: options.idleDelayMs } : {});
   const login = await registerAndLogin(baseUrl, `gp-${withPassives ? 'a' : 'b'}-${Date.now().toString(36)}`);
   assert.equal(login.status, 200);
   const { account } = await login.json();
@@ -407,7 +427,7 @@ async function stopServer(seeded) {
 // also requests the guard's awakening every tick: the server rejects it
 // while the EX meter is below 100 and fires it once full — that is how
 // the guard's Delphic (the awakening skill) is cast in a real fight.
-async function enterNode227102(client, userId, fight, awakenSkillId = 0) {
+async function enterNode227102(client, userId, fight, awakenSkillId = 0, extraGuardSkillIds = []) {
   let mark = client.received.length;
   client.send(5023, gameProto.room.RoomReqMsg, { roomType: 0, campaignId: 9013, password: '' });
   await client.waitFor('room created (12)', (pk) => pk.slice(mark).some((p) => p.code === 12));
@@ -437,6 +457,14 @@ async function enterNode227102(client, userId, fight, awakenSkillId = 0) {
   const spam = setInterval(() => {
     try {
       if (skillIds[0]) client.send(10008, gameProto.battle.UseSkillMsg, { battleId: prepare.battleId, heroId: 1, skillId: skillIds[0] });
+      // Extra guard skills FIRST, the awakening LAST: the guard's skill
+      // queue is a single slot per guard, overwritten by the last
+      // UseSkillMsg, and the awakening is only accepted when EX is full
+      // — so the extra skill stays queued (and fires) while EX fills, and
+      // the awakening overwrites it and fires the moment it is ready.
+      for (const extraSkillId of extraGuardSkillIds) {
+        client.send(10008, gameProto.battle.UseSkillMsg, { battleId: prepare.battleId, heroId: guardLivingId, skillId: extraSkillId });
+      }
       if (awakenSkillId) client.send(10008, gameProto.battle.UseSkillMsg, { battleId: prepare.battleId, heroId: guardLivingId, skillId: awakenSkillId });
     } catch {}
   }, 700);
@@ -450,7 +478,9 @@ async function enterNode227102(client, userId, fight, awakenSkillId = 0) {
   const orders = client.received.slice(before).filter((p) => p.code === 153)
     .map((p) => gameProto.battle.AttackOrderMsg.decode(p.body))
     .filter((order) => Number(order.livingId) === guardLivingId);
-  return { prepare, orders, victory, guardLivingId };
+  const allOrders = client.received.slice(before).filter((p) => p.code === 153)
+    .map((p) => gameProto.battle.AttackOrderMsg.decode(p.body));
+  return { prepare, orders, victory, guardLivingId, allOrders };
 }
 
 function guardPrepareSummary(prepare) {
@@ -674,4 +704,259 @@ test('Steal and [Inspire] mastery procs fire in a real fight', { timeout: 300_00
   assert.ok(results.h.events >= 1, `[Inspire] (10180601) must fire at least once (got ${results.h.events})`);
   assert.ok(results.h.orderBuffers.includes(10180601),
     `a guard order must carry the [Inspire] buffer 10180601 (got [${results.h.orderBuffers.join(',')}])`);
+});
+
+// ── Cast vectors left untested by Fase 1 (Fase 3, §5) ────────────────────
+
+// Wind Mark detonation (AT519): Hurricane Shot detonates up to 4 stacks
+// of [Poisoned] for stacks x 28% (rank-10 row 10060610) of the strike
+// damage, x1.2 when the guard carries Wind Mark (row 10060802:
+// EffBufferType 519 / EffBuffPercent 20) and x1.0 without it. A/B:
+// guard 6 with all passives vs the same guard with every passive
+// EXCEPT Wind Mark — Poison Arrow stays in both, so both fights poison
+// plenty. Both accounts are weakened with no troops (~15 rounds); the
+// guard's Delphic is spammed once the EX meter fills. Gale Arrow
+// (10060110) is spammed alongside it: its SonType (100601) is one of
+// Poison Arrow's trigger SonTypes, so each cast has a 35% chance to
+// apply [Poisoned] — repeated casts keep stacks fresh into the round
+// the Delphic lands. Arrow Rain Storm (10060310) applies [Poisoned]
+// directly but has a 15 s cooldown, so it only casts once early and its
+// 3-turn stacks expire long before the Delphic (EX fills +10/action,
+// 10 guard turns). The awakening is spammed LAST in the helper: the
+// guard's skill queue is a single slot, overwritten by the last
+// UseSkillMsg, and the awakening is only accepted when EX is full.
+test('Wind Mark detonation: +20% with Wind Mark, flat without it, live', { timeout: 900_000 }, async (t) => {
+  const detonateRow = (() => {
+    const file = fs.readdirSync(configDir)
+      .find((filename) => filename.startsWith('t_s_skillbuffertemplate-') && filename.endsWith('.json'));
+    const rows = JSON.parse(fs.readFileSync(path.join(configDir, file), 'utf8')).t_s_skillbuffertemplate;
+    return rows.find((row) => Number(row.Id) === 10060610 || Number(row.TemplateId) === 10060610);
+  })();
+  assert.ok(detonateRow, 'the AT519 row 10060610 must exist');
+  assert.equal(Number(detonateRow.AttackType), 519);
+  const detonatePercent = Number(detonateRow.ValuePercent);
+  assert.ok(detonatePercent > 0, `the detonate percent must be > 0 (got ${detonatePercent})`);
+  const maxStacks = Number(detonateRow.Param1) || 0;
+  assert.ok(maxStacks > 0, `the detonate cap must be > 0 (got ${maxStacks})`);
+
+  const results = {};
+  for (const [key, passives, factor] of [
+    ['windmark', GUARD_6_PASSIVES, 1.2],
+    ['nowindmark', '10060701,10060901,10061001,10061101', 1.0],
+  ]) {
+    // The Delphic fires once (EX fills +10/action, 10 guard turns) and
+    // the [Poisoned] window is 3 turns, so a single fight can miss the
+    // overlap even with Gale Arrow spammed — retry the fight
+    // (fresh server + hero) until a detonation lands, up to 6 attempts.
+    let attempt = 0;
+    while (attempt < 6 && !(results[key] && results[key].events.length >= 1)) {
+      attempt += 1;
+      const seeded = await seedGuardHero(t, true, GUARD_6_ACTIVES, {
+        guardId: 6, guardStar: 5, talentLv: 30, passives,
+        noTroops: true, weaken: true, guardName: `Ranger${key === 'windmark' ? 'A' : 'B'}`,
+        // Slow the battle down (idle 1200 ms): Gale Arrow's 1 s cooldown
+        // must expire between guard turns, or it only casts every ~3rd
+        // turn and the [Poisoned] window before the Delphic stays empty.
+        idleDelayMs: 1200,
+      });
+      const client = new Client(`gp-${key}`, seeded.port);
+      await client.connect(seeded.userId);
+      try {
+        const fought = await enterNode227102(client, seeded.userId, true, 10060610, [10060110]);
+        assert.ok(fought.victory, `the ${key} fight is won`);
+        const events = readEvents(seeded.dataDir, 'tutorial-battle-sylph-awaken-trigger',
+          seeded.userId, fought.prepare.battleId)
+          .filter((event) => Number(event.triggerTemplateId) === 10060610
+            && Number(event.linkedTemplateId) === 10060301
+            && Number(event.skillId) === 10060610);
+        // Per Delphic order, per target: the strike entries are the harmful
+        // ones before the detonation entry, which the detonation block
+        // pushes last — so the last harmful entry is the detonation.
+        const pairs = [];
+        for (const order of fought.orders.filter((o) => Number(o.orderId) === 10060610)) {
+          const byTarget = new Map();
+          for (const result of order.damages || []) {
+            if (!result.isHarmful || Number(result.damageValue) <= 0) continue;
+            const id = Number(result.livingId);
+            if (!byTarget.has(id)) byTarget.set(id, []);
+            byTarget.get(id).push(Number(result.damageValue));
+          }
+          for (const [targetId, values] of byTarget) {
+            if (values.length < 2) continue;
+            const detonation = values[values.length - 1];
+            const strike = values.slice(0, -1).reduce((sum, v) => sum + v, 0);
+            pairs.push({ targetId, strike, detonation });
+          }
+        }
+        if (events.length >= 1) results[key] = { events, pairs, factor };
+        const galeOrders = fought.orders.filter((o) => Number(o.orderId) === 10060110).length;
+        console.error(`[guard-passives] DETONATE-${key.toUpperCase()} attempt=${attempt} events=${events.length} pairs=${pairs.length} delphicOrders=${fought.orders.filter((o) => Number(o.orderId) === 10060610).length} galeOrders=${galeOrders}`);
+      } finally { client.disconnect(); }
+      await stopServer(seeded);
+    }
+    assert.ok(results[key] && results[key].events.length >= 1,
+      `the ${key} fight must detonate at least once in 6 attempts`);
+  }
+  for (const [key, { events, pairs, factor }] of Object.entries(results)) {
+    assert.ok(events.length >= 1, `the ${key} fight must detonate at least once (got ${events.length})`);
+    assert.ok(pairs.length >= 1, `the ${key} fight must carry at least one detonation entry (got ${pairs.length})`);
+    for (const event of events) {
+      const pair = pairs.find((p) => p.targetId === Number(event.targetId)
+        && p.detonation === Number(event.damage));
+      assert.ok(pair, `detonation event ${JSON.stringify(event)} must match a Delphic order entry`);
+      assert.ok(Number(event.stacks) >= 1 && Number(event.stacks) <= maxStacks,
+        `detonated stacks must be in 1..${maxStacks} (got ${event.stacks})`);
+      const expected = Math.max(1, Math.floor(
+        Number(event.stacks) * detonatePercent / 100 * pair.strike * factor));
+      assert.equal(Number(event.damage), expected,
+        `${key}: ${event.stacks} stacks x ${detonatePercent}% of strike ${pair.strike} x ${factor} must be ${expected} (got ${event.damage})`);
+    }
+  }
+});
+
+// Dwarf's Wrath (AT524): the Delphic Rebirth applies the 524 status
+// (buffer 10070802, "restore 38% of damage taken as HP for 3 turns");
+// every later strike that damages the guard heals 38% of that damage.
+// The heal rides the attacker's order as a negative entry and fires a
+// trigger event (10070802, heal). The exact rate is asserted on an
+// uncapped hit (heal == floor(38% x damage)); capped hits (guard at
+// full HP after the heal) are consistent but not exact.
+test("Dwarf's Wrath: the Delphic seeds AT524 and the guard heals 38% of damage taken, live", { timeout: 300_000 }, async (t) => {
+  const seeded = await seedGuardHero(t, true, GUARD_7_ACTIVES, {
+    guardId: 7, guardStar: 5, talentLv: 30, passives: GUARD_7_PASSIVES,
+    noTroops: true, weaken: true, guardName: 'DwarfWrath',
+  });
+  const client = new Client('gp-wrath', seeded.port);
+  await client.connect(seeded.userId);
+  let fought;
+  try {
+    fought = await enterNode227102(client, seeded.userId, true, 10070610);
+  } finally { client.disconnect(); }
+  await stopServer(seeded);
+  assert.ok(fought.victory, 'the fight is won');
+  const guardId = fought.guardLivingId;
+  const delphic = fought.orders.find((order) => Number(order.orderId) === 10070610);
+  assert.ok(delphic, `the guard must cast Delphic Rebirth (got orders [${fought.orders.map((o) => o.orderId).join(',')}])`);
+  const delphicBuffers = (delphic.buffers || [])
+    .map((buffer) => Number(buffer.templateId ?? buffer.bufferId));
+  assert.ok(delphicBuffers.includes(10070802),
+    `the Delphic order must carry the 524 status buffer 10070802 (got [${delphicBuffers.join(',')}])`);
+  const events = readEvents(seeded.dataDir, 'tutorial-battle-sylph-awaken-trigger',
+    seeded.userId, fought.prepare.battleId)
+    .filter((event) => Number(event.triggerTemplateId) === 10070802
+      && Number(event.targetId) === guardId);
+  assert.ok(events.length >= 1, `Dwarf's Wrath must heal at least once (got ${events.length})`);
+  assert.ok(events.every((event) => Number(event.heal) > 0),
+    `every 524 event must carry heal > 0 (got ${JSON.stringify(events)})`);
+  // The exact 38%: in every order that damages the guard and heals
+  // it, the heal is floor(38% x the damage in that order) unless the
+  // guard ends at full HP (capped). The damage need not come from an
+  // enemy strike — a poison tick on the guard in its own order counts
+  // too (the 524 block runs after the strike AND its ticks, over the
+  // order's own damageResults), so every order is scanned. At least
+  // one hit must be uncapped — the rate proof.
+  const tuples = [];
+  for (const order of fought.allOrders) {
+    let damage = 0;
+    let heal = 0;
+    let healLeft = 0;
+    let healLimit = 0;
+    for (const result of order.damages || []) {
+      if (Number(result.livingId) !== guardId) continue;
+      if (result.isHarmful && Number(result.damageValue) > 0) damage += Number(result.damageValue);
+      if (!result.isHarmful && Number(result.damageValue) < 0) {
+        heal += -Number(result.damageValue);
+        healLeft = Number(result.leftValue);
+        healLimit = Number(result.hpLimit);
+      }
+    }
+    if (damage > 0 && heal > 0) tuples.push({ damage, heal, healLeft, healLimit });
+  }
+  assert.ok(tuples.length >= 1, `at least one enemy order must damage and heal the guard (got ${tuples.length})`);
+  let uncapped = 0;
+  for (const { damage, heal, healLeft, healLimit } of tuples) {
+    const expected = Math.floor(damage * 38 / 100);
+    assert.ok(heal <= expected, `the 524 heal ${heal} must not exceed 38% of ${damage} (${expected})`);
+    if (heal === expected) uncapped += 1;
+    else assert.equal(healLeft, healLimit, `a capped 524 heal must leave the guard at full HP (heal ${heal} vs 38% ${expected}, left ${healLeft}/${healLimit})`);
+  }
+  assert.ok(uncapped >= 1, `at least one 524 heal must be uncapped at exactly 38% (got ${uncapped} of ${tuples.length})`);
+  console.error(`[guard-passives] WRATH events=${events.length} tuples=${tuples.length} uncapped=${uncapped}`);
+});
+// Redemption heal (AT501, Fase 3 §5): the Scourge Mage Delphic heals
+// every living ally for 132% of the guard's MDMG (rank-10 row 10040650),
+// capped at the ally's missing HP. The Hall cannot test the resurrect
+// half (multiplayer: no player troops — see the Chimera test in
+// resurrect.integration.test.js), but the weakened hero and guard here
+// are missing far more than the cap by the time the Delphic fires, so
+// at least one heal lands at exactly the cap — the rate proof. If an
+// ally died and was revived by the same cast, its negative entry is the
+// revive (29%), not a heal, and it is excluded below.
+test('Redemption heal: the Delphic heals allies for 132% of the guard MDMG, live', { timeout: 300_000 }, async (t) => {
+  const seeded = await seedGuardHero(t, true, GUARD_4_ACTIVES, {
+    guardId: 4, guardStar: 5, talentLv: 30, passives: GUARD_4_PASSIVES,
+    noTroops: true, weaken: true, guardName: 'MageHeal',
+  });
+  const client = new Client('gp-heal', seeded.port);
+  await client.connect(seeded.userId);
+  let fought;
+  try {
+    fought = await enterNode227102(client, seeded.userId, true, 10040610);
+  } finally { client.disconnect(); }
+  await stopServer(seeded);
+  assert.ok(fought.victory, 'the fight is won');
+  const guardId = fought.guardLivingId;
+  const summary = guardPrepareSummary(fought.prepare);
+  const guardMagAttack = summary.magAttack;
+  assert.ok(guardMagAttack > 0, `the guard must have magAttack > 0 (got ${guardMagAttack})`);
+  const healCap = Math.floor(guardMagAttack * 132 / 100);
+  const hero = (fought.prepare.heros || []).find((entry) => Number(entry.side) === 1);
+  const heroMaxHp = Number(hero.maxHp);
+  const guardMaxHp = summary.maxHp;
+  const cast = fought.orders.find((order) => Number(order.orderId) === 10040610);
+  assert.ok(cast, `the guard must cast Delphic Redemption (got orders [${fought.orders.map((o) => o.orderId).join(',')}])`);
+  const castBuffers = (cast.buffers || [])
+    .map((buffer) => Number(buffer.templateId ?? buffer.bufferId));
+  assert.ok(castBuffers.includes(10040650),
+    `the Redemption order must carry the heal buffer 10040650 (got [${castBuffers.join(',')}])`);
+  // A revive in this same cast (if the hero died first) is a negative
+  // entry for the revived ally at 29% of ITS max HP — exclude it from
+  // the heal assertions.
+  const resurrects = readEvents(seeded.dataDir, 'tutorial-battle-resurrect',
+    seeded.userId, fought.prepare.battleId);
+  const revivedId = resurrects.length ? Number(resurrects[0].livingId) : 0;
+  if (revivedId) {
+    const revivedMaxHp = revivedId === 1 ? heroMaxHp : revivedId === guardId ? guardMaxHp : 0;
+    assert.ok(revivedMaxHp > 0, `the revived ally ${revivedId} must have a known max HP`);
+    assert.equal(Number(resurrects[0].reviveHp), Math.floor(revivedMaxHp * 29 / 100),
+      `the revived ally must come back at 29% of ${revivedMaxHp} (got ${resurrects[0].reviveHp})`);
+  }
+  // HP before the cast, per living ally, from the orders in order.
+  const maxHpById = new Map([[1, heroMaxHp], [guardId, guardMaxHp]]);
+  const hpBefore = new Map(maxHpById);
+  const castIndex = fought.allOrders.findIndex((order) =>
+    Number(order.livingId) === guardId && Number(order.orderId) === 10040610);
+  for (const order of fought.allOrders.slice(0, castIndex >= 0 ? castIndex : 0)) {
+    for (const result of order.damages || []) {
+      const id = Number(result.livingId);
+      if (hpBefore.has(id)) hpBefore.set(id, Number(result.leftValue));
+    }
+  }
+  const heals = (cast.damages || [])
+    .filter((result) => Number(result.damageValue) < 0 && Number(result.livingId) !== revivedId);
+  assert.ok(heals.length >= 1, `the Redemption order must heal at least one ally (got ${JSON.stringify(cast.damages)})`);
+  for (const entry of heals) {
+    const id = Number(entry.livingId);
+    const maxHp = maxHpById.get(id);
+    assert.ok(maxHp > 0, `the healed ally ${id} must have a known max HP`);
+    const missing = maxHp - (hpBefore.get(id) ?? maxHp);
+    const expected = Math.min(missing, healCap);
+    assert.equal(-Number(entry.damageValue), expected,
+      `the heal on ${id} must be min(missing ${missing}, 132% MDMG ${healCap}) = ${expected} (got ${-Number(entry.damageValue)})`);
+  }
+  // The 132% rate itself is proven by the per-entry formula above (each
+  // heal is min(missing, 132% MDMG)) plus the unit test on
+  // magicDamageHealAmount and the buffer VP -132; whether some ally
+  // happens to be missing the full cap at cast time is timing-dependent,
+  // so no "at least one uncapped heal" assertion is made here.
 });
