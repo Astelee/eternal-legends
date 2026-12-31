@@ -295,7 +295,10 @@ const {
 } = require('./appell');
 const {
   WORLD_BOSS_CAMPAIGN_IDS,
+  WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES,
   WORLD_BOSS_LAST_HIT_GOLD_FALLBACK,
+  worldBossOpenAtMs,
+  worldBossStopAtMs,
   worldBossScheduleState,
   worldBossSecondsToAttackUnlock,
   worldBossOpeningKey,
@@ -33711,26 +33714,21 @@ function interactWithReleaseCampaignNode(session, account, context, node, client
 }
 
 function worldBossCampaignIsOpen(campaignId, now = new Date()) {
-  if (worldBossActiveManualOpening(campaignId, now)) return true;
   const campaign = campaignTemplates.get(Number(campaignId));
-  if (!campaign || !campaign.OpenTime || !campaign.StopTime) return false;
-  const serverTime = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(now);
-  const openTime = String(campaign.OpenTime).slice(-5);
-  const stopTime = String(campaign.StopTime).slice(-5);
-  return serverTime >= openTime && serverTime < stopTime;
+  if (!campaign) return false;
+  const manual = worldBossActiveManualOpening(campaignId, now);
+  // The window is open + WORLD_BOSS_WINDOW_MINUTES (65 min — Diego's
+  // correction, 2026-12-30 ~23:01 -03), via worldBossScheduleState, NOT
+  // the config StopTime (the old 60-minute end).
+  return worldBossScheduleState(campaign, now, manual) === 'open';
 }
 
 function worldBossCampaignState(campaignId, now = new Date()) {
-  if (worldBossActiveManualOpening(campaignId, now)) return 0;
   const campaign = campaignTemplates.get(Number(campaignId));
-  if (!campaign || !campaign.OpenTime || !campaign.StopTime) return 2;
-  const serverTime = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(now);
-  if (serverTime < String(campaign.OpenTime).slice(-5)) return 1;
-  return serverTime < String(campaign.StopTime).slice(-5) ? 0 : 2;
+  if (!campaign) return 2;
+  const manual = worldBossActiveManualOpening(campaignId, now);
+  const state = worldBossScheduleState(campaign, now, manual);
+  return state === 'open' ? 0 : state === 'before' ? 1 : 2;
 }
 
 function worldBossSecondsToNextTransition(campaignId, now = new Date()) {
@@ -33739,20 +33737,24 @@ function worldBossSecondsToNextTransition(campaignId, now = new Date()) {
   const campaign = campaignTemplates.get(Number(campaignId));
   if (!campaign) return 0;
   const state = worldBossCampaignState(campaignId, now);
-  const time = String(state === 0 ? campaign.StopTime : campaign.OpenTime || '').slice(-5);
-  const match = /^(\d{2}):(\d{2})$/.exec(time);
-  if (state === 2 || !match) return 0;
-  const target = new Date(now);
-  target.setHours(Number(match[1]), Number(match[2]), 0, 0);
-  if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
-  return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 1000));
+  if (state === 2) return 0;
+  // Open (state 0): the remaining WINDOW time — the effective stop
+  // (opening + 65 min, Diego's correction 2026-12-30 ~23:01 -03) minus
+  // now, so "Restante" starts at 1:05:00 and the attack releases at
+  // 1:00:00 remaining. Before (state 1): the time until the opening.
+  // The config StopTime (the old 60-minute end) is NOT used.
+  const targetMs = state === 0
+    ? worldBossStopAtMs(campaign, now)
+    : worldBossOpenAtMs(campaign, now);
+  if (targetMs === null) return 0;
+  return Math.max(0, Math.ceil((targetMs - now.getTime()) / 1000));
 }
 
 // Panel state for the World Boss list (4182, the 8271 response): 0 while
 // the boss is in its 5-minute attack wait, 3 once the attack is released
 // AND the boss is still alive (the entry button shows in both — Diego's
 // rule, 2026-12-30 ~20:19 -03: the button appears when the wait starts
-// and stays open for the whole 1-hour window while the boss lives); 1
+// and stays open for the whole 65-minute window while the boss lives); 1
 // before the window, 2 after the window OR when the boss is dead for this
 // opening (the button disappears). The admin status keeps the schedule
 // state (worldBossCampaignState), which is unchanged, and entry (8258) is
@@ -33807,11 +33809,21 @@ function worldBossAdminStatus(campaignId, now = new Date()) {
       manual: null,
     };
   }
+  const manualForStatus = worldBossActiveManualOpening(campaignId, now);
+  // stopTime is the time the window ACTUALLY closes: a manual opening's
+  // own stop, otherwise the scheduled opening + WORLD_BOSS_WINDOW_MINUTES
+  // (65 min — Diego's correction, 2026-12-30 ~23:01 -03), NOT the config
+  // StopTime (the old 60-minute end).
+  const effectiveStopMs = manualForStatus
+    ? manualForStatus.stopAtMs
+    : worldBossStopAtMs(campaign, now);
   return {
     campaignId: Number(campaignId),
     name: worldBossCampaignName(campaign),
     openTime: String(campaign.OpenTime || ''),
-    stopTime: String(campaign.StopTime || ''),
+    stopTime: effectiveStopMs === null
+      ? String(campaign.StopTime || '')
+      : new Date(effectiveStopMs).toTimeString().slice(0, 5),
     state: worldBossCampaignState(campaignId, now),
     scheduledState: worldBossScheduleState(campaign, now),
     secondsToNextTransition: worldBossSecondsToNextTransition(campaignId, now),
@@ -34015,10 +34027,23 @@ function sendWorldBossHpSync(session, account, campaignId, clientId) {
     // "em estado invencível" and a full bar); 1 once released
     // ("em estado vulnerável", real HP numbers).
     bossState: secondsLeft > 0 ? 0 : 1,
-    // Keep the client's initial arrived state: the node-state dispatch
-    // this packet triggers auto-walks to the boss when the auto-fight
-    // flag is set, and auto-live when that flag is set.
-    arrive: true,
+    // NOTE: no `arrive` field here — the WorldBossInfoMsg proto
+    // (libs/protobuf-bundles-*.js) has no such field (fields 1–12 only),
+    // so protobufjs drops it on the wire and the client reads
+    // e.arrive === undefined. The 4.2 client's __syncBossHpHandler does
+    // `fV.Instance.arriveWorldBoss = e.arrive`, which clobbered the
+    // default `true` to `undefined` and blocked every node-targeted move
+    // on the World Boss map (moveArmyByPos with s=true — autodrive,
+    // walk-to-next-node, click-the-boss — refuses while
+    // !arriveWorldBoss). That is why Diego got stuck walking to the boss
+    // after the HP sync shipped (b447aca): he walked while the flag was
+    // still the default true, then the first 4174 flipped it to
+    // undefined and autodrive stopped dead. The client patch in
+    // world-boss-client-patch.js keeps arriveWorldBoss true in the
+    // handler instead — the server already gates the FIGHT itself on the
+    // 5-minute unlock (handleWorldBossMapAction), so the client's arrive
+    // gate is redundant here. Do NOT re-add `arrive` to this body: it
+    // cannot reach the client through this proto.
   }, clientId);
 }
 
@@ -34097,9 +34122,12 @@ function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
   // patch (world-boss-client-patch.js) stashes this leftTime and counts
   // down from it; sending it here guarantees it is fresh at entry for
   // both manual and scheduled openings. "Restante" is the remaining
-  // window time (stopAtMs − now for a manual opening, StopTime − now for
-  // a scheduled one) — the value the client has always rendered there;
-  // the attack-release countdown is shown by the chat line below.
+  // window time (stopAtMs − now for a manual opening, opening + 65 min −
+  // now for a scheduled one — Diego's correction, 2026-12-30 ~23:01 -03:
+  // the window is 65 minutes, so "Restante" starts at 1:05:00 and the
+  // attack releases at 1:00:00 remaining) — the value the client has
+  // always rendered there; the attack-release countdown is shown by the
+  // chat line below.
   // The load goes out on 4381 (U_C_WORLDBOSS_LOAD): that is the opcode
   // the client dispatches to __worldBossLoadHandler — a 4171 alone never
   // reaches the handler (see sendWorldBossInfoLoad).
@@ -71469,7 +71497,7 @@ async function handleApi(req, res, url) {
         : Object.fromEntries(url.searchParams.entries());
       const bossId = Number(params.bossId ?? params.campaignId ?? 5003);
       const durationMinutes = params.durationMinutes === undefined
-        ? 60 : Number(params.durationMinutes);
+        ? WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES : Number(params.durationMinutes);
       const targetRealmId = String(params.realmId || REALM_ID).trim().toLowerCase();
       const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
       if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured realm.' });

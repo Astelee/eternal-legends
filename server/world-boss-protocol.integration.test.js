@@ -346,9 +346,11 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     assert.ok(nodes.includes(500101), `entry node 500101 in the waiting place: ${nodes.join(',')}`);
     assert.ok(nodes.includes(500102), `boss node 500102 in the waiting place: ${nodes.join(',')}`);
     // Entry sends a fresh info-load (WorldBossInfoLoadMsg) FIRST — before
-    // the scene handoff — with the window remaining (12:30 − 11:36 = 54 min
-    // at the frozen clock), so the waiting-room timer counts down from
-    // it even when the player asked for the load before the opening. The
+    // the scene handoff — with the window remaining (12:35 − 11:36 = 59 min
+    // at the frozen clock — the window is 65 minutes, Diego's correction
+    // 2026-12-30 ~23:01 -03, not the old 60-minute StopTime 12:30), so the
+    // waiting-room timer counts down from it even when the player asked
+    // for the load before the opening. The
     // load MUST arrive on 4381 (U_C_WORLDBOSS_LOAD): that is the opcode
     // the client dispatches to __worldBossLoadHandler — a 4171 alone
     // never reaches the handler (Diego 2026-12-30: "Restante: 00:00:00"
@@ -359,8 +361,8 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     assert.ok(infoLoad, 'entry sends a fresh WorldBossInfoLoadMsg on 4381 (U_C_WORLDBOSS_LOAD)');
     const info = gameProto.campaign.WorldBossInfoLoadMsg.decode(infoLoad.body);
     assert.equal(Number(info.campaignId), 5001);
-    assert.equal(Number(info.leftTime), 3240,
-      'the 4381 leftTime is the scheduled window remaining (54 min)');
+    assert.equal(Number(info.leftTime), 3540,
+      'the 4381 leftTime is the scheduled window remaining (59 min)');
     assert.ok(entryPackets.indexOf(infoLoad) < entryPackets.findIndex((p) => p.code === 127),
       'the fresh 4381 arrives before the node list (127)');
     assert.ok(entryPackets.some((p) => p.code === 4171),

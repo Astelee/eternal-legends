@@ -4,7 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   WORLD_BOSS_CAMPAIGN_IDS,
+  WORLD_BOSS_WINDOW_MINUTES,
   parseWorldBossTime,
+  worldBossStopAtMs,
   worldBossScheduleState,
   worldBossMinutesToOpen,
   worldBossAttackUnlockAtMs,
@@ -50,8 +52,12 @@ function at(hours, minutes, seconds = 0) {
 test('world boss schedule: before / open / after on the server clock', () => {
   assert.equal(worldBossScheduleState(bloodfang, at(11, 29)), 'before');
   assert.equal(worldBossScheduleState(bloodfang, at(11, 30)), 'open');
+  // Diego's correction (2026-12-30 ~23:01 -03): the window is 65 minutes
+  // (5-minute wait + 60 minutes of fighting), so it closes at 12:35, not
+  // at the config StopTime 12:30 (the old 60-minute end).
   assert.equal(worldBossScheduleState(bloodfang, at(12, 30)), 'open');
-  assert.equal(worldBossScheduleState(bloodfang, at(12, 31)), 'after');
+  assert.equal(worldBossScheduleState(bloodfang, at(12, 35)), 'open');
+  assert.equal(worldBossScheduleState(bloodfang, at(12, 36)), 'after');
   assert.equal(worldBossScheduleState(bloodfangEvening, at(11, 30)), 'before');
   assert.equal(worldBossScheduleState(bloodfangEvening, at(21, 30)), 'open');
   assert.equal(worldBossScheduleState({ CampaignId: 5002 }, at(11, 30)), 'after');
@@ -59,6 +65,22 @@ test('world boss schedule: before / open / after on the server clock', () => {
   assert.equal(parseWorldBossTime('9:05'), 545);
   assert.equal(parseWorldBossTime(''), null);
   assert.equal(parseWorldBossTime('25:00'), null);
+});
+
+test('world boss window: 65 minutes total — "Restante" starts at 1:05:00, attack releases at 1:00:00 remaining', () => {
+  assert.equal(WORLD_BOSS_WINDOW_MINUTES, 65);
+  // The window closes 65 minutes after the opening, not at StopTime.
+  assert.equal(worldBossStopAtMs(bloodfang, at(11, 30)), at(12, 35).getTime());
+  assert.equal(worldBossStopAtMs(bloodfangEvening, at(21, 0)), at(22, 5).getTime());
+  // Panel state: 0 while the 5-minute wait runs (11:30–11:35), 3 once the
+  // attack is released and the boss is alive (11:35–12:35), 2 after the
+  // window ends (12:36) or when the boss is dead.
+  assert.equal(worldBossPanelState(bloodfang, at(11, 32), 300), 0);
+  assert.equal(worldBossPanelState(bloodfang, at(11, 35), 300), 3);
+  assert.equal(worldBossPanelState(bloodfang, at(12, 34), 300), 3);
+  assert.equal(worldBossPanelState(bloodfang, at(12, 36), 300), 2);
+  assert.equal(worldBossPanelState(bloodfang, at(12, 34), 300, null, { killed: true }), 2);
+  assert.equal(worldBossPanelState(bloodfang, at(11, 20), 300), 1);
 });
 
 test('world boss countdown: 5 minutes after the opening, server-wide', () => {
@@ -124,7 +146,10 @@ test('world boss announcements fire once per opening at 15/10/5, opened and rele
 test('world boss opening keys separate one opening from the next', () => {
   assert.equal(worldBossOpeningKey(bloodfang, at(11, 15)), '5001:2026-12-30');
   assert.equal(worldBossOpeningKey(bloodfang, at(12, 15)), '5001:2026-12-30');
-  assert.equal(worldBossOpeningKey(bloodfang, at(12, 31)), '5001:2026-12-31');
+  // 12:31 is still inside the 65-minute window (closes 12:35), so it is
+  // still today's opening; only after 12:35 does the key roll to tomorrow.
+  assert.equal(worldBossOpeningKey(bloodfang, at(12, 31)), '5001:2026-12-30');
+  assert.equal(worldBossOpeningKey(bloodfang, at(12, 36)), '5001:2026-12-31');
   assert.equal(worldBossOpeningKey(bloodfang, at(23, 0)), '5001:2026-12-31');
 });
 
@@ -199,19 +224,21 @@ test('world boss announcement texts are in pt-BR and name the boss', () => {
 });
 
 test('world boss panel state: 1 before, 0 in the wait, 3 once the attack is released, 2 after or when the boss is dead (Diego 2026-12-30)', () => {
-  // Morning window 11:30–12:30, attack released at 11:35 (5-minute wait).
+  // Morning window 11:30–12:35 (65 minutes), attack released at 11:35 (5-minute wait).
   assert.equal(worldBossPanelState(bloodfang, at(11, 29)), 1, 'before the window');
   assert.equal(worldBossPanelState(bloodfang, at(11, 30)), 0, 'opens: in the wait');
   assert.equal(worldBossPanelState(bloodfang, at(11, 34)), 0, 'one minute before the release');
   assert.equal(worldBossPanelState(bloodfang, at(11, 35)), 3, 'released: open, button shows while the boss lives');
   assert.equal(worldBossPanelState(bloodfang, at(12, 0)), 3, 'mid-window, released, boss alive');
-  assert.equal(worldBossPanelState(bloodfang, at(12, 30)), 3, 'last minute of the window, boss alive');
-  assert.equal(worldBossPanelState(bloodfang, at(12, 31)), 2, 'after the window');
-  // Evening window 21:00–22:00, attack released at 21:05.
+  assert.equal(worldBossPanelState(bloodfang, at(12, 30)), 3, 'old StopTime, still open in the 65-minute window');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 35)), 3, 'last minute of the window, boss alive');
+  assert.equal(worldBossPanelState(bloodfang, at(12, 36)), 2, 'after the window');
+  // Evening window 21:00–22:05, attack released at 21:05.
   assert.equal(worldBossPanelState(bloodfangEvening, at(20, 59)), 1);
   assert.equal(worldBossPanelState(bloodfangEvening, at(21, 4)), 0);
   assert.equal(worldBossPanelState(bloodfangEvening, at(21, 5)), 3);
-  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 1)), 2);
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 5)), 3);
+  assert.equal(worldBossPanelState(bloodfangEvening, at(22, 6)), 2);
   // A campaign with no schedule reads as after.
   assert.equal(worldBossPanelState({ CampaignId: 5002 }, at(11, 30)), 2);
   // Boss dead for this opening: the button disappears (state 2) even

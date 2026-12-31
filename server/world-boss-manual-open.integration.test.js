@@ -11,7 +11,7 @@
 // call, and closing it returns the schedule to normal.
 //
 // The server clock is mocked to 2026-12-03T22:24:00Z: outside both
-// windows (morning ended 12:30, evening ended 22:00). Battle delays are
+// windows (morning ended 12:35, evening ended 22:05). Battle delays are
 // sped up via env so the hero's fights finish in seconds.
 
 const test = require('node:test');
@@ -291,7 +291,7 @@ async function adminPost(adminBase, pathSuffix, body) {
 test('world boss manual open: admin opens the night boss outside the window, entry lands in the waiting place, close returns the schedule to normal', {
   timeout: 180000,
 }, async (t) => {
-  // 22:24 UTC: outside both windows (morning ended 12:30, evening 22:00).
+  // 22:24 UTC: outside both windows (morning ended 12:35, evening 22:05).
   const fixedNowMs = Date.parse('2026-12-03T22:24:00Z');
   const server = await startServer(t, 'world-boss-manual', '2026-12-03T22:24:00Z');
   const username = `world-boss-manual-${Date.now()}`;

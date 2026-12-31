@@ -52,17 +52,20 @@ function at(hours, minutes, seconds = 0) {
   return new Date(2026, 11, 30, hours, minutes, seconds, 0);
 }
 
-test('manual open: creates a window starting now, 60 minutes by default', () => {
+test('manual open: creates a window starting now, 65 minutes by default', () => {
   const openings = createWorldBossManualOpenings();
   const result = worldBossOpenManual(openings, 5003, { now: at(22, 24) });
   assert.equal(result.ok, true);
   assert.equal(result.opening.campaignId, 5003);
   assert.equal(result.opening.source, 'manual');
   assert.equal(result.opening.openAtMs, at(22, 24).getTime());
-  assert.equal(result.opening.stopAtMs, at(23, 24).getTime());
-  assert.equal(result.opening.durationMinutes, 60);
+  // Diego's correction (2026-12-30 ~23:01 -03): the window is 65 minutes
+  // (5-minute wait + 60 minutes of fighting), so a 22:24 opening closes
+  // at 23:29.
+  assert.equal(result.opening.stopAtMs, at(23, 29).getTime());
+  assert.equal(result.opening.durationMinutes, 65);
   assert.equal(worldBossManualOpeningFor(openings, 5003, at(22, 24)), result.opening);
-  assert.equal(worldBossManualOpeningFor(openings, 5003, at(23, 23)), result.opening);
+  assert.equal(worldBossManualOpeningFor(openings, 5003, at(23, 28)), result.opening);
 });
 
 test('manual open: duration is clamped to 5–240 minutes', () => {
@@ -70,7 +73,7 @@ test('manual open: duration is clamped to 5–240 minutes', () => {
   assert.equal(worldBossOpenManual(openings, 5001, { now: at(10, 0), durationMinutes: 1 }).opening.durationMinutes, 5);
   assert.equal(worldBossOpenManual(openings, 5001, { now: at(10, 0), durationMinutes: 999 }).opening.durationMinutes, 240);
   assert.equal(worldBossOpenManual(openings, 5001, { now: at(10, 0), durationMinutes: 30 }).opening.durationMinutes, 30);
-  assert.equal(worldBossOpenManual(openings, 5001, { now: at(10, 0) }).opening.durationMinutes, 60);
+  assert.equal(worldBossOpenManual(openings, 5001, { now: at(10, 0) }).opening.durationMinutes, 65);
 });
 
 test('manual open: only World Boss campaigns (5001/5003) can be opened', () => {
@@ -207,7 +210,11 @@ test('manual open: panel state is 0 in the wait, 3 once the attack is released, 
   // manual window.
   assert.equal(worldBossPanelState(bloodfangEvening, at(22, 40), 300, manual, { killed: true }), 2,
     'manual opening, boss dead: no button');
-  // Once the manual window ends the schedule takes over (after).
+  // Once the manual window ends the schedule takes over (after). The
+  // default manual window is 65 minutes (22:24 → 23:29), so 23:25 is
+  // still open and only 23:30 reads as after.
   assert.equal(worldBossPanelState(bloodfangEvening, at(23, 25), 300,
-    worldBossManualOpeningFor(openings, 5003, at(23, 25))), 2);
+    worldBossManualOpeningFor(openings, 5003, at(23, 25))), 3);
+  assert.equal(worldBossPanelState(bloodfangEvening, at(23, 30), 300,
+    worldBossManualOpeningFor(openings, 5003, at(23, 30))), 2);
 });

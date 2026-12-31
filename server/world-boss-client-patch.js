@@ -52,7 +52,7 @@
 // (Diego's rule, 2026-12-30 ~20:19 -03, reconciled with the earlier
 // "button only in the last 5 minutes" rule): the button appears when the
 // 5-minute wait starts (at the opening) and STAYS open for the whole
-// 1-hour window while the boss is alive — a late player can still enter
+// 65-minute window while the boss is alive — a late player can still enter
 // after the release. When the boss dies the server sends state 2
 // (worldBossPanelState reads pool.killed) and the button disappears;
 // the window ending does the same. The server now sends a panel state
@@ -86,7 +86,7 @@ function replaceOnce(contents, needle, replacement, label) {
 // state 1 shows "Abertura em Breve" + the buy state, state 2 shows
 // "Terminou". State 3 (open, attack released, boss alive) shows the
 // entry button exactly like state 0 — the button stays open for the
-// whole 1-hour window while the boss lives (Diego's rule, 2026-12-30
+// whole 65-minute window while the boss lives (Diego's rule, 2026-12-30
 // ~20:19 -03). When the boss dies the server sends state 2, so the
 // button disappears with it.
 const UPDATE_STATE_TAIL = String.raw`2==this.state?this.openStatusTxt.visible=!0:1==this.state?(this.openStatusTxt.visible=!0,this.updateBuyState()):0==this.state&&(this.openStatusTxt.visible=!1,a.normal(this.typeLoad1.displayObject),this.btnChallenge.visible=!0,this.effect.visible=!0,this.mutTxt.text=this.playerInfo.multiple+"%",this.c3.selectedIndex=this.playerInfo.multiple>100?1:0)}`;
@@ -98,7 +98,52 @@ const UPDATE_STATE_TAIL_PATCHED = String.raw`2==this.state?this.openStatusTxt.vi
 const STATE_VALUE_OPEN = String.raw`0==this.state?B.Instance.GetTranslation("yishi.datas.templates.stateValue01")`;
 const STATE_VALUE_OPEN_PATCHED = String.raw`0==this.state||3==this.state?B.Instance.GetTranslation("yishi.datas.templates.stateValue01")`;
 
+// 4. The 4174 HP sync clobbers arriveWorldBoss and freezes autodrive
+// (Diego, 2026-12-30 ~23:01 -03: "não consigo andar até ele para atacar,
+// chega certo ponto trava"). Root cause, proven in the 4.2.1.0 bundle and
+// the server proto:
+//
+// * The 4.2 client's CampaignSocketManger.__syncBossHpHandler (4174)
+//   does `fV.Instance.arriveWorldBoss = e.arrive` (and dispatches
+//   UPDATE_WORLDBOSS_NODE_STATE when arrive flips to true).
+// * The WorldBossInfoMsg proto (libs/protobuf-bundles-*.js) has NO
+//   `arrive` field (fields 1–12 only: curHp … bossState), so protobufjs
+//   drops the server's `arrive: true` on the wire and the client reads
+//   e.arrive === undefined. The handler therefore sets
+//   arriveWorldBoss = undefined (falsy).
+// * `moveArmyByPos(t,e,i,s)` refuses every node-targeted move on a World
+//   Boss map while !arriveWorldBoss and s is true — and s=true is exactly
+//   how autodrive walks to the next node (walkNext), how the auto-walk
+//   reaches the map end point, and how clicking the boss node / an NPC
+//   walks to it. The same flag gates autoWalkToBoss, checkHasOpen,
+//   updateBossState and the auto-fight workNextNode. So after the first
+//   4174 (sent when the boss-map scene reports, 5035 state 4) the player
+//   can no longer autodrive or click-to-walk to the boss: he walks while
+//   the flag is still the default `true`, then freezes wherever he was
+//   when the 4174 landed — "chega certo ponto trava".
+// * Before the HP sync shipped (b447aca) the server never sent 4174, so
+//   the flag stayed at its class default `true` and movement worked.
+//
+// This patch keeps arriveWorldBoss true in the handler (the proto can
+// never deliver `arrive`, so the default is the only sane value) and
+// keeps the node-state dispatch for the moment it flips to true. The
+// server already gates the FIGHT itself on the 5-minute unlock
+// (handleWorldBossMapAction refuses before release), so the client's
+// arrive gate is redundant here — the player may always walk to the
+// boss; he just cannot fight it before the release.
+//
+// The legacy bundle (4.1.12.0) needs NO equivalent patch: its
+// __syncBossHpHandler only sets wordBossInvincibleState (never
+// arriveWorldBoss — the property does not exist there) and its
+// moveArmyByPos has no arriveWorldBoss gate at all.
+//
 // --- 4.2 bundle (bundle_release-6476d7123a.js, asset version 4.2.1.0).
+
+// __syncBossHpHandler tail: the arrive assignment + node-state dispatch.
+// The needle is the whole tail so the replacement keeps the dispatch
+// semantics (fire when arrive flips to true) while the flag stays true.
+const SYNC_BOSS_HP_ARRIVE_42 = String.raw`const t=e.arrive!=fV.Instance.arriveWorldBoss;fV.Instance.arriveWorldBoss=e.arrive,t&&e.arrive&&cn.Instance.dispatchEvent(fe.UPDATE_WORLDBOSS_NODE_STATE)`;
+const SYNC_BOSS_HP_ARRIVE_PATCHED_42 = String.raw`const t=!fV.Instance.arriveWorldBoss;fV.Instance.arriveWorldBoss=!0,t&&cn.Instance.dispatchEvent(fe.UPDATE_WORLDBOSS_NODE_STATE)`;
 
 // __worldBossLoadHandler: stash the server's leftTime on the dic entry
 // (with the client time it was received at, for ageing). The try/catch
@@ -140,6 +185,8 @@ function patchWorldBossClientBundle42(source) {
     UPDATE_STATE_TAIL_PATCHED, 'world boss panel entry button');
   contents = replaceOnce(contents, STATE_VALUE_OPEN,
     STATE_VALUE_OPEN_PATCHED, 'world boss panel state label');
+  contents = replaceOnce(contents, SYNC_BOSS_HP_ARRIVE_42,
+    SYNC_BOSS_HP_ARRIVE_PATCHED_42, '4.2 world boss HP sync arrive flag');
   return contents;
 }
 

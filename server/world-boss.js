@@ -1,7 +1,18 @@
 'use strict';
 
 // World Boss (Chefão Mundial / CG) — the scheduled boss: Bloodfang
-// (campaign 5001, 11:30–12:30) and the evening Bloodfang (5003, 21:00–22:00).
+// (campaign 5001, 11:30–12:35) and the evening Bloodfang (5003, 21:00–22:05).
+//
+// Diego's correction (2026-12-30 ~23:01 -03) — the window is 65 minutes,
+// NOT 60: the "Restante" timer starts at 1:05:00, counts down to 1:00:00
+// during the 5-minute wait (boss invincible), the attack is released when
+// 1:00:00 remains, and the boss is then attackable for 1 hour (1:00:00 →
+// 0:00:00). If someone kills the boss, it ends at once and everyone is
+// ejected. So the window closes 65 minutes after the opening (open + 5
+// min wait + 60 min of fighting), not at the config StopTime (12:30 /
+// 22:00, which is the old 60-minute end). The config OpenTime still sets
+// the opening (11:30 / 21:00) and the 15/10/5-minute warnings still fire
+// before it — only the total window duration changed.
 //
 // Diego's report (2026-12-30 ~09:22 -03): entering the World Boss threw him
 // into a multiplayer-like room instead of straight into the waiting place
@@ -45,6 +56,14 @@
 // restart simply starts a fresh pool/milestones for the current opening.
 
 const WORLD_BOSS_CAMPAIGN_IDS = [5001, 5003];
+// Total window length in minutes (Diego's correction, 2026-12-30 ~23:01
+// -03): 65 — the 5-minute attack wait plus 60 minutes of fighting. The
+// "Restante" timer starts at 1:05:00 and the attack is released when
+// 1:00:00 remains. The scheduled window therefore closes 65 minutes after
+// the opening (11:30 → 12:35, 21:00 → 22:05), NOT at the config StopTime
+// (12:30 / 22:00, the old 60-minute end) — see worldBossStopAtMs. A
+// manual opening defaults to the same 65 minutes.
+const WORLD_BOSS_WINDOW_MINUTES = 65;
 // Gold per StandardDamage (10,000) of damage dealt — see the header.
 const WORLD_BOSS_GOLD_PER_STANDARD_DAMAGE = 100;
 // Fallback when the config value is missing; the live config sets
@@ -52,10 +71,10 @@ const WORLD_BOSS_GOLD_PER_STANDARD_DAMAGE = 100;
 const WORLD_BOSS_LAST_HIT_GOLD_FALLBACK = 5000000;
 const WORLD_BOSS_ANNOUNCE_MINUTES = [15, 10, 5];
 // Manual (admin) openings: how long one may last, in minutes. The default
-// matches the scheduled window (60 minutes).
+// matches the scheduled window (65 minutes).
 const WORLD_BOSS_MANUAL_MIN_DURATION_MINUTES = 5;
 const WORLD_BOSS_MANUAL_MAX_DURATION_MINUTES = 240;
-const WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES = 60;
+const WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES = 65;
 
 function nonNegativeInt(value) {
   const parsed = Math.floor(Number(value) || 0);
@@ -80,12 +99,18 @@ function worldBossOpenAtMs(campaign, now = new Date()) {
   return at.getTime();
 }
 
+// The instant the window closes (local server time) for a campaign row:
+// the opening plus the total window (WORLD_BOSS_WINDOW_MINUTES, 65 min —
+// Diego's correction, 2026-12-30 ~23:01 -03). The config StopTime
+// (12:30 / 22:00) is the OLD 60-minute end and is deliberately NOT used:
+// the window is open + 65 min, so the "Restante" timer starts at 1:05:00
+// and the attack releases at 1:00:00 remaining. A manual opening closes
+// at its own stopAtMs (see worldBossManualOpeningFor) — this helper is
+// for the schedule only.
 function worldBossStopAtMs(campaign, now = new Date()) {
-  const stopMinutes = parseWorldBossTime(campaign && campaign.StopTime);
-  if (stopMinutes === null) return null;
-  const at = new Date(now);
-  at.setHours(Math.floor(stopMinutes / 60), stopMinutes % 60, 0, 0);
-  return at.getTime();
+  const openAt = worldBossOpenAtMs(campaign, now);
+  if (openAt === null) return null;
+  return openAt + WORLD_BOSS_WINDOW_MINUTES * 60000;
 }
 
 // 'before' | 'open' | 'after' — same clock the live server already uses
@@ -265,7 +290,7 @@ function worldBossManualOpeningKey(campaignId, openAtMs) {
 // Open (or replace) a manual opening for a campaign, starting right now.
 // Returns { ok: true, opening } or { ok: false, reason } when the campaign
 // is not a World Boss campaign. The duration is clamped to 5–240 minutes.
-function worldBossOpenManual(openings, campaignId, { now = new Date(), durationMinutes = 60 } = {}) {
+function worldBossOpenManual(openings, campaignId, { now = new Date(), durationMinutes = WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES } = {}) {
   const id = Number(campaignId) || 0;
   if (!WORLD_BOSS_CAMPAIGN_IDS.includes(id)) {
     return { ok: false, reason: 'not-a-world-boss-campaign' };
@@ -412,7 +437,7 @@ function worldBossLastHitTitleRow(campaignId, appellRows) {
 // boss is dead for this opening (pool.killed). Diego's rule (2026-12-30
 // ~20:19 -03, reconciled with the earlier "button only in the last 5
 // minutes" rule): the entry button appears when the 5-minute wait starts
-// (at the opening) and STAYS open for the whole 1-hour window while the
+// (at the opening) and STAYS open for the whole 65-minute window while the
 // boss lives — a late player can still enter after the release. When the
 // boss dies everyone inside is ejected (see ejectWorldBossMapPlayers in
 // server/index.js) and the button disappears (state 2, "Terminou"). Entry
@@ -429,6 +454,7 @@ function worldBossPanelState(campaign, now = new Date(), waitSeconds = 300, manu
 
 module.exports = {
   WORLD_BOSS_CAMPAIGN_IDS,
+  WORLD_BOSS_WINDOW_MINUTES,
   WORLD_BOSS_GOLD_PER_STANDARD_DAMAGE,
   WORLD_BOSS_LAST_HIT_GOLD_FALLBACK,
   WORLD_BOSS_ANNOUNCE_MINUTES,

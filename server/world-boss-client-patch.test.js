@@ -3,7 +3,7 @@
 // World Boss timer / chat / entry button client patch (Diego's live test,
 // 2026-12-30): the manual opening showed "Restante: 00:00:00" from the
 // start, the global announcements vanished when the chat was opened, and
-// the entry button must stay open for the whole 1-hour window while the
+// the entry button must stay open for the whole 65-minute window while the
 // boss lives (it appears when the 5-minute wait starts and disappears
 // only when the boss dies or the window ends). The patch is proven
 // against the real bundles (4.2.1.0, the live one, and the legacy
@@ -66,6 +66,11 @@ test('world boss client patch applies to both bundles, parses, and is idempotent
     'states 0 and 3 (open, wait or released with the boss alive) show the entry button');
   assert.match(patched42, /0==this\.state\|\|3==this\.state\?B\.Instance\.GetTranslation\("yishi\.datas\.templates\.stateValue01"\)/,
     'state 3 reads as "Abrir"');
+  assert.match(patched42,
+    /fV\.Instance\.arriveWorldBoss=!0,t&&cn\.Instance\.dispatchEvent\(fe\.UPDATE_WORLDBOSS_NODE_STATE\)/,
+    'the 4174 HP sync keeps arriveWorldBoss true (the proto has no arrive field)');
+  assert.doesNotMatch(patched42, /fV\.Instance\.arriveWorldBoss=e\.arrive/,
+    'the 4174 HP sync no longer clobbers arriveWorldBoss with the undefined e.arrive');
 
   const sourceLegacy = fs.readFileSync(BUNDLE_LEGACY, 'utf8');
   const patchedLegacy = patchWorldBossClientBundle(sourceLegacy);
@@ -270,7 +275,7 @@ test('world boss chat: opening the chat rebuilds the message list from history',
 
 // --- Button: state 3 (open, attack released, boss alive) shows the
 // entry button exactly like state 0 — the button stays open for the
-// whole 1-hour window while the boss lives, and only disappears when
+// whole 65-minute window while the boss lives, and only disappears when
 // the boss dies (server sends state 2) or the window ends.
 
 function makePanelFakes(bundle42) {
@@ -340,4 +345,132 @@ test('world boss button: stateValue reads "Abrir" for state 3, unchanged otherwi
   assert.equal(read(3), 'yishi.datas.templates.stateValue01', 'state 3: Abrir');
   assert.equal(read(1), 'yishi.datas.templates.stateValue02', 'state 1: Abertura em Breve');
   assert.equal(read(2), 'yishi.datas.templates.stateValue03', 'state 2: Terminou');
+});
+
+// --- Walk to the boss: the 4174 HP sync clobbered arriveWorldBoss
+// (Diego 2026-12-30 ~23:01 -03: "não consigo andar até ele para atacar,
+// chega certo ponto trava"). Root cause, proven against the real 4.2
+// bundle and the server proto (libs/protobuf-bundles-*.js):
+//
+// * CampaignSocketManger.__syncBossHpHandler (4174) does
+//   `fV.Instance.arriveWorldBoss = e.arrive`.
+// * WorldBossInfoMsg has NO `arrive` field (fields 1–12 only), so the
+//   server's `arrive: true` is dropped on the wire by protobufjs and the
+//   client reads e.arrive === undefined — the handler sets
+//   arriveWorldBoss = undefined (falsy).
+// * moveArmyByPos refuses every node-targeted move on a World Boss map
+//   while !arriveWorldBoss and s is true — and s=true is how autodrive
+//   walks to the next node (walkNext), how the auto-walk reaches the map
+//   end point, and how clicking the boss node walks to it. The same flag
+//   gates autoWalkToBoss, checkHasOpen, updateBossState and the
+//   auto-fight workNextNode. So the player walks while the flag is still
+//   the default `true`, then freezes wherever he was when the first 4174
+//   landed (sent when the boss-map scene reports, 5035 state 4).
+// * Before the HP sync shipped (b447aca) the server never sent 4174, so
+//   the flag stayed `true` and movement worked.
+//
+// The patch keeps arriveWorldBoss true in the handler (the proto can
+// never deliver `arrive`) and keeps the node-state dispatch for the
+// moment it flips to true. The legacy bundle needs no equivalent patch:
+// its handler only sets wordBossInvincibleState and its moveArmyByPos
+// has no arriveWorldBoss gate (proven by grep: 0 occurrences of
+// arriveWorldBoss in bundle_release-ad60bfe795.js).
+
+const SYNC_BOSS_HP_SIGNATURE_42 = '__syncBossHpHandler(t){let e=t.readBody(PH);'
+  + 'if(this.mapModel.campaignTemplate.CampaignId==e.campaignId){';
+
+// A 4174 body exactly as the wire delivers it: the proto decode of a
+// WorldBossInfoMsg — curHp/totalHp/bossState, woundInfo, NO `arrive`
+// field (it does not exist in the proto).
+function makeSyncBossHpBody(overrides = {}) {
+  return {
+    campaignId: 5003,
+    curHp: 3000000,
+    totalHp: 3000000,
+    totalNum: 0,
+    bufferGrade: 0,
+    myWound: 0,
+    grades: 6,
+    woundInfo: [],
+    bossState: 0,
+    ...overrides,
+  };
+}
+
+function makeSyncBossHpFakes(bundle42, arriveWorldBoss = true) {
+  const dispatched = [];
+  const fV = { Instance: { arriveWorldBoss, wordBossInvincibleState: false } };
+  const cn = { Instance: { dispatchEvent(event) { dispatched.push(event); } } };
+  const fe = { UPDATE_WORLDBOSS_NODE_STATE: 'UPDATE_WORLDBOSS_NODE_STATE' };
+  const igt = { xjy() {} };
+  const Ko = { int64ToNumber(value) { return Number(value); } };
+  const J2 = { Instance: { currentPlayerModel: { playerInfo: { nickName: 'Dex', job: 2 } } } };
+  const Rg = function Rg() {};
+  const model = {
+    curHp: 0,
+    totalHp: 0,
+    campaignId: 0,
+    totalNum: 0,
+    buffGrade: 0,
+    selfWoundInfo: {},
+    bossGrades: 0,
+    getWoundInfoByNickname() { return null; },
+    addWoundInfo() {},
+    commit() {},
+  };
+  const handlerSrc = extractMethod(bundle42, SYNC_BOSS_HP_SIGNATURE_42);
+  // PH is the WorldBossInfoMsg proto class the handler passes to
+  // readBody — the fake readBody ignores it, but it must be defined.
+  const handler = new Function('PH', 'igt', 'Ko', 'J2', 'Rg', 'fV', 'cn', 'fe',
+    `return { ${handlerSrc} }.__syncBossHpHandler;`)({}, igt, Ko, J2, Rg, fV, cn, fe);
+  const socketManager = {
+    mapModel: { campaignTemplate: { CampaignId: 5003, Types: 1 } },
+    worldBossModel: model,
+  };
+  return { dispatched, fV, cn, fe, model, handler, socketManager };
+}
+
+test('world boss walk: the patched 4174 handler keeps arriveWorldBoss true (Diego 2026-12-30)', () => {
+  const patched = patchWorldBossClientBundle42(fs.readFileSync(BUNDLE_42, 'utf8'));
+  const f = makeSyncBossHpFakes(patched, true);
+  // The wire body has NO `arrive` field — exactly what the client decodes.
+  f.handler.call(f.socketManager, { readBody: () => makeSyncBossHpBody() });
+  assert.equal(f.fV.Instance.arriveWorldBoss, true,
+    'arriveWorldBoss stays true after a 4174 with no arrive field — autodrive keeps walking');
+  assert.equal(f.fV.Instance.wordBossInvincibleState, true,
+    'the invincible state still comes from bossState 0');
+  assert.equal(f.model.curHp, 3000000, 'the HP bar still gets the shared pool curHp');
+  assert.equal(f.model.totalHp, 3000000, 'the HP bar still gets the shared pool totalHp');
+  assert.deepEqual(f.dispatched, [],
+    'no node-state dispatch when arrive was already true');
+});
+
+test('world boss walk: the patched 4174 handler restores arriveWorldBoss and dispatches when it flips', () => {
+  const patched = patchWorldBossClientBundle42(fs.readFileSync(BUNDLE_42, 'utf8'));
+  const f = makeSyncBossHpFakes(patched, false);
+  f.handler.call(f.socketManager, { readBody: () => makeSyncBossHpBody({ bossState: 1 }) });
+  assert.equal(f.fV.Instance.arriveWorldBoss, true,
+    'arriveWorldBoss flips back to true');
+  assert.equal(f.fV.Instance.wordBossInvincibleState, false,
+    'bossState 1 clears the invincible state (attack released)');
+  assert.deepEqual(f.dispatched, ['UPDATE_WORLDBOSS_NODE_STATE'],
+    'the node-state update fires when arrive flips to true');
+});
+
+test('world boss walk: the UNPATCHED 4174 handler sets arriveWorldBoss to undefined (the root cause)', () => {
+  const source = fs.readFileSync(BUNDLE_42, 'utf8');
+  const f = makeSyncBossHpFakes(source, true);
+  f.handler.call(f.socketManager, { readBody: () => makeSyncBossHpBody() });
+  assert.equal(f.fV.Instance.arriveWorldBoss, undefined,
+    'without the patch, the 4174 (no arrive field in the proto) clobbers the default true to undefined');
+  assert.equal(f.fV.Instance.wordBossInvincibleState, true,
+    'the invincible state is still set — only arrive is clobbered');
+});
+
+test('world boss walk: the legacy bundle has no arriveWorldBoss gate (no patch needed there)', () => {
+  const source = fs.readFileSync(BUNDLE_LEGACY, 'utf8');
+  assert.equal((source.match(/arriveWorldBoss/g) || []).length, 0,
+    'arriveWorldBoss does not exist in the legacy bundle');
+  assert.ok(!source.includes('checkWorldBoss(this._mapModel.mapId)&&!'),
+    'the legacy moveArmyByPos has no arriveWorldBoss gate');
 });
