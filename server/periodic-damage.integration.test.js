@@ -152,7 +152,7 @@ function readGameState(database, userId) {
 // hero's later turns resolve through the idle timer (400 ms) with the
 // basic attack, so the fight runs on its own while the test watches the
 // orders. Deterministic random 0.99: nothing crits or blocks.
-async function startFixtureServer(t, label, grade, skillTreeId) {
+async function startFixtureServer(t, label, grade, skillTreeId, weak = false) {
   const tempRoot = createTestWorkspace(t, label);
   const dataDir = path.join(tempRoot, 'data');
   const logDir = path.join(tempRoot, 'logs');
@@ -218,23 +218,28 @@ async function startFixtureServer(t, label, grade, skillTreeId) {
   gameState.weary = 200;
   gameState.tutorialCompletedAt = Date.now();
   gameState.starterKitGranted = true;
-  gameState.armyPawns = [{ site: 0, templateId: 10101, count: 900 }];
+  // Weak fixture (audit Fase 6, §10): no gear, a 1-unit troop. A pawn
+  // target must survive to its next action for its tick to be observed;
+  // a geared grade-160 hero one-shots a 2-unit stack before it acts.
+  gameState.armyPawns = [{ site: 0, templateId: 10101, count: weak ? 1 : 900 }];
   gameState.armyFightPositions = { heroPos: 3, pawnPos: 2 };
   gameState.heroRage = 100;
   gameState.skillTree = { 11: skillTreeId };
   const equipped = Array.isArray(gameState.inventory) ? gameState.inventory : [];
-  const nextItemId = equipped.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
-  for (const [index, templateId] of [2019101, 1180010, 2019106].entries()) {
-    equipped.push({
-      id: nextItemId + index,
-      templateId,
-      count: 1,
-      bagType: 4,
-      objectId: account.userId,
-      pos: 100 + index,
-      strengthenGrade: 80,
-      bind: true,
-    });
+  if (!weak) {
+    const nextItemId = equipped.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
+    for (const [index, templateId] of [2019101, 1180010, 2019106].entries()) {
+      equipped.push({
+        id: nextItemId + index,
+        templateId,
+        count: 1,
+        bagType: 4,
+        objectId: account.userId,
+        pos: 100 + index,
+        strengthenGrade: 80,
+        bind: true,
+      });
+    }
   }
   gameState.inventory = equipped;
   database.prepare('UPDATE accounts SET grade = ?, job = ?, game_state = ? WHERE user_id = ?')
@@ -324,6 +329,18 @@ async function openChimeraFight(fixture) {
   assert.ok(chimeraLivingId > 0, 'the Chimera must have a livingId');
   fixture.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
   return { prepare, beforeFight, chimeraLivingId };
+}
+
+async function openPawnFight(fixture, nodeTemplateId) {
+  const spawn = fixture.grid.wildLand.find((entry) => Number(entry.templateId) === nodeTemplateId);
+  assert.ok(spawn, `wilds spawn ${nodeTemplateId}`);
+  const { prepare, beforeFight } = await fixture.attackWilds(spawn, 'pawn periodic fight');
+  assert.equal((prepare.heros || []).filter((entry) => Number(entry.side) === 2).length, 0,
+    `node ${nodeTemplateId} has no enemy hero (boss)`);
+  const enemyPawns = (prepare.soldiers || []).filter((entry) => Number(entry.side) === 2);
+  assert.ok(enemyPawns.length > 0, 'the pawn army must field stacks');
+  fixture.send(10007, gameProto.battle.LoadOverMsg, { battleId: prepare.battleId });
+  return { prepare, beforeFight, enemyPawns };
 }
 
 async function collectOrders(fixture, beforeFight, predicate, timeoutMs = 90000) {
@@ -489,12 +506,16 @@ test('Mortal Strike 11811: the Chimera ticks 40% of the strike damage (non-guard
   }
 });
 
-test('Chaos Rune 9603: the cast now deals 10% of max HP (7,200,000) via its AT33 AW4 companion', {
+test('Chaos Rune 9603: the cast now deals 10% of max HP via its AT33 AW4 companion', {
   timeout: 120000,
 }, async (t) => {
-  const fixture = await startFixtureServer(t, 'aw4-9603', 160, 9603);
+  // Audit Fase 6, §10: Chaos is "(ineffective on BOSS)", so this test
+  // no longer casts on the Wilds Chimera (the Fase 1 version did — the
+  // boss gate now rejects it). The 10% companion damage is proven here
+  // on a Red Claw pawn (node 601): 10% of the pawn's max HP.
+  const fixture = await startFixtureServer(t, 'aw4-9603', 160, 9603, true);
   try {
-    const { prepare, beforeFight, chimeraLivingId } = await openChimeraFight(fixture);
+    const { prepare, beforeFight, enemyPawns } = await openPawnFight(fixture, 601);
     const sendSkillOrder = () => {
       try {
         fixture.send(10008, gameProto.battle.UseSkillMsg, {
@@ -511,13 +532,128 @@ test('Chaos Rune 9603: the cast now deals 10% of max HP (7,200,000) via its AT33
       && Number(order.orderId) === 9603);
     assert.ok(castIndex >= 0, 'the hero must cast Chaos Rune (orderId 9603)');
     const castOrder = orders[castIndex];
-    // Before Commit 4 the cast dealt only the strike damage (318 on the
-    // 72M-HP Chimera); the 10% max-HP companion damage (7,200,000) is
-    // now a damage result on the same order.
+    const chaosBuffer = (castOrder.buffers || [])
+      .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 9603);
+    assert.ok(chaosBuffer, `the 9603 confusion buffer must be on the pawn; got ${JSON.stringify(castOrder.buffers)}`);
+    const pawnId = Number(chaosBuffer.targetId) || 0;
+    const pawnRow = enemyPawns.find((entry) => Number(entry.livingId) === pawnId);
+    assert.ok(pawnRow, 'the confused pawn must be in the prepare list');
+    const expected = Math.floor(Number(pawnRow.maxHp) * 10 / 100);
     const maxHpHit = (castOrder.damages || [])
-      .find((result) => Number(result.livingId) === chimeraLivingId
-        && Number(result.damageValue) === Math.floor(CHIMERA_MAX_HP * 10 / 100));
-    assert.ok(maxHpHit, `the Chaos cast must deal 7,200,000 (10% of max HP); got ${JSON.stringify(castOrder.damages)}`);
+      .find((result) => Number(result.livingId) === pawnId
+        && Number(result.damageValue) === expected);
+    assert.ok(maxHpHit, `the Chaos cast must deal ${expected} (10% of max HP ${pawnRow.maxHp}); got ${JSON.stringify(castOrder.damages)}`);
+    assert.deepEqual(fixture.packetErrors, [], 'protocol packets decode cleanly');
+  } finally {
+    await fixture.stop();
+  }
+});
+
+test('Blood Rune 9801: the pawn ticks 100% of the 10% max-HP strike on its next action', {
+  timeout: 120000,
+}, async (t) => {
+  // Audit Fase 6, §10 — Blood (AT305, VP 100 at rank 1, VC 2): the tick
+  // is VP% of the originating strike, and the strike here is the 9800
+  // companion's 10% max-HP true damage — so the pawn ticks 10% of its
+  // max HP on each of its next 2 actions. (Before the fix the bleed
+  // based on the rune skill's own strike damage of 1 and ticked 1.)
+  const fixture = await startFixtureServer(t, 'blood-9801', 160, 9801, true);
+  try {
+    const { prepare, beforeFight, enemyPawns } = await openPawnFight(fixture, 601);
+    const sendSkillOrder = () => {
+      try {
+        fixture.send(10008, gameProto.battle.UseSkillMsg, {
+          battleId: prepare.battleId, heroId: 1, skillId: 9801,
+        });
+      } catch {}
+    };
+    sendSkillOrder();
+    const orderRetry = setInterval(sendSkillOrder, 700);
+    const orders = await collectOrders(fixture, beforeFight, (list) => {
+      const castIndex = list.findIndex((order) => Number(order.livingId) === 1
+        && Number(order.orderId) === 9801);
+      if (castIndex < 0) return false;
+      const cast = list[castIndex];
+      const target = (cast.buffers || [])
+        .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 9801);
+      if (!target) return false;
+      const targetId = Number(target.targetId) || 0;
+      return list.slice(castIndex + 1)
+        .some((order) => Number(order.livingId) === targetId);
+    });
+    clearInterval(orderRetry);
+    const castIndex = orders.findIndex((order) => Number(order.livingId) === 1
+      && Number(order.orderId) === 9801);
+    assert.ok(castIndex >= 0, 'the hero must cast Blood Rune (orderId 9801)');
+    const castOrder = orders[castIndex];
+    const bleedBuffer = (castOrder.buffers || [])
+      .find((buffer) => Number(buffer.templateId ?? buffer.bufferId) === 9801);
+    assert.ok(bleedBuffer, `the 9801 bleed buffer must be on the pawn; got ${JSON.stringify(castOrder.buffers)}`);
+    const pawnId = Number(bleedBuffer.targetId) || 0;
+    const pawnRow = enemyPawns.find((entry) => Number(entry.livingId) === pawnId);
+    assert.ok(pawnRow, 'the bled pawn must be in the prepare list');
+    const pawnMaxHp = Number(pawnRow.maxHp) || 0;
+    assert.ok(pawnMaxHp > 0, 'the pawn must have a max HP');
+    // The strike is the 9800 companion's 10% max-HP true damage. The
+    // cast order also carries the rune skill's own (mitigated) base hit,
+    // so take the largest damage entry on the pawn, not the first.
+    const strike = (castOrder.damages || [])
+      .filter((result) => Number(result.livingId) === pawnId && Number(result.damageValue) > 0)
+      .sort((a, b) => Number(b.damageValue) - Number(a.damageValue))[0];
+    assert.ok(strike, `the cast must damage the pawn; got ${JSON.stringify(castOrder.damages)}`);
+    const strikeDamage = Number(strike.damageValue);
+    assert.equal(strikeDamage, Math.floor(pawnMaxHp * 10 / 100),
+      `the strike must be 10% of max HP (${pawnMaxHp})`);
+    // The pawn's next action ticks 100% of the strike.
+    const pawnOrder = orders.slice(castIndex + 1)
+      .find((order) => Number(order.livingId) === pawnId);
+    assert.ok(pawnOrder, 'the pawn must act after the cast');
+    const tick = (pawnOrder.damages || [])
+      .find((result) => Number(result.livingId) === pawnId
+        && Number(result.damageValue) === strikeDamage);
+    assert.ok(tick, `the pawn must tick ${strikeDamage} (100% of the strike); got ${JSON.stringify(pawnOrder.damages)}`);
+    assert.deepEqual(fixture.packetErrors, [], 'protocol packets decode cleanly');
+  } finally {
+    await fixture.stop();
+  }
+});
+
+test('Purge Rune 9401: every enemy pawn takes 5% max-HP true damage', {
+  timeout: 120000,
+}, async (t) => {
+  // Audit Fase 6, §10 — Purge (AT33 AW4, VP -5): the 5% max-HP damage
+  // is TRUE damage — no mitigation, block, resistance or strike ceiling
+  // (the same exemption the Chaos 9603 test proves at 10%). Purge hits
+  // ALL enemies (AcceptObject 3) and dispels 1 buff (AT18 AV 1 at
+  // rank 1; the AV 1/2/3 mapping is pinned in rune-buffers.test.js).
+  const fixture = await startFixtureServer(t, 'purge-9401', 160, 9401, true);
+  try {
+    const { prepare, beforeFight, enemyPawns } = await openPawnFight(fixture, 601);
+    const sendSkillOrder = () => {
+      try {
+        fixture.send(10008, gameProto.battle.UseSkillMsg, {
+          battleId: prepare.battleId, heroId: 1, skillId: 9401,
+        });
+      } catch {}
+    };
+    sendSkillOrder();
+    const orderRetry = setInterval(sendSkillOrder, 700);
+    const orders = await collectOrders(fixture, beforeFight, (list) => list
+      .some((order) => Number(order.livingId) === 1 && Number(order.orderId) === 9401));
+    clearInterval(orderRetry);
+    const castIndex = orders.findIndex((order) => Number(order.livingId) === 1
+      && Number(order.orderId) === 9401);
+    assert.ok(castIndex >= 0, 'the hero must cast Purge Rune (orderId 9401)');
+    const castOrder = orders[castIndex];
+    for (const pawn of enemyPawns) {
+      const pawnId = Number(pawn.livingId) || 0;
+      const pawnMaxHp = Number(pawn.maxHp) || 0;
+      const expected = Math.floor(pawnMaxHp * 5 / 100);
+      const hit = (castOrder.damages || [])
+        .find((result) => Number(result.livingId) === pawnId
+          && Number(result.damageValue) === expected);
+      assert.ok(hit, `pawn ${pawnId} (max HP ${pawnMaxHp}) must take ${expected} (5%); got ${JSON.stringify(castOrder.damages)}`);
+    }
     assert.deepEqual(fixture.packetErrors, [], 'protocol packets decode cleanly');
   } finally {
     await fixture.stop();

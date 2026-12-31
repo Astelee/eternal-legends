@@ -28246,8 +28246,10 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         if (attackType === 39) {
           status.remainingTurns = validCount;
           // Amnesia (39): the disabled-skill count is the buffer's
-          // AttackValue (runes 9701/9702 disable 1 skill, 9703-9705
-          // disable 3) — read by the skill pick / rejection below.
+          // AttackValue — rank 1-2 disable 1 skill, ranks 4-5 disable 3,
+          // ranks 9-10 disable 5 (audit Fase 6, §10; the old comment
+          // said 9703-9705 disable 3, which understates the top ranks)
+          // — read by the skill pick / rejection below.
           status.disabledCount = Math.max(0, Number(template.AttackValue) || 0);
         }
         // Stun (19): the duration is the buffer's ValidCount — the
@@ -28341,8 +28343,31 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           status.remainingTriggers = bleedValidCount;
           status.expiresRound = Number(battle.round) + bleedValidCount - 1;
           if (bleedPercent > 0) {
+            // Audit Fase 6, §10 (Blood rune): the strike base must
+            // include this skill's own AT33-AW4 max-HP companion damage
+            // (Blood 9800: 10%, skill 920: 20%). The companion resolves
+            // AFTER the bleed in BufferIds order ("9801,9800"), so it
+            // is not in `targets` yet when this runs — without it the
+            // Blood bleed based on the rune skill's ~1 base hit and
+            // ticked 1 instead of VP% of the 10% strike. The companion
+            // damage is computed with the same formula the AT33 branch
+            // uses below, from the target's current HP (the companion
+            // has not applied yet, so this is the HP it will use).
+            let companionDamage = 0;
+            const targetHp = battleRoleHp(battle, targetId);
+            if (targetHp && targetHp.hp > 0 && targetHp.maxHp > 0) {
+              for (const companionId of bufferIds) {
+                const companion = sylphSkillBufferRowsById.get(companionId);
+                if (!companion || Number(companion.AttackType) !== 33
+                  || Number(companion.AttackWay) !== 4
+                  || !(Number(companion.ValuePercent) < 0)) continue;
+                companionDamage += Math.min(targetHp.hp, Math.max(1, Math.floor(
+                  targetHp.maxHp * Math.abs(Number(companion.ValuePercent)) / 100)));
+              }
+            }
             const strikeBase = Math.max(Number(targetDamage?.damageValue) || 0,
-              Number(targetDamage?.preImmunityDamage) || 0);
+              Number(targetDamage?.preImmunityDamage) || 0,
+              companionDamage);
             status.damagePerTick = Math.max(1, Math.floor(
               strikeBase * bleedPercent / 100));
           } else {
