@@ -5,6 +5,7 @@ on:
     branches:
       - feature/golden-tree-functional
       - main
+      - fix/golden-tree-rewards-and-claims
     paths:
       - 'server/golden-tree.js'
       - 'server/golden-tree.test.js'
