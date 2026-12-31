@@ -38272,6 +38272,10 @@ function sendPlayerInfo(session, account, clientId = 0) {
     Date.now(),
     HONOR_DAILY_LIMIT,
   ), clientId);
+  // The native TopToolsBar only creates the Golden Tree entry after it has
+  // received an active BottleDropList snapshot. Prime it with the login/player
+  // snapshot; waiting for opType=4 would make the entry impossible to open.
+  sendGoldenTreeSnapshot(session, account, clientId);
 }
 
 function sendTempleStaminaInfo(session, account, clientId = 0, now = new Date()) {
