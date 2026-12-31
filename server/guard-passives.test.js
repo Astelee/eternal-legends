@@ -33,11 +33,15 @@ const {
   guardPassiveBattleEffects,
   guardSkillTalentEffectRows,
   guardTalentEffectTriggerChance,
+  guardTalentMasteryBattleEffects,
+  guardTalentMasteryInspireProc,
+  guardTalentMasterySkillIds,
   guardExecuteDamageBonus,
   guardPoisonDamageBonus,
   guardReflectPercent,
   guardOnStrikeTalentEffects,
 } = require('./guard-passives');
+const { classifyPassiveProc } = require('./battle-proc-passives');
 
 const {
   skillTalentEffectTotals,
@@ -65,6 +69,7 @@ const skillBufferRowsById = new Map(
 const talentEffectTemplateById = new Map(
   table('t_s_talenteffecttemplate').map((row) => [Number(row.TemplateId), row]),
 );
+const guardTalentRows = table('t_s_guardtalent');
 
 const GUARD_TEMPLATE_BY_ID = new Map(
   guardTemplates.map((row) => [Number(row.TemplateId), row]),
@@ -220,6 +225,9 @@ test('fold: every guard matches an independent re-derivation from its buffer row
       for (const bufferId of String(skill.BufferIds || '').split(/[|,;]/).map(Number).filter(Boolean)) {
         const buffer = skillBufferRowsById.get(bufferId);
         if (!buffer) continue;
+        // Chance-based procs are not permanent auras: Steal (Ice Dwarf,
+        // AT521, Random 30) is owned by the proc path, never the fold.
+        if (classifyPassiveProc({ skill, template: buffer })) continue;
         const attackType = Number(buffer.AttackType);
         if (attackType === 1) expected.phyAttackPercent += Number(buffer.ValuePercent) || 0;
         if (attackType === 3) expected.magAttackPercent += Number(buffer.ValuePercent) || 0;
@@ -408,7 +416,9 @@ test('reflect: Reverse Attack sums AT24 over the target statuses', () => {
 // (10060801), so the hero path (keyed by skill id) never sees it. The
 // guard resolves it via the Wind Mark marker buffer's TalentEffIds
 // (buffer 10060804 -> 10060802), and the detonation reads it as
-// buffDamageBonusPercent(totals, 519). A data audit of all 9569 UseWay-2
+// guardDetonationBonusPercent(rows) (audit Fase 3, §5 — the Fase 2
+// buffDamageBonusPercent(totals, 519) application was dropped in the
+// rebase so the +20% is applied exactly once). A data audit of all 9569 UseWay-2
 // skills showed no hero-learnable passive has such a sibling row, so
 // the hero path is left as-is and this bonus is proven here, not with
 // a hero stand-in (see talent-specialization.integration.test.js).
@@ -431,4 +441,172 @@ test('Wind Mark: guard 6 casting Hurricane Shot resolves row 10060802 for +20% d
   const otherRows = guardSkillTalentEffectRows(
     passives, 100601, skillTemplates, skillBufferRowsById, talentEffectTemplateById);
   assert.equal(buffDamageBonusPercent(skillTalentEffectTotals(otherRows), 519), 0);
+});
+
+// ── Talentskill mastery (audit Fase 3, §5) ──────────────────────────────
+// 53 Talentskill references in the 4.2 artifacts; the bundled runtime
+// tables carry 48 (guards 1-8 x 6 skills, talentLv 5/10/15/20/25/30).
+// Guard 9 (Flying Spirit Rabbit) has no template in either table set,
+// so its 5 skills (1019xxxx, incl. the suspect AT16 AttackValue 500
+// row 10190500) are unreachable — recorded as [!] in the report, not
+// implemented. The mastery skills never reached battle: they are not
+// UseWay-1 actives (guardBattleSkillIds drops them) and not star
+// passives (guardBattlePassiveSkillIds drops them), and the only place
+// they appeared was the power display — with talentBuffs keyed by
+// AttackType but read for types 6-13, so they contributed 0 there too.
+
+function masterySkillIdsForGuard(guardId) {
+  return guardTalentMasterySkillIds(
+    { guardId, guardStar: 5, talentLv: 30 }, guardTalentRows);
+}
+
+test('mastery selection: a maxed guard yields its 6 Talentskill ids, gated by talentLv', () => {
+  assert.deepEqual(masterySkillIdsForGuard(1),
+    [10110100, 10110200, 10110300, 10110400, 10110500, 10110600]);
+  assert.deepEqual(masterySkillIdsForGuard(8),
+    [10180100, 10180200, 10180300, 10180400, 10180500, 10180600]);
+  assert.deepEqual(guardTalentMasterySkillIds(
+    { guardId: 1, guardStar: 5, talentLv: 10 }, guardTalentRows),
+    [10110100, 10110200]);
+  assert.deepEqual(guardTalentMasterySkillIds(
+    { guardId: 1, guardStar: 5, talentLv: 0 }, guardTalentRows), []);
+  assert.deepEqual(guardTalentMasterySkillIds(
+    { guardId: 9, guardStar: 5, talentLv: 30 }, guardTalentRows),
+    [], 'guard 9 has no talent rows in the bundled tables');
+});
+
+test('mastery: Sacred Knight — PATK/DEF/HP auras fold, shield tiers collapse to -30%', () => {
+  const { fold, extraStatuses, poisonBonusPercent, detail } = guardTalentMasteryBattleEffects(
+    masterySkillIdsForGuard(1), skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(fold.phyAttackPercent, 5);
+  assert.equal(fold.phyDefencePercent, 5, 'AT2 +5% PDEF');
+  assert.equal(fold.magDefencePercent, 5, 'AT4 +5% MDEF');
+  assert.equal(fold.maxHpPercent, 5);
+  assert.equal(fold.magAttackPercent, 0);
+  assert.equal(fold.rageCapBonus, 0);
+  assert.equal(poisonBonusPercent, 0);
+  // The three shield tiers share CoverType 10110200: the highest
+  // (-30%) wins. Summing them would give -60% damage taken with a
+  // shield — the descriptions say -10% + -10% + -10% = -30%.
+  const shield = extraStatuses.filter((entry) => entry.attackType === 502);
+  assert.equal(shield.length, 1, 'one AT502 status, not three');
+  assert.equal(shield[0].valuePercent, -30);
+  assert.equal(shield[0].templateId, 10110600, 'the highest tier carries the value');
+  assert.equal(extraStatuses.length, 1);
+  assert.equal(detail.filter((entry) => entry.appliedAs === 'payload-phyAttack').length, 1);
+});
+
+test('mastery: Hunter crit damage is crit-gated (onlyOnCrit), never a flat damage buff', () => {
+  const { fold, extraStatuses } = guardTalentMasteryBattleEffects(
+    masterySkillIdsForGuard(2), skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(fold.phyAttackPercent, 5);
+  assert.equal(fold.maxHpPercent, 5);
+  // The buffers say AT20 (damage dealt %) but every description says
+  // "Critical DMG increase" — the parallel Ranger skill 10160200 uses
+  // AT17 for the same text. Seeding the AT20 unconditionally would
+  // give +30% damage on EVERY strike at talentLv 30.
+  const critDmg = extraStatuses.filter((entry) => entry.attackType === 20);
+  assert.equal(critDmg.length, 1, 'tiers collapse to one status (CoverType 10120200)');
+  assert.equal(critDmg[0].valuePercent, 30);
+  assert.equal(critDmg[0].onlyOnCrit, true);
+  const critRate = extraStatuses.filter((entry) => entry.attackType === 16);
+  assert.equal(critRate.length, 1);
+  assert.equal(critRate[0].valueAdd, 5, 'crit rate rides on AttackValue, like AT16 everywhere');
+});
+
+test('mastery: Battle Cleric heal tiers collapse to +30% below 60% HP', () => {
+  const { fold, extraStatuses } = guardTalentMasteryBattleEffects(
+    masterySkillIdsForGuard(3), skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(fold.magAttackPercent, 5);
+  assert.equal(fold.phyDefencePercent, 5);
+  assert.equal(fold.magDefencePercent, 5);
+  assert.equal(fold.maxHpPercent, 5);
+  const heal = extraStatuses.filter((entry) => entry.attackType === 503);
+  assert.equal(heal.length, 1, 'tiers collapse to one status (CoverType 10130200)');
+  assert.equal(heal[0].valuePercent, 30);
+  assert.equal(heal[0].thresholdPercent, 60, 'buffer Param1 = the 60% HP threshold');
+});
+
+test('mastery: Berserker lifesteal tiers collapse to +60%', () => {
+  const { fold, extraStatuses } = guardTalentMasteryBattleEffects(
+    masterySkillIdsForGuard(5), skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(fold.phyAttackPercent, 5);
+  assert.equal(fold.maxHpPercent, 5);
+  const lifesteal = extraStatuses.filter((entry) => entry.attackType === 508);
+  assert.equal(lifesteal.length, 1, 'tiers collapse to one status (CoverType 10150200)');
+  assert.equal(lifesteal[0].valuePercent, 60);
+});
+
+test('mastery: Windwhisper poison tick bonus is +40% at max (both ranks, no CoverType)', () => {
+  const { fold, extraStatuses, poisonBonusPercent } = guardTalentMasteryBattleEffects(
+    masterySkillIdsForGuard(6), skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(fold.phyAttackPercent, 5);
+  assert.equal(fold.maxHpPercent, 5);
+  // The two [Poisoned] skills carry their own CoverType (10160400 /
+  // 10160600), so they do NOT replace each other: +20% + +20%.
+  assert.equal(poisonBonusPercent, 40);
+  const critDmg = extraStatuses.filter((entry) => entry.attackType === 17);
+  assert.equal(critDmg.length, 1);
+  assert.equal(critDmg[0].valuePercent, 10, 'AT17 is inherently crit-gated, no onlyOnCrit flag needed');
+  const critRate = extraStatuses.filter((entry) => entry.attackType === 16);
+  assert.equal(critRate.length, 1);
+  assert.equal(critRate[0].valueAdd, 5);
+});
+
+test('mastery: Ice Dwarf healing-received stacks to +60% (no CoverType across tiers)', () => {
+  const { fold, extraStatuses } = guardTalentMasteryBattleEffects(
+    masterySkillIdsForGuard(7), skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.equal(fold.phyAttackPercent, 5);
+  assert.equal(fold.maxHpPercent, 5);
+  assert.equal(fold.phyDefencePercent, 5, 'AT521 +5% PDEF+MDEF folds like Dwarf\'s Blessing');
+  assert.equal(fold.magDefencePercent, 5);
+  // Unlike AT502/503/508, the three AT14 tiers cover only themselves
+  // (CoverType = own id), so all three apply: +20% x 3.
+  const healReceived = extraStatuses.filter((entry) => entry.attackType === 14);
+  assert.equal(healReceived.length, 3);
+  assert.equal(healReceived.reduce((sum, entry) => sum + entry.valuePercent, 0), 60);
+});
+
+test('mastery: Frost Leopardman [Inspire] is an onAct proc on a random ally, highest rank only', () => {
+  const proc = guardTalentMasteryInspireProc(
+    masterySkillIdsForGuard(8), skillTemplates, skillBufferRowsById, talentEffectTemplateById);
+  assert.ok(proc, 'guard 8 at talentLv 30 must yield an Inspire proc');
+  assert.equal(proc.trigger, 'onAct', 'description: "When taking action"');
+  assert.equal(proc.target, 'randomAlly', 'description: "to a random ally"');
+  assert.equal(proc.chance, 30, 'the [Inspire] buffer\'s Random is the 30% chance');
+  assert.equal(proc.templateId, 10180601, 'the highest rank (15%) wins — CoverType 10180201');
+  assert.equal(proc.valuePercent, 15);
+  assert.equal(proc.durationRounds, 2, 'the [Inspire] buffer\'s ValidCount');
+  assert.equal(proc.attackType, 20);
+  assert.equal(proc.maxStacks, 1);
+  assert.equal(guardTalentMasteryInspireProc(
+    masterySkillIdsForGuard(1), skillTemplates, skillBufferRowsById, talentEffectTemplateById),
+    null, 'no other guard has an Inspire mastery');
+});
+
+// ── Steal (audit Fase 3, §5): AT521 chance proc, not a permanent aura ───
+
+test('proc: Steal classifies as an onAct self-proc (30%, +31% DEF for 3 turns)', () => {
+  const proc = classifyPassiveProc({
+    skill: skillTemplates.get(10070901),
+    template: skillBufferRowsById.get(10070901),
+  });
+  assert.ok(proc, 'AT521 must be a proc type — Steal has Random 30, ValidCount 3');
+  assert.equal(proc.trigger, 'onAct', 'description: "on action" / "ao agir"');
+  assert.equal(proc.target, 'self');
+  assert.equal(proc.chance, 30);
+  assert.equal(proc.durationRounds, 3);
+  assert.equal(proc.attackType, 521);
+  assert.equal(proc.valuePercent, 31);
+  assert.equal(proc.maxStacks, 1);
+});
+
+test('fold: Steal is NOT folded — a 30% proc is never a permanent +31% DEF aura', () => {
+  const { fold } = guardPassiveBattleEffects(
+    passiveSkillIdsForGuard(7), skillTemplates, skillBufferRowsById);
+  // Dwarf's Blessing (+25%, permanent, Random 100) still folds; Steal
+  // (+31%, Random 30, ValidCount 3) must not — before this fix the
+  // guard carried +56% DEF permanently and the proc never fired.
+  assert.equal(fold.phyDefencePercent, 25);
+  assert.equal(fold.magDefencePercent, 25);
 });

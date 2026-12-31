@@ -739,6 +739,7 @@ module.exports = {
   buildGuardInfo,
   createActivatedGuardRecord,
   guardChallengeSnapshot,
+  guardComputedProperties,
   guardMasterySnapshot,
   meetsConditions,
   parseConditions,

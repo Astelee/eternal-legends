@@ -556,3 +556,66 @@ test('classifyPassiveProc carries maxStacks: Perspicácia refreshes instead of d
   assert.equal(statuses.length, 1, 'two fires leave one live -30% status');
   assert.equal(statuses[0].valuePercent, -30, 'the enemy damage cut stays -30%, never -60%');
 });
+
+test('[Inspire] randomAlly: the proc lands on a living random ally, never a dead one', () => {
+  // Audit Fase 3, §5: the Frost Leopardman mastery [Inspire] (10180601)
+  // targets 'randomAlly' — a new target kind in the applier. Candidates
+  // are the hero, the guard and the allied troops; the dead are skipped.
+  const GUARD_ID = 0x20000008;
+  const inspireProc = {
+    ownerLivingId: GUARD_ID,
+    skillId: 10180600,
+    templateId: 10180601,
+    trigger: 'onAct',
+    target: 'randomAlly',
+    chance: 30,
+    durationRounds: 2,
+    maxStacks: 1,
+    attackType: 20,
+    valuePercent: 15,
+    valueAdd: 0,
+    countWay: -1,
+  };
+  const battle = {
+    round: 5,
+    activeSkillBuffers: [],
+    procPassives: [inspireProc],
+    heroHp: 1000,
+    heroMaxHp: 1000,
+    guardActor: { livingId: GUARD_ID, hp: 500, maxHp: 500 },
+    allyLivingIds: [11],
+    allyHp: [300],
+    allyMaxHp: [300],
+  };
+  // The same `random` feeds the chance roll first (roll*100 < chance)
+  // and the target pick second, so the test sequences it: 0.0 to pass
+  // the 30% roll, then the pick value.
+  const nextRandom = (pick) => {
+    let calls = 0;
+    return () => (calls++ === 0 ? 0.0 : pick);
+  };
+  // random 0.0 picks the first candidate (the hero).
+  const toHero = applyBattleProcPassives(battle, {
+    actorId: GUARD_ID, targetId: 0, actorDealtDamage: false, random: nextRandom(0.0),
+  });
+  assert.equal(toHero.buffers.length, 1, 'the proc must fire (chance 30, roll 0)');
+  assert.equal(toHero.buffers[0].targetId, 1, 'roll 0.0 picks the hero');
+  assert.equal(toHero.buffers[0].templateId, 10180601);
+  assert.equal(toHero.buffers[0].curTurn, 2, 'duration is the [Inspire] buffer ValidCount');
+  // random 0.99 picks the last candidate (the troop).
+  const toTroop = applyBattleProcPassives(battle, {
+    actorId: GUARD_ID, targetId: 0, actorDealtDamage: false, random: nextRandom(0.99),
+  });
+  assert.equal(toTroop.buffers[0].targetId, 11, 'roll 0.99 picks the troop');
+  // A dead troop is not a candidate: roll 0.99 now picks the guard.
+  battle.allyHp = [0];
+  const toGuard = applyBattleProcPassives(battle, {
+    actorId: GUARD_ID, targetId: 0, actorDealtDamage: false, random: nextRandom(0.99),
+  });
+  assert.equal(toGuard.buffers[0].targetId, GUARD_ID, 'a dead ally is skipped');
+  // The proc only rolls when its owner acts.
+  const wrongActor = applyBattleProcPassives(battle, {
+    actorId: 1, targetId: 0, actorDealtDamage: false, random: nextRandom(0.0),
+  });
+  assert.equal(wrongActor.buffers.length, 0, 'no fire when the hero acts instead of the guard');
+});

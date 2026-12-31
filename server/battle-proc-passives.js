@@ -62,7 +62,14 @@ const {
 // Bloodthirsty Blade lifesteal (heal a percent of the damage just dealt):
 // it is an onAttack proc whose heal needs the strike's damage, passed to
 // applyBattleProcPassives as damageDealt.
-const PROC_ATTACK_TYPES = new Set([14, 15, 16, 17, 20, 21, 31, 33, 38, 39, 43]);
+const PROC_ATTACK_TYPES = new Set([14, 15, 16, 17, 20, 21, 31, 33, 38, 39, 43, 521]);
+// 521 (defence %): the Ice Dwarf's Steal 10070901 — "30% chance to gain
+// 31% PDEF and MDEF on action" (Random 30, ValidCount 3). Without it the
+// proc fell through to the permanent seeding AND the payload fold, so
+// the guard carried +31% DEF always and the proc never fired (audit
+// Fase 3, §5). The defence fold reads AT521 statuses on the defender
+// (index.js, battleDefenderCombatStats), so the proc status works both
+// ways: positive on self = more defence, negative on an enemy = less.
 
 // AttackValue-based types (the modifier rides on valueAdd, not
 // valuePercent) — the same split battlePassiveSkillEffects uses.
@@ -451,6 +458,27 @@ function applyBattleProcPassives(battle, {
     }
     return best;
   };
+  // A living random ally (hero, pet, guard, troops), for the Frost
+  // Leopardman's mastery [Inspire] 10180200/10180400/10180600: "When
+  // taking action, there is a 30% chance to apply [Inspire] to a random
+  // ally." The proc descriptor carries target 'randomAlly' (audit
+  // Fase 3, §5).
+  const randomLivingAllyId = () => {
+    const candidates = [1];
+    if (battle.sylphActor && Number(battle.sylphActor.livingId) > 0) {
+      candidates.push(Number(battle.sylphActor.livingId));
+    }
+    if (battle.guardActor && Number(battle.guardActor.livingId) > 0) {
+      candidates.push(Number(battle.guardActor.livingId));
+    }
+    for (const id of battle.allyLivingIds || []) candidates.push(Number(id));
+    const living = candidates.filter((id) => {
+      const hp = battleRoleHp(battle, id);
+      return hp && hp.hp > 0;
+    });
+    if (!living.length) return 0;
+    return Number(living[Math.floor(roll() * living.length)]) || 0;
+  };
   // Immediate heal for an owner, capped at the missing HP. A full-HP
   // owner gets nothing (and the roll is still consumed). Returns the
   // heal result to merge into the order, or null.
@@ -483,6 +511,7 @@ function applyBattleProcPassives(battle, {
     const duration = Math.max(1, Number(proc.durationRounds) || 1);
     let target = proc.target === 'enemy' ? Number(targetId) || 0 : owner;
     if (proc.target === 'randomEnemy') target = randomLivingEnemyId();
+    if (proc.target === 'randomAlly') target = randomLivingAllyId();
     if (proc.target === 'lowestHpAlly') target = lowestHpAllyId();
     if (!target) continue;
     fired.push({

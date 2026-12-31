@@ -644,7 +644,6 @@ const {
   buffDamageBonusPercent,
   skillBoostTalentEffectRow,
   skillTalentEffectTotals,
-  specialBuffDamageBonusPercent,
 } = require('./skill-specialization-effects');
 const {
   AUTO_FIGHT,
@@ -703,6 +702,9 @@ const {
   guardPassiveBattleEffects,
   guardSkillTalentEffectRows,
   guardTalentEffectTriggerChance,
+  guardTalentMasteryBattleEffects,
+  guardTalentMasteryInspireProc,
+  guardTalentMasterySkillIds,
   guardExecuteDamageBonus,
   guardPoisonDamageBonus,
   guardReflectPercent,
@@ -17716,13 +17718,14 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
       // 523 (heal-on-damage, permanent passive, chance in Param1),
       // 524 (heal-on-damage, ValidCount duration), 527
       // ([Retaliation] reflect, ValidCount duration). The passive
-      // path is a fallback shape (no UseWay-2 skill carries 521/527
-      // in the 4.2 data; 523 is a rare-weapon passive, 524 comes via
-      // the guard talent-effect path) — remainingTurns carries the
-      // ValidCount while expiresRound stays permanent; the cast path
-      // sets the real expiry. 527's reflectToLivingId link is set by
-      // the cast path (tutorialSylphSkillBuffers post-pass); a
-      // passive-path 527 has no marked target and never reflects.
+      // path is a fallback shape for CAST statuses (524 comes via
+      // the guard talent-effect path); the one UseWay-2 skill that
+      // carries 521 — the Ice Dwarf's Steal 10070901 — is a chance
+      // proc (audit Fase 3, §5) and is claimed by classifyPassiveProc
+      // above, so it never reaches this block. 527's reflectToLivingId
+      // link is set by the cast path (tutorialSylphSkillBuffers
+      // post-pass); a passive-path 527 has no marked target and never
+      // reflects.
       if (attackType === 521 || attackType === 524 || attackType === 527) {
         status.remainingTurns = Math.max(1, Number(template.ValidCount) || 1);
       }
@@ -21497,6 +21500,21 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0, start
     const id = Number(property.type);
     attributes.set(id, (attributes.get(id) || 0) + (Number(property.value) || 0));
   }
+  // ElementResonance (audit Fase 3, §5): guardComputedProperties turns
+  // a share of the hero's elemental resistances into the guard's own
+  // resiProps (star 5: 98% of the hero's resi, star 0: 65%) — but the
+  // payload never folded them, so the guard fought with 0 fire/water/
+  // wind/elect/dark/light/reduce resi no matter its star. Types 14-20
+  // fold here like attackProps types 6-13 above; the combat core reads
+  // them as reduceResi/fireResi/... (tenacity stays 0 — there is no
+  // Tenacity source for guards; the payload's `tenacity` field is
+  // ReduceResi under a historical mislabel, carried only for display).
+  for (const property of guard.resiProps || []) {
+    const id = Number(property.type);
+    if (id >= 14 && id <= 20) {
+      attributes.set(id, (attributes.get(id) || 0) + (Number(property.value) || 0));
+    }
+  }
   // Mighty weapon equipped on this guard (index === guardId): its own
   // properties — Attack/Defence/HP from its level plus its star bonus,
   // with resonance from any weapon socketed into it — fight with the
@@ -21521,25 +21539,46 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0, start
   // alone would be a visible icon with no effect. The fold uses the same
   // buffer rows battlePassiveSkillEffects seeds as statuses, so the icon
   // and the number always agree, and the number is never applied twice
-  // (nothing in the damage path reads AT1/3/50/521/71 statuses).
+  // (the damage path reads AT521 statuses for the defence fold, but
+  // never AT1/3/50/71 — those live only in the payload numbers).
   // The passive ids ride on the payload as `passiveSkillIds` (kept OUT
   // of `skillId`: the skill rotation, cooldown slots and the client
   // skill bar must never try to cast a passive) for seedPassiveRole.
   const passiveSkillIds = guardBattlePassiveSkillIds(guard, template, skillTemplates);
   const passiveEffects = guardPassiveBattleEffects(
     passiveSkillIds, skillTemplates, sylphSkillBufferRowsById);
+  // Talentskill mastery (audit Fase 3, §5): the guard's learned mastery
+  // skills (talent rows, TalentLevel <= talentLv) never reached battle
+  // — see server/guard-passives.js. Their stat auras fold into the same
+  // payload numbers as the star passives, and the percentages are
+  // ADDITIVE across both sets: Knight Instinct +25% Max HP and mastery
+  // +5% combine to x1.30, not x1.25 then x1.05. Their conditional
+  // effects ride as permanent statuses via passiveExtraStatuses; the
+  // [Inspire] proc rides battle.procPassives via talentMasteryProcs;
+  // the [Poisoned] tick bonus rides the actor for the DoT tick.
+  const talentMasterySkillIds = guardTalentMasterySkillIds(guard, guardMasteryTalentRows);
+  const talentMasteryEffects = guardTalentMasteryBattleEffects(
+    talentMasterySkillIds, skillTemplates, sylphSkillBufferRowsById, talentEffectTemplateById);
+  const talentMasteryInspireProc = guardTalentMasteryInspireProc(
+    talentMasterySkillIds, skillTemplates, sylphSkillBufferRowsById, talentEffectTemplateById);
   const foldPercent = (attributeId, percent) => {
     if (!percent) return;
     const base = attributes.get(attributeId) || 0;
     if (base > 0) attributes.set(attributeId, base * (1 + percent / 100));
   };
-  foldPercent(6, passiveEffects.fold.phyAttackPercent);
-  foldPercent(8, passiveEffects.fold.magAttackPercent);
-  foldPercent(7, passiveEffects.fold.phyDefencePercent);
-  foldPercent(9, passiveEffects.fold.magDefencePercent);
-  foldPercent(10, passiveEffects.fold.maxHpPercent);
+  foldPercent(6, passiveEffects.fold.phyAttackPercent
+    + talentMasteryEffects.fold.phyAttackPercent);
+  foldPercent(8, passiveEffects.fold.magAttackPercent
+    + talentMasteryEffects.fold.magAttackPercent);
+  foldPercent(7, passiveEffects.fold.phyDefencePercent
+    + talentMasteryEffects.fold.phyDefencePercent);
+  foldPercent(9, passiveEffects.fold.magDefencePercent
+    + talentMasteryEffects.fold.magDefencePercent);
+  foldPercent(10, passiveEffects.fold.maxHpPercent
+    + talentMasteryEffects.fold.maxHpPercent);
   const passiveRageCapBonus = Math.max(0,
-    Math.floor(Number(passiveEffects.fold.rageCapBonus) || 0));
+    Math.floor(Number(passiveEffects.fold.rageCapBonus) || 0)
+    + Math.floor(Number(talentMasteryEffects.fold.rageCapBonus) || 0));
   const activeSkills = guardBattleSkillIds(guard, template);
   const defaultAttack = guardDefaultAttackSkill(template);
   const defaultAttackId = Number(defaultAttack && defaultAttack.TemplateId) || 0;
@@ -21625,9 +21664,20 @@ function guardBattlePayloadFor(account, guard, position, startingRage = 0, start
     // Learned UseWay-2 passives (P7): seeded into battle by
     // seedPassiveRole, never cast. `passiveExtraStatuses` are the
     // description-sourced effects with no buffer row (Crusade Will's
-    // +35% healing received, AT14) — seeded as statuses, no icon.
+    // +35% healing received, AT14) PLUS the Talentskill mastery
+    // conditionals (audit Fase 3, §5) — seeded as statuses, no icon.
+    // `talentMasteryProcs` is the [Inspire] onAct proc (Frost
+    // Leopardman), joined to battle.procPassives by seedPassiveRole
+    // with the guard as owner. `talentMasterySkillIds` rides the
+    // actor for the [Poisoned] tick bonus (Windwhisper Ranger).
     passiveSkillIds,
-    passiveExtraStatuses: passiveEffects.extraStatuses,
+    passiveExtraStatuses: [
+      ...passiveEffects.extraStatuses,
+      ...talentMasteryEffects.extraStatuses,
+    ],
+    talentMasterySkillIds,
+    talentMasteryPoisonBonusPercent: talentMasteryEffects.poisonBonusPercent,
+    talentMasteryProcs: talentMasteryInspireProc ? [talentMasteryInspireProc] : [],
     awakeningSkillId: awakeningId,
     headId: Number(template.Icon) || account.headId,
     isShow: false,
@@ -21687,6 +21737,14 @@ function guardActorStateFromPayload(entry) {
     // themselves live on battle.activeSkillBuffers / procPassives.
     passiveSkillIds: [...new Set((Array.isArray(entry && entry.passiveSkillIds)
       ? entry.passiveSkillIds : []).map(Number).filter((id) => id > 0))],
+    // Talentskill mastery (audit Fase 3, §5): the [Poisoned] tick
+    // bonus (Windwhisper Ranger mastery 10160400/10160600, +20% per
+    // rank) is computed once at payload build and read by the DoT
+    // tick next to the Wind Mark bonus.
+    talentMasterySkillIds: [...new Set((Array.isArray(entry && entry.talentMasterySkillIds)
+      ? entry.talentMasterySkillIds : []).map(Number).filter((id) => id > 0))],
+    talentMasteryPoisonBonusPercent: Math.max(0,
+      Number(entry && entry.talentMasteryPoisonBonusPercent) || 0),
     awakeningSkillId,
     defaultAttackSkillId: (Array.isArray(entry && entry.skillId) ? entry.skillId : [])
       .map((id) => skillTemplates.get(Number(id)))
@@ -22670,10 +22728,14 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
     passiveSkillShields.push(...effects.activeShields);
     passiveSkillProcs.push(...(effects.procPassives || []));
     // Description-sourced guard effects with no buffer row (Crusade
-    // Will's +35% healing received): server-side statuses, no icon.
+    // Will's +35% healing received) and the Talentskill mastery
+    // conditionals (audit Fase 3, §5): server-side statuses, no icon.
+    // The mastery statuses carry their engine fields through:
+    // valueAdd (AT16 crit rate), thresholdPercent (AT503's 60% HP
+    // gate) and onlyOnCrit (Hunter/Mage AT20 crit damage).
     for (const extra of Array.isArray(role.passiveExtraStatuses)
       ? role.passiveExtraStatuses : []) {
-      passiveSkillStatuses.push({
+      const status = {
         templateId: Number(extra.templateId) || 0,
         sourceId: role.livingId,
         targetId: role.livingId,
@@ -22681,7 +22743,21 @@ function tutorialBattlePayload(account, node, battleId, campaignType = 'tutorial
         valuePercent: Number(extra.valuePercent) || 0,
         expiresRound: Number.MAX_SAFE_INTEGER,
         permanent: true,
-      });
+      };
+      if (Number.isFinite(Number(extra.valueAdd))) {
+        status.valueAdd = Number(extra.valueAdd);
+      }
+      if (Number.isFinite(Number(extra.thresholdPercent))) {
+        status.thresholdPercent = Number(extra.thresholdPercent);
+      }
+      if (extra.onlyOnCrit === true) status.onlyOnCrit = true;
+      passiveSkillStatuses.push(status);
+    }
+    // Guard Talentskill mastery procs ([Inspire], Frost Leopardman):
+    // the guard owns the proc, so it rolls when the guard acts.
+    for (const proc of Array.isArray(role.talentMasteryProcs)
+      ? role.talentMasteryProcs : []) {
+      passiveSkillProcs.push({ ownerLivingId: role.livingId, ...proc });
     }
   };
   for (const role of payload.heros || []) seedPassiveRole(role);
@@ -30561,11 +30637,21 @@ function tutorialBattleAttack(
       // AttackType 40 ("DMG dealt reduce by 30%", 617601) is a
       // damage-dealt reduction on the bearer, summed like a negative
       // AT20 with the same targetId filter.
+      // AttackType 20 with onlyOnCrit (audit Fase 3, §5: the
+      // Hunter/Mage Talentskill mastery "Critical DMG increase" tiers)
+      // is NOT part of the unconditional sum — it counts only when
+      // this strike crits (isCrit is strike-level, in scope here).
       percentModifier += activeBuffers.filter((entry) =>
-        ((Number(entry.attackType) === 20 && !entry.isSpeed)
+        ((Number(entry.attackType) === 20 && !entry.isSpeed && !entry.onlyOnCrit)
           || Number(entry.attackType) === 32 || Number(entry.attackType) === 40)
         && Number(entry.targetId) === livingId)
         .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
+      if (isCrit) {
+        percentModifier += activeBuffers.filter((entry) =>
+          Number(entry.attackType) === 20 && entry.onlyOnCrit === true
+          && Number(entry.targetId) === livingId)
+          .reduce((sum, entry) => sum + Number(entry.valuePercent || 0), 0);
+      }
       // Guard passives (P7): Deterrence (AT506, +30% vs targets below
       // 35% max HP) and Lethal Poison (AT522, +20% vs [Poisoned]
       // targets). The seeded auras sit on the guard (source and target
@@ -31158,37 +31244,35 @@ function tutorialBattleAttack(
   // per-tick damage was fixed at application (15% of the applying
   // guard's PATK, or ValuePercent% of the originating strike for a
   // non-guard source — hero Mortal Strike 11811, "40% of PDMG" — on the
-  // status as damagePerTick). The +20% tick bonus comes from the
-  // Windwhisper Ranger Mastery skills 10160400/10160600 (EffBuffPercent
-  // 20, EffBufferType 501, EffSkillType -2 — audit Fase 2, §13), NOT
-  // from Wind Mark (10060801): Wind Mark's +20% is the Secret Arts /
-  // detonation bonus (EffBufferType 519, applied at the AT519
-  // detonation below). True damage: no mitigation, block or resistance.
-  // EVERY live stack ticks (up to 4, per the [Poisoned] marker's
-  // PressCount): the old code ticked only the first status ([0]) and
-  // silently dropped the rest — the same single-stack bug the bleed
-  // tick had.
+  // status as damagePerTick). The +20%-per-rank tick bonus comes from
+  // the Windwhisper Ranger Mastery skills 10160400/10160600
+  // (EffBuffPercent 20, EffBufferType 501, EffSkillType -2 — audit
+  // Fase 2, §13), NOT from Wind Mark (10060801): Wind Mark's +20% is
+  // the Secret Arts / detonation bonus (EffBufferType 519, applied at
+  // the AT519 detonation below). The bonus is read from the actor's
+  // talentMasteryPoisonBonusPercent, loaded at payload build (audit
+  // Fase 3, §5) — the same 501 rows, applied exactly once here (the
+  // Fase 2 specialBuffDamageBonusPercent call read the same rows from
+  // passiveSkillIds, which never carry mastery ids, so it is dropped,
+  // not kept alongside). True damage: no mitigation, block or
+  // resistance. EVERY live stack ticks (up to 4, per the [Poisoned]
+  // marker's PressCount): the old code ticked only the first status
+  // ([0]) and silently dropped the rest — the same single-stack bug
+  // the bleed tick had.
   const poisonOverTimeStatuses = tutorialBattleActiveStatuses(battle, livingId, 501)
     .filter((entry) => Number(entry.damagePerTick) > 0);
   if (poisonOverTimeStatuses.length && damageOverTimeHp > 0) {
     const hpBeforeTick = damageOverTimeHp;
-    const guardPassiveIds = battle.guardActor
-      ? (Array.isArray(battle.guardActor.passiveSkillIds)
-        ? battle.guardActor.passiveSkillIds
-        : (Array.isArray(battle.guardPassiveSkillIds) ? battle.guardPassiveSkillIds : []))
-        .map(Number) : [];
-    // The Mastery bonus is a property of the poison's applier: only
-    // the stacks the guard carrying Mastery 4/6 applied get +20%. A
-    // hero's poison (Mortal Strike) ticks flat — the hero learns no
-    // EffBufferType-501 specialization.
-    const poisonBonusPercent = specialBuffDamageBonusPercent(
-      guardPassiveIds, skillTemplates, sylphSkillBufferRowsById,
-      talentEffectTemplateById, 501);
     const tickDamage = Math.min(hpBeforeTick, Math.max(1, Math.floor(
       poisonOverTimeStatuses.reduce((sum, entry) => {
+        // The Mastery 501 bonus is a property of the poison's applier:
+        // only the stacks the guard carrying Mastery 4/6 applied get
+        // +20% per rank (40% at talentLv 30). A hero's poison (Mortal
+        // Strike) ticks flat — the hero learns no EffBufferType-501
+        // specialization. Applied exactly once, from the actor field.
         const masteryBonus = Number(entry.sourceId)
           === Number(battle.guardActor && battle.guardActor.livingId)
-          ? 1 + poisonBonusPercent / 100 : 1;
+          ? 1 + (Number(battle.guardActor.talentMasteryPoisonBonusPercent) || 0) / 100 : 1;
         return sum + Number(entry.damagePerTick) * masteryBonus;
       }, 0))));
     const hpAfterTick = Math.max(0, hpBeforeTick - tickDamage);

@@ -136,7 +136,12 @@ async function freePort() {
 }
 
 async function waitForHealth(baseUrl, child) {
-  const deadline = Date.now() + 15000;
+  // 60s, not 15s: a cold server needs ~5-10s on a quiet VM, but this VM
+  // runs several audit agents' suites in parallel (load 3+), and a
+  // spawn queued behind two other servers misses a 15s window even
+  // though the server is fine. A broken server still fails fast: the
+  // exitCode check below throws the moment the child dies.
+  const deadline = Date.now() + 60000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error('isolated server exited before health check');
     try { const response = await fetch(`${baseUrl}/health`); if (response.ok) return; } catch {}
@@ -286,21 +291,72 @@ async function adminMax(baseUrl, userId, endpoint, action) {
 // passives' fold (same star, talent, gear, mounts, hero).
 const GUARD_1_ACTIVES = '10010110,10010210,10010310,10010410,10010510,10010610';
 const GUARD_1_PASSIVES = '10010701,10010801,10010901,10011001,10011101';
+// Ice Dwarf (guard 7) and Frost Leopardman (guard 8), same shape —
+// guard 7 for the Steal proc (10070901), guard 8 for the [Inspire]
+// mastery proc (10180200/10180400/10180600).
+const GUARD_7_ACTIVES = '10070110,10070210,10070310,10070410,10070510,10070610';
+const GUARD_7_PASSIVES = '10070701,10070801,10070901,10071001,10071101';
+const GUARD_8_ACTIVES = '10080110,10080210,10080310,10080410,10080510,10080610';
+const GUARD_8_PASSIVES = '10080701,10080801,10080901,10081001,10081101';
+
+// Flat TalentAttr sums (t_s_guardtalent, guard 1, TalentLevel <= 30),
+// for the mastery-fold A/B: the mastery +5% multiplies the base PLUS
+// these flat talent attributes, so the expected values are
+// round((no-mastery + flat) x 1.05).
+function loadGuardTalentRows() {
+  const file = fs.readdirSync(configDir)
+    .find((filename) => filename.startsWith('t_s_guardtalent-') && filename.endsWith('.json'));
+  return JSON.parse(fs.readFileSync(path.join(configDir, file), 'utf8')).t_s_guardtalent;
+}
+const guardTalentRows = loadGuardTalentRows();
+function flatTalentAttr(guardId, attributeType, maxTalentLv = 30) {
+  let sum = 0;
+  for (const row of guardTalentRows) {
+    if (Number(row.GuardId) !== guardId || Number(row.TalentLevel) > maxTalentLv) continue;
+    for (const entry of String(row.TalentAttr || '').split('|')) {
+      const [rawId, rawAmount] = entry.split(',');
+      if (Number(rawId) === attributeType) sum += Number(rawAmount) || 0;
+    }
+  }
+  return sum;
+}
+
+// Server-side proc events (tutorial-battle-proc-passive), for the live
+// Steal / [Inspire] proof: the event fires only when the proc actually
+// rolls, so a non-empty list is the end-to-end signal.
+function readProcEvents(dataDir, userId, battleId) {
+  const db = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+  try {
+    const rows = db.prepare(
+      'SELECT id, details_json FROM events WHERE name = ? ORDER BY id DESC LIMIT 500',
+    ).all('tutorial-battle-proc-passive');
+    return rows
+      .map((row) => ({ id: row.id, ...JSON.parse(row.details_json || '{}') }))
+      .filter((event) => Number(event.userId) === Number(userId)
+        && String(event.battleId) === String(battleId));
+  } finally { db.close(); }
+}
 
 async function seedGuardHero(t, withPassives, actives = GUARD_1_ACTIVES, options = {}) {
-  const { baseUrl, port, dataDir } = await startServer(t, 'guard-passives');
+  const guardId = Number(options.guardId) || 1;
+  const guardStar = options.guardStar === undefined ? 5 : Number(options.guardStar);
+  const talentLv = options.talentLv === undefined ? 30 : Number(options.talentLv);
+  const passives = options.passives || GUARD_1_PASSIVES;
+  const { baseUrl, port, dataDir, child } = await startServer(t, 'guard-passives');
   const login = await registerAndLogin(baseUrl, `gp-${withPassives ? 'a' : 'b'}-${Date.now().toString(36)}`);
   assert.equal(login.status, 200);
   const { account } = await login.json();
   const userId = account.userId;
   seedMaxedHero(dataDir, userId, 2, {
     guardMasteryGuards: [{
-      guardId: 1, guardStar: 5, guardStage: 4, talentLv: 30, isFight: true,
-      guardName: 'KnightDex', equipInfos: [],
-      skills: withPassives ? `${actives},${GUARD_1_PASSIVES}` : actives,
+      guardId, guardStar, guardStage: 4, talentLv, isFight: true,
+      guardName: options.guardName || 'KnightDex', equipInfos: [],
+      skills: withPassives ? `${actives},${passives}` : actives,
     }],
-    combatGuardians: [{ templateId: 1, level: 300, star: 5 }],
-    rareWeaponInfo: [{ type: 5, tempId: 505, level: 350, index: 0, holePos: -1 }],
+    combatGuardians: [{ templateId: guardId, level: 300, star: 5 }],
+    ...(options.noRareWeapon ? {} : {
+      rareWeaponInfo: [{ type: 5, tempId: 505, level: 350, index: 0, holePos: -1 }],
+    }),
   });
   await adminMax(baseUrl, userId, 'realms', 'max-all');
   await adminMax(baseUrl, userId, 'astrology', 'max-all');
@@ -327,7 +383,20 @@ async function seedGuardHero(t, withPassives, actives = GUARD_1_ACTIVES, options
         .run(JSON.stringify(gameState), userId);
     } finally { db.close(); }
   }
-  return { baseUrl, port, dataDir, userId };
+  return { baseUrl, port, dataDir, userId, child };
+}
+
+// Stop a spawned server as soon as its account's work is done: the
+// health check allows 15s, and a cold server on this VM misses it when
+// two other servers are already running (each test used to hold 3
+// alive until t.after). One server at a time keeps the spawns healthy.
+async function stopServer(seeded) {
+  if (!seeded || !seeded.child) return;
+  try { seeded.child.kill('SIGTERM'); } catch {}
+  for (let attempt = 0; attempt < 50 && seeded.child.exitCode === null; attempt += 1) {
+    await sleep(100);
+  }
+  try { seeded.child.kill('SIGKILL'); } catch {}
 }
 
 // Enter HoH 9013 node 227102 (Water Elemental Dacia, easy) and return the
@@ -387,11 +456,20 @@ async function enterNode227102(client, userId, fight, awakenSkillId = 0) {
 function guardPrepareSummary(prepare) {
   const guard = (prepare.guards || []).find((entry) => Number(entry.side) === 1);
   assert.ok(guard, 'a side-1 guard must be in the prepare');
+  const hero = (prepare.heros || []).find((entry) => Number(entry.side) === 1);
   return {
     livingId: Number(guard.livingId),
     maxHp: Number(guard.maxHp),
     phyAttack: Number(guard.phyAttack),
     magAttack: Number(guard.magAttack),
+    phyDefence: Number(guard.phyDefence),
+    magDefence: Number(guard.magDefence),
+    fireResi: Number(guard.fireResi),
+    waterResi: Number(guard.waterResi),
+    reduceResi: Number(guard.reduceResi),
+    heroFireResi: hero ? Number(hero.fireResi) : 0,
+    heroWaterResi: hero ? Number(hero.waterResi) : 0,
+    heroReduceResi: hero ? Number(hero.reduceResi) : 0,
     spMax: Number(guard.spMax),
     skillIds: ((guard.skillId || []).map(Number)).sort((a, b) => a - b),
     bufferIds: ((guard.buffers || []).map((b) => Number(b.bufferId ?? b.templateId))).sort((a, b) => a - b),
@@ -416,6 +494,7 @@ test('Guard passives reach combat: prepare fold (A/B) + Delphic Enhancement fire
   } finally {
     clientA.disconnect();
   }
+  await stopServer(a);
   const b = await seedGuardHero(t, false);
   const clientB = new Client('gp-b', b.port);
   await clientB.connect(b.userId);
@@ -426,6 +505,7 @@ test('Guard passives reach combat: prepare fold (A/B) + Delphic Enhancement fire
   } finally {
     clientB.disconnect();
   }
+  await stopServer(b);
   console.error(`[guard-passives] PREPARE-A ${JSON.stringify(summaryA)}`);
   console.error(`[guard-passives] PREPARE-B ${JSON.stringify(summaryB)}`);
 
@@ -440,6 +520,7 @@ test('Guard passives reach combat: prepare fold (A/B) + Delphic Enhancement fire
   } finally {
     clientC.disconnect();
   }
+  await stopServer(c);
 
   // (a) The two aura passives show on the guard's buff bar in prepare.
   assert.ok(summaryA.bufferIds.includes(10010701),
@@ -452,11 +533,16 @@ test('Guard passives reach combat: prepare fold (A/B) + Delphic Enhancement fire
   assert.ok(!summaryA.bufferIds.includes(10011001), 'HP Regeneration is a proc, not a prepare buffer');
   assert.ok(!summaryA.bufferIds.includes(10010801), 'Delphic Enhancement fires on cast, not in prepare');
 
-  // (b) The fold is real: +25% Max HP and +30 rage cap, no ATK change,
-  // and `skillId` never contains a passive on either account.
+  // (b) The fold is real: Knight Instinct +25% Max HP and the
+  // Talentskill mastery +5% Max HP are ADDITIVE (x1.30), not
+  // compounded (x1.25 x 1.05 = x1.3125) — and B carries the same +5%
+  // mastery (both accounts are talentLv 30), so the A/B ratio is
+  // 1.30/1.05 = 1.2381, not the pre-mastery 1.25 (audit Fase 3, §5).
+  // spMax is 100 + 30 Rage Aura on A; the mastery has no AT71 for
+  // guard 1, so the cap is unchanged by it.
   const hpRatio = summaryA.maxHp / summaryB.maxHp;
-  assert.ok(Math.abs(hpRatio - 1.25) < 0.001,
-    `max HP must be +25% with Knight Instinct (A ${summaryA.maxHp} vs B ${summaryB.maxHp}, ratio ${hpRatio})`);
+  assert.ok(Math.abs(hpRatio - (1.30 / 1.05)) < 0.001,
+    `max HP must be +30% with Knight Instinct + mastery vs +5% mastery alone (A ${summaryA.maxHp} vs B ${summaryB.maxHp}, ratio ${hpRatio})`);
   assert.equal(summaryB.spMax, 100, `spMax without passives must be the 100 base (got ${summaryB.spMax})`);
   assert.equal(summaryA.spMax, 130, `spMax must be 100 + 30 Rage Aura (got ${summaryA.spMax})`);
   assert.equal(summaryA.spMax - summaryB.spMax, 30, 'Rage Aura must add exactly 30 to the rage cap');
@@ -484,4 +570,108 @@ test('Guard passives reach combat: prepare fold (A/B) + Delphic Enhancement fire
     `a Delphic order must carry buffer 10010801 (got ${delphicBufferIds.join(',')})`);
   assert.ok(delphicBufferIds.includes(10010610),
     'a Delphic order must carry its own shield buffer 10010610');
+});
+
+test('Talentskill mastery and ElementResonance reach the prepare payload', { timeout: 300_000 }, async (t) => {
+  // E: guard 1, star 5, talentLv 30, passives. D: guard 1, star 0,
+  // talentLv 30, actives only. F: guard 1, star 5, talentLv 0, passives.
+  // No rare weapon on any account: the hero's prepare resi IS the
+  // resiProps base (a rare weapon's other-add properties would shift
+  // it), and no pet is deployed, so totalHeroStat == heroInfoPayload.
+  const summaries = {};
+  for (const [key, opts] of [
+    ['e', { guardStar: 5, talentLv: 30 }],
+    ['d', { guardStar: 0, talentLv: 30 }],
+    ['f', { guardStar: 5, talentLv: 0 }],
+  ]) {
+    const seeded = await seedGuardHero(t, key !== 'd', GUARD_1_ACTIVES,
+      { ...opts, noRareWeapon: true, guardName: `Knight${key.toUpperCase()}` });
+    const client = new Client(`gp-${key}`, seeded.port);
+    await client.connect(seeded.userId);
+    try {
+      const prepared = await enterNode227102(client, seeded.userId, false);
+      summaries[key] = guardPrepareSummary(prepared.prepare);
+    } finally { client.disconnect(); }
+    await stopServer(seeded);
+  }
+  console.error(`[guard-passives] PREPARE-E ${JSON.stringify(summaries.e)}`);
+  console.error(`[guard-passives] PREPARE-D ${JSON.stringify(summaries.d)}`);
+  console.error(`[guard-passives] PREPARE-F ${JSON.stringify(summaries.f)}`);
+
+  // (a) resiProps: star 5 = 98% of the hero resi, star 0 = 65%.
+  // Before the fix the guard fought with 0 in all seven resi fields.
+  const h = summaries.e.heroFireResi;
+  assert.ok(h > 0, `the maxed hero must have fireResi > 0 for the A/B to mean anything (got ${h})`);
+  assert.equal(summaries.e.fireResi, Math.floor(h * 98 / 100),
+    `star-5 fireResi must be floor(0.98 x hero ${h}) (got ${summaries.e.fireResi})`);
+  assert.equal(summaries.d.fireResi, Math.floor(h * 65 / 100),
+    `star-0 fireResi must be floor(0.65 x hero ${h}) (got ${summaries.d.fireResi})`);
+  assert.equal(summaries.e.waterResi, Math.floor(summaries.e.heroWaterResi * 98 / 100),
+    `star-5 waterResi must be floor(0.98 x hero ${summaries.e.heroWaterResi}) (got ${summaries.e.waterResi})`);
+  assert.equal(summaries.d.waterResi, Math.floor(summaries.d.heroWaterResi * 65 / 100));
+  assert.equal(summaries.e.reduceResi, Math.floor(summaries.e.heroReduceResi * 98 / 100),
+    `star-5 reduceResi must be floor(0.98 x hero ${summaries.e.heroReduceResi}) (got ${summaries.e.reduceResi})`);
+  assert.equal(summaries.d.reduceResi, Math.floor(summaries.d.heroReduceResi * 65 / 100));
+  assert.equal(summaries.e.heroFireResi, summaries.d.heroFireResi, 'same hero, same fireResi');
+
+  // (b) mastery fold: E = (base + flat talent attrs) x 1.05 on PATK
+  // and both DEF — the mastery +5% multiplies the base PLUS the flat
+  // TalentAttr rows, and F (talentLv 0) has neither. Max HP is
+  // different: F already carries Knight Instinct +25%, so E is
+  // ((F / 1.25) + flat) x 1.30 (Knight +25% and mastery +5% ADDITIVE,
+  // not x1.25 x 1.05). The /1.25 un-rounds F's folded value, so the
+  // comparison allows 1 unit of rounding.
+  const flatPatk = flatTalentAttr(1, 6);
+  const flatHp = flatTalentAttr(1, 10);
+  const flatPdef = flatTalentAttr(1, 7);
+  const flatMdef = flatTalentAttr(1, 9);
+  assert.ok(flatPatk > 0 && flatHp > 0,
+    `guard 1 talent rows must carry flat PATK/HP (got ${flatPatk}/${flatHp})`);
+  assert.equal(summaries.e.phyAttack, Math.round((summaries.f.phyAttack + flatPatk) * 1.05),
+    `mastery PATK +5% on (F ${summaries.f.phyAttack} + flat ${flatPatk}) (got ${summaries.e.phyAttack})`);
+  assert.ok(Math.abs(summaries.e.maxHp
+    - Math.round((summaries.f.maxHp / 1.25 + flatHp) * 1.30)) <= 1,
+    `mastery Max HP +5% on ((F ${summaries.f.maxHp} / 1.25) + flat ${flatHp}) x 1.30 (got ${summaries.e.maxHp})`);
+  assert.equal(summaries.e.phyDefence, Math.round((summaries.f.phyDefence + flatPdef) * 1.05),
+    `mastery PDEF +5% on (F ${summaries.f.phyDefence} + flat ${flatPdef}) (got ${summaries.e.phyDefence})`);
+  assert.equal(summaries.e.magDefence, Math.round((summaries.f.magDefence + flatMdef) * 1.05),
+    `mastery MDEF +5% on (F ${summaries.f.magDefence} + flat ${flatMdef}) (got ${summaries.e.magDefence})`);
+});
+
+test('Steal and [Inspire] mastery procs fire in a real fight', { timeout: 300_000 }, async (t) => {
+  // G: Ice Dwarf (guard 7), star 5, talentLv 30 — Steal 10070901 is a
+  // 30% on-act proc (+31% PDEF/MDEF for 3 turns). H: Frost Leopardman
+  // (guard 8), same shape — the [Inspire] mastery proc is 30% on-act,
+  // highest rank 10180601 (+15% damage, 2 turns) on a random ally.
+  // Both accounts are weakened with no troops, so the fight lasts ~15
+  // rounds and the guard acts ~15 times: P(never fires) ~ 0.7^15 ~ 0.5%.
+  const results = {};
+  for (const [key, guardId, actives, passives, procTemplateId] of [
+    ['g', 7, GUARD_7_ACTIVES, GUARD_7_PASSIVES, 10070901],
+    ['h', 8, GUARD_8_ACTIVES, GUARD_8_PASSIVES, 10180601],
+  ]) {
+    const seeded = await seedGuardHero(t, true, actives, {
+      guardId, guardStar: 5, talentLv: 30, passives,
+      noTroops: true, weaken: true, guardName: `Guard${key.toUpperCase()}`,
+    });
+    const client = new Client(`gp-${key}`, seeded.port);
+    await client.connect(seeded.userId);
+    try {
+      const fought = await enterNode227102(client, seeded.userId, true, 0);
+      assert.ok(fought.victory, `the ${key} fight is won`);
+      const events = readProcEvents(seeded.dataDir, seeded.userId, fought.prepare.battleId)
+        .filter((event) => Number(event.procTemplateId) === procTemplateId);
+      const orderBuffers = fought.orders.flatMap((order) => (order.buffers || [])
+        .map((buffer) => Number(buffer.templateId ?? buffer.bufferId)));
+      results[key] = { events: events.length, orderBuffers };
+      console.error(`[guard-passives] FIGHT-${key.toUpperCase()} proc ${procTemplateId} events=${events.length} guardOrders=${fought.orders.length}`);
+    } finally { client.disconnect(); }
+    await stopServer(seeded);
+  }
+  assert.ok(results.g.events >= 1, `Steal (10070901) must fire at least once (got ${results.g.events})`);
+  assert.ok(results.g.orderBuffers.includes(10070901),
+    `a guard order must carry the Steal buffer 10070901 (got [${results.g.orderBuffers.join(',')}])`);
+  assert.ok(results.h.events >= 1, `[Inspire] (10180601) must fire at least once (got ${results.h.events})`);
+  assert.ok(results.h.orderBuffers.includes(10180601),
+    `a guard order must carry the [Inspire] buffer 10180601 (got [${results.h.orderBuffers.join(',')}])`);
 });

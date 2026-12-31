@@ -3,6 +3,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
+  buildGuardInfo,
+  guardComputedProperties,
   guardMasterySnapshot,
   meetsConditions,
   parseCosts,
@@ -347,4 +349,65 @@ test('guard costs reject malformed release strings', () => {
   ]);
   assert.equal(parseCosts('209101,-1'), null);
   assert.equal(parseCosts('bad,2'), null);
+});
+
+// ── ElementResonance / resiProps (audit Fase 3, §5) ─────────────────────
+
+test('guardComputedProperties: star-5 ElementResonance folds the hero resis into resiProps', () => {
+  // Mirrors the real Sacred Knight star-5 row (Resonance 9800,
+  // ElementResonance 14-20 x 10000): value = floor(0.98 x hero resi).
+  // This is the source side of the payload fold — the battle payload
+  // must carry these into combatStatsFromGuardPayload (proven by the
+  // integration test); here the computation itself is pinned.
+  const starRows = [{
+    GuardId: 1, StarLevel: 5, Item: '', Consume: 0, Resonance: 9800,
+    AttrResonance: '6,10000|7,10000|8,4000|9,10000|10,12000|12,10000|13,10000',
+    ElementResonance: '14,10000|15,10000|16,10000|17,10000|18,10000|19,10000|20,10000',
+  }];
+  const playerProperties = {
+    totalPhyAttack: 100000, totalMagicAttack: 80000,
+    totalPhyDefence: 50000, totalMagicDefence: 40000, totalLive: 500000,
+    totalForceHit: 1000, totalParry: 500,
+    fireResi: 1000, waterResi: 2000, windResi: 0, electResi: 500,
+    darkResi: 0, lightResi: 0, reduceResi: 100,
+  };
+  const computed = guardComputedProperties(
+    { guardId: 1, guardStar: 5, guardStage: 0, talentLv: 30, equipInfos: [] },
+    { starRows, playerProperties, talentRows: [], skillBuffRows: [] },
+  );
+  const byType = (props) => new Map(props.map((entry) => [entry.type, entry.value]));
+  const resi = byType(computed.resiProps);
+  assert.equal(resi.size, 7, 'all seven resi types 14-20 must be present');
+  assert.equal(resi.get(14), 980, 'fireResi = floor(0.98 x 1000)');
+  assert.equal(resi.get(15), 1960, 'waterResi = floor(0.98 x 2000)');
+  assert.equal(resi.get(16), 0, 'windResi 0 stays 0');
+  assert.equal(resi.get(17), 490, 'electResi = floor(0.98 x 500)');
+  assert.equal(resi.get(20), 98, 'reduceResi = floor(0.98 x 100)');
+  // The attack side uses the higher of PATK/MATK for types 6 and 8.
+  const attack = byType(computed.attackProps);
+  assert.equal(attack.get(6), 98000, 'PATK resonance = floor(0.98 x 100000)');
+  assert.equal(attack.get(8), 39200, 'MATK resonance = floor(0.98 x 0.4 x max(PATK, MATK)) — type 8 resonates at 4000, not 10000');
+  assert.equal(attack.get(10), 588000, 'Max HP resonance = floor(0.98 x 1.2 x 500000)');
+  // buildGuardInfo carries both prop sets on the guard object.
+  const info = buildGuardInfo(
+    { guardId: 1, guardStar: 5, guardStage: 0, talentLv: 30, equipInfos: [] },
+    templates, qualityRows, equipRows, 0, computed,
+  );
+  assert.deepEqual(info.resiProps, computed.resiProps);
+  assert.deepEqual(info.attackProps, computed.attackProps);
+});
+
+test('guardComputedProperties: star 0 ElementResonance is 65% of the hero resis', () => {
+  const starRows = [{
+    GuardId: 1, StarLevel: 0, Item: '', Consume: 0, Resonance: 6500,
+    AttrResonance: '6,10000|7,10000|8,4000|9,10000|10,12000|12,10000|13,10000',
+    ElementResonance: '14,10000|15,10000|16,10000|17,10000|18,10000|19,10000|20,10000',
+  }];
+  const computed = guardComputedProperties(
+    { guardId: 1, guardStar: 0, guardStage: 0, talentLv: 0, equipInfos: [] },
+    { starRows, playerProperties: { fireResi: 1000, reduceResi: 100 }, talentRows: [], skillBuffRows: [] },
+  );
+  const resi = new Map(computed.resiProps.map((entry) => [entry.type, entry.value]));
+  assert.equal(resi.get(14), 650, 'fireResi = floor(0.65 x 1000)');
+  assert.equal(resi.get(20), 65, 'reduceResi = floor(0.65 x 100)');
 });

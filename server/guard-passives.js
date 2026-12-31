@@ -22,8 +22,9 @@
 // ── How the 40 break down (all from the bundled release data) ───────────
 //   * Stat auras (folded into the payload, see guardPassiveBattleEffects):
 //     AT1 PATK% (Hunter/Elven/Frost Instinct), AT3 MATK% (Cleric/Mage
-//     Instinct), AT521 PDEF+MDEF% (Dwarf's Blessing, Steal), AT50 Max HP%
-//     (Knight Instinct, Crusade Will, Elven/Frost Instinct 2nd buffer —
+//     Instinct), AT521 PDEF+MDEF% (Dwarf's Blessing — Steal is a 30%
+//     chance proc, not a permanent aura; see the fold's proc skip),
+//     AT50 Max HP% (Knight Instinct, Crusade Will, Elven/Frost Instinct 2nd buffer —
 //     ValuePercent is stored NEGATED for AT50: -25 means +25% HP, the
 //     same convention as the other Max-HP buffers 11911/12011), AT71 Max
 //     Rage +AttackValue (Rage Aura, Awakened Mastery).
@@ -58,6 +59,9 @@
 //       bleed tick, with damagePerTick fixed at application from the
 //       applying guard's PATK (tutorialSylphSkillBuffers) and +20% when
 //       the poison came from the Windwhisper Ranger (Wind Mark).
+
+const { classifyPassiveProc } = require('./battle-proc-passives');
+const { clientBufferCountWay } = require('./battle-buff-visibility');
 
 const GUARD_POISON_MARKER_TEMPLATE_ID = 10060301;
 
@@ -143,6 +147,24 @@ function guardPassiveBattleEffects(passiveSkillIds, skillTemplates, skillBufferR
       const attackValue = Number(buffer.AttackValue) || 0;
       const templateId = Number(buffer.Id) || Number(buffer.TemplateId) || 0;
       let appliedAs = 'status';
+      // Chance-based procs are NOT permanent auras: they roll on their
+      // trigger and last ValidCount turns. Steal 10070901 (Ice Dwarf,
+      // AT521, Random 30) used to fall through here and fold +31% DEF
+      // permanently — the proc never fired and the guard was over-buffed
+      // (audit Fase 3, §5). The proc path (battlePassiveSkillEffects +
+      // applyBattleProcPassives) owns it now; the fold skips it.
+      if (classifyPassiveProc({ skill, template: buffer })) {
+        detail.push({
+          skillId: Number(skill.TemplateId),
+          skillName: String(skill.TemplateName_en || ''),
+          bufferId: templateId,
+          attackType,
+          valuePercent,
+          attackValue,
+          appliedAs: 'proc',
+        });
+        continue;
+      }
       if (attackType === 1) {
         fold.phyAttackPercent += valuePercent;
         appliedAs = 'payload-phyAttack';
@@ -182,6 +204,267 @@ function guardPassiveBattleEffects(passiveSkillIds, skillTemplates, skillBufferR
     }
   }
   return { fold, extraStatuses, detail };
+}
+
+// ── Talentskill mastery (audit Fase 3, §5) ─────────────────────────────
+// The guard talent rows (t_s_guardtalent) grant one Mastery Skill per
+// talent level 5/10/15/20/25/30 (Talentskill column, 6 skills per guard,
+// 48 in the bundled tables — guards 1-8; guard 9 has no template, so
+// its 5 skills are unreachable). They are UseWay-2 skills, but they are
+// neither star passives (guardBattlePassiveSkillIds drops them — they
+// are not in the template's Skill families) nor actives
+// (guardBattleSkillIds drops them), so before this fix they never
+// reached battle at all: the only place they appeared was the power
+// display, and there talentBuffs is keyed by AttackType (1/2/3/50...)
+// but read for types 6-13, so they contributed 0 even there.
+//
+// Architecture (deliberately NOT routed through passiveSkillIds):
+// routing mastery through battlePassiveSkillEffects would seed the
+// crit-DMG tiers as unconditional damage (the AT20 buffers carry no
+// crit gate in their fields) and would expose the -2 effect rows to
+// guardOnStrikeTalentEffects (10160400 would be filtered as a no-op,
+// 10180200 would roll as a 100% on-hit proc on the struck enemy instead
+// of a 30% on-act proc on a random ally). A dedicated resolver keeps
+// those quirks out of the shared code.
+//
+// Tier semantics come from the buffers' CoverType: a tier whose
+// CoverType names another buffer of the same family REPLACES it — only
+// the highest value applies (AT502 -10/-20/-30, AT503 10/20/30, AT508
+// 20/40/60, AT20 crit-DMG 10/20/30, [Inspire] 5/10/15%). Buffers that
+// cover only themselves are independent and sum (Ice Dwarf AT14:
+// three +20% tiers = +60% healing received; Ranger poison: two +20%
+// ranks = +40% tick damage).
+
+// Talentskill ids learned at the guard's talent level
+// (TalentLevel <= talentLv), in skill-id order.
+function guardTalentMasterySkillIds(guard, talentRows) {
+  const guardId = Number(guard && guard.guardId) || 0;
+  const talentLv = Number(guard && guard.talentLv) || 0;
+  if (!guardId || !Array.isArray(talentRows)) return [];
+  return talentRows
+    .filter((row) => Number(row.GuardId) === guardId
+      && Number(row.TalentLevel) <= talentLv
+      && Number(row.Talentskill) > 0)
+    .map((row) => Number(row.Talentskill))
+    .sort((a, b) => a - b);
+}
+
+// Effect magnitude inside one CoverType group: the highest tier wins.
+// AT50 is stored negated (-5 = +5% HP), so its magnitude is -VP;
+// crit rate / rage cap ride on AttackValue.
+function masteryEffectMagnitude(attackType, valuePercent, attackValue) {
+  if (attackType === 16 || attackType === 71) return attackValue;
+  // Percent types: the strongest tier wins, and the sign is the
+  // direction (AT502 damage reduction is stored negative: -30 is
+  // stronger than -10), so magnitude is the absolute value.
+  return Math.abs(valuePercent);
+}
+
+// The mastery battle effects: a stat-aura fold (same shape as
+// guardPassiveBattleEffects, merged into the payload fold by the
+// caller), permanent extra statuses (seeded by seedPassiveRole with
+// valueAdd / thresholdPercent / onlyOnCrit carried through), and the
+// [Poisoned] tick bonus (EffBufferType 501 rows — the Ranger's
+// "Increase damage dealt by [Poisoned] by 20%", EffBuffPercent 20 per
+// rank). The [Inspire] mastery is NOT here: it is a proc, resolved by
+// guardTalentMasteryInspireProc below.
+function guardTalentMasteryBattleEffects(masterySkillIds, skillTemplates,
+  skillBufferRowsById, talentEffectTemplateById) {
+  const fold = {
+    phyAttackPercent: 0,
+    magAttackPercent: 0,
+    phyDefencePercent: 0,
+    magDefencePercent: 0,
+    maxHpPercent: 0,
+    rageCapBonus: 0,
+  };
+  const extraStatuses = [];
+  const detail = [];
+  let poisonBonusPercent = 0;
+  // Highest tier per (attackType, CoverType) group.
+  const winners = new Map();
+  for (const skillId of Array.isArray(masterySkillIds) ? masterySkillIds : []) {
+    const skill = skillTemplates && skillTemplates.get(Number(skillId));
+    if (!skill || Number(skill.UseWay) !== 2) continue;
+    const description = [
+      skill.Description_en, skill.Description_pt, skill.TemplateName_en,
+    ].filter((value) => typeof value === 'string' && value.length)
+      .join(' ').toLowerCase();
+    for (const buffer of bufferRowsForSkill(skill, skillBufferRowsById)) {
+      const attackType = Number(buffer.AttackType) || 0;
+      const valuePercent = Number(buffer.ValuePercent) || 0;
+      const attackValue = Number(buffer.AttackValue) || 0;
+      const templateId = Number(buffer.Id) || Number(buffer.TemplateId) || 0;
+      // Marker buffers (AttackType = the skill's own id, e.g. 10160400 /
+      // 10180200) link to talent-effect rows instead of carrying a
+      // status: a 501 row is the [Poisoned] tick bonus, a -2 row with
+      // EffBufferIds is the [Inspire] proc (handled by its own
+      // resolver — never routed through guardOnStrikeTalentEffects).
+      if (attackType >= 10000000) {
+        for (const effectId of parseIds(buffer.TalentEffIds)) {
+          const effect = talentEffectTemplateById
+            && talentEffectTemplateById.get(Number(effectId));
+          if (!effect) continue;
+          if (Number(effect.EffBufferType) === 501
+            && Number(effect.EffBuffPercent) > 0) {
+            poisonBonusPercent += Number(effect.EffBuffPercent);
+            detail.push({
+              skillId: Number(skill.TemplateId),
+              skillName: String(skill.TemplateName_en || ''),
+              bufferId: templateId,
+              attackType,
+              valuePercent,
+              attackValue,
+              appliedAs: 'poison-tick-bonus',
+            });
+          } else {
+            detail.push({
+              skillId: Number(skill.TemplateId),
+              skillName: String(skill.TemplateName_en || ''),
+              bufferId: templateId,
+              attackType,
+              valuePercent,
+              attackValue,
+              appliedAs: 'inspire-proc',
+            });
+          }
+        }
+        continue;
+      }
+      const coverType = Number(buffer.CoverType) || templateId;
+      const key = `${attackType}:${coverType}`;
+      const candidate = {
+        skillId: Number(skill.TemplateId),
+        skillName: String(skill.TemplateName_en || ''),
+        bufferId: templateId,
+        attackType,
+        valuePercent,
+        attackValue,
+        thresholdPercent: Number(buffer.Param1) || 0,
+        // "Critical DMG increase" (Hunter/Mage AT20 tiers): the buffer
+        // says AT20 (damage dealt %) but every description says critical
+        // damage — the parallel Ranger skill 10160200 uses AT17 for the
+        // same text. The bonus applies only on a crit (onlyOnCrit),
+        // never as a flat +30% on every strike.
+        onlyOnCrit: attackType === 20 && /crit/i.test(description),
+        magnitude: masteryEffectMagnitude(attackType, valuePercent, attackValue),
+      };
+      const current = winners.get(key);
+      if (!current || candidate.magnitude > current.magnitude) {
+        winners.set(key, candidate);
+      }
+    }
+  }
+  for (const winner of winners.values()) {
+    const { attackType, valuePercent, attackValue } = winner;
+    let appliedAs = 'status';
+    if (attackType === 1) {
+      fold.phyAttackPercent += valuePercent;
+      appliedAs = 'payload-phyAttack';
+    } else if (attackType === 3) {
+      fold.magAttackPercent += valuePercent;
+      appliedAs = 'payload-magAttack';
+    } else if (attackType === 2) {
+      fold.phyDefencePercent += valuePercent;
+      appliedAs = 'payload-phyDefence';
+    } else if (attackType === 4) {
+      fold.magDefencePercent += valuePercent;
+      appliedAs = 'payload-magDefence';
+    } else if (attackType === 521) {
+      fold.phyDefencePercent += valuePercent;
+      fold.magDefencePercent += valuePercent;
+      appliedAs = 'payload-defence';
+    } else if (attackType === 50) {
+      fold.maxHpPercent += -valuePercent;
+      appliedAs = 'payload-maxHp';
+    } else if (attackType === 71) {
+      fold.rageCapBonus += attackValue;
+      appliedAs = 'payload-rageCap';
+    } else if (attackType === 14 || attackType === 16 || attackType === 17
+      || attackType === 20 || attackType === 502 || attackType === 503
+      || attackType === 508) {
+      const status = {
+        templateId: winner.bufferId,
+        attackType,
+        valuePercent,
+        sourceSkillId: winner.skillId,
+      };
+      if (attackType === 16) status.valueAdd = attackValue;
+      if (attackType === 503) status.thresholdPercent = winner.thresholdPercent;
+      if (winner.onlyOnCrit) status.onlyOnCrit = true;
+      extraStatuses.push(status);
+    } else {
+      appliedAs = 'unhandled';
+    }
+    detail.push({ ...winner, appliedAs });
+  }
+  return { fold, extraStatuses, detail, poisonBonusPercent };
+}
+
+// The Frost Leopardman's [Inspire] mastery (10180200/10180400/10180600):
+// "When taking action, there is a 30% chance to apply [Inspire] to a
+// random ally. [Inspire] increases the target's damage dealt by 5% for
+// 2 turns" — the 30% lives on the [Inspire] buffer's Random, the value
+// (5/10/15%) on its ValuePercent, the duration (2) on its ValidCount,
+// and the highest rank replaces the lower ones (CoverType 10180201).
+// Returns the proc descriptor for the highest learned rank (or null),
+// in the battle-proc-passives shape (trigger onAct, target randomAlly);
+// the caller stamps ownerLivingId when it joins battle.procPassives.
+function guardTalentMasteryInspireProc(masterySkillIds, skillTemplates,
+  skillBufferRowsById, talentEffectTemplateById) {
+  // The three ranks share the [Inspire] name, but only the base skill
+  // (10180200) carries the full mechanic text — "When taking action,
+  // there is a 30% chance to apply [Inspire] to a random ally" — while
+  // ranks 4/6 only say "Damage buff from [Inspire] increased to 10/15%".
+  // So the family is identified by [Inspire] in the description, the
+  // trigger/target are read from the family text, and the value comes
+  // from the highest rank's [Inspire] buffer (CoverType 10180201).
+  const candidates = [];
+  let trigger = null;
+  let target = null;
+  for (const skillId of Array.isArray(masterySkillIds) ? masterySkillIds : []) {
+    const skill = skillTemplates && skillTemplates.get(Number(skillId));
+    if (!skill || Number(skill.UseWay) !== 2) continue;
+    const description = [
+      skill.Description_en, skill.Description_pt, skill.TemplateName_en,
+    ].filter((value) => typeof value === 'string' && value.length)
+      .join(' ').toLowerCase();
+    if (!/inspire/i.test(description)) continue;
+    if (/taking action/i.test(description)) trigger = 'onAct';
+    if (/random ally/i.test(description)) target = 'randomAlly';
+    for (const buffer of bufferRowsForSkill(skill, skillBufferRowsById)) {
+      for (const effectId of parseIds(buffer.TalentEffIds)) {
+        const effect = talentEffectTemplateById
+          && talentEffectTemplateById.get(Number(effectId));
+        if (!effect) continue;
+        for (const inspireBufferId of parseIds(effect.EffBufferIds)) {
+          const inspire = skillBufferRowsById
+            && skillBufferRowsById.get(Number(inspireBufferId));
+          if (!inspire || Number(inspire.AttackType) !== 20) continue;
+          const chance = Number(inspire.Random) || 0;
+          if (!(chance > 0 && chance < 100)) continue;
+          candidates.push({
+            skillId: Number(skill.TemplateId),
+            templateId: Number(inspire.Id) || Number(inspire.TemplateId) || 0,
+            chance,
+            durationRounds: Math.max(1, Number(inspire.ValidCount) || 1),
+            maxStacks: 1,
+            attackType: 20,
+            valuePercent: Number(inspire.ValuePercent) || 0,
+            valueAdd: 0,
+            isSpeed: /speed/i.test(String(inspire.BufferName_en || '')),
+            countWay: clientBufferCountWay(inspire),
+          });
+        }
+      }
+    }
+  }
+  if (!candidates.length || !trigger || !target) return null;
+  let best = candidates[0];
+  for (const candidate of candidates) {
+    if (candidate.valuePercent > best.valuePercent) best = candidate;
+  }
+  return { ...best, trigger, target };
 }
 
 // Linked talent-effect rows for a guard cast: passive skill -> BufferIds
@@ -333,6 +616,9 @@ module.exports = {
   guardPassiveBattleEffects,
   guardSkillTalentEffectRows,
   guardTalentEffectTriggerChance,
+  guardTalentMasteryBattleEffects,
+  guardTalentMasteryInspireProc,
+  guardTalentMasterySkillIds,
   guardExecuteDamageBonus,
   guardPoisonDamageBonus,
   guardReflectPercent,
