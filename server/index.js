@@ -105,6 +105,11 @@ const {
   originRelicSuitBonuses,
 } = require('./origin-relic');
 const {
+  applyRelicOnActStacks,
+  equippedRelicBattleSkillIds,
+  liveRelicSaintboneDiscount,
+} = require('./origin-relic-battle');
+const {
   FATE_OPEN_GRADE,
   normalizeFateWheelState,
   fateStatBonuses,
@@ -29901,6 +29906,17 @@ function tutorialBattleAttack(
     ? tutorialBattleActiveStatuses(battle, livingId, 916360).find((entry) =>
       Number(entry.rageFreeSkillType) === skillSonType) || null
     : null;
+  // Origin Relic Saintbone (audit Fase 6, §9): after 3 actions the next
+  // skill costs 40% less rage and has a 40% shorter cooldown. The
+  // discount is captured here — before the rage cost is computed — so
+  // the on-act stacks this cast adds cannot grant a discount this cast
+  // also consumes. Only a non-basic skill (UseWay 1) consumes it.
+  const saintboneDiscountAtCast = isHero && !sylphPetDriver
+    && Number(skill.UseWay) === 1
+    ? liveRelicSaintboneDiscount(battle) : null;
+  const saintboneRageCost = (cost) => (saintboneDiscountAtCast
+    ? Math.round(Number(cost || 0) * (100 + Number(saintboneDiscountAtCast.ragePercent)) / 100)
+    : cost);
   if (heroRune && Number(heroRune.useCount) > 0
     && (Number(usedRuneCounts[String(skillId)]) || 0) >= Number(heroRune.useCount)) return false;
   let rage = sylphArenaDriver
@@ -29922,7 +29938,8 @@ function tutorialBattleAttack(
         battle, livingId,
         skill: {
           ...skill,
-          Cost: rageFreeStatus ? 0 : adjustedSkillRageCost(skill.Cost, talentEffectTotals),
+          Cost: rageFreeStatus ? 0 : saintboneRageCost(
+            adjustedSkillRageCost(skill.Cost, talentEffectTotals)),
         },
         currentRage: battle.heroSp,
         maxRage: battle.heroMaxRage || MAX_TUTORIAL_RAGE,
@@ -31601,6 +31618,76 @@ function tutorialBattleAttack(
       }
     }
   }
+  // Origin Relic suit skills (audit Fase 6, §9): one stack per hero
+  // action, added after the strike resolves — the triggering action
+  // does not benefit. At 3 stacks the payoff fires: Saintbone sets the
+  // battle-scoped -40% rage/cooldown discount for the next skill
+  // (consumed at the cooldown write below); Thornblood heals 5% of max
+  // HP and dispels 2 debuffs from the hero at once. The suit skills
+  // come from the account's equipped 4-piece sets, like the combat
+  // skill list above.
+  if (isHero && !sylphPetDriver) {
+    const relicSkillIds = equippedRelicBattleSkillIds(account, originRelicTables);
+    if (relicSkillIds.length) {
+      const { clientBuffers: relicBuffers, payoffs: relicPayoffs } = applyRelicOnActStacks(battle, relicSkillIds);
+      if (relicBuffers.length) {
+        buffers.push(...relicBuffers);
+        for (const relicBuffer of relicBuffers) {
+          addEvent('tutorial-battle-relic-stack', {
+            userId: Number(account.userId) || 0,
+            battleId: String(battle.battleId || ''),
+            nodeId: Number(battle.nodeId) || 0,
+            round: Math.max(0, Number(battle.round) || 0),
+            skillId: Number(relicBuffer.templateId) || 0,
+            stacks: Number(relicBuffer.pressedNum) || 0,
+            actor: 'hero',
+          });
+        }
+      }
+      for (const payoff of relicPayoffs) {
+        if (payoff.kind !== 'thornblood') continue;
+        // Thornblood: restore 5% of max HP (capped at max HP) and
+        // remove 2 debuffs from the hero. The heal rides a damage
+        // result like the lifesteal heals below; the dispels reuse the
+        // AT18 dispel routine (wantsBuff false = strip debuffs).
+        const heroHp = battleRoleHp(battle, LOCAL_BATTLE_PLAYER_HERO_ID);
+        let thornbloodHeal = 0;
+        if (heroHp && heroHp.hp > 0) {
+          const heal = Math.min(heroHp.maxHp - heroHp.hp,
+            Math.max(0, Math.floor(heroHp.maxHp * 5 / 100)));
+          if (heal > 0) {
+            thornbloodHeal = heal;
+            setBattleRoleHp(battle, LOCAL_BATTLE_PLAYER_HERO_ID, heroHp.hp + heal);
+            damageResults.push({
+              livingId: LOCAL_BATTLE_PLAYER_HERO_ID,
+              damageValue: -heal,
+              absorbedValue: 0,
+              leftValue: heroHp.hp + heal,
+              hpLimit: heroHp.maxHp,
+              order: damageResults.length,
+              index: 0,
+              isHarmful: false,
+              isCrit: false,
+              isParry: false,
+            });
+          }
+        }
+        let dispelled = 0;
+        while (dispelled < 2 && tutorialBattleDispelOne(battle, LOCAL_BATTLE_PLAYER_HERO_ID, false)) {
+          dispelled += 1;
+        }
+        addEvent('tutorial-battle-relic-payoff', {
+          userId: Number(account.userId) || 0,
+          battleId: String(battle.battleId || ''),
+          nodeId: Number(battle.nodeId) || 0,
+          round: Math.max(0, Number(battle.round) || 0),
+          skillId: Number(payoff.skillId) || 0,
+          heal: thornbloodHeal,
+          dispelled,
+        });
+      }
+    }
+  }
   if (isMarriageSkill && skillSonType === 10003) {
     const bleedPercent = Math.max(0, Number(String(skill.BufferIds || '').split(/[|,;]/)
       .map(Number).map((id) => sylphSkillBufferRowsById.get(id))
@@ -32297,11 +32384,24 @@ function tutorialBattleAttack(
   const order = battle.turn++;
   battle.actionPending = true;
   battle.skillCooldowns ||= {};
-  const skillCooldownMs = isHero && !sylphPetDriver
+  // Origin Relic Saintbone (audit Fase 6, §9): the captured discount
+  // shortens this cast's cooldown by 40% and is consumed here — the
+  // order is being finalized, so the skill fired. Only consume the live
+  // discount when it is the one captured at cast start: the on-act
+  // stacks this cast added may have granted a fresh discount for the
+  // next cast, and that one must survive.
+  let skillCooldownMs = isHero && !sylphPetDriver
     ? adjustedSkillCooldown(selectedSkill.CoolDown, talentEffectTotals)
     : (isGuard || enemyIsGuard)
       ? adjustedSkillCooldown(selectedSkill.CoolDown, guardTalentEffectTotals)
       : Math.max(0, Number(selectedSkill.CoolDown) || 0);
+  if (saintboneDiscountAtCast && isHero && !sylphPetDriver) {
+    skillCooldownMs = Math.max(0, Math.round(skillCooldownMs
+      * (100 + Number(saintboneDiscountAtCast.cooldownPercent)) / 100));
+    if (battle.relicSaintboneDiscount === saintboneDiscountAtCast) {
+      battle.relicSaintboneDiscount = null;
+    }
+  }
   if (skillCooldownMs > 0) {
     battle.skillCooldowns[`${livingId}:${skillId}`] = Date.now() + skillCooldownMs;
   }
