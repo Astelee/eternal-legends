@@ -25517,6 +25517,11 @@ function finishTutorialBattle(session, account, battle, clientId) {
       isLastHit: applied.isLastHit,
       titleId: titleGranted ? Number(titleGranted.TemplateId) : 0,
     });
+    // The shared pool changed: re-sync the boss HP bar for everyone
+    // standing in this boss map (the fighter's 4203 report above only
+    // reaches the fighter). Before the last-hit ejection below, so the
+    // killer and the waiters see the final HP first.
+    broadcastWorldBossHpSync(Number(battle.campaignId));
     if (applied.isLastHit) {
       const titleName = titleGranted
         ? String(titleGranted.Title_pt || titleGranted.Title_en || '') : '';
@@ -33188,6 +33193,135 @@ function sendWorldBossInfoLoad(session, campaignId, leftTime, clientId) {
   const body = { campaignId: Number(campaignId), leftTime };
   sendGamePacket(session, 4381, gameProto.campaign.WorldBossInfoLoadMsg, body, clientId);
   sendGamePacket(session, 4171, gameProto.campaign.WorldBossInfoLoadMsg, body, clientId);
+}
+
+// The World Boss HP sync (WorldBossInfoMsg) on U_C_SYNC_BOSS_HP (4174) —
+// the ONLY packet the shipped client uses to populate the waiting-room
+// boss model. CampaignSocketManger.__syncBossHpHandler (both bundles)
+// sets worldBossModel.curHp/totalHp/bossGrades and the wound ranking,
+// sets wordBossInvincibleState (bossState == 0) and arriveWorldBoss, and
+// — when the map's Types == 1 — dispatches UPDATE_WORLDBOSS_NODE_STATE;
+// WoundInfoView.updateBossInfo then renders the HP bar from those values
+// (its first branch needs the invincible state, its second needs
+// totalHp > 0). Before this fix the server NEVER sent 4174 (zero
+// occurrences in server/*.js at 9b88137 and every earlier World Boss
+// commit), so the bar depended entirely on client defaults and on the
+// boss node being found in mapNodesData at the moment the view opened —
+// and nothing ever re-populated it. That is what Diego hit on
+// 2026-12-30 ~21:03 -03: he entered the waiting place and there was no
+// boss HP bar (and no boss to see — the dragon stands far up-right in
+// the fog from the entry node, so the bar is the only boss indicator
+// from the spawn). The 127 node list was fine (the manual-open test
+// proves 500302 is sent) and the 4381 timer load (9b88137) cannot hide
+// the boss (its handler only stashes leftTime for Dex, userId 23 % 4
+// = 3, and the CW preload it gates is a background map load).
+//
+// The sync is sent when the client reports the boss-map scene (5035
+// state 4) and after every finished fight — NOT in the entry burst:
+// __syncBossHpHandler ignores the packet unless the client's current
+// map is already the boss map (mapModel.campaignTemplate.CampaignId
+// == e.campaignId), so an entry-time sync would be dropped while the
+// client still sits on the city map.
+function worldBossBossNode(campaignId) {
+  return campaignDataRows.find((row) => Number(row.CampaignId) === Number(campaignId)
+    && Number(row.BattleType) === 12 && String(row.Heros || '').trim()) || null;
+}
+
+// The shared pool's total HP for a campaign, computed exactly the way
+// the first fight creates it (server/world-boss.js: the pool total is
+// the sum of enemyMaxHp of the first fight): the boss hero entries carry
+// template.Live and the pawn stacks carry template.Live x count (the
+// non-tutorial HP in tutorialBattlePayload). The 5001/5003 boss node has
+// no Soldiers, so this is just the Bloodfang hero's Live (3,000,000 —
+// proven live by an entry probe: one enemy hero, tempId 2002,
+// maxHp 3,000,000, grade 6, no soldiers). Keeping both terms means a
+// future boss with troops stays consistent with the pool its first
+// fight creates — a different total here would stick, because
+// worldBossPoolFor only sets totalHp when the pool does not exist yet.
+function worldBossBossNodeTotalHp(campaignId) {
+  const node = worldBossBossNode(campaignId);
+  if (!node) return 0;
+  let total = 0;
+  for (const entry of campaignEnemyHeroEntries(node, playerTemplates)) {
+    total += Math.max(1, Number(entry.template && entry.template.Live) || 1);
+  }
+  for (const stack of tutorialEnemyStacks(node)) {
+    const template = pawnTemplates.get(Number(stack.templateId));
+    if (!template) continue;
+    total += Math.max(1, Number(template.Live) || 1) * Math.max(0, Number(stack.count) || 0);
+  }
+  return total > 0 ? total : 0;
+}
+
+function sendWorldBossHpSync(session, account, campaignId, clientId) {
+  if (!session || !session.socket || session.socket.destroyed || !account) return false;
+  const id = Number(campaignId) || 0;
+  const campaign = campaignTemplates.get(id);
+  if (!campaign || !WORLD_BOSS_CAMPAIGN_IDS.includes(id)) return false;
+  const now = new Date();
+  const manual = worldBossActiveManualOpening(id, now);
+  if (!worldBossCampaignIsOpen(id)) return false;
+  const total = worldBossBossNodeTotalHp(id);
+  if (!total) return false;
+  const pool = worldBossPoolFor(worldBossPools, id,
+    worldBossOpeningKey(campaign, now, manual), total);
+  const damageByUser = (pool && pool.damageByUserId) || {};
+  const ranked = Object.entries(damageByUser)
+    .map(([userId, wound]) => ({
+      userId: Number(userId),
+      wound: Math.max(0, Math.floor(Number(wound) || 0)),
+    }))
+    .filter((entry) => entry.userId > 0 && entry.wound > 0)
+    .sort((a, b) => b.wound - a.wound);
+  const woundInfo = ranked.map((entry) => {
+    const owner = entry.userId === Number(account.userId)
+      ? account : getAccountById(entry.userId);
+    return {
+      userId: entry.userId,
+      nickName: String((owner && (owner.nickName || owner.userName)) || ''),
+      wound: entry.wound,
+      job: Math.max(0, Number(owner && owner.job) || 0),
+    };
+  });
+  const heroes = campaignEnemyHeroEntries(worldBossBossNode(id), playerTemplates);
+  const secondsLeft = worldBossSecondsToAttackUnlock(campaign, now,
+    worldBossWaitSeconds(), manual);
+  return sendGamePacket(session, 4174, gameProto.simple.WorldBossInfoMsg, {
+    curHp: Math.max(0, Number(pool.curHp) || 0),
+    totalHp: Math.max(1, Number(pool.totalHp) || 1),
+    campaignId: id,
+    totalNum: ranked.length,
+    woundInfo,
+    myWound: worldBossDamageByUser(pool, account.userId),
+    grades: heroes.length ? Math.max(1, Number(heroes[0].grade) || 1) : 1,
+    currentMillis: Date.now(),
+    castleWound: [],
+    bufferGrade: 0,
+    bossType: 0,
+    // 0 while the 5-minute attack wait runs (invincible: the client shows
+    // "em estado invencível" and a full bar); 1 once released
+    // ("em estado vulnerável", real HP numbers).
+    bossState: secondsLeft > 0 ? 0 : 1,
+    // Keep the client's initial arrived state: the node-state dispatch
+    // this packet triggers auto-walks to the boss when the auto-fight
+    // flag is set, and auto-live when that flag is set.
+    arrive: true,
+  }, clientId);
+}
+
+// Re-sync the boss HP bar for everyone standing in one boss map (after a
+// fight changed the shared pool). The fighter's own report (4203) already
+// carries his damage and gold; this keeps every waiter's bar live.
+function broadcastWorldBossHpSync(campaignId) {
+  let sent = 0;
+  for (const session of activeGameSessions) {
+    if (!session || !session.socket || session.socket.destroyed
+      || !Number(session.userId)
+      || Number(session.localWorldBossMapId) !== Number(campaignId)) continue;
+    const account = session.account || getAccountById(session.userId);
+    if (account && sendWorldBossHpSync(session, account, campaignId, 0)) sent += 1;
+  }
+  return sent;
 }
 
 function enterWorldBossWaitingRoom(session, account, campaignId, clientId) {
@@ -58982,6 +59116,15 @@ function handleGamePacket(session, packet) {
         // character cannot be in any other campaign, so scene state 4 here
         // can only be the tutorial map. Resume the walk.
         resumeTutorialAutoPath(session, account, packet.clientId);
+      }
+      // The client has loaded the boss map scene (state 4): its
+      // campaignTemplate is the boss map now, so the HP sync the client
+      // drops before the scene loads is applied — the waiting-room boss
+      // HP bar populates with the shared pool. (Diego 2026-12-30 ~21:03
+      // -03: entered the waiting place with no boss HP bar; the server
+      // never sent U_C_SYNC_BOSS_HP.)
+      if (Number(request.state) === 4 && account && Number(session.localWorldBossMapId) > 0) {
+        sendWorldBossHpSync(session, account, Number(session.localWorldBossMapId), packet.clientId);
       }
       if (Number(request.state) !== 4) session.localHomeMapId = 0;
       return;
