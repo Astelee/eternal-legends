@@ -20,6 +20,12 @@ test('Golden Tree exposes native reward and milestone packages', () => {
   assert.deepEqual(snapshot.score.map((entry) => entry.param), [10, 50, 100, 300, 500]);
   assert.deepEqual(snapshot.storey.map((entry) => entry.param), [5, 10, 20, 30, 50]);
   assert.ok(snapshot.dropItem.every((entry) => entry.tempId > 0 && entry.count > 0));
+  assert.ok(!snapshot.dropItem.some((entry) => [2030102, 2131168].includes(entry.tempId)),
+    'the reward pool must not contain the rejected gold bag or fashion chest');
+  for (const set of [[1098105, 1108105, 1118105, 1128105], [1098031, 1108031, 1118031, 1128031]]) {
+    assert.equal(set.every((itemId) => snapshot.dropItem.some((entry) => entry.tempId === itemId)), true,
+      'Moda S rewards must include all four pieces of the set');
+  }
 });
 
 test('a Balens draw charges once and creates a pending reward without granting it early', () => {
