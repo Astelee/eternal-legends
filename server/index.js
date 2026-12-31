@@ -661,7 +661,9 @@ const {
 const {
   applyEnemyRage,
   enemyActiveSkillIds,
+  enemyAiSkillSequence,
   enemyInitialRage,
+  pickEnemyAiSkill,
   pickEnemySkill,
 } = require('./enemy-skill-pick');
 const {
@@ -2130,6 +2132,13 @@ const soulUpgradeRows = loadReleaseConfigTable('t_s_upgradetemplate')
   .filter((row) => Number(row.Types) === 15);
 const skillTemplates = new Map(loadReleaseConfigTable('t_s_skilltemplate')
   .map((row) => [Number(row.TemplateId), row]));
+// Boss / monster AI profiles (audit Fase 5, §7): t_s_heroai, keyed by the
+// template's AI id. No code read this table before — every enemy fought
+// with its DefaultSkill only. Loaded here (not lazily) so a missing or
+// unmapped table fails startup loudly instead of silently leaving every
+// boss on its basic attack.
+const heroAiProfiles = new Map(loadReleaseConfigTable('t_s_heroai')
+  .map((row) => [Number(row.Id), row]));
 const talentGradeRows = new Map(loadReleaseConfigTable('t_s_upgradetemplate')
   .filter((row) => Number(row.Types) === 21)
   .map((row) => [Number(row.Grades), row]));
@@ -29587,40 +29596,80 @@ function tutorialBattleAttack(
   const defaultSkillId = regularSylphDriver
     ? regularSylphDefaultSkillId
     : sylphPetDriver ? sylphExpeditionDriverDefaultSkillId : Number(attackerTemplate.DefaultSkill) || 0;
-  // Enemy actives (audit, 2026-12-30): regular enemies (not guards — they
-  // have their own pick — and not Sylph-arena drivers) used to pick ONLY
-  // attackerTemplate.DefaultSkill, so a template that registered actives
-  // in SkillScript never fired them. The pick below reuses the guard
-  // rotation (selectAutoFightSkill): the enemy cycles its skills in data
-  // order on a per-actor cursor, skips skills on cooldown, and never picks
-  // a rage-consuming skill it cannot afford; the default attack is always
-  // in the list and has no cooldown, so the turn always resolves. In the
-  // release data the only templates that register UseWay-1 actives are the
-  // three class templates the King Tower bots fight with (Slasher/Arrow
-  // Strike/Lightning Bolt + ultimates) — pawns have no SkillScript and no
-  // campaign boss registers an active, so no other fight changes.
-  // Enemy rage is tracked per livingId on the battle state and seeded from
-  // AttackType 23 ("Initial Rage") statuses when first seen.
+  // Enemy actives (audit, 2026-12-30; AI wiring, Fase 5 §7): regular
+  // enemies (not guards — they have their own pick — and not Sylph-arena
+  // drivers) used to pick ONLY attackerTemplate.DefaultSkill, so a
+  // template that registered actives in SkillScript never fired them.
+  // The Dec-30 fix wired the SkillScript actives (the three class
+  // templates the King Tower bots fight with). Fase 5 wires the real
+  // source for monsters and bosses: the template's AI id -> t_s_heroai
+  // profile (Skills rotation with repeats as cadence, BottomSkills
+  // below BottomHp, DeadlySkills on DeadlyTurn rounds, CrazySkill on
+  // its CrazyTurn round, LessHpSkill below LessHp). The AI rotation
+  // takes precedence when the profile yields a sequence; otherwise the
+  // SkillScript pick below runs unchanged (class templates 1-5 have
+  // AI 0, so the tower bots are untouched). Both picks reuse the
+  // per-actor rotation cursor, skip skills on cooldown, never pick a
+  // rage-consuming skill the enemy cannot afford, and fall back to the
+  // default attack, so the turn always resolves. Enemy rage is tracked
+  // per livingId on the battle state and seeded from AttackType 23
+  // ("Initial Rage") statuses when first seen.
   const enemyActives = isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver
     ? enemyActiveSkillIds(attackerTemplate, skillTemplates) : [];
+  // Fase 5 §7: the AI rotation in force this turn, plus the singular
+  // BottomSkill when the boss first acts below BottomHp (one-time
+  // threshold cast — consumed at the post-attack bookkeeping below,
+  // so a rejected pick keeps it pending for the next turn).
+  const enemyAi = isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver
+    ? enemyAiSkillSequence(attackerTemplate, heroAiProfiles, skillTemplates, {
+      hpFraction: enemyIndex >= 0 && Number(battle.enemyMaxHp[enemyIndex]) > 0
+        ? Math.max(0, Number(battle.enemyHp[enemyIndex]) || 0)
+          / Number(battle.enemyMaxHp[enemyIndex])
+        : 1,
+      round: Number(battle.round) || 0,
+      bottomSkillUsed: Boolean(battle.enemyBottomSkillUsedByLivingId
+        && battle.enemyBottomSkillUsedByLivingId[livingId]),
+    }) : { sequence: [], bottomSkillId: 0 };
+  const enemyAiSequence = enemyAi.sequence;
+  const enemyAiBottomSkillId = Number(enemyAi.bottomSkillId) || 0;
   const enemyCurrentRage = isEnemy && !enemyIsGuard && !sylphArenaEnemyDriver
     ? (battle.enemyRageByLivingId && battle.enemyRageByLivingId[livingId] != null
       ? Number(battle.enemyRageByLivingId[livingId]) || 0
       : enemyInitialRage(battle, livingId))
     : 0;
-  const enemyPickedSkillId = enemyActives.length
+  // Amnesia (39): the pick skips the disabled actives (first N, see
+  // amnesiaDisabledSkillIds) instead of "picking" one and falling back
+  // to basic every turn. Disabled ids come from the list actually in
+  // use — the AI rotation (plus a pending BottomSkill) when one is in
+  // force, else the SkillScript list.
+  const enemyPickDisabledIds = amnesiaStatus
+    ? amnesiaDisabledSkillIds({
+      skillIds: enemyAiSequence.length
+        ? (enemyAiBottomSkillId > 0 ? [...enemyAiSequence, enemyAiBottomSkillId] : enemyAiSequence)
+        : enemyActives,
+      defaultSkillId,
+      disabledCount: amnesiaStatus.disabledCount,
+    }) : [];
+  const enemyPickedSkillId = enemyAiBottomSkillId > 0
+    && !enemyPickDisabledIds.includes(enemyAiBottomSkillId)
+    ? enemyAiBottomSkillId
+    : enemyAiSequence.length
+    ? pickEnemyAiSkill({
+      sequence: enemyAiSequence,
+      defaultSkillId,
+      disabledSkillIds: enemyPickDisabledIds,
+      currentRage: enemyCurrentRage,
+      skillTemplates,
+      now: Date.now(),
+      actorId: livingId,
+      cooldowns: battle.skillCooldowns || {},
+      rotationCursor: Number(battle.enemySkillCursors && battle.enemySkillCursors[livingId]) || 0,
+    })
+    : enemyActives.length
     ? pickEnemySkill({
       defaultSkillId,
       activeSkillIds: enemyActives,
-      // Amnesia (39): the pick skips the disabled actives (first N,
-      // see amnesiaDisabledSkillIds) instead of "picking" one and
-      // falling back to basic every turn.
-      disabledSkillIds: amnesiaStatus
-        ? amnesiaDisabledSkillIds({
-          skillIds: enemyActives,
-          defaultSkillId,
-          disabledCount: amnesiaStatus.disabledCount,
-        }) : [],
+      disabledSkillIds: enemyPickDisabledIds,
       currentRage: enemyCurrentRage,
       skillTemplates,
       now: Date.now(),
@@ -29629,6 +29678,12 @@ function tutorialBattleAttack(
       rotationCursor: Number(battle.enemySkillCursors && battle.enemySkillCursors[livingId]) || 0,
     })
     : 0;
+  if (enemyPickedSkillId > 0 && enemyPickedSkillId === enemyAiBottomSkillId) {
+    battle.enemyBottomSkillPendingByLivingId = {
+      ...(battle.enemyBottomSkillPendingByLivingId || {}),
+    };
+    battle.enemyBottomSkillPendingByLivingId[livingId] = enemyAiBottomSkillId;
+  }
   // Troop HighSkill (P13): t_s_pawntemplate gives every troop family a
   // UseWay-1 HighSkill (SkillRandom 50) next to its DefaultSkill, but the
   // resolver below only ever read DefaultSkill, so the 11 skills never
@@ -32151,6 +32206,21 @@ function tutorialBattleAttack(
     battle.enemySkillCursors = { ...(battle.enemySkillCursors || {}) };
     battle.enemySkillCursors[livingId] =
       (Number(battle.enemySkillCursors[livingId]) || 0) + 1;
+    // Fase 5 §7: a one-time low-HP BottomSkill (AI threshold cast) is
+    // consumed when it actually fires — the pending id was recorded at
+    // the pick above. A pick that never reaches this bookkeeping (the
+    // attack was rejected) leaves it pending for the next turn.
+    if (Number(battle.enemyBottomSkillPendingByLivingId
+      && battle.enemyBottomSkillPendingByLivingId[livingId]) === skillId) {
+      battle.enemyBottomSkillUsedByLivingId = {
+        ...(battle.enemyBottomSkillUsedByLivingId || {}),
+      };
+      battle.enemyBottomSkillUsedByLivingId[livingId] = 1;
+      battle.enemyBottomSkillPendingByLivingId = {
+        ...(battle.enemyBottomSkillPendingByLivingId || {}),
+      };
+      delete battle.enemyBottomSkillPendingByLivingId[livingId];
+    }
   }
   if (sylphArenaDriver) {
     sylphArenaDriver.sp = rage.rage;

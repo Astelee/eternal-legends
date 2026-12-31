@@ -202,7 +202,215 @@ function applyEnemyRage({ battle, livingId, skill, currentRage = 0, maxRage = MA
   };
 }
 
+// ---------------------------------------------------------------------------
+// Boss / monster AI profiles (audit Fase 5, §7; t_s_heroai.json).
+//
+// The Dec-30 sweep behind enemyActiveSkillIds() checked SkillScript,
+// HeroSkill and HighSkill — and missed the field that actually carries a
+// monster's combat skills: the template's `AI` id, which points at a
+// t_s_heroai profile. The profile's `Skills` list is the rotation the
+// boss fights with (order + repeats = cadence: Bloodfang 20041 is
+// [50041 x5, 50042], five basics then the 200% + 500%-max-HP strike).
+// Before this fix no code anywhere read t_s_heroai, so every hero- and
+// pawn-template enemy fought with its DefaultSkill only: 1,400 of 1,420
+// pawn templates and all 84 consortia bosses register skills their
+// fights never used.
+//
+// What the data registers (swept 2026-12-31, official 4.2 + 4.2.1.0):
+//  - Skills / BottomSkills hold UseWay 1 actives AND UseWay 3 basics
+//    (1,506 basics, 3,506 actives, 0 passives across both lists) — the
+//    basic attack is a rotation entry (e.g. pawn 2001 AI 10811:
+//    [40081, 40082]), NOT the template DefaultSkill, so the rotation
+//    must keep UseWay-3 entries and must NOT dedupe or re-sort the list:
+//    dedupe would turn Bloodfang's 5:1 cadence into a 1:1 alternation.
+//  - BottomHp / BottomSkills: below BottomHp% HP the boss switches to
+//    the BottomSkills rotation (Cylon 3141/3142: 50%; 191 profiles).
+//    The singular BottomSkill (139 profiles) is a separate one-time
+//    threshold cast — a self-buff (e.g. 60176: damage +100% for 50
+//    turns; 60180: damage taken -50% for 3 turns) that fires once per
+//    battle when the boss first acts below BottomHp, then never again
+//    (tracked on the battle state by the caller). Cylon's BottomSkill
+//    67615 is already in both rotations, so it needs no special case.
+//    Three BottomSkill ids are missing from the skill table (2050025,
+//    2060361, 2650034 — AI 100004/100026/100032 and siblings) and one
+//    references a missing buffer (60183 -> buffer 60183); those casts
+//    are skipped, never invented.
+//  - DeadlySkills / DeadlyTurn: on the listed rounds the boss uses the
+//    DeadlySkills rotation instead (only Ultimate Mecha 47004/47014:
+//    rounds 3,7,11,15,19,23). "Turn" is the engine's battle.round.
+//  - CrazySkill / CrazyTurn: on that round the boss uses CrazySkill
+//    once (all 84 consortia-boss profiles: 3860000 "Guild dungeon BOSS
+//    instant kill", turn 6; Wilds bosses: 60997 "Fury Burst", turn 15).
+//    60997's only content is buffer 60997, AttackType 60997 — no
+//    executor exists for that type anywhere in the engine, so the cast
+//    currently resolves as a no-op turn; implementing AT 60997 is
+//    Fase-1 AttackType scope, recorded as a dependency, not invented
+//    here. The selection itself is faithful to the config.
+//  - LessHp / LessHpSkill: below LessHp% HP the boss uses LessHpSkill
+//    (only Dinah 1004, AI 11811: 40% -> 40182; AI 11812 has no
+//    template). No profile sets both BottomHp and LessHp, so the two
+//    HP gates never compete.
+//  - Precedence when several gates fire on the same turn (the data
+//    leaves this open; only Ultimate Mecha overlaps, Deadly round 15
+//    vs Crazy turn 15): Deadly > Crazy > LessHp > Bottom > Skills.
+//  - NOT wired here, because no trigger is derivable from the data:
+//    AwakenSkill / AwakenNum (29 of 49 AwakenSkills already fire via
+//    the Skills list; the rest have no countable trigger), DevourSkill
+//    / DevourIntervalTurn (3 Fire Demon Hakam profiles — devours
+//    what, from whom, is not in the data), DeadSkill (1 profile,
+//    229506: skill 65260 is a UseWay-2 passive, not a cast),
+//    Soldiers (48 profiles — a battle-setup concern, not a pick),
+//    ControlSkill / AngrySkill (all zero in both snapshots).
+//  - SkillMode 1 vs 2: no semantic difference is derivable — both
+//    modes' lists have the same shape (repeats, mixed UseWay 1/3,
+//    BottomSkillMode 2 dominant) and no client/server source defines
+//    the modes, so both rotate the same way. Recorded, not guessed.
+//  - Missing references are skipped, never invented: skill 67646
+//    (AI 4135/3860303, Barao) exists in neither snapshot; buffers
+//    67203 (via skill 67645) and 67632 (via skill 67635) exist in
+//    neither snapshot — the engine already skips a missing buffer
+//    row on cast (index.js, `if (!template) continue`), so those
+//    skills still deal their Parameter1 damage with no buffer.
+//    Buffer 60165 was already fixed by P11 (BufferIds zeroed).
+//
+// The AI rotation replaces the SkillScript actives ONLY when the
+// profile yields a non-empty sequence; otherwise the caller falls back
+// to enemyActiveSkillIds() / DefaultSkill exactly as before — class
+// templates 1-5 (King Tower bots, AI 0), maze commons 510201/510301
+// (AI 0) and any template without a profile are unchanged.
+
+// A raw AI list (Skills, BottomSkills, DeadlySkills) reduced to the
+// ordered rotation the engine can cast: entries that exist in the
+// skill table, are UseWay 1 (active) or UseWay 3 (basic), and are not
+// animation-only (Parameter1 0 with no BufferIds — casting one would
+// waste the turn on an action that deals nothing and applies nothing,
+// the same rule enemyActiveSkillIds applies). Order and repeats are
+// preserved: they ARE the cadence. Accepts an array or a comma
+// string (DeadlySkills ships as a string).
+function aiSkillSequence(list, skillTemplates) {
+  const raw = Array.isArray(list) ? list
+    : String(list || '').split(/[|,;]/).map(Number);
+  return raw.map(Number).filter((id) => {
+    if (!Number.isInteger(id) || id <= 0) return false;
+    const skill = skillTemplates && skillTemplates.get(id);
+    if (!skill) return false;
+    const useWay = Number(skill.UseWay);
+    if (useWay !== 1 && useWay !== 3) return false;
+    return Number(skill.Parameter1) !== 0 || String(skill.BufferIds || '').trim() !== '';
+  });
+}
+
+function parseAiTurnList(value) {
+  return new Set(String(value || '').split(/[|,;]/).map(Number)
+    .filter((turn) => Number.isInteger(turn) && turn > 0));
+}
+
+// The effective AI rotation for one enemy turn, from its template's
+// heroai profile. Returns { sequence, bottomSkillId }: the ordered
+// rotation to pick from, plus the singular BottomSkill to fire this
+// turn (0 when none applies — threshold not crossed, already used
+// this battle, or not executable). Returns { sequence: [],
+// bottomSkillId: 0 } when the template has no AI id, the profile is
+// missing, or every list filters empty — the caller then falls back to
+// the SkillScript actives / DefaultSkill.
+function enemyAiSkillSequence(template, heroAiProfiles, skillTemplates,
+  { hpFraction = 1, round = 0, bottomSkillUsed = false } = {}) {
+  const empty = { sequence: [], bottomSkillId: 0 };
+  const aiId = Number(template && template.AI) || 0;
+  if (!aiId || !heroAiProfiles) return empty;
+  const profile = heroAiProfiles.get(aiId);
+  if (!profile) return empty;
+  const hp = Number.isFinite(Number(hpFraction)) ? Math.max(0, Math.min(1, Number(hpFraction))) : 1;
+  const currentRound = Math.max(0, Math.floor(Number(round) || 0));
+  const skills = () => aiSkillSequence(profile.Skills, skillTemplates);
+  // Deadly rounds first (explicit turn list), then the Crazy turn,
+  // then the HP gates, then the main list. A gated list that filters
+  // empty falls through to the main list — a missing skill must not
+  // silence the boss for the whole turn.
+  if (profile.DeadlySkills && parseAiTurnList(profile.DeadlyTurn).has(currentRound)) {
+    const deadly = aiSkillSequence(profile.DeadlySkills, skillTemplates);
+    if (deadly.length) return { sequence: deadly, bottomSkillId: 0 };
+  }
+  const crazySkill = Number(profile.CrazySkill) || 0;
+  if (crazySkill > 0 && Number(profile.CrazyTurn) === currentRound) {
+    const crazy = aiSkillSequence([crazySkill], skillTemplates);
+    if (crazy.length) return { sequence: crazy, bottomSkillId: 0 };
+  }
+  const lessHp = Number(profile.LessHp) || 0;
+  if (lessHp > 0 && hp * 100 <= lessHp) {
+    const less = aiSkillSequence([Number(profile.LessHpSkill) || 0], skillTemplates);
+    if (less.length) return { sequence: less, bottomSkillId: 0 };
+  }
+  const bottomHp = Number(profile.BottomHp) || 0;
+  if (bottomHp > 0 && hp * 100 <= bottomHp) {
+    const bottom = aiSkillSequence(profile.BottomSkills, skillTemplates);
+    // The singular BottomSkill fires once, on the first turn below
+    // the threshold, ahead of the bottom rotation — but only when it
+    // is a distinct skill (Cylon's 67615 already rotates) and has not
+    // fired yet this battle (bottomSkillUsed, tracked by the caller).
+    const singular = Number(profile.BottomSkill) || 0;
+    const singularUsable = singular > 0 && !bottomSkillUsed
+      && !bottom.includes(singular)
+      && aiSkillSequence([singular], skillTemplates).length === 1;
+    if (bottom.length) {
+      return { sequence: bottom, bottomSkillId: singularUsable ? singular : 0 };
+    }
+    if (singularUsable) return { sequence: [singular], bottomSkillId: singular };
+  }
+  return { sequence: skills(), bottomSkillId: 0 };
+}
+
+// Pick one skill from an AI rotation sequence, preserving its cadence.
+// Starting at rotationCursor % len, scan forward (wrapping) for the
+// first entry that is usable right now: not amnesia-disabled, exists,
+// affordable at the actor's rage, and not on cooldown. The stored
+// cursor advances +1 per enemy action at the call site (like the
+// SkillScript pick), so with nothing skipped the sequence fires in
+// exact data order — Bloodfang: 50041 five times, then 50042, repeat.
+// Returns the default attack when the sequence is empty or nothing in
+// it is usable, so the turn always resolves.
+function pickEnemyAiSkill({
+  sequence = [],
+  defaultSkillId = 0,
+  disabledSkillIds = [],
+  currentRage = 0,
+  skillTemplates,
+  now = Date.now(),
+  actorId = 0,
+  cooldowns = {},
+  rotationCursor = 0,
+} = {}) {
+  const list = (Array.isArray(sequence) ? sequence : []).map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0);
+  const defaultId = Number(defaultSkillId) || 0;
+  if (!list.length) return defaultId;
+  const disabled = new Set((Array.isArray(disabledSkillIds) ? disabledSkillIds : []).map(Number));
+  const rage = Math.max(0, Number(currentRage) || 0);
+  const at = Math.max(0, Number(now) || Date.now());
+  const onCooldown = (skillId) => Number(cooldowns[`${Number(actorId) || 0}:${skillId}`]) > at;
+  const start = Math.max(0, Number(rotationCursor) || 0) % list.length;
+  for (let offset = 0; offset < list.length; offset += 1) {
+    const skillId = list[(start + offset) % list.length];
+    if (skillId === defaultId || disabled.has(skillId)) {
+      // The default attack inside the sequence is always usable (it
+      // is the fallback anyway); a disabled non-default entry is
+      // skipped like any other unusable entry.
+      if (skillId !== defaultId) continue;
+    }
+    const skill = skillTemplates && skillTemplates.get(skillId);
+    if (!skill) continue;
+    const cost = Number(skill.Cost) || 0;
+    if (cost < 0 && rage < Math.abs(cost)) continue;
+    if (onCooldown(skillId)) continue;
+    return skillId;
+  }
+  return defaultId;
+}
+
 module.exports = {
+  aiSkillSequence,
+  enemyAiSkillSequence,
+  pickEnemyAiSkill,
   enemyActiveSkillIds,
   pickEnemySkill,
   enemyInitialRage,
