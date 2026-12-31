@@ -4,6 +4,14 @@ on:
   push:
     branches:
       - feature/golden-tree-functional
+      - main
+    paths:
+      - 'server/golden-tree.js'
+      - 'server/golden-tree.test.js'
+      - 'server/index.js'
+      - 'server/observed-client-requests.integration.test.js'
+      - '.github/workflows/golden-tree.yml'
+  pull_request:
     paths:
       - 'server/golden-tree.js'
       - 'server/golden-tree.test.js'
