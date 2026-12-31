@@ -627,6 +627,32 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         try { localStorage.removeItem('siteData'); } catch (e) {}
       }
     })();
+    // Autostart do app de login (WebView): o servidor injeta
+    // window.__elAutostart quando a URL traz ?autostart=1 e o cookie de
+    // sessão é válido. Pula a tela antiga de login e entra direto no jogo
+    // (conta existente) ou na criação de personagem (conta nova, sem
+    // personagem — o cliente mostra a criação quando a lista de jogadores
+    // vem vazia). A tela some na hora (sem piscar) e o jogo só começa
+    // depois que o DOM carrega, para a tela de carregamento já existir.
+    // O ?autostart=1 fica na URL para um recarregamento entrar de novo
+    // direto, sem voltar para a tela antiga.
+    if (typeof window.__elAutostart === 'object' && window.__elAutostart && window.__elAutostart.user) {
+      var autostartName = String(window.__elAutostart.user);
+      gate.hidden = true;
+      var startAutostartGame = function () {
+        try {
+          history.replaceState(null, '', '/?user=' + encodeURIComponent(autostartName) + '&from=WAN&autostart=1');
+        } catch (error) {}
+        if (typeof window.__elShowGameLoading === 'function') { try { window.__elShowGameLoading(); } catch (error) {} }
+        window.startLocalGame();
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startAutostartGame, { once: true });
+      } else {
+        startAutostartGame();
+      }
+      return;
+    }
     var savedToken = readStored('localAccountToken');
     var logoutNotice = sessionStorage.getItem('localLogoutNotice');
     if (logoutNotice) {

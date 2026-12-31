@@ -3184,12 +3184,23 @@ function isWebViewAppRequest(req) {
   return String(req.headers.origin || '') === WEBVIEW_APP_ORIGIN;
 }
 
-// Sets the CORS headers for a WebView-app cross-site request to an auth
-// endpoint. Returns true when the headers were applied. The preflight is
-// answered by the caller. Any other origin (or no Origin) keeps the
-// previous behaviour: no CORS headers at all.
+// Sets the CORS headers for a WebView-app cross-site request. Returns true
+// when the headers were applied. The preflight is answered by the caller.
+// Any other origin (or no Origin) keeps the previous behaviour: no CORS
+// headers at all.
+// Covered paths: the auth endpoints (the login fetch uses credentials) and
+// the game entry scripts — the client loader (/index.js, /gameindex.js),
+// the libs (/libs/) and the client bundle (/js/) — which the WebView login
+// page pre-downloads for its loading screen. Only the entry scripts: the
+// game data under /res/ is not opened.
+function isWebViewAppCorsPath(pathname) {
+  if (WEBVIEW_APP_CORS_PATHS.has(pathname)) return true;
+  if (pathname === '/index.js' || pathname === '/gameindex.js') return true;
+  return pathname.startsWith('/libs/') || pathname.startsWith('/js/');
+}
+
 function applyWebViewAppCors(req, res, url) {
-  if (!isWebViewAppRequest(req) || !WEBVIEW_APP_CORS_PATHS.has(url.pathname)) return false;
+  if (!isWebViewAppRequest(req) || !isWebViewAppCorsPath(url.pathname)) return false;
   res.setHeader('Access-Control-Allow-Origin', WEBVIEW_APP_ORIGIN);
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
@@ -10961,6 +10972,11 @@ function serveStatic(req, res, url) {
   if (adminPublicFile && !isAdminAuthorizedRequest(req, url)) {
     return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
   }
+  // CORS for the WebView login app's cross-site fetches of the game entry
+  // scripts (loader, libs, client bundle). handleApi already applies these
+  // headers for API routes, but static assets are served here, so apply
+  // them again to make sure the GET responses carry them.
+  applyWebViewAppCors(req, res, url);
   // The 4.2 bundle requests the packed release tables by their logical
   // msgConfig.zip URL, while the downloaded official payload is content-hashed.
   // Keep the logical URL available locally so the native client can load and
@@ -11091,6 +11107,37 @@ function serveStatic(req, res, url) {
       }
     });
     return;
+  }
+
+  if (pathname === '/index.html' && url.searchParams.get('autostart') === '1') {
+    // Autostart for the WebView login app: the player already authenticated
+    // on the new login screen, which set the crossAccountSession cookie.
+    // When the cookie resolves to a valid account, inject a flag so the
+    // entry page skips the old login gate and enters the game directly
+    // (an existing account goes to the world; a new account lands on
+    // character creation, because the client shows it for an empty player
+    // list). Without a valid cookie the normal gate is served, so the web
+    // and game-APK login flows are unchanged. The flag is server-injected,
+    // so a forged ?autostart=1 URL without a session cannot skip the gate.
+    const autostartAccount = globalSessionAccount(cookieValue(req.headers.cookie, 'crossAccountSession'));
+    if (autostartAccount) {
+      return fs.readFile(filename, 'utf8', (error, source) => {
+        if (error) return sendJson(res, 404, { error: 'Not found' });
+        const flag = `<script>window.__elAutostart=${JSON.stringify({ user: autostartAccount.userName })};</script>`;
+        const injected = source.includes('</head>')
+          ? source.replace('</head>', `${flag}</head>`)
+          : source.replace('<body>', `<body>${flag}`);
+        const body = Buffer.from(injected, 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': body.length,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return res.end(body);
+      });
+    }
+    // No valid session: fall through to the normal gate below.
   }
 
   if (pathname === '/gameindex.js') {
