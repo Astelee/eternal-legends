@@ -76,8 +76,11 @@ test('count and floor milestones reject early and duplicate claims', () => {
 });
 
 test('score snapshot exposes persistent personal draw count', () => {
-  const score = goldenTreeScorePayload({ goldenTree: { count: 25, history: [{ count: 1 }, { count: 10 }] } });
+  const score = goldenTreeScorePayload({ goldenTree: {
+    count: 25, claimedCount: [10, 50], claimedFloor: [5, 10],
+  } });
   assert.equal(score.count, 25);
   assert.equal(score.curCount, 25);
-  assert.equal(score.personRecord, '1,10');
+  assert.equal(score.personRecord, '10,50');
+  assert.equal(score.serverRecord, '5,10');
 });
