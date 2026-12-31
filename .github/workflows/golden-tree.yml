@@ -1,0 +1,24 @@
+name: Golden Tree tests
+
+on:
+  push:
+    branches:
+      - feature/golden-tree-functional
+    paths:
+      - 'server/golden-tree.js'
+      - 'server/golden-tree.test.js'
+      - 'server/index.js'
+      - 'server/observed-client-requests.integration.test.js'
+      - '.github/workflows/golden-tree.yml'
+  workflow_dispatch:
+
+jobs:
+  golden-tree-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test Golden Tree engine
+        run: node --test server/golden-tree.test.js
