@@ -20,5 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check server syntax
+        run: node --check server/index.js && node --check server/golden-tree.js && node --check server/observed-client-requests.integration.test.js
       - name: Test Golden Tree engine
         run: node --test server/golden-tree.test.js
