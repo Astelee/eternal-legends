@@ -643,6 +643,7 @@ const {
   adjustedSkillCooldown,
   adjustedSkillDamage,
   adjustedSkillRageCost,
+  boostCritValue,
   skillBoostTalentEffectRow,
   skillTalentEffectTotals,
 } = require('./skill-specialization-effects');
@@ -29842,13 +29843,16 @@ function tutorialBattleAttack(
       talentEffectTemplateById,
     ) : [];
   const talentEffectTotals = skillTalentEffectTotals(talentEffectRows);
-  // Class-skill Boost crit bonus (audit Fase 2, §13): the Boost passives
-  // (Deep Freeze Boost 92121-92125, Poison Arrow Boost 92131-92135)
-  // are never learned, so their EffCriValue never reaches the totals
-  // above — it resolves from the cast skill itself (SonType + rank).
-  // Only the EffCriValue is used here: the Boost rows' other fields
-  // (EffDamPercent, EffCdValue, EffSpValue) would change every maxed
-  // skill's damage/cooldown and need Diego's decision first.
+  // Class-skill Boost crit bonus (audit Fase 2, §13; Fase 6, §11):
+  // the Boost passives (Deep Freeze Boost 92121-92125, Poison Arrow
+  // Boost 92131-92135) are the rune-hole activation skills: a hero who
+  // unlocked one already has its EffCriValue in the totals above, so
+  // boostCritValue() returns 0 for them. This resolution covers the
+  // heroes who have NOT unlocked the Boost — it resolves from the cast
+  // skill itself (SonType + rank). Only the EffCriValue is used here:
+  // the Boost rows' other fields (EffDamPercent, EffCdValue,
+  // EffSpValue) would change every maxed skill's damage/cooldown and
+  // need Diego's decision first.
   const boostTalentEffectRow = isHero && !sylphPetDriver
     && (!automaticHeroAction || Boolean(autoFightMode & AUTO_TALENTS))
     ? skillBoostTalentEffectRow(skill, skillTemplates, talentEffectTemplateById)
@@ -30540,8 +30544,11 @@ function tutorialBattleAttack(
     // AT16 crit-rate statuses battleCombatModifiers already sums.
     if (isHero && !sylphPetDriver) {
       critModifiers.critRateMod += Number(talentEffectTotals.EffCriValue) || 0;
-      critModifiers.critRateMod += Number(boostTalentEffectRow
-        && boostTalentEffectRow.EffCriValue) || 0;
+      // Audit Fase 6, §11: the Boost row resolved from the cast skill
+      // is the SAME row the totals already sum when the hero unlocked
+      // it via a rune hole — boostCritValue() returns 0 in that case
+      // instead of double-counting (+25 becoming +50 at rank 5).
+      critModifiers.critRateMod += boostCritValue(talentEffectRows, boostTalentEffectRow);
     }
     critRoll = rollCrit(attackerCombatStats, firstDefenderCombatStats,
       { modifiers: critModifiers });

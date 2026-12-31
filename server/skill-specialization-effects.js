@@ -66,20 +66,40 @@ function buffDamageBonusPercent(totals, bufferType) {
 // from the cast skill itself (SonType + rank).
 //
 // The Boost passives (Deep Freeze Boost 92121-92125, Poison Arrow Boost
-// 92131-92135, … — MasterType 0, UseWay 2) are never learned: no server
-// path stores them (skill upgrade needs MasterType === job, the talent
-// tree needs MasterType 10*job/9/100, advanced talents need 30x/3x0),
-// so activeSkillTalentEffectRows() can never see them and their
-// EffCriValue never applied. The Boost grade IS the cast skill's own
-// rank by construction (one Boost row per SonType per grade), so the row
-// resolves from the cast skill: same SonType, same Grades, MasterType 0
-// passive. Sylph rows (Grades 0) and the Block+ rows (Grades 110+)
-// cannot match a cast skill (Grades 1-10), so the match is unique.
-// Only the row is returned: the caller uses its EffCriValue. The Boost
-// rows' other fields (EffDamPercent, EffCdValue, EffSpValue — e.g.
-// Multi-shot +2%/rank, Intercept -2s/rank) are NOT applied by this
-// audit: they would change every maxed skill's damage/cooldown and
-// need Diego's decision first (see the Fase 2 report, pendency).
+// 92131-92135, … — MasterType 0, UseWay 2) are the rune-hole activation
+// skills (audit Fase 6, §11): they ARE stored when a player unlocks
+// one through a rune hole, so activeSkillTalentEffectRows() already
+// sums their EffCriValue into the cast totals for those heroes. This
+// resolution covers the heroes who have NOT unlocked the Boost: the
+// Boost grade IS the cast skill's own rank by construction (one Boost
+// row per SonType per grade), so the row resolves from the cast skill:
+// same SonType, same Grades, MasterType 0 passive. Sylph rows
+// (Grades 0) and the Block+ rows (Grades 110+) cannot match a cast
+// skill (Grades 1-10), so the match is unique. Only the row is
+// returned: the caller uses its EffCriValue via boostCritValue() (which
+// dedupes against the totals). The Boost rows' other fields
+// (EffDamPercent, EffCdValue, EffSpValue — e.g. Multi-shot +2%/rank,
+// Intercept -2s/rank) are NOT applied from the cast skill itself: they
+// would change every maxed skill's damage/cooldown and need Diego's
+// decision first (see the Fase 2 report, pendency). They DO apply
+// through activeSkillTalentEffectRows() when the Boost is unlocked via
+// a rune hole — that is the §11 mechanism, not this one.
+
+// Audit Fase 6, §11 — the Boost crit must not be counted twice.
+//
+// The 150 rune-hole activation skills ARE the "Boost" passives: when a
+// player unlocks one through a rune hole, activeSkillTalentEffectRows()
+// already sums its EffCriValue into the cast totals. The row resolved
+// by skillBoostTalentEffectRow() is the SAME row, so adding both
+// double-counts the crit bonus (+25 becomes +50 at rank 5). Returns 0
+// when the row is already in the totals, else its EffCriValue.
+function boostCritValue(talentEffectRows, boostRow) {
+  if (!boostRow || typeof boostRow !== 'object') return 0;
+  const boostId = Number(boostRow.TemplateId) || 0;
+  if (boostId && (Array.isArray(talentEffectRows) ? talentEffectRows : [])
+    .some((row) => Number(row && row.TemplateId) === boostId)) return 0;
+  return Number(boostRow.EffCriValue) || 0;
+}
 function skillBoostTalentEffectRow(castSkill, skillTemplates, effectRows) {
   if (!castSkill || typeof castSkill !== 'object') return null;
   const sonType = Number(castSkill.SonType) || 0;
@@ -173,6 +193,7 @@ module.exports = {
   adjustedSkillCooldown,
   adjustedSkillDamage,
   adjustedSkillRageCost,
+  boostCritValue,
   buffDamageBonusPercent,
   skillBoostTalentEffectRow,
   skillTalentEffectTotals,

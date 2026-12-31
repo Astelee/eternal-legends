@@ -9,6 +9,7 @@ const {
   adjustedSkillCooldown,
   adjustedSkillDamage,
   adjustedSkillRageCost,
+  boostCritValue,
   buffDamageBonusPercent,
   skillBoostTalentEffectRow,
   skillTalentEffectTotals,
@@ -211,4 +212,54 @@ test('rage economy: talent discount applies once, then AT11/AT22 stack on the ad
   assert.equal(oneShot.remainingTriggers, 0);
   // Cooldown flows through the same totals: 30 s at -25% and -20 s.
   assert.equal(adjustedSkillCooldown(30000, { EffCdPercent: -25, EffCdValue: -20000 }), 2500);
+});
+// Audit Fase 6, §11 — the rune-hole activation skills ARE the Boost
+// passives, so their rows flow through activeSkillTalentEffectRows()
+// when unlocked: Intercept Boost 91033 (rank 3) cuts Intercept's
+// cooldown by 4 s, Ultimate Slasher Boost 91081 (rank 1) adds +2%
+// damage, Delphic Destroyer Boost 91101 (rank 1) cuts its rage cost by
+// 2. The family dedup keeps only the highest unlocked rank per icon,
+// so ranks never stack.
+test('rune-hole Boost rows flow through the talent-effect totals (audit Fase 6, §11)', () => {
+  const intercept = activeSkillTalentEffectRows([91031, 91032, 91033], 103, skillTemplates, effectMap);
+  assert.equal(intercept.length, 1, 'only the highest unlocked Intercept rank applies');
+  assert.equal(Number(intercept[0].TemplateId), 91033);
+  const interceptSkill = skillTemplates.get(10331);
+  assert.equal(adjustedSkillCooldown(Number(interceptSkill.CoolDown),
+    skillTalentEffectTotals(intercept)), 60000 - 4000);
+
+  const slasher = activeSkillTalentEffectRows([91081], 108, skillTemplates, effectMap);
+  assert.equal(skillTalentEffectTotals(slasher).EffDamPercent, 2);
+  assert.equal(adjustedSkillDamage(10000, skillTalentEffectTotals(slasher)), 10200);
+
+  const destroyer = activeSkillTalentEffectRows([91101], 110, skillTemplates, effectMap);
+  const destroyerSkill = skillTemplates.get(11011);
+  assert.equal(adjustedSkillRageCost(Number(destroyerSkill.Cost),
+    skillTalentEffectTotals(destroyer)), Number(destroyerSkill.Cost) + 2);
+});
+
+// Audit Fase 6, §11 — the Boost crit must not be counted twice: the
+// row resolved from the cast skill is the SAME row the totals already
+// sum when the hero unlocked it via a rune hole (+25 at rank 5 must
+// stay +25, not become +50). When the hero has NOT unlocked it, the
+// cast-skill resolution is the only source and still applies.
+test('Boost crit is counted once: totals or cast-skill row, never both (audit Fase 6, §11)', () => {
+  const deepFreeze = skillTemplates.get(21251);
+  const boostRow = skillBoostTalentEffectRow(deepFreeze, skillTemplates, effectMap);
+  assert.ok(boostRow, 'Deep Freeze rank 5 resolves its Boost row');
+  assert.equal(Number(boostRow.TemplateId), 92125);
+  assert.equal(Number(boostRow.EffCriValue), 25);
+
+  const unlocked = activeSkillTalentEffectRows([92125], 212, skillTemplates, effectMap);
+  assert.equal(unlocked.length, 1);
+  assert.equal(skillTalentEffectTotals(unlocked).EffCriValue, 25);
+  assert.equal(boostCritValue(unlocked, boostRow), 0,
+    'already in the totals: the cast-skill row adds nothing');
+  assert.equal(skillTalentEffectTotals(unlocked).EffCriValue
+    + boostCritValue(unlocked, boostRow), 25);
+
+  assert.equal(boostCritValue([], boostRow), 25,
+    'not unlocked: the cast-skill row is the only source');
+  assert.equal(boostCritValue(null, boostRow), 25);
+  assert.equal(boostCritValue([], null), 0);
 });
