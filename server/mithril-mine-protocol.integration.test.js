@@ -463,6 +463,24 @@ test('Mithril Mine encrypted requests reach the live coordinator service', {
           WHERE realm_id='ragezone' AND user_id=? AND acknowledged_at>0`).get(Number(account.userId)).count) > 0;
       } finally { stateDb.close(); }
     }, coordinatorChild, 'live coordinator claim acknowledgement', () => coordinatorOutput);
+    // The coordinator ack can land BEFORE the server writes the
+    // mithril-mine-request-completed event (the ack is sent first), so
+    // reading the latest event immediately after the ack can return the
+    // previous request's event (op=7 purchase, delivered: []). Poll for
+    // the op=1 plunder completion event itself — same pattern as the
+    // 807/completion poll above — instead of assuming it is visible.
+    await waitFor(() => {
+      const pollDb = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
+      try {
+        const row = pollDb.prepare(`SELECT details_json FROM events
+          WHERE name='mithril-mine-request-completed' ORDER BY rowid DESC LIMIT 1`).get();
+        if (!row) return false;
+        const details = JSON.parse(row.details_json);
+        return Array.isArray(details.delivered)
+          && details.delivered.some((reward) => [208101, 208102].includes(Number(reward.itemId))
+            && Number(reward.count) > 0);
+      } finally { pollDb.close(); }
+    }, child, 'Mithril Mine plunder completion event', () => output);
     const claimStateDb = new DatabaseSync(path.join(dataDir, 'game.sqlite'), { readOnly: true });
     const claimedState = JSON.parse(claimStateDb.prepare('SELECT game_state FROM accounts WHERE user_id = ?')
       .get(Number(account.userId)).game_state || '{}');
