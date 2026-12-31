@@ -11,6 +11,32 @@ function integer(value, fallback = 0) {
   return Number.isSafeInteger(parsed) ? parsed : fallback;
 }
 
+// Audit Fase 6, §10 — Rage rune (SonType 9001) restore amount.
+//
+// The 9101-9110 skill rows carry no buffer (BufferIds is empty and
+// Parameter1 is 0): the restore amount exists only in the description
+// text ("Immediately restores 50/70/90 Rage") and, identically, in the
+// Cost field (50/50/70/70/70/70/90/90/90/90). The battle engine used a
+// fixed +50 for every rank, so ranks 3-10 restored 20-40 rage less than
+// the official config. Parse the description first, fall back to Cost,
+// then to the rank-1 value 50.
+function rageRuneRestoreAmount(skill) {
+  if (skill && typeof skill === 'object') {
+    const text = [skill.Description_en, skill.Description_pt]
+      .filter((value) => typeof value === 'string' && value.length)
+      .join(' ')
+      .toLowerCase();
+    const match = /restores\s+(\d+)\s+rage|restaura\D*?(\d+)\s+de\s+f[úu]ria/.exec(text);
+    if (match) {
+      const amount = Number(match[1] || match[2]);
+      if (amount > 0) return amount;
+    }
+    const cost = Math.abs(Number(skill.Cost) || 0);
+    if (cost > 0) return cost;
+  }
+  return 50;
+}
+
 function runeTemplatesById(options = {}) {
   if (options.templatesById instanceof Map) return options.templatesById;
   return new Map((Array.isArray(options.templates) ? options.templates : [])
@@ -356,4 +382,5 @@ module.exports = {
   equippedHeroRuneSkills,
   heroRuneSnapshot,
   performHeroRuneOperation,
+  rageRuneRestoreAmount,
 };

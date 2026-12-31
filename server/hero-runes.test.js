@@ -8,6 +8,7 @@ const {
   RUNESTONE_DAILY_LIMIT,
   heroRuneSnapshot,
   performHeroRuneOperation,
+  rageRuneRestoreAmount,
 } = require('./hero-runes');
 
 function releaseTable(name) {
@@ -130,4 +131,29 @@ test('unimplemented paid training and rune-hole variants reject without charging
   assert.equal(holeVariant.reason, 'rune-hole-operation-unavailable');
   assert.equal(player.gameState.inventory[0].count, 10);
   assert.deepEqual(player.gameState.heroRunes, [{ runeId: 101, runeGp: 0 }]);
+});
+// Audit Fase 6, §10 — the Rage rune (9101-9110) restores 50/70/90 by
+// rank from the official skill description (2 ranks at 50, 4 at 70, 4
+// at 90), not a fixed +50. The skill rows carry no buffer, so the
+// description (with Cost as fallback) is the only source.
+test('rage rune restore amount is 50/70/90 by rank from the official skill rows', () => {
+  const skills = releaseTable('t_s_skilltemplate');
+  const byId = new Map(skills.map((row) => [Number(row.TemplateId), row]));
+  const expected = {
+    9101: 50, 9102: 50, 9103: 70, 9104: 70, 9105: 70, 9106: 70,
+    9107: 90, 9108: 90, 9109: 90, 9110: 90,
+  };
+  for (const [id, amount] of Object.entries(expected)) {
+    const skill = byId.get(Number(id));
+    assert.ok(skill, `missing skill ${id}`);
+    assert.equal(rageRuneRestoreAmount(skill), amount, `skill ${id}`);
+    assert.equal(Number(skill.Cost), amount, `Cost mirrors the description for ${id}`);
+  }
+});
+
+test('rage rune restore falls back to Cost, then to 50', () => {
+  assert.equal(rageRuneRestoreAmount({ Description_en: 'No rage here.', Cost: 70 }), 70);
+  assert.equal(rageRuneRestoreAmount({ Description_en: 'Restaura imediatamente 90 de Fúria.', Cost: 0 }), 90);
+  assert.equal(rageRuneRestoreAmount({}), 50);
+  assert.equal(rageRuneRestoreAmount(null), 50);
 });

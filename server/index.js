@@ -247,6 +247,7 @@ const {
   equippedHeroRuneSkills,
   heroRuneSnapshot,
   performHeroRuneOperation,
+  rageRuneRestoreAmount,
 } = require('./hero-runes');
 const {
   drawRuneGems,
@@ -29964,8 +29965,12 @@ function tutorialBattleAttack(
         ? applyEnemyRage({ battle, livingId, skill, currentRage: enemyCurrentRage })
       : { rage: 0, spAdded: 0, canUse: true };
   if (heroRune && skillSonType === 9001) {
+    // Audit Fase 6, §10: the restore amount is per rank (50/70/90 from
+    // the official skill description — see rageRuneRestoreAmount in
+    // server/hero-runes.js), not a fixed +50.
     const current = Math.max(0, Number(battle.heroSp) || 0);
-    const restored = Math.min(battle.heroMaxRage || MAX_TUTORIAL_RAGE, current + 50);
+    const restored = Math.min(battle.heroMaxRage || MAX_TUTORIAL_RAGE,
+      current + rageRuneRestoreAmount(skill));
     rage = { ...rage, rage: restored, spAdded: restored - current, canUse: true };
   }
   // Match the native skill bar: do not send an order for a rage skill while
