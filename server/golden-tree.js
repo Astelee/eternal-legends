@@ -27,7 +27,7 @@ const REWARD_POOL = Object.freeze([
   ...FASHION_SETS.map((set) => ({ key: set.name, weight: set.weight, rewards: set.ids.map((itemId) => ({ itemId, count: 1 })) })),
   { key: 'Rosas', weight: 30, rewards: [{ itemId: 2170003, count: 99 }] },
   { key: 'Núcleo da Moda', weight: 30, rewards: [{ itemId: 208020, count: 1 }] },
-  { key: 'Bestiais / Chicote de Treino', weight: 30, rewards: [{ itemId: 208017, count: 10 }] },
+  { key: 'Chicote de Treino de Montaria', weight: 30, rewards: [{ itemId: 208017, count: 10 }] },
   { key: 'Saco de Ouro', weight: 25, rewards: [{ itemId: 2030102, count: 1 }] },
   { key: 'Pacto de Silfo', weight: 8, rewards: [{ itemId: 2125042, count: 1 }] },
   { key: 'Cristal Potencial', weight: 8, rewards: [{ itemId: 208067, count: 1 }] },
@@ -100,9 +100,9 @@ function bottleItem(reward, special = false, weight = 1) {
     count: Number(reward.count) || 1,
     isShow: true,
     isNewItems: false,
-    rate: Math.max(1, Math.round(weight)),
+    rate: 0,
     isSpecial: Boolean(special),
-    clientRate: Math.max(1, Math.round(weight)),
+    clientRate: 0,
   };
 }
 function milestonePayload(rows) {
