@@ -824,6 +824,7 @@ const {
   settleExpiredDeferredDamage,
   splitDeferredDamage,
 } = require('./battle-deferred-damage');
+const { planResurrect } = require('./battle-resurrect');
 const { shouldGrantDinahBlessing, shouldGrantDinahBlessingAtBattleStart } = require('./tutorial-blessing');
 const {
   BOUND_BALENS_ITEM_ID,
@@ -28139,6 +28140,16 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
         }
         if (attackType === 501) {
           status.remainingTriggers = validCount;
+          // Negative ValuePercent is a HEAL row ("Restore HP..."), not a
+          // poison: 21 of the 35 AT501 rows in the 4.2 data have VP < 0,
+          // all heals (Redenção 10040641-50, "Restore HP equal to 97-132%
+          // of the MDMG"). The old code stored a tick for every row (the
+          // Math.max(1, ...) floor), so a heal row poisoned its target
+          // for 1 per action. The heal itself is not implemented in
+          // Fase 1 (Commit 8 limitation) — the row stores no tick.
+          if (Number(template.ValuePercent) < 0) {
+            status.damagePerTick = 0;
+          } else {
           const poisonSource = Number(sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
             ? battle.guardActor : null;
           if (poisonSource) {
@@ -28155,6 +28166,7 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
             status.damagePerTick = strikeDamage > 0
               ? Math.max(1, Math.floor(strikeDamage * Number(template.ValuePercent) / 100))
               : 0;
+          }
           }
         }
         if (attackType === 50) {
@@ -31062,6 +31074,63 @@ function tutorialBattleAttack(
     }).join(',')
     : '';
   const battleEffectSkill = isMarriageSkill ? { ...skill, BufferIds: marriageBufferIds } : skill;
+  // Resurrection (AttackType 37, audit Fase 1, Commit 8): a skill
+  // carrying an AT37 buffer (Scourge Mage Redenção 10040601-10,
+  // "Resurrect a teammate, and after resurrection, the teammate has
+  // 20-29% of maximum HP") resurrects ONE dead ally on the caster's
+  // side at cast time, at VP% of max HP — before the skill's buffers
+  // resolve, so the AO 27/28 companion buffers ([Exhausted]: PATK/MATK
+  // -25%, healing received -100%, 15% shield) land on the revived ally
+  // through options.resurrectedTargetIds. The announce rides this
+  // order: a negative damageValue heal entry plus waitRevives (the
+  // client only revives a role listed in waitRevives — WaitReviveMsg
+  // {battleId, livingId, sp, hp} feeds reliveInfo/reliveRole), so the
+  // client replays the relive before the ally's next turn.
+  // planResurrect picks at most one ally (first dead in roster order);
+  // a cast with no dead ally, or a skill with no AT37 row, is a no-op.
+  // (The Symbiosis revive used this same wire shape until Diego had it
+  // removed, 2026-12-30 — this list is the AT37 resurrect's own, not
+  // the removed mechanism's.)
+  const resurrectedAllies = [];
+  let resurrectedTargetIds = [];
+  const resurrectPlan = planResurrect({
+    battle,
+    sourceId: attackLivingId,
+    skill: battleEffectSkill,
+    bufferRowsById: sylphSkillBufferRowsById,
+  });
+  if (resurrectPlan) {
+    setBattleRoleHp(battle, resurrectPlan.livingId, resurrectPlan.reviveHp);
+    if (battle.guardActor && Number(battle.guardActor.livingId) === Number(resurrectPlan.livingId)) {
+      syncGuardExpeditionActorToParty(battle, battle.guardActor);
+    }
+    resurrectedTargetIds = [resurrectPlan.livingId];
+    // battleRoleHp (not battleActorHp — 178d252 removed battleActorHp
+    // with the Symbiosis revive; battleRoleHp is the same read).
+    const reviveCurrentHp = Number(battleRoleHp(battle, resurrectPlan.livingId)?.hp) || 0;
+    if (reviveCurrentHp > 0) {
+      resurrectedAllies.push({ livingId: resurrectPlan.livingId, reviveHp: reviveCurrentHp });
+      damageResults.push({
+        livingId: resurrectPlan.livingId,
+        damageValue: -reviveCurrentHp,
+        absorbedValue: 0,
+        leftValue: reviveCurrentHp,
+        hpLimit: Math.max(1, Number(resurrectPlan.maxHp) || 1),
+        order: damageResults.length,
+        index: 0,
+        isHarmful: false,
+      });
+      addEvent('tutorial-battle-resurrect', {
+        userId: Number(account.userId) || 0,
+        battleId: String(battle.battleId || ''),
+        nodeId: Number(battle.nodeId) || 0,
+        round: Number(battle.round) || 0,
+        livingId: Number(resurrectPlan.livingId) || 0,
+        reviveHp: Number(reviveCurrentHp) || 0,
+        maxHp: Math.max(1, Number(resurrectPlan.maxHp) || 1),
+      });
+    }
+  }
   // Every role can have release-defined BufferIds, including class skills and
   // troop default skills. Keep damage/target selection above role-specific,
   // while using the shared buffer resolver for their configured effects.
@@ -31075,7 +31144,7 @@ function tutorialBattleAttack(
     // percent — the rune companions, Cyclone, Dispel) and the immediate
     // heal ride the order's damage list; without it the HP moves but no
     // damage number is ever sent for it.
-    { useTemplateTargets: true, baseAttack, damageResults },
+    { useTemplateTargets: true, baseAttack, damageResults, resurrectedTargetIds },
   );
   // "On act" pet passives (Tensão Instável 722201, ...): the hero (or the
   // pet) has just acted, so the active battle Sylph's stacking buffs gain
@@ -31898,10 +31967,19 @@ function tutorialBattleAttack(
     cdTime: 0,
     awake: 0,
     awakeAdd: 0,
-    // No revive is ever announced: the Symbiosis revive (skill 65998)
-    // was removed (Diego, 2026-12-30) — when a twin dies it stays dead,
-    // so waitRevives is always empty.
-    waitRevives: [],
+    // AT37 resurrects only: the Symbiosis revive (skill 65998) was
+    // removed (Diego, 2026-12-30) — when a twin dies it stays dead.
+    // An ally resurrected by an AT37 skill in THIS attack is carried
+    // here (WaitReviveMsg {battleId, livingId, sp, hp} feeds
+    // reliveInfo/reliveRole); sp 0: the revived ally returns with no
+    // rage (its HP is restored by the heal damage entry above). hp is
+    // the HP the ally has when this order is built.
+    waitRevives: resurrectedAllies.map((revive) => ({
+      battleId: battle.battleId,
+      livingId: revive.livingId,
+      sp: 0,
+      hp: revive.reviveHp,
+    })),
     curTurn,
   };
   if (isMorphRequest) {
