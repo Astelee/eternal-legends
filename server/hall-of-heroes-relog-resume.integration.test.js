@@ -284,18 +284,29 @@ test('Hall of Heroes boss kill survives a relog: room rejoin and run resume', {
     .map((p) => ({ packet: p, decoded: gameProto.battle.BattleReportMsg.decode(p.body) }))
     .find((entry) => String(entry.decoded.battleId || '') === String(boss.battleId));
   assert.ok(bossReportEntry, 'owner receives the BattleReport (4103) for the boss kill');
-  const bossReport = bossReportEntry.packet;
   const decodedReport = bossReportEntry.decoded;
   assert.equal(Number(decodedReport.battleResult), 1, 'boss battle is a victory');
-  assert.ok(decodedReport.baseItem.length > 0, 'boss battle rolls loot');
-  assert.ok(String(decodedReport.signId || '').length > 0, 'boss battle carries a claim signId');
+  // Boss loot goes straight to the bag (Diego, 2026-12-30, commit
+  // 178d252): a Hall boss node (209104 is MT 42 with a hero composition,
+  // so isHallOfHeroesBossNode) never births a chest — the report carries
+  // no baseItem and no signId, and the drops are granted at once. The
+  // old chest-claim flow below (5129 + 115) belonged to the pre-178d252
+  // behaviour; the loot is verified in the bag instead.
+  assert.equal(decodedReport.baseItem.length, 0, 'boss loot is auto-granted, not listed in the report');
+  assert.equal(String(decodedReport.signId || ''), '', 'boss kill creates no chest claim');
 
-  mark = A.received.length;
-  A.send(5129, gameProto.campaign.CampaignReqMsg, { paraString1: String(decodedReport.signId), paraInt1: 0 });
-  await sleep(2000);
-  assert.ok(!A.received.slice(mark).some((p) => p.code === 4268),
-    'claim with room in the bag succeeds (no 4268 rejection)');
-  assert.ok(A.received.slice(mark).some((p) => p.code === 115), 'claim delivers a bag update (115)');
+  const bossGrantEvents = readEvents(dataDir, 'hall-boss-battle-reward-granted', 5);
+  assert.ok(bossGrantEvents.length > 0, 'boss loot auto-grant is recorded');
+  const bossRewards = JSON.parse(bossGrantEvents[0].details_json).rewards || [];
+  assert.ok(bossRewards.length > 0, 'boss loot auto-grant carries rewards');
+  const stateAfterBoss = readGameState(dataDir, userA);
+  for (const reward of bossRewards) {
+    const held = (stateAfterBoss.inventory || [])
+      .filter((entry) => Number(entry.templateId) === Number(reward.itemId))
+      .reduce((sum, entry) => sum + Number(entry.count), 0);
+    assert.ok(held >= Number(reward.count),
+      `boss reward ${reward.itemId} x${reward.count} reaches the bag (held ${held})`);
+  }
 
   const stateBeforeRelog = readGameState(dataDir, userA);
   const runBefore = stateBeforeRelog.releaseCampaignRuns
