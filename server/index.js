@@ -3144,9 +3144,43 @@ function createGlobalSession(globalAccountId) {
   return token;
 }
 
-function setGlobalSessionCookie(res, token, maxAgeSeconds = Math.floor(SESSION_TTL_MS / 1000), secure = false) {
-  const secureAttribute = secure ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `crossAccountSession=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}${secureAttribute}`);
+// Origin of the Android APK login page (WebViewAssetLoader). A fetch from
+// this origin is cross-site relative to the Railway host, so the session
+// cookie it sets needs SameSite=None; Secure or the WebView will not store
+// it — and the login handoff to the game (which reads the cookie on
+// /ws/login) breaks. CORS is answered with the exact origin, never '*',
+// because the login fetch uses credentials.
+const WEBVIEW_APP_ORIGIN = 'https://appassets.androidplatform.net';
+const WEBVIEW_APP_CORS_PATHS = new Set(['/api/auth/login', '/api/auth/register', '/api/auth/logout', '/api/profile']);
+
+function isWebViewAppRequest(req) {
+  return String(req.headers.origin || '') === WEBVIEW_APP_ORIGIN;
+}
+
+// Sets the CORS headers for a WebView-app cross-site request to an auth
+// endpoint. Returns true when the headers were applied. The preflight is
+// answered by the caller. Any other origin (or no Origin) keeps the
+// previous behaviour: no CORS headers at all.
+function applyWebViewAppCors(req, res, url) {
+  if (!isWebViewAppRequest(req) || !WEBVIEW_APP_CORS_PATHS.has(url.pathname)) return false;
+  res.setHeader('Access-Control-Allow-Origin', WEBVIEW_APP_ORIGIN);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Vary', 'Origin');
+  return true;
+}
+
+function setGlobalSessionCookie(res, token, maxAgeSeconds = Math.floor(SESSION_TTL_MS / 1000), secure = false, sameSite = 'Lax') {
+  // SameSite=None is rejected by browsers without Secure, so it is forced
+  // on whenever 'None' is requested (the WebView app login over HTTPS).
+  const resolvedSameSite = sameSite === 'None' ? 'None' : 'Lax';
+  const secureAttribute = secure || resolvedSameSite === 'None' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `crossAccountSession=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=${resolvedSameSite}; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}${secureAttribute}`);
+}
+
+function webViewAppCookieSameSite(req) {
+  return isWebViewAppRequest(req) ? 'None' : 'Lax';
 }
 
 function ensureGlobalBrowserSession(req, res, account) {
@@ -3156,7 +3190,7 @@ function ensureGlobalBrowserSession(req, res, account) {
   if (currentSession && currentSession.globalAccountId === account.globalAccountId) return;
   if (currentToken) crossDb.prepare('DELETE FROM global_sessions WHERE token = ?').run(currentToken);
   const token = createGlobalSession(account.globalAccountId);
-  setGlobalSessionCookie(res, token, undefined, Boolean(req.socket && req.socket.encrypted));
+  setGlobalSessionCookie(res, token, undefined, Boolean(req.socket && req.socket.encrypted), webViewAppCookieSameSite(req));
 }
 
 function isSqliteConstraintError(error) {
@@ -69436,6 +69470,13 @@ function featuredAdminItems() {
 }
 
 async function handleApi(req, res, url) {
+  // CORS preflight for the Android APK login page (WebViewAssetLoader
+  // origin). Without this the browser blocks the cross-site login fetch
+  // before it ever reaches the handler below.
+  if (applyWebViewAppCors(req, res, url) && req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
   // Older cached copies of the bundled client may have REQUEST_PATH missing
   // or relative to a nested page. They can send the same check as
   // "undefinednicknamecheck" under a URL prefix; route by the final segment
@@ -73207,7 +73248,7 @@ async function handleApi(req, res, url) {
     const previousGlobalToken = cookieValue(req.headers.cookie, 'crossAccountSession');
     if (previousGlobalToken) crossDb.prepare('DELETE FROM global_sessions WHERE token = ?').run(previousGlobalToken);
     const globalToken = createGlobalSession(globalAccount.globalAccountId);
-    setGlobalSessionCookie(res, globalToken, undefined, Boolean(req.socket && req.socket.encrypted));
+    setGlobalSessionCookie(res, globalToken, undefined, Boolean(req.socket && req.socket.encrypted), webViewAppCookieSameSite(req));
     addEvent('account-login', { userId: account.userId });
     return sendJson(res, 200, { token, account: publicAccount(account), server: localServer(account.userName) });
   }
@@ -73221,7 +73262,7 @@ async function handleApi(req, res, url) {
     db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     const globalToken = cookieValue(req.headers.cookie, 'crossAccountSession');
     if (globalToken) crossDb.prepare('DELETE FROM global_sessions WHERE token = ?').run(globalToken);
-    setGlobalSessionCookie(res, '', 0, Boolean(req.socket && req.socket.encrypted));
+    setGlobalSessionCookie(res, '', 0, Boolean(req.socket && req.socket.encrypted), webViewAppCookieSameSite(req));
     if (account) addEvent('account-logout', { userId: account.userId });
     return sendJson(res, 200, { ok: true });
   }
