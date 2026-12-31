@@ -2,6 +2,13 @@
 
 // World Boss (Chefão Mundial / CG) — the scheduled boss: Bloodfang
 // (campaign 5001, 11:30–12:35) and the evening Bloodfang (5003, 21:00–22:05).
+// Those times are BRASÍLIA (America/Sao_Paulo, UTC-3). Diego, 2026-12-31:
+// the boss schedule (11:30 / 21:00) is Brasília time, not UTC. The server
+// runs in UTC (Railway EU West), so 11:30 Brasília == 14:30 UTC and
+// 21:00 Brasília == 00:00 UTC next day. The window, the 5-minute wait,
+// the 15/10/5-minute warnings and the 65-minute length are unchanged —
+// only the timezone moved, so the boss now opens 3 hours later in
+// absolute (UTC) terms than before.
 //
 // Diego's correction (2026-12-30 ~23:01 -03) — the window is 65 minutes,
 // NOT 60: the "Restante" timer starts at 1:05:00, counts down to 1:00:00
@@ -55,6 +62,8 @@
 // the announcement milestones live here and are keyed per opening, so a
 // restart simply starts a fresh pool/milestones for the current opening.
 
+const { brasiliaDayKey, brasiliaTimeTodayMs } = require('./game-time');
+
 const WORLD_BOSS_CAMPAIGN_IDS = [5001, 5003];
 // Total window length in minutes (Diego's correction, 2026-12-30 ~23:01
 // -03): 65 — the 5-minute attack wait plus 60 minutes of fighting. The
@@ -90,13 +99,15 @@ function parseWorldBossTime(value) {
   return hours * 60 + minutes;
 }
 
-// Today's opening instant (local server time) for a campaign row.
+// Today's opening instant for a campaign row, in Brasília time
+// (America/Sao_Paulo, UTC-3). The config OpenTime ("11:30" / "21:00") is
+// a Brasília wall-clock; the server runs in UTC, so the instant is
+// 11:30 Brasília == 14:30 UTC and 21:00 Brasília == 00:00 UTC next day.
 function worldBossOpenAtMs(campaign, now = new Date()) {
   const openMinutes = parseWorldBossTime(campaign && campaign.OpenTime);
   if (openMinutes === null) return null;
-  const at = new Date(now);
-  at.setHours(Math.floor(openMinutes / 60), openMinutes % 60, 0, 0);
-  return at.getTime();
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  return brasiliaTimeTodayMs(Math.floor(openMinutes / 60), openMinutes % 60, nowMs);
 }
 
 // The instant the window closes (local server time) for a campaign row:
@@ -113,9 +124,9 @@ function worldBossStopAtMs(campaign, now = new Date()) {
   return openAt + WORLD_BOSS_WINDOW_MINUTES * 60000;
 }
 
-// 'before' | 'open' | 'after' — same clock the live server already uses
-// for the entry check (server local time). A manual opening counts as
-// 'open' for its whole window, whatever the schedule says.
+// 'before' | 'open' | 'after' — on the Brasília clock (the schedule is
+// Brasília time, Diego 2026-12-31). A manual opening counts as 'open'
+// for its whole window, whatever the schedule says.
 function worldBossScheduleState(campaign, now = new Date(), manual = null) {
   if (manual) return 'open';
   const openAt = worldBossOpenAtMs(campaign, now);
@@ -166,13 +177,15 @@ function worldBossOpeningKey(campaign, now = new Date(), manual = null) {
   if (manual) return worldBossManualOpeningKey(Number(campaign && campaign.CampaignId), manual.openAtMs);
   const openAt = worldBossOpenAtMs(campaign, now);
   const stopAt = worldBossStopAtMs(campaign, now);
-  const day = new Date(now);
-  if (openAt !== null && stopAt !== null && now.getTime() > stopAt) {
-    day.setDate(day.getDate() + 1);
+  // The opening's Brasília date (the pool key must not flip at midnight
+  // UTC — the 21:00 Brasília opening is 00:00 UTC next day). When
+  // today's window already ended, the next opening is tomorrow (Brasília).
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  let dayKey = brasiliaDayKey(nowMs);
+  if (openAt !== null && stopAt !== null && nowMs > stopAt) {
+    dayKey = brasiliaDayKey(nowMs + 86_400_000);
   }
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${Number(campaign && campaign.CampaignId) || 0}:`
-    + `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  return `${Number(campaign && campaign.CampaignId) || 0}:${dayKey}`;
 }
 
 function worldBossCampaignName(campaign) {

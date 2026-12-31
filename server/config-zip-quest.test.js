@@ -100,6 +100,46 @@ test('the config archive the client downloads has the new quest 100/411 (gold mi
   assert.strictEqual(c411.Para2, 2);
 });
 
+// Templo de Marte (Diego's decision, 2026-12-30): the same incident as
+// quest 100, one day later. Commit 8b31228 renamed "Templo de Tara" /
+// "Templo de Terra" to "Templo de Marte" in the loose files only, so the
+// client kept showing "Tara" (scroll, MP room) and "Terra" (Class Change
+// requirement 971) — the config.zip was never rebuilt. This test proves
+// the archive the client actually downloads carries the renamed names:
+// campaign 5902, maps 2351-2353, scroll 208062, quest 971. If anyone
+// renames a config row in the loose files without rebuilding the
+// config.zip (server/rebuild-config-zip.js), this test fails.
+test('the config archive the client downloads has the renamed Templo de Marte', () => {
+  const versionJson = JSON.parse(readZipFile(VERSION_ZIP, 'version.json').toString('utf8'));
+  const mapped = versionJson['res/release/config.zip'];
+  const configPath = path.join(REPO_ROOT, mapped);
+  const zipBytes = decryptConfigZip(fs.readFileSync(configPath));
+  const campaign = JSON.parse(readZipFileFromBuffer(zipBytes, 't_s_campaign.json').toString('utf8')).t_s_campaign;
+  const map = JSON.parse(readZipFileFromBuffer(zipBytes, 't_s_map.json').toString('utf8')).t_s_map;
+  const items = JSON.parse(readZipFileFromBuffer(zipBytes, 't_s_itemtemplate.json').toString('utf8')).t_s_itemtemplate;
+  const condiction = JSON.parse(readZipFileFromBuffer(zipBytes, 't_s_questcondiction.json').toString('utf8')).t_s_questcondiction;
+  const template = JSON.parse(readZipFileFromBuffer(zipBytes, 't_s_questtemplate.json').toString('utf8')).t_s_questtemplate;
+  const campaignById = new Map(campaign.map((r) => [Number(r.CampaignId), r]));
+  const mapById = new Map(map.map((r) => [Number(r.Id), r]));
+  const itemById = new Map(items.map((r) => [Number(r.TemplateId), r]));
+  const condById = new Map(condiction.map((r) => [`${r.TemplateId}:${r.CondictionID}`, r]));
+  const templateById = new Map(template.map((r) => [Number(r.TemplateId), r]));
+  // Campaign 5902 (MP room) and its maps.
+  assert.strictEqual(campaignById.get(5902).CampaignName_pt, 'Templo de Marte');
+  assert.strictEqual(campaignById.get(5902).CampaignName_en, 'Mars Temple');
+  for (const mapId of [2351, 2352, 2353]) {
+    assert.strictEqual(mapById.get(mapId).MapName_pt, 'Templo de Marte');
+  }
+  // Crusade scroll 208062 (inventory).
+  assert.strictEqual(itemById.get(208062).TemplateName_pt, 'Cruzada do Templo de Marte');
+  assert.strictEqual(itemById.get(208062).Description_pt,
+    'Item para aumentar as tentativas de recompensa do Templo de Marte em 1');
+  // Class Change requirement 971.
+  assert.strictEqual(condById.get('971:1').CondictionTitle_pt, 'Complete o Templo de Marte');
+  assert.strictEqual(templateById.get(971).Title_pt, 'Templo de Marte');
+  assert.strictEqual(templateById.get(971).Detail_pt, 'Complete o Templo de Marte uma vez');
+});
+
 // Same reader but over an in-memory zip buffer (the decrypted config archive).
 function readZipFileFromBuffer(buffer, memberName) {
   const entries = readZipEntries(buffer);

@@ -10,9 +10,10 @@
 // fight started by the server), the attack countdown runs from the admin
 // call, and closing it returns the schedule to normal.
 //
-// The server clock is mocked to 2026-12-03T22:24:00Z: outside both
-// windows (morning ended 12:35, evening ended 22:05). Battle delays are
-// sped up via env so the hero's fights finish in seconds.
+// The server clock is mocked to 2026-12-04T02:00:00Z (23:00 Brasília
+// Dec 3): outside both windows (morning ended 12:35, evening ended
+// 22:05 Brasília). Battle delays are sped up via env so the hero's
+// fights finish in seconds.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -291,9 +292,10 @@ async function adminPost(adminBase, pathSuffix, body) {
 test('world boss manual open: admin opens the night boss outside the window, entry lands in the waiting place, close returns the schedule to normal', {
   timeout: 180000,
 }, async (t) => {
-  // 22:24 UTC: outside both windows (morning ended 12:35, evening 22:05).
-  const fixedNowMs = Date.parse('2026-12-03T22:24:00Z');
-  const server = await startServer(t, 'world-boss-manual', '2026-12-03T22:24:00Z');
+  // 23:00 Brasília Dec 3 (02:00 UTC Dec 4): outside both windows
+  // (morning ended 12:35, evening 22:05 Brasília).
+  const fixedNowMs = Date.parse('2026-12-04T02:00:00Z');
+  const server = await startServer(t, 'world-boss-manual', '2026-12-04T02:00:00Z');
   const username = `world-boss-manual-${Date.now()}`;
   const userId = await seedWorldBossArcher(server.baseUrl, server.databasePath, username);
 
@@ -312,7 +314,7 @@ test('world boss manual open: admin opens the night boss outside the window, ent
     await client.connect(userId);
 
     // Open the night boss on demand (POST). The countdown starts at the
-    // admin call: the attack releases 5 minutes later (22:29).
+    // admin call: the attack releases 5 minutes later (23:05 Brasília).
     const opened = await adminPost(server.adminBase, '/api/admin/world-boss/open',
       { bossId: 5003, durationMinutes: 60 });
     assert.equal(opened.ok, true);

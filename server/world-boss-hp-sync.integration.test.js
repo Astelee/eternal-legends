@@ -356,9 +356,9 @@ test('world boss hp sync: scene report in a manual opening sends a full-pool 417
 test('world boss hp sync: scheduled opening sends a released 4174, and a fight drops the pool', {
   timeout: 180000,
 }, async (t) => {
-  // 11:45 UTC: inside the morning window (11:30-12:35, 65 minutes); the attack
-  // released at 11:35, so the boss is vulnerable.
-  const server = await startServer(t, 'wb-hp-sync-fight', '2026-12-03T11:45:00Z');
+  // 11:45 Brasília (14:45 UTC): inside the morning window (11:30-12:35,
+  // 65 minutes); the attack released at 11:35, so the boss is vulnerable.
+  const server = await startServer(t, 'wb-hp-sync-fight', '2026-12-03T14:45:00Z');
   const username = `wb-hp-fight-${Date.now()}`;
   const userId = await seedWorldBossArcher(server.baseUrl, server.databasePath, username);
   const client = new Client('world-boss-hp-fight', server.port);

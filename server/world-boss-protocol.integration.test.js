@@ -12,10 +12,10 @@
 // and the fight that lands the last hit must grant the boss title,
 // activated directly on the account, plus 5,000,000 gold.
 //
-// The server clock is mocked to 2026-12-03T11:36:00Z: inside the
-// 11:30–12:30 Bloodfang window, one minute after the 5-minute countdown
-// released the attack (11:35). Battle delays are sped up via env so the
-// hero's fights finish in seconds.
+// The server clock is mocked to 2026-12-03T14:36:00Z (11:36 Brasília):
+// inside the 11:30–12:30 Bloodfang window, one minute after the 5-minute
+// countdown released the attack (11:35 Brasília). Battle delays are sped
+// up via env so the hero's fights finish in seconds.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -288,9 +288,9 @@ function nodeIds(client, from = 0) {
 test('world boss: entry lands in the waiting place, announcements speak in the open chat, each attack shows damage and gold, the last hit wins the title + 5kk gold', {
   timeout: 180000,
 }, async (t) => {
-  // 11:36 UTC: inside the 11:30–12:30 Bloodfang window, one minute after
-  // the 5-minute countdown released the attack (11:35).
-  const server = await startServer(t, 'world-boss', '2026-12-03T11:36:00Z');
+  // 11:36 Brasília (14:36 UTC): inside the 11:30–12:30 Bloodfang window,
+  // one minute after the 5-minute countdown released the attack (11:35).
+  const server = await startServer(t, 'world-boss', '2026-12-03T14:36:00Z');
   const username = `world-boss-${Date.now()}`;
   const userId = await seedWorldBossArcher(server.baseUrl, server.databasePath, username);
   const goldBefore = Number(readAccount(server.databasePath, userId).gold || 0);

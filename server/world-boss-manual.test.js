@@ -31,6 +31,8 @@ const {
   worldBossPanelState,
 } = require('./world-boss');
 
+const { brasiliaWallClockToUtcMs } = require('./game-time');
+
 const bloodfang = {
   CampaignId: 5001,
   CampaignName_pt: 'Presa Sanguínea',
@@ -49,7 +51,9 @@ const bloodfangEvening = {
 };
 
 function at(hours, minutes, seconds = 0) {
-  return new Date(2026, 11, 30, hours, minutes, seconds, 0);
+  // Brasília wall-clock on 2026-12-30 (the boss schedule is Brasília
+  // time, Diego 2026-12-31).
+  return new Date(brasiliaWallClockToUtcMs(2026, 12, 30, hours, minutes, seconds));
 }
 
 test('manual open: creates a window starting now, 65 minutes by default', () => {

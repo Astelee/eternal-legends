@@ -23,9 +23,10 @@ const itemTemplates = new Map(releaseRows('t_s_itemtemplate-43b07d7a92.json', 't
   .map((row) => [Number(row.TemplateId), row]));
 const now = Date.UTC(2026, 9, 28, 8);
 
-test('daily sign state follows the shipped 28-day reward calendar and 05:00 UTC reset', () => {
+test('daily sign state follows the shipped 28-day reward calendar and 05:00 Brasília reset', () => {
   const start = dayStartAtReset(now);
-  assert.equal(new Date(start).toISOString(), '2026-10-28T05:00:00.000Z');
+  // 08:00 UTC == 05:00 Brasília (the reset hour, now in Brasília time).
+  assert.equal(new Date(start).toISOString(), '2026-10-28T08:00:00.000Z');
   assert.equal(normalizeDailySignState({}, conditions, now).maxDays, 28);
   const account = { gameState: {} };
   const info = dailySignInfo(account, conditions, now);

@@ -873,6 +873,11 @@ const {
   dailySignInfo,
 } = require('./daily-sign');
 const {
+  BRASILIA_TIMEZONE,
+  brasiliaOffsetMinutes,
+  brasiliaWallClockString,
+} = require('./game-time');
+const {
   devotionState,
   devotionSnapshot,
   recordDevotionProgress,
@@ -16860,6 +16865,9 @@ function playerInfoPayload(account) {
   const guardWarAttempts = campaignRewardAttemptState(
     gameState, GUARD_WAR_CAMPAIGN_ID,
   );
+  const taraTempleAttempts = campaignRewardAttemptState(
+    gameState, TARA_TEMPLE_CAMPAIGN_ID,
+  );
   return {
     playerId: account.userId,
     // `nuid` is the character UID displayed by the native profile. Include
@@ -16925,6 +16933,15 @@ function playerInfoPayload(account) {
     // PlayerMsg too, so its room and Crusade prompt are correct immediately.
     guardWarCount: guardWarAttempts.campaignCount,
     guardWarMaxCount: guardWarAttempts.campaignMaxcount,
+    // Tara Temple (Templo de Marte, 5902) is the client's Taila campaign
+    // (AreaId 401 == TAILA_SHENMIAO). Its room and the Hall's weekly
+    // counter read PlayerMsg.terraTempleCount / terraTempleMaxCount
+    // (mapped to tailaCount/tailaMaxCount). The 8b31228 fix never sent
+    // these, so the client initialised them to 0 and the room showed
+    // "Tentativas: 0 / 0". This is the WEEKLY attempt state (1/week,
+    // reset Monday 00:00 Brasília, scroll +1 each).
+    terraTempleCount: taraTempleAttempts.campaignCount,
+    terraTempleMaxCount: taraTempleAttempts.campaignMaxcount,
     // PlayerMsg.storeGrade/storeGp back the bundled Soul Engraving panel.
     storeGrade: Math.max(0, Math.floor(Number(account.gameState && account.gameState.storeGrade) || 0)),
     storeGp: Math.max(0, Math.floor(Number(account.gameState && account.gameState.storeGp) || 0)),
@@ -52520,16 +52537,18 @@ function handleLoginPacket(session, packet) {
       case 28680: { // L_SYNC_TIME: set the bundled client's server timezone.
         const req = loginProto.SynchronizedTimeReq.decode(packet.body);
         traceGameProtocol('inbound', session, packet.code, packet.clientId, req);
-        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-        const offsetMinutes = -new Date().getTimezoneOffset();
+        // The server time is Brasília (America/Sao_Paulo, UTC-3), not the
+        // host's UTC clock. Diego, 2026-12-31: the in-game "Tempo de
+        // Servidor" showed 3 hours ahead of Brasília. The client derives
+        // its server clock from these two messages (timezone + time).
         session.txKey = DEFAULT_KEY.slice();
         sendGamePacket(session, 362, gameProto.player.TimeZoneMsg, {
-          castleZoneId: zone,
-          castleOffset: offsetMinutes,
+          castleZoneId: BRASILIA_TIMEZONE,
+          castleOffset: brasiliaOffsetMinutes(Date.now()),
         }, packet.clientId);
         const now = new Date();
         sendGamePacket(session, 4234, gameProto.player.SynchronizedTimeMsg, {
-          sysCurtime: now.toLocaleString('sv-SE'),
+          sysCurtime: brasiliaWallClockString(now.getTime()),
           sysMillisecond: Date.now(),
         }, packet.clientId);
         break;
@@ -73020,6 +73039,10 @@ async function handleApi(req, res, url) {
         coordinatorUrl: interRealmClient.enabled ? process.env.WARTUNE_COORDINATOR_URL : '',
       },
       time: new Date().toISOString(),
+      // Game time is Brasília (America/Sao_Paulo, UTC-3). `time` stays the
+      // UTC ISO instant; `timeBrasilia` is the wall-clock the game shows.
+      timeBrasilia: brasiliaWallClockString(Date.now()),
+      timeZone: BRASILIA_TIMEZONE,
       runtime: {
         pid: process.pid,
         startedAt: new Date(SERVER_STARTED_AT).toISOString(),

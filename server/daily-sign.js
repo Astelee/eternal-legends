@@ -1,6 +1,11 @@
 'use strict';
 
 const { grantVipPackItem } = require('./vip-system');
+const {
+  brasiliaParts,
+  brasiliaWallClockToUtcMs,
+  dayStartAtResetBrasilia,
+} = require('./game-time');
 
 const DAY_MS = 86_400_000;
 const SIGN_RESET_HOUR = 5;
@@ -10,14 +15,11 @@ function int(value, fallback = 0) {
   return Number.isSafeInteger(number) ? number : fallback;
 }
 
+// The daily reset (05:00) is in Brasília time, not UTC. Diego, 2026-12-31:
+// the server time is Brasília (America/Sao_Paulo, UTC-3). The reset hour
+// is unchanged (05:00) — only the timezone moved, so it is now 08:00 UTC.
 function dayStartAtReset(timestamp) {
-  const date = new Date(timestamp);
-  let start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), SIGN_RESET_HOUR);
-  if (start > timestamp) {
-    const previousDate = new Date(start - DAY_MS);
-    start = Date.UTC(previousDate.getUTCFullYear(), previousDate.getUTCMonth(), previousDate.getUTCDate(), SIGN_RESET_HOUR);
-  }
-  return start;
+  return dayStartAtResetBrasilia(timestamp);
 }
 
 function localCalendarDayDifference(startTimestamp, endTimestamp) {
@@ -29,8 +31,9 @@ function localCalendarDayDifference(startTimestamp, endTimestamp) {
 }
 
 function normalizeStartAtReset(timestamp) {
-  const date = new Date(timestamp);
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), SIGN_RESET_HOUR);
+  // The 05:00 reset on the Brasília calendar day of the timestamp.
+  const p = brasiliaParts(timestamp);
+  return brasiliaWallClockToUtcMs(p.year, p.month, p.day, SIGN_RESET_HOUR);
 }
 
 function signDayRows(conditionRows = []) {

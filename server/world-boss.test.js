@@ -27,6 +27,8 @@ const {
   worldBossPanelState,
 } = require('./world-boss');
 
+const { brasiliaWallClockToUtcMs } = require('./game-time');
+
 const bloodfang = {
   CampaignId: 5001,
   CampaignName_pt: 'Presa Sanguínea',
@@ -45,8 +47,10 @@ const bloodfangEvening = {
 };
 
 function at(hours, minutes, seconds = 0) {
-  const date = new Date(2026, 11, 30, hours, minutes, seconds, 0);
-  return date;
+  // Brasília wall-clock on 2026-12-30. The boss schedule (11:30 / 21:00)
+  // is Brasília time (Diego, 2026-12-31), so the test instants are built
+  // as Brasília wall-clocks, not server-local (UTC) times.
+  return new Date(brasiliaWallClockToUtcMs(2026, 12, 30, hours, minutes, seconds));
 }
 
 test('world boss schedule: before / open / after on the server clock', () => {
@@ -134,7 +138,8 @@ test('world boss announcements fire once per opening at 15/10/5, opened and rele
   due = worldBossDueAnnouncements(campaigns, at(11, 40), 300, milestones);
   assert.deepEqual(due, []);
   // A new day is a new opening: the 15-minute warning fires again.
-  due = worldBossDueAnnouncements(campaigns, new Date(2026, 11, 31, 11, 15), 300, milestones);
+  due = worldBossDueAnnouncements(campaigns,
+    new Date(brasiliaWallClockToUtcMs(2026, 12, 31, 11, 15)), 300, milestones);
   assert.deepEqual(due.map((entry) => entry.kind), ['opens-in-15']);
   // Unscheduled campaigns never announce.
   due = worldBossDueAnnouncements(

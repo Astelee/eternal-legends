@@ -15,7 +15,8 @@ const {
 
 test('Hall of Heroes starts with one daily attempt and Crusade items add remaining attempts', () => {
   const firstDay = Date.parse('2026-10-30T10:00:00.000Z');
-  const nextReset = Date.parse('2026-10-31T05:00:00.000Z');
+  // The daily reset is 05:00 Brasília (08:00 UTC), not 05:00 UTC.
+  const nextReset = Date.parse('2026-10-31T08:00:00.000Z');
   assert.equal(isHallOfHeroesCampaign(9000), true);
   assert.equal(isHallOfHeroesCampaign(9013), true);
   assert.equal(isHallOfHeroesCampaign(8999), false);
@@ -48,8 +49,9 @@ test('Hall of Heroes starts with one daily attempt and Crusade items add remaini
 });
 
 test('daily attempt allowance follows the server five o’clock reset', () => {
-  const beforeReset = Date.parse('2026-10-31T04:59:59.999Z');
-  const afterReset = Date.parse('2026-10-31T05:00:00.000Z');
+  // Five o'clock Brasília (08:00 UTC), not 05:00 UTC.
+  const beforeReset = Date.parse('2026-10-31T07:59:59.999Z');
+  const afterReset = Date.parse('2026-10-31T08:00:00.000Z');
   assert.equal(campaignAttemptDayKey(beforeReset), '2026-10-30');
   assert.equal(campaignAttemptDayKey(afterReset), '2026-10-31');
 });
@@ -67,8 +69,9 @@ test('legacy used-attempt saves migrate to the client remaining-attempt count', 
 });
 
 test('legacy UTC-date records migrate before reset and roll over at the next server reset', () => {
-  const beforeReset = Date.parse('2026-10-30T04:59:00.000Z');
-  const afterReset = Date.parse('2026-10-30T05:00:00.000Z');
+  // Five o'clock Brasília (08:00 UTC), not 05:00 UTC.
+  const beforeReset = Date.parse('2026-10-30T07:59:00.000Z');
+  const afterReset = Date.parse('2026-10-30T08:00:00.000Z');
   const normalized = normalizeMultiplayerCampaignAttemptGameState({
     multiplayerCampaignAttempts: {
       dayKey: '2026-10-30', campaignCount: 0, campaignMaxcount: 5,

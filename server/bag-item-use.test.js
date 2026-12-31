@@ -10,6 +10,7 @@ const {
   GUARD_WAR_CAMPAIGN_ID,
   TARA_TEMPLE_CAMPAIGN_ID,
   campaignRewardAttemptDayKey,
+  campaignRewardAttemptWeekKey,
   campaignRewardAttemptState,
   consumeCampaignRewardAttempt,
 } = require('./campaign-reward-attempts');
@@ -662,21 +663,23 @@ test('Guard War Crusade grants an extra daily reward attempt and preserves the i
   assert.deepEqual(capped.gameState, before);
 });
 
-test('Tara Temple Crusade grants an extra daily reward attempt and preserves the item on failure', () => {
+test('Tara Temple Crusade grants an extra weekly reward attempt and preserves the item on failure', () => {
   // Diego, 2026-12-30: the scroll (208062) failed with
   // "unsupported-item-effect" because Tara Temple (5902) was not wired
   // into the campaign-reward-attempts system at all. It mirrors the Guard
-  // War Crusade (208085 -> 5911): daily 1 attempt, +1 per scroll.
+  // War Crusade (208085 -> 5911): weekly 1 attempt, +1 per scroll.
+  // (Weekly, not daily — Diego, 2026-12-31: Tara is a Weekly Dungeon,
+  // 1 gain per week, reset Monday 00:00 Brasília.)
   const nowMs = Date.parse('2026-12-30T12:00:00.000Z');
-  const dayKey = campaignRewardAttemptDayKey(nowMs);
+  const weekKey = campaignRewardAttemptWeekKey(nowMs);
   const initial = campaignRewardAttemptState({}, TARA_TEMPLE_CAMPAIGN_ID, nowMs);
   assert.deepEqual([initial.campaignCount, initial.campaignMaxcount], [1, 1]);
 
-  const consumedDaily = consumeCampaignRewardAttempt({}, TARA_TEMPLE_CAMPAIGN_ID, nowMs);
-  assert.equal(consumedDaily.ok, true);
-  assert.deepEqual([consumedDaily.attempts.campaignCount, consumedDaily.attempts.campaignMaxcount], [0, 1]);
+  const consumedWeekly = consumeCampaignRewardAttempt({}, TARA_TEMPLE_CAMPAIGN_ID, nowMs);
+  assert.equal(consumedWeekly.ok, true);
+  assert.deepEqual([consumedWeekly.attempts.campaignCount, consumedWeekly.attempts.campaignMaxcount], [0, 1]);
 
-  const account = accountHolding(208062, 2, consumedDaily.gameState);
+  const account = accountHolding(208062, 2, consumedWeekly.gameState);
   const result = useBagItemForAccount(account, {
     bagType: 1, pos: 0, count: 1,
   }, itemTemplates, playerGradeExp, undefined, { nowMs });
@@ -696,7 +699,10 @@ test('Tara Temple Crusade grants an extra daily reward attempt and preserves the
 
   const capped = accountHolding(208062, 1, {
     campaignRewardAttempts: {
-      [TARA_TEMPLE_CAMPAIGN_ID]: { dayKey, campaignCount: 999, campaignMaxcount: 999 },
+      [TARA_TEMPLE_CAMPAIGN_ID]: {
+        dayKey: campaignRewardAttemptDayKey(nowMs), weekKey,
+        campaignCount: 999, campaignMaxcount: 999,
+      },
     },
   });
   const before = structuredClone(capped.gameState);
