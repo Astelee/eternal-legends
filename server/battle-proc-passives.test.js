@@ -112,6 +112,41 @@ test('Aptidão para Batalha 20551 (Random 100) is an aura, not a proc', () => {
     'a Random-100 skill must stay a permanent self-aura');
 });
 
+// Audit Fase 6, §12 — Moer Attack rare weapons (50000041-46): "Gain Furious
+// Power when crit, increase damage dealt by 7-13%, stacks up to 3, last
+// for 2 turns". The buffer is AT20 Random 100, so the plain chance rule
+// would call it an aura — but its description names a crit trigger and
+// it carries a stack cap (PressCount 3) and a duration (ValidCount 3),
+// so it is an onCrit proc with chance 100, not a permanent +7% aura.
+test('Moer Attack rare weapons (Random 100, on-crit) are onCrit procs, not auras', () => {
+  for (const [skillId, valuePercent] of [
+    [50000041, 7], [50000042, 8], [50000043, 10],
+    [50000044, 11], [50000045, 12], [50000046, 13],
+  ]) {
+    const proc = classifyReal(skillId);
+    assert.ok(proc, `Moer ${skillId} must classify as a proc`);
+    assert.equal(proc.trigger, 'onCrit');
+    assert.equal(proc.target, 'self');
+    assert.equal(proc.chance, 100, 'a crit always grants Furious Power');
+    // The buffer's ValidCount is 3 — the description says 2 turns, but
+    // the table is the truth.
+    assert.equal(proc.durationRounds, 3);
+    assert.equal(proc.maxStacks, 3, 'PressCount 3 = stacks up to 3');
+    assert.equal(proc.attackType, 20);
+    assert.equal(proc.valuePercent, valuePercent);
+  }
+});
+
+// The only other AT20 Random-100 skills whose description matches a crit
+// phrase are the Talentskill mastery tiers ("Critical DMG increase") —
+// ValidCount -1 and PressCount 0, so they stay auras.
+test('Talentskill mastery tiers (Random 100, VC -1, PC 0) stay auras', () => {
+  for (const skillId of [10120200, 10120400, 10120600, 10140200, 10140400, 10140600]) {
+    assert.equal(classifyReal(skillId), null,
+      `mastery tier ${skillId} must stay a permanent aura`);
+  }
+});
+
 test('Cosmos DefaultSkills are not procs: auras (Random 100) and triggered heals', () => {
   // 80202 DANO +30%, 80702 crit +20%, 81102 damage taken -30%: auras.
   assert.equal(classifyReal(80202), null);

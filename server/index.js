@@ -265,6 +265,7 @@ const {
   performRareWeaponOperation,
   performRareWeaponDrawOperation,
   rareWeaponBonuses,
+  equippedRareWeaponSkillIds,
   rareWeaponGuardCapacities,
   rareWeaponBattlePropertiesForGuard,
   rareWeaponPlayerOtherAddProperties,
@@ -703,6 +704,10 @@ const {
   resolveSylphProcPassives,
   setBattleRoleHp,
 } = require('./battle-proc-passives');
+const {
+  hpLostDamageBonusPercent,
+  rareWeaponBattleDescriptors,
+} = require('./rare-weapon-battle');
 const {
   guardBattlePassiveSkillIds,
   guardPassiveBattleEffects,
@@ -17478,10 +17483,18 @@ function heroCombatSkillIdsForAccount(account, hero = playerTemplateForAccount(a
     account && account.gameState || {}, originRelicTables,
   ).activeSets.filter((entry) => Number(entry.pieces) >= 4)
     .map((entry) => Number(entry.effectId) || 0).filter((skillId) => skillTemplates.has(skillId));
+  // Audit Fase 6, §12: the equipped rare-weapon skills (50000031-50000096)
+  // are combat passives. The Moer skill is claimed by the proc classifier
+  // (onCrit); Geiboruga/Geiboriga/Geigarig resolve at use time from the
+  // account in tutorialBattleAttack, so their marker attack types
+  // (512/513/50010091) are simply not seeded as permanent statuses.
+  const rareWeaponSkillIds = equippedRareWeaponSkillIds(account, rareWeaponTemplates)
+    .filter((skillId) => skillTemplates.has(skillId));
   return [...new Set([
     ...heroSkillIdsForAccount(account, hero),
     ...extraJobSkillIds(account, skillTemplates),
     ...originRelicSuitSkillIds,
+    ...rareWeaponSkillIds,
   ])];
 }
 
@@ -30705,6 +30718,31 @@ function tutorialBattleAttack(
   if (damageSplitDivisor > 1) {
     baseDamage = Math.max(1, Math.floor(baseDamage / damageSplitDivisor));
   }
+  // Rare weapons (audit Fase 6, §12): the equipped weapon skills,
+  // resolved once per cast — the Geiboruga HP-lost bonus folds into the
+  // damage below, and the Geiboriga kill bonus / Geigarig defence break
+  // fire in the post-damage trigger section. Only the hero carries rare
+  // weapons; enemies, guards, troops and the Sylph never have one.
+  const rareWeaponDescriptors = isHero ? rareWeaponBattleDescriptors(account, {
+    templateRows: rareWeaponTemplates,
+    skillTemplates,
+    bufferRowsById: sylphSkillBufferRowsById,
+    talentEffectRowsById: talentEffectTemplateById,
+  }) : [];
+  // Geiboruga (AT512): +2-7% damage per 10% HP lost. The bonus is a
+  // property of the ATTACKER's live HP fraction at cast time, so it is
+  // computed once here and folded into every target's percentModifier
+  // below. It is not a status: the stacks change as the hero takes
+  // damage, so a seeded status would go stale.
+  let rareWeaponHpLostBonus = 0;
+  if (isHero) {
+    const attackerHp = battleRoleHp(battle, livingId);
+    const hpFraction = attackerHp
+      ? Number(attackerHp.hp) / Math.max(1, Number(attackerHp.maxHp) || 1) : 1;
+    for (const descriptor of rareWeaponDescriptors) {
+      rareWeaponHpLostBonus += hpLostDamageBonusPercent(descriptor, hpFraction);
+    }
+  }
   for (const [targetOrder, target] of targets.entries()) {
     const targetsHero = isEnemy && Number(target.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID;
     const targetLivingId = Number(target.livingId) || 0;
@@ -30782,6 +30820,9 @@ function tutorialBattleAttack(
       // on the Chimera (proven live, Commit 5 debug). Only the bearer
       // (targetId) counts, matching battleCombatModifiers (crit/block),
       // which already reads statuses on the attacker only.
+      // Rare weapon Geiboruga (audit Fase 6, §12): the HP-lost bonus
+      // computed above, from the hero's HP fraction at cast time.
+      percentModifier += rareWeaponHpLostBonus;
       // AttackType 20 SPEED rows ("Speed -50%", "Speed +100%") are NOT
       // damage: they used to be summed here too, so a speed debuff the
       // hero put on an enemy (sourceId = hero) cut the hero's own damage
@@ -31957,6 +31998,68 @@ function tutorialBattleAttack(
           }];
           pushTriggerBuffer(linkedId, victimId, linkedValidCount);
           addTriggerEvent(status.templateId, linkedId, { targetId: victimId, stacks: liveStacks + 1 });
+        }
+      }
+    }
+    // Rare weapons (audit Fase 6, §12) — Geiboriga (on-kill) and
+    // Geigarig (on damaging skill), hero-only:
+    //   Geiboriga 50000051-56: "After killing an enemy, increase damage
+    //   dealt by 17-33% for 3 turns. Cannot be dispelled. Trigger a
+    //   maximum of once each battle." A kill is a harmful damage result
+    //   whose target's HP reached 0 in this strike. The +17-33% lands
+    //   as an AT20 status on the hero (expiresRound = round + VC - 1)
+    //   and battle.rareWeaponKillBonusUsed records the once-per-battle
+    //   use, so a second kill in the same battle does not re-apply it.
+    //   Geigarig 50000091-96: "30% chance to reduce the target's defense
+    //   by 4-9% for 3 turns when skill dealing damage." One 30% roll per
+    //   damaged target (the effect buffer's Random 30); on a hit the
+    //   AT521 status lands on the target for 3 turns. The talent-effect
+    //   row's EffSkillType is -1 (any skill), so a basic attack counts
+    //   as a damaging skill here. The roll uses Math.random — the trigger
+    //   block has no injectable random, so the chance is not deterministic
+    //   in tests (same limitation as the 523 trigger above).
+    if (isHero && damageResults.some((result) => result.isHarmful
+      && Number(result.damageValue) > 0)) {
+      const onKill = rareWeaponDescriptors.find((entry) => entry.kind === 'on-kill');
+      if (onKill && onKill.effectBuffer && !battle.rareWeaponKillBonusUsed) {
+        const killed = damageResults.some((result) => result.isHarmful
+          && Number(result.damageValue) > 0 && Number(result.leftValue) === 0);
+        if (killed) {
+          const linkedId = Number(onKill.effectBuffer.Id) || 0;
+          const linkedValidCount = Math.max(1, Number(onKill.effectBuffer.ValidCount) || 1);
+          battle.activeSkillBuffers = [...(battle.activeSkillBuffers || []), {
+            templateId: linkedId,
+            sourceId: attackLivingId,
+            targetId: attackLivingId,
+            attackType: 20,
+            valuePercent: Number(onKill.effectBuffer.ValuePercent) || 0,
+            expiresRound: Number(battle.round) + linkedValidCount - 1,
+          }];
+          battle.rareWeaponKillBonusUsed = true;
+          pushTriggerBuffer(linkedId, attackLivingId, linkedValidCount);
+          addTriggerEvent(onKill.skillId, linkedId);
+        }
+      }
+      const defenceBreak = rareWeaponDescriptors.find((entry) => entry.kind === 'defence-break');
+      if (defenceBreak && defenceBreak.effectBuffer) {
+        const chance = Number(defenceBreak.effectBuffer.Random) || 0;
+        const linkedId = Number(defenceBreak.effectBuffer.Id) || 0;
+        const linkedValidCount = Math.max(1, Number(defenceBreak.effectBuffer.ValidCount) || 1);
+        const damagedTargetIds = [...new Set(damageResults
+          .filter((result) => Number(result.damageValue) > 0 && result.isHarmful)
+          .map((result) => Number(result.livingId) || 0).filter((id) => id > 0))];
+        for (const targetId of damagedTargetIds) {
+          if (Math.random() * 100 >= chance) continue;
+          battle.activeSkillBuffers = [...(battle.activeSkillBuffers || []), {
+            templateId: linkedId,
+            sourceId: attackLivingId,
+            targetId,
+            attackType: 521,
+            valuePercent: Number(defenceBreak.effectBuffer.ValuePercent) || 0,
+            expiresRound: Number(battle.round) + linkedValidCount - 1,
+          }];
+          pushTriggerBuffer(linkedId, targetId, linkedValidCount);
+          addTriggerEvent(defenceBreak.skillId, linkedId, { targetId });
         }
       }
     }

@@ -124,10 +124,26 @@ function classifyPassiveProc({ skill, template, hasSkillTrigger = false } = {}) 
   const attackType = Number(template.AttackType) || 0;
   if (!PROC_ATTACK_TYPES.has(attackType)) return null;
   if (hasSkillTrigger) return null;
-  const chance = Number(template.Random) || 0;
-  if (!(chance > 0 && chance < 100)) return null;
-  const durationRounds = Math.max(1, Number(template.ValidCount) || 1);
   const attackData = Number(template.AttackData) || 0;
+  const chance = Number(template.Random) || 0;
+  // Audit Fase 6, §12 — Moer Attack rare weapons (50000041-46): "Gain
+  // Furious Power when crit, increase damage dealt by 7-13%, stacks up
+  // to 3, last for 2 turns". The buffer is AT20 Random 100 — a plain
+  // aura by the chance rule — but its description names a crit trigger
+  // and it carries a stack cap (PressCount 3) and a duration
+  // (ValidCount 3), so it is an onCrit proc with chance 100, not a
+  // permanent +7% aura. Scoped to trigger === 'onCrit' plus ValidCount
+  // > 0 and PressCount > 0: the only other AT20 Random-100 skills whose
+  // description matches a crit phrase are the six Talentskill mastery
+  // tiers (10120200/10120400/10120600/10140200/10140400/10140600,
+  // "Critical DMG increase"), which have ValidCount -1 and PressCount 0,
+  // so they stay auras. The description says 2 turns but the buffer's
+  // ValidCount is 3 — the table is the truth.
+  const isAlwaysOnCritProc = chance === 100 && attackType === 20
+    && Number(template.ValidCount) > 0 && Number(template.PressCount) > 0
+    && classifyProcTrigger(skill, attackData) === 'onCrit';
+  if (!isAlwaysOnCritProc && !(chance > 0 && chance < 100)) return null;
+  const durationRounds = Math.max(1, Number(template.ValidCount) || 1);
   // Lifesteal (AT21) only makes sense after a damaging strike, so it
   // rolls as onAttack even though its buffer carries AttackData 1 (the
   // description-based default would be onAct, which fires before any
