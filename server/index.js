@@ -11031,6 +11031,36 @@ function serveStatic(req, res, url) {
     return;
   }
 
+  if (pathname === '/gameindex.js') {
+    // Bump the bundle cache-buster (?localBuild=61 -> 62) so the WebView
+    // client re-downloads the patched bundle on its next launch instead of
+    // reusing a URL-keyed cached copy of the pre-fix bundle (World Boss:
+    // ce251df's arriveWorldBoss fix never reached Diego's app because the
+    // old bundle stayed loaded in memory across relogs). The bundle URL
+    // itself is unchanged apart from the query value, so the static bundle
+    // route still serves the patched bundle. If the rewrite fails, serve
+    // the file unpatched rather than breaking the game boot.
+    fs.readFile(filename, 'utf8', (error, raw) => {
+      if (error) return sendJson(res, 404, { error: 'Not found' });
+      let source = raw;
+      try {
+        const { patchGameIndexLocalBuild } = require('./gameindex-local-build-patch');
+        source = patchGameIndexLocalBuild(raw);
+      } catch (patchError) {
+        console.error('Could not bump gameindex.js localBuild, serving unpatched:', patchError.message);
+      }
+      const body = Buffer.from(source, 'utf8');
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': body.length,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(body);
+    });
+    return;
+  }
+
   fs.stat(filename, (error, stat) => {
     if (error || !stat.isFile()) {
       const redirectUrl = assetsRedirectUrl(pathname);
