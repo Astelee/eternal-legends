@@ -27,7 +27,6 @@ const REWARD_POOL = Object.freeze([
   { key: 'Rosas', weight: 30, rewards: [{ itemId: 2170003, count: 99 }] },
   { key: 'Núcleo da Moda', weight: 30, rewards: [{ itemId: 208020, count: 1 }] },
   { key: 'Chicote de Treino de Montaria', weight: 30, rewards: [{ itemId: 208017, count: 10 }] },
-  { key: 'Saco de Ouro', weight: 25, rewards: [{ itemId: 2030102, count: 1 }] },
   { key: 'Pacto de Silfo', weight: 8, rewards: [{ itemId: 2125042, count: 1 }] },
   { key: 'Cristal Potencial', weight: 8, rewards: [{ itemId: 208067, count: 1 }] },
   { key: 'Santo Graal', weight: 8, rewards: [{ itemId: 208055, count: 1 }] },
@@ -37,7 +36,6 @@ const REWARD_POOL = Object.freeze([
   { key: 'Pedra da Lua', weight: 5, rewards: [{ itemId: 2125124, count: 1 }] },
   { key: 'Moda S', weight: 1, rewards: TOP_FASHION_SETS[0].ids.map((itemId) => ({ itemId, count: 1 })) },
   { key: 'Moda S', weight: 1, rewards: TOP_FASHION_SETS[1].ids.map((itemId) => ({ itemId, count: 1 })) },
-  { key: 'Baú Desfile Neo', weight: 1, rewards: [{ itemId: 2131168, count: 1 }] },
 ]);
 
 const COUNT_MILESTONES = Object.freeze([
