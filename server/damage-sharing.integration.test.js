@@ -439,9 +439,31 @@ test('Rebirth from Doom 10070601 (AT500): a guarded troop takes 85%, the hero ta
     assert.ok(shareBuffers.length >= 3,
       `the 10070611 share must be on hero + both troops; got ${JSON.stringify(castOrder.buffers)}`);
 
-    const chimeraOrder = orders.slice(castIndex + 1)
-      .find((order) => Number(order.livingId) === chimeraLivingId);
-    assert.ok(chimeraOrder, 'the Chimera must act after the cast');
+    // The first Chimera hits on the troop are fully absorbed: the
+    // same cast also shields all allies (AT526, audit Fase 1 commit
+    // 7 — the skill targets all allies, so every ally converts 10%
+    // of its HP into a 190% shield), and the troop's shield
+    // (~27,616) eats the first ~4 capped hits (7,267 each). The share
+    // only becomes measurable once the troop's shield is exhausted —
+    // wait for a Chimera order where the troop actually takes HP
+    // damage AND the hero takes the share in the same order. The
+    // share is true damage redirected straight to the source's HP
+    // (commit 6), so the hero's own shield does not absorb it.
+    const later = await collectOrders(fixture, beforeFight, (list) => {
+      const after = list.slice(castIndex + 1);
+      return after.some((order) => Number(order.livingId) === chimeraLivingId
+        && (order.damages || []).some((result) => [2, 3].includes(Number(result.livingId))
+          && Number(result.damageValue) > 0)
+        && (order.damages || []).some((result) => Number(result.livingId) === 1
+          && Number(result.damageValue) > 0));
+    }, 90000);
+    const chimeraOrder = later.slice(castIndex + 1)
+      .find((order) => Number(order.livingId) === chimeraLivingId
+        && (order.damages || []).some((result) => [2, 3].includes(Number(result.livingId))
+          && Number(result.damageValue) > 0)
+        && (order.damages || []).some((result) => Number(result.livingId) === 1
+          && Number(result.damageValue) > 0));
+    assert.ok(chimeraOrder, 'the Chimera must hit a troop past its shield while the share lives');
     // The Chimera hits a troop (livingId 2 or 3). That troop takes
     // 85% and the hero (the source) takes 15% of the same hit.
     const troopHit = (chimeraOrder.damages || [])

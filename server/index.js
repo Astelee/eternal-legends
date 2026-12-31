@@ -17449,7 +17449,7 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // turns — see consumeStunTurn in battle-stun.js). A stun with no
   // ValidCount defaults to 1 turn, never permanent.
   const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 28, 29, 31, 32, 33, 34, 38, 39, 40, 43,
-    44, 45, 46, 47, 48, 49, 50, 53, 54, 69, 70, 71, 500, 502, 503, 504, 506, 521, 522,
+    44, 45, 46, 47, 48, 49, 50, 53, 54, 69, 70, 71, 500, 502, 503, 504, 506, 521, 522, 523, 524, 527,
     // Bleed family (300-309/400-409): only the "Bleed Lv." infliction
     // markers (see the gate below) — a bleed needs an originating strike
     // to calculate its per-tick value, so no other bleed buffer seeds a
@@ -17595,6 +17595,24 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
         status.thresholdPercent = Number(template.Param1) || 0;
       }
       if (attackType === 504) status.deferredDamage = 0;
+      // Poison family + guard-delphic triggers (audit Fase 1,
+      // Commit 7): 521 (defence reduction, ValidCount duration),
+      // 523 (heal-on-damage, permanent passive, chance in Param1),
+      // 524 (heal-on-damage, ValidCount duration), 527
+      // ([Retaliation] reflect, ValidCount duration). The passive
+      // path is a fallback shape (no UseWay-2 skill carries 521/527
+      // in the 4.2 data; 523 is a rare-weapon passive, 524 comes via
+      // the guard talent-effect path) — remainingTurns carries the
+      // ValidCount while expiresRound stays permanent; the cast path
+      // sets the real expiry. 527's reflectToLivingId link is set by
+      // the cast path (tutorialSylphSkillBuffers post-pass); a
+      // passive-path 527 has no marked target and never reflects.
+      if (attackType === 521 || attackType === 524 || attackType === 527) {
+        status.remainingTurns = Math.max(1, Number(template.ValidCount) || 1);
+      }
+      if (attackType === 523) {
+        status.chancePercent = Number(template.Param1) || 0;
+      }
       // Rage economy: 6/7/23 are AttackValue-based (rage per action,
       // initial rage); 11 is a one-shot discount (remainingTriggers 1,
       // "next skill" — the bot workaround used the same shape); 22 is a
@@ -27797,6 +27815,100 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           });
         }
       }
+      // AttackType 518 (audit Fase 1, Commit 7): "Apply 1 stack of
+      // [Poisoned] to enemies without it" (buffer 10060801, Param1 =
+      // 10060301). A cast-time effect via the guard talent-effect path
+      // (fires when the guard casts SonType 100606, Delphic Hurricane
+      // Shot) — it does NOT store an AT518 status. Instead, for each
+      // target lacking a live [Poisoned] marker (template 10060301),
+      // it synthesizes one AT501 status (the marker row: VP 15, VC 3,
+      // PressCount 4). The tick uses the guard-PATK model when the
+      // source is the guard (like a normal AT501), else the
+      // strike-damage model. A target that already has the marker is
+      // skipped (the merge caps stacks at PressCount 4, so re-applying
+      // would not add a stack anyway — but the "without it" wording
+      // means no-op, not a refresh).
+      if (attackType === 518) {
+        const poisonTemplateId = Number(template.Param1) || 10060301;
+        const poisonRow = sylphSkillBufferRowsById.get(poisonTemplateId);
+        const hasPoison = tutorialBattleActiveStatuses(battle, targetId, 501)
+          .some((entry) => Number(entry.templateId) === poisonTemplateId);
+        if (!hasPoison && poisonRow) {
+          const poisonValidCount = Math.max(1, Number(poisonRow.ValidCount) || 1);
+          const poisonStatus = {
+            templateId: poisonTemplateId,
+            sourceId,
+            targetId,
+            attackType: 501,
+            valuePercent: Number(poisonRow.ValuePercent) || 0,
+            remainingTriggers: poisonValidCount,
+            expiresRound: Number(battle.round) + poisonValidCount - 1,
+          };
+          const poisonSource = Number(sourceId) === Number(battle.guardActor && battle.guardActor.livingId)
+            ? battle.guardActor : null;
+          if (poisonSource) {
+            poisonStatus.damagePerTick = Math.max(1, Math.floor((Number(poisonSource.phyAttack) || 0)
+              * Number(poisonRow.ValuePercent) / 100));
+          } else {
+            const strikeDamage = Number(targetDamage?.damageValue) || 0;
+            poisonStatus.damagePerTick = strikeDamage > 0
+              ? Math.max(1, Math.floor(strikeDamage * Number(poisonRow.ValuePercent) / 100))
+              : 0;
+          }
+          applied.push(poisonStatus);
+        }
+      }
+      // AttackType 526 (audit Fase 1, Commit 7): "Convert 10% of
+      // current HP into a shield" (buffer 10070601, VP 10, Param1 =
+      // 10071101 — the linked AT34 shield row, VP 0, VC 6, P1 190:
+      // "Absorb {hp2} damage"). Delphic Rebirth from Doom 10070601.
+      // An instant cast effect, NOT a stored status: the caster loses
+      // VP% of current HP and gains an undispellable shield equal to
+      // P1% of the HP lost, lasting the shield row's ValidCount. The
+      // HP loss rides options.damageResults (the main call site passes
+      // the order's damageResults); without it there is nowhere to
+      // report the loss. LIMITATION: the shield's remainingHp is set
+      // from the HP lost at cast time — a later heal does not grow it.
+      if (attackType === 526) {
+        const shieldTemplateId = Number(template.Param1) || 0;
+        const shieldRow = shieldTemplateId > 0
+          ? sylphSkillBufferRowsById.get(shieldTemplateId) : null;
+        const casterHp = battleRoleHp(battle, targetId);
+        if (casterHp && casterHp.hp > 0 && shieldRow) {
+          const hpLost = Math.max(1, Math.floor(casterHp.hp
+            * Number(template.ValuePercent) / 100));
+          const leftHp = Math.max(0, casterHp.hp - hpLost);
+          setBattleRoleHp(battle, targetId, leftHp);
+          if (battle.guardActor
+            && Number(battle.guardActor.livingId) === Number(targetId)) {
+            syncGuardExpeditionActorToParty(battle, battle.guardActor);
+          }
+          if (Array.isArray(options.damageResults)) options.damageResults.push({
+            livingId: targetId,
+            damageValue: hpLost,
+            absorbedValue: 0,
+            leftValue: leftHp,
+            hpLimit: casterHp.maxHp,
+            order: options.damageResults.length,
+            index: 0,
+            isHarmful: true,
+          });
+          const shieldHp = Math.max(1, Math.floor(hpLost
+            * Number(shieldRow.Param1 || shieldRow.P1 || 0) / 100));
+          const shieldValidCount = Math.max(1, Number(shieldRow.ValidCount) || 1);
+          battle.activeSkillShields = (battle.activeSkillShields || [])
+            .filter((entry) => Number(entry.expiresRound) >= Number(battle.round)
+              && Number(entry.remainingHp) > 0);
+          battle.activeSkillShields.push({
+            templateId: shieldTemplateId,
+            sourceId,
+            targetId,
+            remainingHp: shieldHp,
+            expiresRound: Number(battle.round) + shieldValidCount - 1,
+            undispellable: true,
+          });
+        }
+      }
       // Buff-bar visibility (see battle-buff-visibility.js): curTurn is
       // the REMAINING turns the client shows ("Turnos: X") — ValidCount
       // at cast, counted down by battleClientBufferSync on later actions.
@@ -27869,7 +27981,7 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       // ("All resistances increase 200%", "Controlled", "Engulf
       // Minions", "Take 0 DMG each action") store nothing — their percent
       // is 0 and the old code would have ticked them for 1.
-      if (!isImmediateHealBuffer && ([14, 15, 16, 17, 19, 20, 21, 28, 29, 31, 38, 39, 40, 43, 50, 51, 54, 500, 501, 502, 503, 504, 508, 509, 510, 525].includes(attackType)
+      if (!isImmediateHealBuffer && ([14, 15, 16, 17, 19, 20, 21, 28, 29, 31, 38, 39, 40, 43, 50, 51, 54, 500, 501, 502, 503, 504, 508, 509, 510, 521, 523, 524, 525, 527].includes(attackType)
         || isBleedAttackType(attackType))
         // AttackType 54 has two shapes: AttackData 1 is the link-share
         // status (Spirit Chain 40001301, "All allies share DMG Taken")
@@ -27942,6 +28054,23 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
           status.thresholdPercent = Number(template.Param1) || 0;
         }
         if (attackType === 504) status.deferredDamage = 0;
+        // Poison family + guard-delphic triggers (audit Fase 1,
+        // Commit 7): 521/524/527 carry their ValidCount as
+        // remainingTurns; 523 is a permanent rare-weapon passive
+        // (ValidCount -1) and carries its chance (buffer Param1, 35)
+        // for the heal-on-damage roll. 527's reflectToLivingId link
+        // is set by the post-pass below (the mark buffer 10081101
+        // follows the self buffer 10080601 in the skill's BufferIds).
+        if (attackType === 521 || attackType === 524 || attackType === 527) {
+          status.remainingTurns = validCount;
+        }
+        if (attackType === 523) {
+          status.chancePercent = Number(template.Param1) || 0;
+          if (Number(template.ValidCount) < 0) {
+            status.remainingTurns = Number.MAX_SAFE_INTEGER;
+            status.expiresRound = Number.MAX_SAFE_INTEGER;
+          }
+        }
         // AttackType 51 (awakening points): AttackWay 1 is a per-turn
         // grant (Wind of Swiftness 7041001: +400 per turn for 3 turns).
         // The cast itself is turn 1 — the meter rises when the buffer
@@ -28226,6 +28355,32 @@ function tutorialSylphSkillBuffers(skill, targets, battle, sourceId, skillId, op
       mergedStatuses.push(status);
     }
     battle.activeSkillBuffers = mergedStatuses;
+    // AttackType 527 [Retaliation] link (audit Fase 1, Commit 7):
+    // Delphic Unstoppable 10080601 carries two AT527 buffers — the
+    // self reflect (10080601, AttackData 1, on the caster) and the
+    // mark (10081101, AttackData 2, P1 1, on the target). The self
+    // status reflects VP% of the damage taken to the MARKED target,
+    // not to the attacker — so it needs the mark's livingId. The mark
+    // follows the self buffer in the skill's BufferIds, so by the
+    // time this post-pass runs both are in `applied`. Link each
+    // AD-1 status (on the caster) to its AD-2 mark target (same
+    // sourceId, same call). The link is set on the MERGED status in
+    // battle.activeSkillBuffers (the merge may have refreshed an
+    // existing entry instead of pushing a new one).
+    {
+      const selfStatuses = applied.filter((status) => Number(status.attackType) === 527
+        && Number(sylphSkillBufferRowsById.get(Number(status.templateId))?.AttackData) === 1);
+      const markStatuses = applied.filter((status) => Number(status.attackType) === 527
+        && Number(sylphSkillBufferRowsById.get(Number(status.templateId))?.AttackData) === 2);
+      for (const selfStatus of selfStatuses) {
+        const mark = markStatuses.find((entry) => Number(entry.sourceId) === Number(selfStatus.sourceId));
+        if (!mark) continue;
+        const merged = (battle.activeSkillBuffers || []).find((entry) =>
+          Number(entry.templateId) === Number(selfStatus.templateId)
+          && Number(entry.targetId) === Number(selfStatus.targetId));
+        if (merged) merged.reflectToLivingId = Number(mark.targetId);
+      }
+    }
   }
   return buffers;
 }
@@ -28395,8 +28550,14 @@ function battleDefenderCombatStats(account, battle, target) {
     // the template, so this is the only place his -5% lands. Defence is
     // clamped at 0: a negative defence would amplify damage, which no
     // data row intends.
+    // AttackType 521 (audit Fase 1, Commit 7): "Reduce PDEF and MDEF
+    // by 4-8%" (rare-weapon trigger 50010091, Scarlet Armor
+    // Penetration; the guard payload already folds it) — a percent
+    // reduction to BOTH defences, so it rides on both folds.
     for (const [key, attackType] of [['defence', 2], ['magicDefence', 4]]) {
-      const bonus = resiBonus(attackType);
+      const bonus = resiBonus(attackType)
+        + sumStatusModifier(
+          tutorialBattleActiveStatuses(battle, targetLivingId, 521), 'valuePercent');
       if (!bonus) continue;
       stats[key] = Math.max(0, (Number(stats[key]) || 0) * (1 + bonus / 100));
     }
@@ -30675,40 +30836,92 @@ function tutorialBattleAttack(
   // over the strike's results: reflected damage never reflects again.
   // Placed before the damage-rage loop so reflected damage to the hero
   // feeds his rage like any other hit he takes.
+  // AttackType 527 [Retaliation] (audit Fase 1, Commit 7): Delphic
+  // Unstoppable 10080601 — "For the next 3 turns, reflect 25% of all
+  // damage taken to the target marked by [Retaliation]". Same shape as
+  // AT24 (single pass, true damage, never re-reflects), but the
+  // reflected damage goes to the status's reflectToLivingId (the
+  // marked target, linked at seeding), NOT to the attacker. Only
+  // AD-1 (self) statuses with a link reflect; the AD-2 mark status
+  // itself never reflects. A marked target that is already dead
+  // (hp 0) takes nothing.
   for (const result of damageResults.slice()) {
     if (!result.isHarmful || Number(result.damageValue) <= 0) continue;
     const targetLivingId = Number(result.livingId) || 0;
     if (!targetLivingId || targetLivingId === Number(livingId)) continue;
     const reflectPercent = guardReflectPercent(
       tutorialBattleActiveStatuses(battle, targetLivingId));
-    if (reflectPercent <= 0) continue;
-    const reflected = Math.max(1, Math.floor(
-      Number(result.damageValue) * reflectPercent / 100));
-    const attackerHp = battleRoleHp(battle, livingId);
-    if (!attackerHp) continue;
-    const attackerHpAfter = Math.max(0, attackerHp.hp - reflected);
-    setBattleRoleHp(battle, livingId, attackerHpAfter);
-    // The guard's HP is dual-booked in guard-only battles (guardActor
-    // plus the party array); keep the party copy in sync or the next
-    // strike's syncGuardExpeditionActorsFromParty would undo the hit.
-    if (battle.guardActor && Number(battle.guardActor.livingId) === Number(livingId)) {
-      syncGuardExpeditionActorToParty(battle, battle.guardActor);
+    if (reflectPercent > 0) {
+      const reflected = Math.max(1, Math.floor(
+        Number(result.damageValue) * reflectPercent / 100));
+      const attackerHp = battleRoleHp(battle, livingId);
+      if (attackerHp) {
+        const attackerHpAfter = Math.max(0, attackerHp.hp - reflected);
+        setBattleRoleHp(battle, livingId, attackerHpAfter);
+        // The guard's HP is dual-booked in guard-only battles (guardActor
+        // plus the party array); keep the party copy in sync or the next
+        // strike's syncGuardExpeditionActorToParty would undo the hit.
+        if (battle.guardActor && Number(battle.guardActor.livingId) === Number(livingId)) {
+          syncGuardExpeditionActorToParty(battle, battle.guardActor);
+        }
+        damageResults.push({
+          livingId: Number(livingId),
+          damageValue: reflected,
+          absorbedValue: 0,
+          leftValue: attackerHpAfter,
+          hpLimit: attackerHp.maxHp,
+          order: damageResults.length,
+          index: 0,
+          isHarmful: true,
+          isCrit: false,
+          isParry: false,
+          resistValue: 0,
+          resistType: 0,
+          resistPercent: 0,
+        });
+      }
     }
-    damageResults.push({
-      livingId: Number(livingId),
-      damageValue: reflected,
-      absorbedValue: 0,
-      leftValue: attackerHpAfter,
-      hpLimit: attackerHp.maxHp,
-      order: damageResults.length,
-      index: 0,
-      isHarmful: true,
-      isCrit: false,
-      isParry: false,
-      resistValue: 0,
-      resistType: 0,
-      resistPercent: 0,
-    });
+    for (const status of tutorialBattleActiveStatuses(battle, targetLivingId, 527)) {
+      const reflectTo = Number(status.reflectToLivingId) || 0;
+      if (!reflectTo || reflectTo === targetLivingId) continue;
+      const percent = Number(status.valuePercent) || 0;
+      if (percent <= 0) continue;
+      const reflected = Math.max(1, Math.floor(
+        Number(result.damageValue) * percent / 100));
+      const markedHp = battleRoleHp(battle, reflectTo);
+      if (!markedHp || markedHp.hp <= 0) continue;
+      const markedHpAfter = Math.max(0, markedHp.hp - reflected);
+      setBattleRoleHp(battle, reflectTo, markedHpAfter);
+      if (battle.guardActor && Number(battle.guardActor.livingId) === Number(reflectTo)) {
+        syncGuardExpeditionActorToParty(battle, battle.guardActor);
+      }
+      damageResults.push({
+        livingId: reflectTo,
+        damageValue: reflected,
+        absorbedValue: 0,
+        leftValue: markedHpAfter,
+        hpLimit: markedHp.maxHp,
+        order: damageResults.length,
+        index: 0,
+        isHarmful: true,
+        isCrit: false,
+        isParry: false,
+        resistValue: 0,
+        resistType: 0,
+        resistPercent: 0,
+      });
+      addEvent('tutorial-battle-retaliation-reflect', {
+        userId: Number(account.userId) || 0,
+        battleId: String(battle.battleId || ''),
+        nodeId: Number(battle.nodeId) || 0,
+        round: Math.max(0, Number(battle.round) || 0),
+        skillId: Number(skillId) || 0,
+        triggerTemplateId: Number(status.templateId) || 0,
+        targetId: targetLivingId,
+        reflectToLivingId: reflectTo,
+        reflected,
+      });
+    }
   }
   for (const result of damageResults) {
     if (Number(result.livingId) === LOCAL_BATTLE_PLAYER_HERO_ID
@@ -31306,6 +31519,160 @@ function tutorialBattleAttack(
         }
       }
     }
+    // AttackType 519 [Poisoned] detonation (audit Fase 1, Commit 7):
+    // Delphic Hurricane Shot 10060601 — "Deal 145% Physical Damage
+    // to all enemies and detonate the [Poisoned] effect". The AT519
+    // buffer rides on the SKILL (not a stored status): when the skill
+    // lands, each damaged target detonates up to Param1 (4) stacks of
+    // [Poisoned] (template 10060301) for additional TRUE damage equal
+    // to stacks x ValuePercent% (19-23%) of the strike damage dealt
+    // to that target. The detonated stacks are consumed (removed).
+    // LIMITATION: the Wind Mark +20% detonation bonus (skill
+    // 10060801, marker buffer AT10060804) is NOT applied — it needs
+    // the marker status seeded (guard-side, Fase 3).
+    {
+      const skillBufferIds = String(skill && skill.BufferIds || '').split(',')
+        .map((id) => Number(id)).filter((id) => id > 0);
+      const detonateRow = skillBufferIds
+        .map((id) => sylphSkillBufferRowsById.get(id))
+        .find((row) => row && Number(row.AttackType) === 519);
+      if (detonateRow) {
+        const detonatePercent = Number(detonateRow.ValuePercent) || 0;
+        const maxStacks = Number(detonateRow.Param1) || 0;
+        if (detonatePercent > 0) {
+          const strikeDamageByTarget = new Map();
+          for (const result of damageResults) {
+            if (!result.isHarmful || Number(result.damageValue) <= 0) continue;
+            const targetId = Number(result.livingId) || 0;
+            if (!targetId || targetId === Number(attackLivingId)) continue;
+            strikeDamageByTarget.set(targetId,
+              (strikeDamageByTarget.get(targetId) || 0) + Number(result.damageValue));
+          }
+          for (const [targetId, strikeDamage] of strikeDamageByTarget) {
+            if (strikeDamage <= 0) continue;
+            const poisonStacks = tutorialBattleActiveStatuses(battle, targetId, 501)
+              .filter((entry) => Number(entry.templateId) === 10060301);
+            if (!poisonStacks.length) continue;
+            const detonated = maxStacks > 0
+              ? Math.min(poisonStacks.length, maxStacks) : poisonStacks.length;
+            if (detonated <= 0) continue;
+            const extraDamage = Math.max(1, Math.floor(
+              detonated * detonatePercent / 100 * strikeDamage));
+            const targetHp = battleRoleHp(battle, targetId);
+            if (!targetHp || targetHp.hp <= 0) continue;
+            const leftHp = Math.max(0, targetHp.hp - extraDamage);
+            setBattleRoleHp(battle, targetId, leftHp);
+            if (battle.guardActor
+              && Number(battle.guardActor.livingId) === Number(targetId)) {
+              syncGuardExpeditionActorToParty(battle, battle.guardActor);
+            }
+            damageResults.push({
+              livingId: targetId,
+              damageValue: extraDamage,
+              absorbedValue: 0,
+              leftValue: leftHp,
+              hpLimit: targetHp.maxHp,
+              order: damageResults.length,
+              index: 0,
+              isHarmful: true,
+              isCrit: false,
+              isParry: false,
+              resistValue: 0,
+              resistType: 0,
+              resistPercent: 0,
+            });
+            // Consume the detonated stacks (remove them from the live
+            // statuses). Remove the oldest first (the merge appends in
+            // application order, so the first N entries are the oldest).
+            let toRemove = detonated;
+            battle.activeSkillBuffers = (battle.activeSkillBuffers || [])
+              .filter((entry) => {
+                if (toRemove <= 0) return true;
+                if (Number(entry.attackType) === 501
+                  && Number(entry.templateId) === 10060301
+                  && Number(entry.targetId) === targetId) {
+                  toRemove -= 1;
+                  return false;
+                }
+                return true;
+              });
+            addTriggerEvent(detonateRow.Id || detonateRow.TemplateId || 0, 10060301, {
+              targetId,
+              stacks: detonated,
+              damage: extraDamage,
+            });
+          }
+        }
+      }
+    }
+    // AttackTypes 523/524 heal-on-damage-taken (audit Fase 1, Commit
+    // 7): every victim of this strike that carries a 523 or 524
+    // status heals. 524 (Dwarf's Wrath 10070802, "restore 38% of
+    // damage taken as HP for 3 turns"): heal ValuePercent% of the
+    // damage this strike dealt to the bearer. 523 (rare weapon Fourth
+    // Tone 50000111, "35% chance to restore HP equal to 76-107% of
+    // attack when taking damage"): on a Param1% (35) chance roll,
+    // heal |ValuePercent|% of the bearer's PHYSICAL Attack. The
+    // attack basis is the bearer's own physical Attack stat (the
+    // rare weapon is hero-only in practice, so this is the hero's
+    // attack; other bearers resolve through their template). The
+    // roll uses Math.random — the trigger block has no injectable
+    // random, so the chance is not deterministic in tests (recorded
+    // as a limitation; the 523 integration test uses the 107% row
+    // and asserts the heal is in the expected band, not an exact
+    // value).
+    {
+      const victims = [...new Set(damageResults
+        .filter((result) => Number(result.damageValue) > 0 && result.isHarmful)
+        .map((result) => Number(result.livingId) || 0).filter((id) => id > 0))];
+      const victimPhysicalAttack = (victimId) => {
+        if (Number(victimId) === LOCAL_BATTLE_PLAYER_HERO_ID) {
+          return Number(battleHeroCombatStats(account, battle).attack) || 0;
+        }
+        const enemyIndex = (battle.enemyLivingIds || []).indexOf(Number(victimId));
+        if (enemyIndex >= 0) {
+          const stats = battleDefenderCombatStats(account, battle,
+            { livingId: Number(victimId), index: enemyIndex, isEnemy: true });
+          return Number(stats.attack) || 0;
+        }
+        const allyIndex = (battle.allyLivingIds || []).indexOf(Number(victimId));
+        if (allyIndex >= 0) {
+          const stats = battleDefenderCombatStats(account, battle,
+            { livingId: Number(victimId), index: allyIndex, isEnemy: false });
+          return Number(stats.attack) || 0;
+        }
+        return 0;
+      };
+      for (const victimId of victims) {
+        const damageTaken = damageResults
+          .filter((result) => Number(result.livingId) === victimId
+            && result.isHarmful && Number(result.damageValue) > 0)
+          .reduce((sum, result) => sum + Number(result.damageValue), 0);
+        if (damageTaken <= 0) continue;
+        for (const status of triggerStatus(victimId, 524)) {
+          const percent = Number(status.valuePercent) || 0;
+          if (percent <= 0) continue;
+          const healed = healRoleAmount(victimId,
+            Math.floor(damageTaken * percent / 100));
+          if (healed > 0) {
+            addTriggerEvent(status.templateId, 0, { heal: healed, targetId: victimId });
+          }
+        }
+        for (const status of triggerStatus(victimId, 523)) {
+          const chance = Number(status.chancePercent) || 0;
+          if (chance > 0 && Math.random() * 100 >= chance) continue;
+          const percent = Math.abs(Number(status.valuePercent) || 0);
+          if (percent <= 0) continue;
+          const attack = victimPhysicalAttack(victimId);
+          if (attack <= 0) continue;
+          const healed = healRoleAmount(victimId,
+            Math.floor(attack * percent / 100));
+          if (healed > 0) {
+            addTriggerEvent(status.templateId, 0, { heal: healed, targetId: victimId });
+          }
+        }
+      }
+    }
   }
   // A proc heal on the guard is dual-booked in guard-only battles
   // (guardActor plus the party array); keep the party copy in sync or
@@ -31688,13 +32055,18 @@ function tutorialBattleAttack(
       // counts coincide in practice; extra actions would have over-ticked).
       status.remainingTriggers = Math.max(0, Number(status.remainingTriggers) - 1);
     } else if ((Number(status.attackType) === 500 || Number(status.attackType) === 54
-      || Number(status.attackType) === 504) && status.remainingTurns != null) {
+      || Number(status.attackType) === 504 || Number(status.attackType) === 521
+      || Number(status.attackType) === 524 || Number(status.attackType) === 527)
+      && status.remainingTurns != null) {
       // Damage sharing (audit Fase 1, Commit 6): 500 (Warlord Will /
       // Rebirth share), 54 (Spirit Chain link-share) and 504 ([Blood
       // Embrace]) carry their ValidCount as remainingTurns — one action
       // per round per actor, so one turn per action. 502/503 are
       // permanent masteries (remainingTurns is MAX_SAFE_INTEGER) and are
-      // not consumed here.
+      // not consumed here. Commit 7 adds 521 (defence reduction),
+      // 524 (heal-on-damage) and 527 ([Retaliation] reflect), all
+      // ValidCount-duration. 523 is a permanent rare-weapon passive
+      // (MAX_SAFE_INTEGER) and is not consumed here.
       status.remainingTurns = Math.max(0, Number(status.remainingTurns) - 1);
     }
   }
