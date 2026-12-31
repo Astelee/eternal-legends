@@ -9,7 +9,10 @@ const {
   adjustedSkillCooldown,
   adjustedSkillDamage,
   adjustedSkillRageCost,
+  buffDamageBonusPercent,
+  skillBoostTalentEffectRow,
   skillTalentEffectTotals,
+  specialBuffDamageBonusPercent,
 } = require('./skill-specialization-effects');
 
 const configDirectory = path.join(__dirname, '..', 'res', 'release', 'config');
@@ -26,6 +29,8 @@ const skillRows = releaseRows('t_s_skilltemplate');
 const skillTemplates = new Map(skillRows.map((row) => [Number(row.TemplateId), row]));
 const effectRows = releaseRows('t_s_talenteffecttemplate');
 const effectMap = new Map(effectRows.map((row) => [Number(row.TemplateId), row]));
+const bufferRows = releaseRows('t_s_skillbuffertemplate');
+const bufferMap = new Map(bufferRows.map((row) => [Number(row.Id), row]));
 
 test('specialization and Realm boosts are selected for the matching active skill', () => {
   const effects = activeSkillTalentEffectRows(
@@ -69,4 +74,83 @@ test('specialization cooldown effects apply configured millisecond reductions', 
   assert.equal(adjustedSkillCooldown(10000, totals), 0,
     'cooldown cannot become negative');
   assert.equal(adjustedSkillCooldown(30000, { EffCdPercent: -25, EffCdValue: -20000 }), 2500);
+});
+
+// Audit Fase 2, §13: the totals dropped EffCriValue, EffBuffPercent and
+// EffCtPercent. EffBuffPercent is per buffer type (519 detonation vs 501
+// poison are different effects) and must never be summed across types.
+test('talent effect totals sum crit, buff-type and proc-chance fields', () => {
+  const totals = skillTalentEffectTotals([
+    { EffCriValue: 25 },
+    { EffBuffPercent: 20, EffBufferType: 519 },
+    { EffBuffPercent: 20, EffBufferType: 501 },
+    { EffCtPercent: -65, EffBufferIds: [10060301] },
+  ]);
+  assert.equal(totals.EffCriValue, 25);
+  assert.equal(totals.EffCtPercent, -65);
+  assert.equal(buffDamageBonusPercent(totals, 519), 20);
+  assert.equal(buffDamageBonusPercent(totals, 501), 20);
+  assert.equal(buffDamageBonusPercent(totals, 999), 0,
+    'an unrelated buffer type gets no bonus');
+  const stacked = skillTalentEffectTotals([
+    { EffBuffPercent: 20, EffBufferType: 501 },
+    { EffBuffPercent: 20, EffBufferType: 501 },
+  ]);
+  assert.equal(buffDamageBonusPercent(stacked, 501), 40,
+    'two rows for the same buffer type add up');
+  assert.equal(buffDamageBonusPercent(stacked, 519), 0,
+    'stacking one type must not leak into another');
+});
+
+// Audit Fase 2, §13: the class-skill Boost passives (Deep Freeze Boost
+// 92121-92125, Poison Arrow Boost 92131-92135, MasterType 0) are never
+// learned — no server path stores them — so activeSkillTalentEffectRows
+// can never see their EffCriValue. The Boost grade is the cast skill's
+// own rank, so the row resolves from the cast skill (SonType + Grades).
+test('class-skill Boost crit bonus resolves from the cast skill rank', () => {
+  const deepFreeze5 = skillBoostTalentEffectRow(
+    skillTemplates.get(21251), skillTemplates, effectMap);
+  assert.ok(deepFreeze5, 'Deep Freeze rank 5 has a Boost row');
+  assert.equal(Number(deepFreeze5.TemplateId), 92125);
+  assert.equal(Number(deepFreeze5.EffCriValue), 25,
+    "Deep Freeze's Crit Rate +25% at rank 5");
+  assert.equal(Number(skillBoostTalentEffectRow(
+    skillTemplates.get(21211), skillTemplates, effectMap).EffCriValue), 5);
+  assert.equal(Number(skillBoostTalentEffectRow(
+    skillTemplates.get(21351), skillTemplates, effectMap).EffCriValue), 25,
+    "Poison Arrow's Crit Rate +25% at rank 5");
+  assert.equal(Number(skillBoostTalentEffectRow(
+    skillTemplates.get(21311), skillTemplates, effectMap).EffCriValue), 5);
+  // Bloodthirsty Strike's Boost carries a cooldown reduction, not crit.
+  assert.equal(Number(skillBoostTalentEffectRow(
+    skillTemplates.get(20351), skillTemplates, effectMap).EffCriValue || 0), 0);
+  // Arrow Strike has no Boost row at all in the release data.
+  assert.equal(skillBoostTalentEffectRow(
+    skillTemplates.get(20711), skillTemplates, effectMap), null);
+  assert.equal(skillBoostTalentEffectRow(null, skillTemplates, effectMap), null);
+});
+
+// Audit Fase 2, §13: poison specializations with EffSkillType -2 never
+// match the normal SonType filter. Their bonus is per buffer type
+// (EffBufferType 501 = [Poisoned] damage), resolved from the owner's
+// learned passives — by skill id directly (10160400/10160600) or via the
+// passive's buffers' TalentEffIds (guard linkage).
+test('poison specialization bonus resolves from EffSkillType -2 rows', () => {
+  // Windwhisper Ranger Mastery 4 (10160400): [Poisoned] damage +20%.
+  assert.equal(specialBuffDamageBonusPercent(
+    [10160400], skillTemplates, bufferMap, effectMap, 501), 20);
+  assert.equal(specialBuffDamageBonusPercent(
+    [10160400], skillTemplates, bufferMap, effectMap, 519), 0,
+    'the poison bonus does not apply to the detonation type');
+  assert.equal(specialBuffDamageBonusPercent(
+    [], skillTemplates, bufferMap, effectMap, 501), 0);
+  // Wind Mark (10060801) is NOT a poison-tick bonus, and it is not a -2
+  // row either: its linked row (10060802, EffSkillType 100606) resolves
+  // through the normal cast-SonType path (guardSkillTalentEffectRows)
+  // when Hurricane Shot is cast, so the detonation bonus rides the
+  // totals there — not this special-match helper.
+  assert.equal(specialBuffDamageBonusPercent(
+    [10060801], skillTemplates, bufferMap, effectMap, 501), 0);
+  assert.equal(specialBuffDamageBonusPercent(
+    [10060801], skillTemplates, bufferMap, effectMap, 519), 0);
 });

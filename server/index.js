@@ -638,7 +638,10 @@ const {
   adjustedSkillCooldown,
   adjustedSkillDamage,
   adjustedSkillRageCost,
+  buffDamageBonusPercent,
+  skillBoostTalentEffectRow,
   skillTalentEffectTotals,
+  specialBuffDamageBonusPercent,
 } = require('./skill-specialization-effects');
 const {
   AUTO_FIGHT,
@@ -29575,6 +29578,17 @@ function tutorialBattleAttack(
       talentEffectTemplateById,
     ) : [];
   const talentEffectTotals = skillTalentEffectTotals(talentEffectRows);
+  // Class-skill Boost crit bonus (audit Fase 2, §13): the Boost passives
+  // (Deep Freeze Boost 92121-92125, Poison Arrow Boost 92131-92135)
+  // are never learned, so their EffCriValue never reaches the totals
+  // above — it resolves from the cast skill itself (SonType + rank).
+  // Only the EffCriValue is used here: the Boost rows' other fields
+  // (EffDamPercent, EffCdValue, EffSpValue) would change every maxed
+  // skill's damage/cooldown and need Diego's decision first.
+  const boostTalentEffectRow = isHero && !sylphPetDriver
+    && (!automaticHeroAction || Boolean(autoFightMode & AUTO_TALENTS))
+    ? skillBoostTalentEffectRow(skill, skillTemplates, talentEffectTemplateById)
+    : null;
   // Guard star passives, linked talent effects (P7): when the acting
   // guard (allied or enemy) casts a skill, its learned passives whose
   // TalentEffIds resolve to this SonType add their EffBufferIds to the
@@ -30248,6 +30262,19 @@ function tutorialBattleAttack(
   if (hasDamagingTarget) {
     const critModifiers = battleCombatModifiers(
       battle, attackLivingId, Number(firstDamagingTarget.livingId) || 0);
+    // Talent specialization crit bonus (audit Fase 2, §13): the
+    // skill-specific EffCriValue — Deep Freeze / Poison Arrow Boost
+    // (+5..+25 by rank, resolved from the cast skill above) and any
+    // learned talent row carrying it — adds percentage points to THIS
+    // skill's crit chance only. The base formula is untouched (base 5%
+    // + ForceHit/CritResi, floor 2%, cap 75% — see
+    // formula-preservation.test.js); this is a modifier input like the
+    // AT16 crit-rate statuses battleCombatModifiers already sums.
+    if (isHero && !sylphPetDriver) {
+      critModifiers.critRateMod += Number(talentEffectTotals.EffCriValue) || 0;
+      critModifiers.critRateMod += Number(boostTalentEffectRow
+        && boostTalentEffectRow.EffCriValue) || 0;
+    }
     critRoll = rollCrit(attackerCombatStats, firstDefenderCombatStats,
       { modifiers: critModifiers });
   }

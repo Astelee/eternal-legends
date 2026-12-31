@@ -26,16 +26,125 @@ function skillTalentEffectTotals(effectRows) {
   return (Array.isArray(effectRows) ? effectRows : []).reduce((totals, row) => {
     for (const key of [
       'EffDamPercent', 'EffDamValue', 'EffSpPercent', 'EffSpValue',
-      'EffCdPercent', 'EffCdValue',
+      'EffCdPercent', 'EffCdValue', 'EffCriValue', 'EffCtPercent',
     ]) {
       totals[key] = (Number(totals[key]) || 0) + (Number(row && row[key]) || 0);
+    }
+    // EffBuffPercent is per buffer type (EffBufferType): the +20% on the
+    // Hurricane detonation (type 519) and the +20% on [Poisoned] damage
+    // (type 501) are different effects and must never be summed into one
+    // number — a 519 bonus must not inflate a 501 tick or vice versa.
+    const buffPercent = Number(row && row.EffBuffPercent) || 0;
+    const buffType = Math.floor(Number(row && row.EffBufferType) || 0);
+    if (buffPercent !== 0 && buffType > 0) {
+      totals.EffBuffPercentByType[buffType] =
+        (Number(totals.EffBuffPercentByType[buffType]) || 0) + buffPercent;
     }
     const bufferIds = Array.isArray(row && row.EffBufferIds) ? row.EffBufferIds
       : String(row && row.EffBufferIds || '').split(',');
     totals.EffBufferIds.push(...bufferIds.map((value) => Math.floor(Number(value) || 0))
       .filter((id) => id > 0));
     return totals;
-  }, { EffDamPercent: 0, EffDamValue: 0, EffSpPercent: 0, EffSpValue: 0, EffBufferIds: [] });
+  }, {
+    EffDamPercent: 0, EffDamValue: 0, EffSpPercent: 0, EffSpValue: 0,
+    EffCdPercent: 0, EffCdValue: 0, EffCriValue: 0, EffCtPercent: 0,
+    EffBuffPercentByType: {}, EffBufferIds: [],
+  });
+}
+
+// The summed EffBuffPercent for one buffer type (AttackType): the bonus
+// a talent effect grants to the damage of that buffer family — e.g. +20%
+// on the Hurricane detonation (519, Wind Mark) or +20% on the [Poisoned]
+// tick (501, Windwhisper Ranger Mastery 4/6). Other types read 0.
+function buffDamageBonusPercent(totals, bufferType) {
+  const byType = totals && totals.EffBuffPercentByType;
+  if (!byType || typeof byType !== 'object') return 0;
+  return Number(byType[Math.floor(Number(bufferType) || 0)]) || 0;
+}
+
+// The class-skill Boost effect row for the skill being cast, resolved
+// from the cast skill itself (SonType + rank).
+//
+// The Boost passives (Deep Freeze Boost 92121-92125, Poison Arrow Boost
+// 92131-92135, … — MasterType 0, UseWay 2) are never learned: no server
+// path stores them (skill upgrade needs MasterType === job, the talent
+// tree needs MasterType 10*job/9/100, advanced talents need 30x/3x0),
+// so activeSkillTalentEffectRows() can never see them and their
+// EffCriValue never applied. The Boost grade IS the cast skill's own
+// rank by construction (one Boost row per SonType per grade), so the row
+// resolves from the cast skill: same SonType, same Grades, MasterType 0
+// passive. Sylph rows (Grades 0) and the Block+ rows (Grades 110+)
+// cannot match a cast skill (Grades 1-10), so the match is unique.
+// Only the row is returned: the caller uses its EffCriValue. The Boost
+// rows' other fields (EffDamPercent, EffCdValue, EffSpValue — e.g.
+// Multi-shot +2%/rank, Intercept -2s/rank) are NOT applied by this
+// audit: they would change every maxed skill's damage/cooldown and
+// need Diego's decision first (see the Fase 2 report, pendency).
+function skillBoostTalentEffectRow(castSkill, skillTemplates, effectRows) {
+  if (!castSkill || typeof castSkill !== 'object') return null;
+  const sonType = Number(castSkill.SonType) || 0;
+  const grades = Number(castSkill.Grades) || 0;
+  if (!sonType || grades < 1 || grades > 10) return null;
+  const rows = effectRows instanceof Map ? [...effectRows.values()]
+    : Array.isArray(effectRows) ? effectRows : [];
+  for (const row of rows) {
+    if (!row || Number(row.EffSkillType) !== sonType) continue;
+    const skill = skillTemplates && skillTemplates.get(Number(row.TemplateId));
+    if (!skill || Number(skill.UseWay) !== 2 || Number(skill.MasterType) !== 0
+      || Number(skill.Grades) !== grades) continue;
+    return row;
+  }
+  return null;
+}
+
+function parseEffectIds(value) {
+  return String(value || '').split(/[|,;]/)
+    .map((entry) => Math.floor(Number(entry) || 0))
+    .filter((id) => id > 0);
+}
+
+// The summed EffBuffPercent for one buffer type from the owner's learned
+// passives whose talent-effect rows carry EffSkillType -2 — the special
+// match (audit Fase 2, §13): -2 rows never match the normal SonType
+// filter, so they are resolved here instead of through
+// activeSkillTalentEffectRows()/guardSkillTalentEffectRows(). Two
+// linkages, deduped by effect TemplateId: the effect row keyed by the
+// passive skill id itself (Windwhisper Ranger Mastery 4/6, 10160400/
+// 10160600: "[Poisoned] Increase damage dealt by 20%", EffBufferType
+// 501) and the guard linkage via the passive's buffers' TalentEffIds.
+// Only rows with a matching EffBufferType count — a 519 row never
+// inflates a 501 tick. Returns 0 when the owner learned none.
+function specialBuffDamageBonusPercent(passiveSkillIds, skillTemplates,
+  skillBufferRowsById, effectRows, bufferType) {
+  const type = Math.floor(Number(bufferType) || 0);
+  if (!type) return 0;
+  const effectsById = effectRows instanceof Map ? effectRows
+    : new Map((Array.isArray(effectRows) ? effectRows : [])
+      .map((row) => [Number(row && row.TemplateId), row]));
+  const seen = new Set();
+  let bonus = 0;
+  const consider = (effect) => {
+    if (!effect || Number(effect.EffSkillType) !== -2) return;
+    if (Math.floor(Number(effect.EffBufferType) || 0) !== type) return;
+    const key = Number(effect.TemplateId) || 0;
+    if (key && seen.has(key)) return;
+    if (key) seen.add(key);
+    bonus += Number(effect.EffBuffPercent) || 0;
+  };
+  for (const rawId of Array.isArray(passiveSkillIds) ? passiveSkillIds : []) {
+    const skillId = Math.floor(Number(rawId) || 0);
+    const skill = skillTemplates && skillTemplates.get(skillId);
+    if (!skill || Number(skill.UseWay) !== 2) continue;
+    consider(effectsById.get(skillId));
+    for (const bufferId of parseEffectIds(skill.BufferIds)) {
+      const buffer = skillBufferRowsById && skillBufferRowsById.get(bufferId);
+      if (!buffer) continue;
+      for (const effectId of parseEffectIds(buffer.TalentEffIds)) {
+        consider(effectsById.get(effectId));
+      }
+    }
+  }
+  return bonus;
 }
 
 function adjustedSkillDamage(baseDamage, totals) {
@@ -64,5 +173,8 @@ module.exports = {
   adjustedSkillCooldown,
   adjustedSkillDamage,
   adjustedSkillRageCost,
+  buffDamageBonusPercent,
+  skillBoostTalentEffectRow,
   skillTalentEffectTotals,
+  specialBuffDamageBonusPercent,
 };
