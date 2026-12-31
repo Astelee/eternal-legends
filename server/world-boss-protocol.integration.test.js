@@ -272,10 +272,14 @@ function worldBossReports(client, from = 0) {
     .map((p) => gameProto.campaign.WorldBossReportMsg.decode(p.body));
 }
 
-function globalChatTexts(client, from = 0) {
+function globalChatMessages(client, from = 0) {
   return client.received.slice(from).filter((p) => p.code === 83)
     .map((p) => gameProto.chat.ChatChannelMsg.decode(p.body))
-    .filter((msg) => Number(msg.channel) === 10)
+    .filter((msg) => Number(msg.channel) === 10);
+}
+
+function globalChatTexts(client, from = 0) {
+  return globalChatMessages(client, from)
     .map((msg) => String(msg.encodeMsg || ''));
 }
 
@@ -330,6 +334,18 @@ test('world boss: entry lands in the waiting place, announcements speak in the o
     const announcements = globalChatTexts(client);
     assert.ok(announcements.some((text) => /Presa Sanguínea/.test(text)),
       `announcements name the boss: ${announcements.join(' | ')}`);
+    // The announcements must carry a non-zero sender id (Diego's report,
+    // 2026-12-31 ~01:33 -03): the 4.2.1.0 client's chat-window list item
+    // skips rendering a message whose uid is 0, leaving an empty "shadow"
+    // bubble in the Mundo tab — the closed-chat mini chat shows the text
+    // fine, so a text-only assertion would not catch it.
+    const announcementMessages = globalChatMessages(client);
+    assert.ok(announcementMessages.length > 0, 'announcements arrived on the global chat');
+    for (const msg of announcementMessages) {
+      assert.ok(Number(msg.otherId) !== 0,
+        `announcement sender id is non-zero (renders in the chat window): ${msg.encodeMsg}`);
+      assert.equal(String(msg.name || ''), 'Sistema', 'announcement sender is Sistema');
+    }
 
     // Enter the boss: the waiting place is the boss map itself — the
     // scene handoff (LoginState, RoomCreated, RoomEnter) must be followed

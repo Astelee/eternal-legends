@@ -43,7 +43,13 @@ function createInterRealmWorldChatService({ db } = {}) {
         channel: Number(payload.channel) === 10 ? 10 : Number(payload.channel) === 1 ? 1 : 0,
         type: 0,
         encodeMsg: String(payload.encodeMsg || ''),
-        otherId: 0,
+        // Preserve the sender's id (never zero it): the 4.2.1.0 client's
+        // chat-window list item skips rendering a message whose uid is 0,
+        // leaving an empty bubble in the Mundo tab — the same root cause
+        // as the World Boss announcements (Diego's report, 2026-12-31
+        // ~01:33 -03). A relayed player message keeps its author's id;
+        // a relayed system announcement keeps its reserved sender id.
+        otherId: Math.max(0, Math.floor(Number(payload.otherId) || 0)),
         name: String(payload.name || '').slice(0, 64),
         userType: Math.max(0, Math.min(10, Math.floor(Number(payload.userType) || 0))),
         vipGrade: Math.max(0, Math.min(100, Math.floor(Number(payload.vipGrade) || 0))),

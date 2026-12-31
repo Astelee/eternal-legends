@@ -84,6 +84,22 @@ const WORLD_BOSS_ANNOUNCE_MINUTES = [15, 10, 5];
 const WORLD_BOSS_MANUAL_MIN_DURATION_MINUTES = 5;
 const WORLD_BOSS_MANUAL_MAX_DURATION_MINUTES = 240;
 const WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES = 65;
+// Sender id of the World Boss announcements on the open chat (channel 10,
+// sender "Sistema"). It MUST be non-zero (Diego's report, 2026-12-31
+// ~01:33 -03: an empty grey "shadow" bubble in the Mundo tab). Root cause,
+// proven in the 4.2.1.0 bundle: the chat-window list item (QCt.set
+// chatData) returns early when the message uid is 0, leaving the bubble
+// background visible with no text, name or avatar — the empty bubble.
+// The handler (__channelChatHandler) sets uid = otherId for channel 10,
+// so an announcement sent with otherId 0 renders as that empty bubble
+// (the closed-chat mini chat shows it fine — it uses a different
+// renderer that does not check uid). This is a reserved sentinel, not a
+// real account: account ids are small and grow from the low 20s, so it
+// can never be a player and never equals the viewing player's id — the
+// message renders on the left as a normal "other" message from "Sistema".
+// Clicking the name is a no-op for a sender with no player record,
+// exactly like the client's own uid<1 click guard.
+const WORLD_BOSS_SYSTEM_SENDER_ID = 2000000000;
 
 function nonNegativeInt(value) {
   const parsed = Math.floor(Number(value) || 0);
@@ -474,6 +490,7 @@ module.exports = {
   WORLD_BOSS_MANUAL_MIN_DURATION_MINUTES,
   WORLD_BOSS_MANUAL_MAX_DURATION_MINUTES,
   WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES,
+  WORLD_BOSS_SYSTEM_SENDER_ID,
   parseWorldBossTime,
   worldBossOpenAtMs,
   worldBossStopAtMs,

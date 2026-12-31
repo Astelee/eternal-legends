@@ -68,3 +68,27 @@ test('cross-server bugle keeps its native identity payload and is idempotent', (
     });
   } finally { db.close(); }
 });
+
+test('world chat publish preserves the sender id (empty-bubble regression)', () => {
+  // Diego's report, 2026-12-31 ~01:33 -03: a world message whose uid is 0
+  // renders as an empty "shadow" bubble in the 4.2.1.0 client's open-chat
+  // list (QCt.set chatData returns early for uid 0). The relay must not
+  // zero the sender id: a relayed player message keeps its author's id
+  // and a relayed system announcement keeps its reserved sender id.
+  const db = new DatabaseSync(':memory:');
+  try {
+    const service = createInterRealmWorldChatService({ db });
+    const player = service.publish({ id: 'ragezone' }, { messageId: 'p-1', payload: {
+      channel: 10, encodeMsg: 'hello world', name: 'Ruby', otherId: 23,
+    } }, 1_000_000);
+    assert.deepEqual(player, { ok: true, sequence: 1 });
+    const system = service.publish({ id: 'ragezone' }, { messageId: 'p-2', payload: {
+      channel: 10, encodeMsg: 'O Chefão Mundial abriu!', name: 'Sistema', otherId: 2000000000,
+    } }, 1_000_001);
+    assert.deepEqual(system, { ok: true, sequence: 2 });
+    const rows = service.poll({ id: 'ragezone1' }, { afterSequence: 0 }, 1_000_002).messages;
+    assert.deepEqual(rows.map((row) => row.payload.otherId), [23, 2000000000]);
+    assert.ok(rows.every((row) => Number(row.payload.otherId) !== 0),
+      'no relayed world message has sender id 0');
+  } finally { db.close(); }
+});

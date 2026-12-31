@@ -298,6 +298,7 @@ const {
   WORLD_BOSS_CAMPAIGN_IDS,
   WORLD_BOSS_MANUAL_DEFAULT_DURATION_MINUTES,
   WORLD_BOSS_LAST_HIT_GOLD_FALLBACK,
+  WORLD_BOSS_SYSTEM_SENDER_ID,
   worldBossOpenAtMs,
   worldBossStopAtMs,
   worldBossScheduleState,
@@ -44431,7 +44432,11 @@ function broadcastWildsBossKillAnnouncement(killerSession, killerAccount, messag
 // World Boss schedule announcements (Diego's report, 2026-12-30): the boss
 // "speaks in the open chat" — the 15/10/5-minute warnings, the opening and
 // the last-hit kill go to the global chat (channel 10), in the same shape
-// as the world messages via horn, with the system as the sender.
+// as the world messages via horn, with the system as the sender. The
+// sender id is the reserved WORLD_BOSS_SYSTEM_SENDER_ID (never 0): the
+// 4.2.1.0 client's chat-window list item skips rendering a message whose
+// uid is 0, leaving an empty bubble in the Mundo tab (Diego's report,
+// 2026-12-31 ~01:33 -03) — see server/world-boss.js.
 function broadcastWorldBossSystemAnnouncement(message) {
   const text = safeWorldChatText(message);
   if (!text) return;
@@ -44439,7 +44444,7 @@ function broadcastWorldBossSystemAnnouncement(message) {
     channel: 10,
     type: 0,
     encodeMsg: text,
-    otherId: 0,
+    otherId: WORLD_BOSS_SYSTEM_SENDER_ID,
     name: 'Sistema',
     team: [],
     consortiaId: 0,
