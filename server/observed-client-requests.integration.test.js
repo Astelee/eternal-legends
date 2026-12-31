@@ -300,34 +300,23 @@ test('observed native client requests receive their release-protocol replies', {
     const goldenTreeDropList = gameProto.item.BottleDropListMsg.decode(
       received.find((packet) => packet.clientId === goldenTreeInfoId && packet.code === 295).body,
     );
-    assert.equal(Boolean(goldenTreeDropList.open), false);
-    assert.deepEqual(goldenTreeDropList.dropItem, []);
-    assert.equal(Number(goldenTreeDropList.endTime), 0);
-    assert.equal(Number(goldenTreeDropList.startTime), 0);
+    assert.equal(Boolean(goldenTreeDropList.open), true);
+    assert.equal(goldenTreeDropList.activeUuid, 'astelye-golden-tree');
+    assert.ok(Number(goldenTreeDropList.endTime) > Number(goldenTreeDropList.startTime));
+    assert.ok(goldenTreeDropList.dropItem.some((item) => Number(item.tempId) === 208067),
+      'the Golden Tree advertises the confirmed Cristal Potencial reward');
+    assert.ok(goldenTreeDropList.dropItem.some((item) => Number(item.tempId) === 2131168),
+      'the Golden Tree advertises the Baú do Desfile Neon top mount reward');
+    assert.ok(goldenTreeDropList.score.length >= 5);
+    assert.ok(goldenTreeDropList.storey.length >= 5);
 
-    const goldenTreeDrawId = send(8604, gameProto.item.BottleOpMsg, {
-      opType: 0, alterType: 1, processType: 0, stickFirst: 0,
-    });
-    await waitFor(() => received.some((packet) => packet.clientId === goldenTreeDrawId
-      && packet.code === 111), child, diagnostics, 'Golden Tree inactive operation notice');
-    const goldenTreeNotice = gameProto.chat.ChatChannelMsg.decode(received.find((packet) => (
-      packet.clientId === goldenTreeDrawId && packet.code === 111
-    )).body);
-    assert.match(goldenTreeNotice.encodeMsg, /not active/i);
-    const goldenTreeAfterDb = new DatabaseSync(databasePath, { readOnly: true });
-    const goldenTreeAfterState = JSON.parse(goldenTreeAfterDb.prepare(
-      'SELECT game_state FROM accounts WHERE user_id = ?',
-    ).get(accountId).game_state || '{}');
-    const goldenTreeRejectEvent = goldenTreeAfterDb.prepare(`SELECT details_json FROM events
-      WHERE name = 'golden-tree-operation-rejected' ORDER BY id DESC LIMIT 1`).get();
-    goldenTreeAfterDb.close();
-    for (const key of ['gold', 'balens', 'boundBalens', 'inventory', 'mailbox']) {
-      assert.deepEqual(goldenTreeAfterState[key], goldenTreeBeforeState[key],
-        `requesting and attempting an inactive Golden Tree operation does not change ${key}`);
-    }
-    assert.equal(JSON.parse(goldenTreeRejectEvent.details_json).reason,
-      'no-local-event-schedule-or-reward-table');
-    assert.equal(socket.readyState, WebSocket.OPEN);
+    const goldenTreeScore = gameProto.item.BottleScoreMsg.decode(
+      received.find((packet) => packet.clientId === goldenTreeInfoId && packet.code === 4526).body,
+    );
+    assert.equal(Number(goldenTreeScore.count), 0);
+    assert.equal(Number(goldenTreeScore.curCount), 0);
+    assert.equal(socket.readyState, WebSocket.OPEN,
+      'opening the active Golden Tree preserves the client connection');
 
     const restoredSettings = received
       .filter((packet) => packet.clientId === loginClientId && packet.code === 4708)

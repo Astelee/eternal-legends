@@ -1080,6 +1080,13 @@ const {
 } = require('./campaign-drops');
 const { applyHeroRoadOperation, heroRoadSnapshot } = require('./hero-road');
 const {
+  claimMilestone: claimGoldenTreeMilestone,
+  claimPendingDraw: claimGoldenTreePendingDraw,
+  goldenTreeDropList,
+  goldenTreeScorePayload,
+  prepareDraw: prepareGoldenTreeDraw,
+} = require('./golden-tree');
+const {
   selectSylphCampaignDrops,
   findSylphCampaignLevel,
 } = require('./sylph-campaign-drops');
@@ -39641,6 +39648,11 @@ function sendPlayerInfo(session, account, clientId = 0) {
     Date.now(),
     HONOR_DAILY_LIMIT,
   ), clientId);
+  // Bootstrap system availability and the active Golden Tree state during login.
+  // The client needs both the system-open catalogue and BottleDropList before
+  // TopToolsBar can expose the native entry; do not wait for the first click.
+  sendSystemOpenList(session, clientId);
+  sendGoldenTreeSnapshot(session, account, clientId);
 }
 
 function sendTempleStaminaInfo(session, account, clientId = 0, now = new Date()) {
@@ -49819,36 +49831,28 @@ function sendAchievementPoints(session, account, clientId = 0) {
     clientId);
 }
 
-function sendGoldenTreeInactiveSnapshot(session, clientId = 0) {
-  if (!session || session.socket.destroyed) return false;
-  // The bundled release exposes Golden Tree draw prices and the Golden Wand
-  // item, but no event schedule or reward table. Return the client's native
-  // empty state so its day-change info request completes without charging or
-  // inventing an event result.
-  sendGamePacket(session, 295, gameProto.item.BottleDropListMsg, {
-    dropItem: [],
-    score: [],
-    storey: [],
-    open: false,
-    endTime: 0,
-    startTime: 0,
-    activeUuid: '',
-    atMostCount: 0,
-  }, clientId);
-  sendGamePacket(session, 4526, gameProto.item.BottleScoreMsg, {
-    personRecord: '',
-    count: 0,
-    openView: false,
-    alterBottle: false,
-    serverRecord: '',
-    curCount: 0,
-  }, clientId);
+function sendGoldenTreeSnapshot(session, account, clientId = 0, alterBottle = false) {
+  if (!session || !account || session.socket.destroyed) return false;
+  const snapshot = goldenTreeDropList(Date.now(), account.gameState || {});
+  const { normalized, ...dropPayload } = snapshot;
+  sendGamePacket(session, 295, gameProto.item.BottleDropListMsg, dropPayload, clientId);
+  sendGamePacket(session, 4526, gameProto.item.BottleScoreMsg,
+    goldenTreeScorePayload(account.gameState || {}, alterBottle), clientId);
   sendGamePacket(session, 4825, gameProto.item.BottleMsg, {
     playerBottle: [],
-    total: 0,
+    total: normalized.floor,
     isNewRound: false,
   }, clientId);
   return true;
+}
+
+function sendGoldenTreeDeliveryMails(session, account, deliveries, clientId = 0) {
+  const mails = (deliveries || []).filter((entry) => entry.delivery === 'mail')
+    .map((entry) => (account.gameState.mailbox || []).find((mail) => Number(mail.id) === Number(entry.mailId)))
+    .filter(Boolean);
+  if (mails.length) sendGamePacket(session, 4131, gameProto.mail.ReceiveMailMsg, {
+    mailInfos: mails.map(mailInfoPayload),
+  }, clientId);
 }
 
 function handleGoldenTreePacket(session, packet) {
@@ -49857,32 +49861,96 @@ function handleGoldenTreePacket(session, packet) {
   const account = getAccountById(session.userId) || session.account;
   if (!account) return true;
   session.account = account;
-
   const opType = Number(request.opType) || 0;
-  sendGoldenTreeInactiveSnapshot(session, packet.clientId);
-  if (opType === 4) {
-    addEvent('golden-tree-state-requested', {
-      userId: Number(account.userId) || 0,
-      opType,
-      active: false,
-      reason: 'no-local-event-schedule-or-reward-table',
-    });
-    return true;
-  }
-  if (opType !== 3) {
+  const clientId = packet.clientId;
+  try {
+    if (opType === 4) {
+      sendGoldenTreeSnapshot(session, account, clientId);
+      addEvent('golden-tree-state-requested', {
+        userId: Number(account.userId) || 0, opType, active: true,
+      });
+      return true;
+    }
+
+    if (opType === 0) {
+      const draw = prepareGoldenTreeDraw(account, request);
+      if (!draw.ok) throw new Error(draw.reason);
+      account.gameState = draw.state;
+      saveAccount(account);
+      session.account = account;
+      sendGoldenTreeSnapshot(session, account, clientId, true);
+      if (Number(request.stickFirst) === 0) sendBagUpdate(session, account, clientId);
+      else sendPlayerInfo(session, account, clientId);
+      addEvent('golden-tree-draw-started', {
+        userId: Number(account.userId) || 0,
+        drawCount: draw.count,
+        payment: Number(request.stickFirst) === 0 ? 'golden-wand' : 'balens',
+        rewardItemIds: draw.rewards.map((reward) => Number(reward.itemId) || 0),
+      });
+      return true;
+    }
+
+    if (opType === 3) {
+      const claim = claimGoldenTreePendingDraw(account);
+      if (!claim.ok) throw new Error(claim.reason);
+      if (!claim.alreadyClaimed) {
+        const granted = grantAchievementRewards(account, claim.state, claim.rewards);
+        if (!granted.ok) throw new Error(granted.reason);
+        account.gameState = granted.state;
+        saveAccount(account);
+        session.account = account;
+        sendBagUpdate(session, account, clientId);
+        sendPlayerInfo(session, account, clientId);
+        sendGoldenTreeDeliveryMails(session, account, granted.deliveries, clientId);
+        addEvent('golden-tree-draw-claimed', {
+          userId: Number(account.userId) || 0,
+          rewardItemIds: claim.rewards.map((reward) => Number(reward.itemId) || 0),
+          deliveries: granted.deliveries,
+        });
+      }
+      sendGoldenTreeSnapshot(session, account, clientId, true);
+      return true;
+    }
+
+    if (opType === 5 || opType === 6) {
+      const claim = claimGoldenTreeMilestone(account, request);
+      if (!claim.ok) throw new Error(claim.reason);
+      const granted = grantAchievementRewards(account, claim.state, claim.rewards);
+      if (!granted.ok) throw new Error(granted.reason);
+      account.gameState = granted.state;
+      saveAccount(account);
+      session.account = account;
+      sendBagUpdate(session, account, clientId);
+      sendPlayerInfo(session, account, clientId);
+      sendGoldenTreeDeliveryMails(session, account, granted.deliveries, clientId);
+      sendGoldenTreeSnapshot(session, account, clientId, true);
+      addEvent('golden-tree-milestone-claimed', {
+        userId: Number(account.userId) || 0,
+        opType,
+        milestone: Number(request.alterType) || 0,
+        floor: opType === 6 || Number(request.processType) === 1,
+        rewardItemIds: claim.rewards.map((reward) => Number(reward.itemId) || 0),
+      });
+      return true;
+    }
+
+    sendGoldenTreeSnapshot(session, account, clientId);
+    throw new Error('unsupported-operation');
+  } catch (error) {
+    sendGoldenTreeSnapshot(session, account, clientId);
     sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: 'Golden Tree is not active in this local realm.',
-    }, packet.clientId);
+      encodeMsg: 'Árvore de Ouro: ' + String(error.message || 'operação não concluída'),
+    }, clientId);
     addEvent('golden-tree-operation-rejected', {
       userId: Number(account.userId) || 0,
       opType,
       alterType: Number(request.alterType) || 0,
       processType: Number(request.processType) || 0,
       stickFirst: Number(request.stickFirst) || 0,
-      reason: 'no-local-event-schedule-or-reward-table',
+      reason: String(error.message || 'unknown-error'),
     });
+    return true;
   }
-  return true;
 }
 
 function grantAchievementRewards(account, state, rewards) {
