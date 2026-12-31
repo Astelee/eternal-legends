@@ -122,8 +122,10 @@ function goldenTreeDropList(now = Date.now(), state = {}) {
     score: milestonePayload(COUNT_MILESTONES),
     storey: milestonePayload(FLOOR_MILESTONES),
     open: true,
-    startTime: Math.floor(now / 1000) - 60,
-    endTime: Math.floor(now / 1000) + 365 * 24 * 60 * 60,
+    // The native client stores these timestamps in milliseconds and
+    // compares endTime against sysSecond * 1000 before showing the entry.
+    startTime: now - 60_000,
+    endTime: now + 365 * 24 * 60 * 60 * 1000,
     activeUuid: GOLDEN_TREE_ID,
     atMostCount: 500,
     normalized,
