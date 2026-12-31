@@ -1,5 +1,7 @@
 'use strict';
 
+const { createItemDeliveryMail } = require('./local-mail');
+
 const MAX_PROTO_INT = 0x7fffffff;
 const ONLINE_REWARD_INTERVALS_MINUTES = Object.freeze([5, 10, 15, 20, 25, 30, 35, 40]);
 const ONLINE_REWARD_LIMIT_MS = ONLINE_REWARD_INTERVALS_MINUTES.at(-1) * 60 * 1000;
@@ -206,8 +208,16 @@ function claimOnlineReward(gameState, suppliedRewards, rewardRows, itemTemplates
     const inventoryResult = addRewardItemsToBag(
       nextState.inventory, pending.itemId, pending.num, template, bagCapacity,
     );
-    if (!inventoryResult.ok) return { ...inventoryResult, progress };
-    nextState.inventory = inventoryResult.inventory;
+    if (inventoryResult.ok) {
+      nextState.inventory = inventoryResult.inventory;
+    } else {
+      // Mochila cheia: entrega pelo correio, senão o mesmo sorteio fica preso.
+      const holder = { gameState: nextState };
+      const mailed = createItemDeliveryMail(holder, { itemId: pending.itemId, count: pending.num },
+        template, nowMs, { title: 'Recompensa Online' });
+      if (!mailed.ok) return { ...mailed, progress };
+      nextState.mailbox = holder.gameState.mailbox;
+    }
   } else {
     return { ok: false, reason: 'unsupported-currency-item', itemId: pending.itemId, progress };
   }
