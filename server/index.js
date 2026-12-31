@@ -30406,7 +30406,11 @@ function tutorialBattleAttack(
   // to a basic attack when this returns false.
   if (isHero && BOSS_IMMUNE_RUNE_SON_TYPES.has(skillSonType)
     && normalTargetIndexes.some((index) => isBossEnemyTarget(battle,
-      Number(battle.enemyLivingIds[index]) || 0))) {
+      Number(battle.enemyLivingIds[index]) || 0,
+      // The template decides boss-vs-player-shell (HeroType 3 vs 1):
+      // without it the King Tower defender trio (base class templates)
+      // would be refused as bosses (Fase 7).
+      (templateId) => playerTemplates.find((row) => Number(row.TemplateId) === Number(templateId))))) {
     if (isExplicitPlayerRequest) {
       battle.lastSkillRejection = {
         reason: 'boss-immune',

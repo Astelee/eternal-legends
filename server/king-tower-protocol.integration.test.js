@@ -801,12 +801,16 @@ function decodeOrders(packets) {
 // LoadOver without AttackMode, later hero turns resolve through the
 // 400 ms idle timer with the basic attack.
 //
-// LIMITATION (boss exclusion): same as stun/confusion — no boss detector,
-// so the rune would land on a boss too. The test proves the
-// disable/expire mechanics, not the exclusion. No 3rd-order resumption
-// assertion: expiry is covered by the shared consumption code + unit
-// tests. The 10% max-HP companion damage (buffer 9700, AT33 AW4 VP=-10)
-// is Commit 4's feature, not asserted here.
+// LIMITATION (boss exclusion): the Fase 6 boss gate (battle-boss.js)
+// refuses the boss-immune runes on HeroType-3 NPC bosses — but the
+// tower trio fights on the playable class templates (HeroType 1), so
+// they are player-like defenders, not bosses, and the rune lands on
+// them. The test proves the disable/expire mechanics, not the
+// exclusion; the exclusion itself is covered by
+// boss-immune-runes.integration.test.js (Wilds Chimera). No 3rd-order
+// resumption assertion: expiry is covered by the shared consumption code
+// + unit tests. The 10% max-HP companion damage (buffer 9700, AT33 AW4
+// VP=-10) is Commit 4's feature, not asserted here.
 test('King Tower: Amnesia Rune 9703 silences one bot for 2 turns, the others keep casting', { timeout: 240000 }, async (t) => {
   const { baseUrl, port, databasePath } = await startServer(t, 'king-tower-amnesia');
   const userId = await seedKingTowerArcher(baseUrl, databasePath, `king-tower-amnesia-${Date.now()}`, {
