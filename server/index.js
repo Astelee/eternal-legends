@@ -17500,8 +17500,17 @@ function battlePassiveSkillEffects(skillIds, sourceId, maxHp = 0, skillMeta = nu
   // remainingTurns = ValidCount (the stunned actor loses that many
   // turns — see consumeStunTurn in battle-stun.js). A stun with no
   // ValidCount defaults to 1 turn, never permanent.
+  // 525 is Crit DMG (Master of Archery 22111-22151, audit Fase 2,
+  // §13): a permanent UseWay-2 passive (ValidCount -1, ValuePercent
+  // 6/12/18/24/30%) that the active-skill path already seeds and
+  // battleCombatModifiers already sums into critDamageMod — but it was
+  // missing here, so the passive never seeded as a permanent status.
+  // It is not a proc (not in PROC_ATTACK_TYPES, Random 100), so the
+  // generic path below seeds it once as a permanent status; the active
+  // Delphic Sniper buffers (21011-21051) carry different templateIds,
+  // so seeding the passive cannot double-count the active.
   const supportedAttackTypes = new Set([1, 2, 3, 4, 6, 7, 11, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 28, 29, 31, 32, 33, 34, 38, 39, 40, 43,
-    44, 45, 46, 47, 48, 49, 50, 53, 54, 69, 70, 71, 500, 502, 503, 504, 506, 521, 522, 523, 524, 527,
+    44, 45, 46, 47, 48, 49, 50, 53, 54, 69, 70, 71, 500, 502, 503, 504, 506, 521, 522, 523, 524, 525, 527,
     // Bleed family (300-309/400-409): only the "Bleed Lv." infliction
     // markers (see the gate below) — a bleed needs an originating strike
     // to calculate its per-tick value, so no other bleed buffer seeds a
