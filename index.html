@@ -92,28 +92,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     .settings-account-btn{flex:0 0 auto;min-height:38px;padding:0 16px;border:1px solid rgba(214,177,105,.4);border-radius:8px;background:linear-gradient(180deg,#3a1d18,#241210);color:#d4c3a1;font:700 13px Georgia,"Times New Roman",serif;letter-spacing:.04em;cursor:pointer;white-space:nowrap}
     .settings-account-btn:hover{border-color:#d2a75e;color:#f4e6c9}
     .settings-account-btn:disabled{opacity:.55;cursor:not-allowed}
-    /* ---- Tela de carregamento entre o login e o jogo ---- */
-    /* Depois do login, o cliente LayaAir baixa ~11 MB de scripts e inicializa
-       o WebGL antes do primeiro quadro ("Começar jogo"). Nesse intervalo a
-       página ficava só com o fundo escuro (#06080f) — a "tela preta" de ~3 s.
-       Esta tela cobre esse intervalo com a identidade do jogo. */
-    .game-loading{position:fixed;inset:0;z-index:11000;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;color:#f6f0e6;background:
-      radial-gradient(ellipse 70% 45% at 50% -6%,rgba(212,175,105,.28),transparent 60%),
-      radial-gradient(ellipse 60% 45% at 50% 112%,rgba(64,116,186,.26),transparent 60%),
-      radial-gradient(ellipse 120% 95% at 50% 50%,rgba(10,14,26,.25),transparent 70%),
-      linear-gradient(180deg,#0a0f1e 0%,#101a2e 46%,#070a12 100%)}
-    .game-loading[hidden]{display:none}
-    .game-loading-inner{display:flex;flex-direction:column;align-items:center;text-align:center;width:100%;max-width:440px}
-    .game-loading-logo{display:block;width:auto;height:min(150px,22vh);filter:drop-shadow(0 12px 26px rgba(0,0,0,.7)) drop-shadow(0 0 30px rgba(222,177,89,.22))}
-    .game-loading-title{margin:14px 0 4px;color:#f0d79a;font:800 clamp(26px,4.4vw,40px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:.14em;text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 26px rgba(222,177,89,.28)}
-    .game-loading-sub{margin:0 0 26px;color:#d8b978;font:700 12px/1.6 Georgia,"Times New Roman",serif;letter-spacing:.34em;text-transform:uppercase;text-shadow:0 1px 8px rgba(0,0,0,.75)}
-    .game-loading-bar{position:relative;width:min(320px,80vw);height:10px;overflow:hidden;border:1px solid rgba(214,177,105,.55);border-radius:999px;background:#14100b}
-    .game-loading-bar-fill{position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:999px;background:linear-gradient(90deg,#8a6a2f,#e5c47e,#b88b48)}
-    .game-loading-status{min-height:21px;margin:16px 0 0;color:#cfc8b8;font-size:14px;line-height:1.5}
-    .game-loading-back{margin-top:26px;padding:10px 18px;border:1px solid rgba(214,177,105,.4);border-radius:8px;background:transparent;color:#d4c3a1;font:700 13px Georgia,"Times New Roman",serif;letter-spacing:.04em;cursor:pointer}
-    .game-loading-back:hover{border-color:#d2a75e;color:#f4e6c9}
-    @media(prefers-reduced-motion:no-preference){.game-loading-logo{animation:logo-glow 5s ease-in-out infinite}.game-loading-bar-fill{animation:loading-slide 1.6s ease-in-out infinite}@keyframes loading-slide{0%{left:-40%}100%{left:100%}}}
-    @media(prefers-reduced-motion:reduce){.game-loading-logo,.game-loading-bar-fill{animation:none!important}.game-loading-bar-fill{left:30%}}
     /* ---- Intro pós-login ---- */
     .game-intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;box-sizing:border-box;color:#f5ecd9}
     .game-intro[hidden]{display:none}
@@ -247,16 +225,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     </aside>
   </article>
 </section>
-<section id="game-loading" class="game-loading" hidden aria-label="Carregando o jogo">
-  <div class="game-loading-inner">
-    <img class="game-loading-logo" src="res/game/logo/eternal-legends-crest.png" alt="Eternal Legends">
-    <h1 class="game-loading-title">ETERNAL LEGENDS</h1>
-    <p class="game-loading-sub">MMORPG de Fantasia Medieval</p>
-    <div class="game-loading-bar" role="progressbar" aria-label="Carregando o jogo"><span class="game-loading-bar-fill"></span></div>
-    <p id="game-loading-status" class="game-loading-status">Carregando o jogo…</p>
-    <button id="game-loading-back" class="game-loading-back" type="button">Voltar para o login</button>
-  </div>
-</section>
 <script>
   // The client bundle expects the official host bridge even in the standalone
   // local browser. Forward host-only requests as messages; with no wrapper this
@@ -321,12 +289,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
 </script>
 <script>
   window.startLocalGame = window.startLocalGame || function () {
-    // Mostra a tela de carregamento (cobre o intervalo até o primeiro quadro
-    // do cliente). É idempotente e não mostra nada se o canvas do jogo já
-    // existe — ex.: voltar ao login e tocar "Começar Jogo" de novo.
-    if (typeof window.__elShowGameLoading === 'function') {
-      try { window.__elShowGameLoading(); } catch (error) {}
-    }
     if (window.__localGameStarted) return;
     window.__localGameStarted = true;
     if (typeof window.__elApplyGameSettings === 'function') {
@@ -362,7 +324,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       var query = new URLSearchParams(location.search);
       if (query.get('user') === accountName && query.get('from') === 'WAN') {
         if (gate) gate.hidden = true;
-        if (typeof window.__elShowGameLoading === 'function') { try { window.__elShowGameLoading(); } catch (error) {} }
         window.startLocalGame();
         return;
       }
@@ -373,13 +334,11 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         return;
       }
       if (gate) gate.hidden = true;
-      if (typeof window.__elShowGameLoading === 'function') { try { window.__elShowGameLoading(); } catch (error) {} }
       window.startLocalGame();
     }
     // Se o cliente falhar ao carregar, volta a mostrar o aviso (sem
     // formulário) para o jogador reabrir pelo aplicativo de login.
     window.__elGameLoadFailed = function () {
-      if (typeof window.__elHideGameLoading === 'function') { try { window.__elHideGameLoading(); } catch (error) {} }
       if (gate) gate.hidden = false;
       if (notice) notice.textContent = 'Não foi possível carregar o jogo. Feche e abra o aplicativo de login novamente.';
     };
@@ -444,9 +403,9 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     // sessão é válido. Entra direto no jogo (conta existente) ou na
     // criação de personagem (conta nova, sem personagem — o cliente mostra
     // a criação quando a lista de jogadores vem vazia). O aviso some na
-    // hora (sem piscar) e o jogo só começa depois que o DOM carrega, para
-    // a tela de carregamento já existir. O ?autostart=1 fica na URL para
-    // um recarregamento entrar de novo direto, sem voltar para o aviso.
+    // hora (sem piscar) e o jogo só começa depois que o DOM carrega. O
+    // ?autostart=1 fica na URL para um recarregamento entrar de novo
+    // direto, sem voltar para o aviso.
     if (typeof window.__elAutostart === 'object' && window.__elAutostart && window.__elAutostart.user) {
       var autostartName = String(window.__elAutostart.user);
       try {
@@ -457,7 +416,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         try {
           history.replaceState(null, '', '/?user=' + encodeURIComponent(autostartName) + '&from=WAN&autostart=1');
         } catch (error) {}
-        if (typeof window.__elShowGameLoading === 'function') { try { window.__elShowGameLoading(); } catch (error) {} }
         window.startLocalGame();
       };
       if (document.readyState === 'loading') {
@@ -497,142 +455,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
           clearStored('localAccountUserId');
         });
     }
-  })();
-</script>
-<script>
-  // Eternal Legends — tela de carregamento entre o clique em "Começar Jogo"
-  // e o primeiro quadro do jogo.
-  // Depois do clique, o cliente LayaAir baixa ~11 MB de scripts (servidos
-  // com no-store, ou seja, baixados de novo a cada login) e inicializa o
-  // WebGL. O cliente mostra sua própria tela de "Começar" e só entra no jogo
-  // depois de um segundo clique — por isso o auto-enter (patch do cliente)
-  // entra sozinho quando a lista de servidores carrega. O auto-enter não é
-  // uma tentativa única: um tick de retry observa o estado real do botão
-  // "Começar" do cliente e repete a entrada se ela for cancelada ou
-  // recusada (veja server/auto-enter-client-patch.js). Esta tela cobre
-  // TODO o intervalo: ela só some quando o cliente avisa que a cena do
-  // castelo começou ("local-game-scene-ready", disparado pelo patch do
-  // cliente em SceneManager.setScene). Ela NÃO some mais quando o canvas
-  // aparece — o canvas existe bem antes da tela de "Começar" do cliente
-  // pintar, e era isso que deixava a tela preta.
-  // Fallback: se a janela de login do cliente montar
-  // ("local-game-start-screen-ready") e o jogo não começar em 15 s (o
-  // auto-enter não aconteceu), a tela some para o jogador ver a tela de
-  // "Começar" do cliente e clicar manualmente. E há o limite absoluto de
-  // 60 s para nunca prender o jogador.
-  (function () {
-    var overlay = document.getElementById('game-loading');
-    var statusEl = document.getElementById('game-loading-status');
-    var backBtn = document.getElementById('game-loading-back');
-    var gate = document.getElementById('account-gate');
-    if (!overlay) return;
-    var MESSAGES = [
-      'Carregando o jogo…',
-      'Preparando o reino…',
-      'Invocando os heróis…',
-      'Abrindo os portões…'
-    ];
-    var FALLBACK_MS = 60000;
-    var SCENE_READY_SETTLE_MS = 700;
-    var START_SCREEN_FALLBACK_MS = 15000;
-    var messageIndex = 0;
-    var messageTimer = null;
-    var fallbackTimer = null;
-    var settleTimer = null;
-    var startScreenTimer = null;
-    var visible = false;
-
-    // Diagnóstico: registra cada etapa da entrada no jogo (mostrar/esconder
-    // a tela, cena pronta, fallback) no log do cliente, sem dados sensíveis
-    // — só o nome da etapa. Usa o mesmo endpoint do espelho de console.
-    function logPageEvent(msg) {
-      try {
-        if (typeof window.__elClientLog === 'function') window.__elClientLog('page', msg);
-      } catch (error) {}
-    }
-
-    function hasGameCanvas() {
-      // O canvas das partículas da tela de login não conta.
-      return !!document.querySelector('canvas:not(#gate-particles)');
-    }
-    function stopTimers() {
-      if (messageTimer) { clearInterval(messageTimer); messageTimer = null; }
-      if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
-      if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
-      if (startScreenTimer) { clearTimeout(startScreenTimer); startScreenTimer = null; }
-    }
-    function hideGameLoading() {
-      if (!visible) return;
-      visible = false;
-      stopTimers();
-      overlay.hidden = true;
-    }
-    function showGameLoading() {
-      // Se o canvas do jogo já existe, o cliente já está na tela — não há
-      // nada para cobrir (ex.: voltar ao login e tocar "Começar Jogo" de novo).
-      if (hasGameCanvas()) return;
-      if (visible) return;
-      visible = true;
-      overlay.hidden = false;
-      messageIndex = 0;
-      if (statusEl) statusEl.textContent = MESSAGES[0];
-      // Para a animação de partículas da tela de login (economiza CPU
-      // enquanto o cliente carrega).
-      if (typeof window.__elStopGateFx === 'function') {
-        try { window.__elStopGateFx(); } catch (error) {}
-      }
-      messageTimer = setInterval(function () {
-        messageIndex = (messageIndex + 1) % MESSAGES.length;
-        if (statusEl) statusEl.textContent = MESSAGES[messageIndex];
-      }, 1400);
-      // Segurança: a tela de carregamento nunca pode prender o jogador.
-      fallbackTimer = setTimeout(function () {
-        logPageEvent('loading overlay hidden by 60s absolute fallback (scene never became ready)');
-        hideGameLoading();
-      }, FALLBACK_MS);
-      logPageEvent('loading overlay shown');
-    }
-    // O jogo começou (a cena do castelo está trocando e a tela de
-    // carregamento do próprio cliente assume): espera um pouco para a tela
-    // de carregamento do cliente pintar antes de esconder esta tela.
-    function onGameSceneReady() {
-      if (!visible) return;
-      if (settleTimer) return;
-      logPageEvent('local-game-scene-ready received (castle scene started)');
-      settleTimer = setTimeout(hideGameLoading, SCENE_READY_SETTLE_MS);
-    }
-    // A janela de login do cliente montou, mas o jogo ainda não começou
-    // (o auto-enter não aconteceu — ex.: o botão "Começar" do cliente não
-    // foi habilitado). Dá um tempo para o auto-enter acontecer; se não
-    // acontecer, some para o jogador ver a tela do cliente e clicar
-    // manualmente em vez de ficar preso na tela de carregamento.
-    function onStartScreenReady() {
-      if (!visible) return;
-      if (startScreenTimer) return;
-      logPageEvent('local-game-start-screen-ready received (client start screen mounted)');
-      startScreenTimer = setTimeout(function () {
-        logPageEvent('loading overlay hidden by 15s start-screen fallback (auto-enter did not happen)');
-        hideGameLoading();
-      }, START_SCREEN_FALLBACK_MS);
-    }
-    window.__elShowGameLoading = showGameLoading;
-    window.__elHideGameLoading = hideGameLoading;
-    window.addEventListener('local-game-scene-ready', onGameSceneReady);
-    window.addEventListener('local-game-start-screen-ready', onStartScreenReady);
-    // "Retornar ao login" encerra a sessão de verdade: revoga no servidor,
-    // limpa o token e volta para a tela de login. O recarregamento da página
-    // mata o cliente do jogo (canvas, cenas, timers e conexões). Se o logout
-    // não estiver disponível (página antiga em cache), volta só a mostrar a
-    // tela de entrada, como antes.
-    if (backBtn) backBtn.addEventListener('click', function () {
-      logPageEvent('loading back button clicked');
-      if (typeof window.__elPerformLogout === 'function') {
-        window.__elPerformLogout(backBtn);
-        return;
-      }
-      hideGameLoading();
-      if (gate) gate.hidden = false;
-    });
   })();
 </script>
 <script>
