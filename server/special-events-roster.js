@@ -76,7 +76,14 @@ function createSpecialEventsRoster(activityRows = []) {
         : occurrence;
       const active = Boolean(window && !override?.disabled
         && timestamp >= window.startAtMs && timestamp <= window.endAtMs
-        && (!occurrence || occurrence.status === 'active'));
+        // An Admin override carries a scheduleOccurrence status ('active' /
+        // 'upcoming' / 'ended'); a release window has no status field, so the
+        // window itself is the authority — within it the event is active.
+        // (Before this, the check read occurrence.status on the release
+        // window too, which is undefined, so Daily Recharge and the Lord
+        // Privilege Card could never be active and their claims/purchases
+        // were always rejected.)
+        && (!override || occurrence.status === 'active'));
       return {
         activeId,
         state: active ? 2 : 4,
