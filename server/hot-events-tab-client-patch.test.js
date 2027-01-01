@@ -11,19 +11,27 @@ const {
 } = require('./hot-events-tab-client-patch');
 
 test('Hot Events tab guard leaves the served bundle parseable and is idempotent', () => {
-  const original = `class HotEvents { refresh(){${HOT_EVENTS_REFRESH}} ${HOT_EVENTS_SELECT} ${HOT_EVENTS_ROSTER_REFRESH}for(let i=0;i<i.actives.length;i++){const row=i.actives[i];if(!e.has(row.activeId)){e.set(row.activeId,row);t.push(row)}} } }`;
+  // The preview-time patch needs the real bundle's Hot Events panel markers
+  // (class het / class det) around the panel code; the synthetic bundle
+  // carries them so the full pipeline runs, as it does on the served bundle.
+  const original = `class het extends oet{setTimeText(){this.timeTxt.text=B.Instance.GetTranslation("funny.FunnyRightView.active.timeText",mo.getMonthDayString(this._infoData.startTime),mo.getMonthDayString(this._infoData.endTime)),this.setRemainTime()}} class HotEvents { refresh(){${HOT_EVENTS_REFRESH}} ${HOT_EVENTS_SELECT} ${HOT_EVENTS_ROSTER_REFRESH}for(let i=0;i<i.actives.length;i++){const row=i.actives[i];if(!e.has(row.activeId)){e.set(row.activeId,row);t.push(row)}} } } class det extends fgui.GComponent{}`;
   const patched = patchHotEventsTabRefreshBundle(original);
 
   assert.notEqual(patched, original, 'the source bundle receives the Hot Events guard');
+  assert.equal(patched.includes('local-hot-official-'), true,
+    'the official-event preview-time patch hides the time text for official rows');
   assert.doesNotThrow(() => new vm.Script(patched), 'the patched client bundle parses as JavaScript');
   assert.equal(patchHotEventsTabRefreshBundle(patched), patched,
     'a request that is already patched does not apply the replacement again');
 });
 
 test('Hot Events roster feed replaces stale rows even when realm data stamps are not increasing', () => {
-  const original = `class HotEvents { refresh(){${HOT_EVENTS_REFRESH}} ${HOT_EVENTS_SELECT} ${HOT_EVENTS_ROSTER_REFRESH}for(let i=0;i<a.length;i++){const row=a[i];if(!e.has(row.activeId)){e.set(row.activeId,row);t.push(row)}} } }`;
+  const original = `class het extends oet{setTimeText(){this.timeTxt.text=B.Instance.GetTranslation("funny.FunnyRightView.active.timeText",mo.getMonthDayString(this._infoData.startTime),mo.getMonthDayString(this._infoData.endTime)),this.setRemainTime()}} class HotEvents { refresh(){${HOT_EVENTS_REFRESH}} ${HOT_EVENTS_SELECT} ${HOT_EVENTS_ROSTER_REFRESH}for(let i=0;i<a.length;i++){const row=a[i];if(!e.has(row.activeId)){e.set(row.activeId,row);t.push(row)}} } } class det extends fgui.GComponent{}`;
   const patched = patchHotEventsTabRefreshBundle(original);
-  const { HotEvents } = vm.runInNewContext(`${patched};({HotEvents})`);
+  const { HotEvents } = vm.runInNewContext(`${patched};({HotEvents})`, {
+    oet: class {},
+    fgui: { GComponent: class {} },
+  });
   const manager = new HotEvents();
   const disposed = [];
   const stale = { activeId: 'old-realm-cycle', dispose() { disposed.push(this.activeId); } };

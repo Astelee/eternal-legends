@@ -439,10 +439,14 @@ function buildHotEventPanelFeed(activityGiftPackages = [], rechargeRows = [], no
           ? 'Exchange offers use the listed event token and captured purchase limits.'
           : 'Captured reward preview; local progress or settlement is not available yet.'),
       getway: 1,
-      // The active roster's activeType is the Hot Events panel category
-      // (mainType), which stays 0 for generic Hot Events. The progress/claim
-      // condition type belongs on the paired 4476 status row instead.
-      activeType: HOT_EVENT_VIEW_TYPE,
+      // The roster row carries the event's own type (505 for Stamina, 26
+      // for Solo Arena, ...): the client's SumActiveinfoMsg proto defines
+      // activeType (field 9) and has no statusType field, so a type sent
+      // only as statusType is dropped on encode and the client sees a
+      // generic type-0 event. The panel category is the packet-level
+      // mainType (0), sent separately. statusType is kept so the paired
+      // 4476 status row still carries the condition type.
+      activeType: int(reference.activeType, HOT_EVENT_VIEW_TYPE),
       statusType: int(reference.activeType, HOT_EVENT_VIEW_TYPE),
       startTime: startText,
       stopTime: endText,
