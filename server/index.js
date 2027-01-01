@@ -53,6 +53,7 @@ const {
   playerBagItemCount,
 } = require('./hot-events-panel');
 const { OFFICIAL_EVENT_REFERENCES, OFFICIAL_HOT_EVENTS, officialHotEventSourceId, officialHotEventIds } = require('./official-hot-events');
+const { defaultHotEventCalendarRows } = require('./hot-events-default-schedule');
 const {
   SKY_RELIC_CALENDAR_ID,
   SKY_RELIC_DRAW_CURRENCY_ID,
@@ -3049,6 +3050,24 @@ if (!db.prepare('SELECT event_id FROM admin_event_calendar WHERE source_active_i
     VALUES (?, ?, ?, ?, '[]', ?, 'scheduled', ?, ?)`)
     .run('Sky Relic (temporary test)', 'Seven-day local test window; permanent roster planning is pending.', now,
       now + 7 * 24 * 60 * 60 * 1000, SKY_RELIC_CALENDAR_ID, now, now);
+}
+
+// Default Hot Events schedule (server/hot-events-default-schedule.js).
+// Without a calendar row the Hot Events panel is empty: the release catalog
+// carries the offers but no activation window. Seed one row per implemented
+// group/event, only when no row with that source_active_id exists, so an
+// Admin edit or cancellation is never overwritten.
+for (const seedRow of defaultHotEventCalendarRows()) {
+  if (!db.prepare('SELECT event_id FROM admin_event_calendar WHERE source_active_id = ? LIMIT 1')
+    .get(seedRow.source_active_id)) {
+    const now = Date.now();
+    db.prepare(`INSERT INTO admin_event_calendar
+      (name, description, starts_at, ends_at, rewards_json, source_active_id,
+        status, created_at, updated_at, repeat_every_days, repeat_count)
+      VALUES (?, ?, ?, ?, '[]', ?, 'scheduled', ?, ?, ?, ?)`)
+      .run(seedRow.name, seedRow.description, seedRow.starts_at, seedRow.ends_at,
+        seedRow.source_active_id, now, now, seedRow.repeat_every_days, seedRow.repeat_count);
+  }
 }
 
 function rowToAccount(row) {
