@@ -83,8 +83,8 @@ test('admin catalog can inspect release groups while the client feed hides unsch
   });
   assert.equal(first.actives.length, 15);
   assert.equal(first.actives.every((active) => active.beginDate === '' && active.endDate === ''), true);
-  assert.equal(first.actives.some((active) => active.title === 'Wish Recruitment Gifts · Cycle 1'), true);
-  assert.equal(first.actives.some((active) => active.title === 'Season Battle Pass'), true);
+  assert.equal(first.actives.some((active) => active.title === 'Presentes do Recrutamento de Desejos · Ciclo 1'), true);
+  assert.equal(first.actives.some((active) => active.title === 'Passe de Batalha da Temporada'), true);
   assert.equal(first.actives.some((active) => active.activeId === 'local-hot-angel-guardian-gifts'), true);
   assert.equal(first.actives.some((active) => active.activeId.includes('guard-recruitment-order')), true);
   assert.equal(first.actives.some((active) => active.activeId.includes('return-battle-pass')), true);
@@ -391,7 +391,7 @@ test('managed release groups can be scheduled without adding a second reward pac
   assert.ok(active);
   assert.equal(active.packages.length, 2, 'both release packages remain in the native feed');
   assert.equal(feed.packageRowsByActiveId.get(sourceActiveId).length, 2);
-  assert.equal(active.conditionDetail, 'Release offers are available during this scheduled window.');
+  assert.equal(active.conditionDetail, 'Ofertas disponíveis durante esta janela agendada.');
 });
 
 test('release group schedules repeat through their saved server-day rotation', () => {

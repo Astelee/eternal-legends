@@ -3,31 +3,37 @@
 // 4.2 official Hot Events references and reward contracts observed in
 // decrypted 4475/4476 packets. Where the source only showed a panel or paid
 // flow, keep it display-only until its settlement contract is known.
+//
+// Display language is pt-BR: the game client shows the reference name and
+// description (via the Admin calendar seed and the Hot Events feed) directly,
+// and the rest of the interface is already Portuguese. The English names are
+// kept in OFFICIAL_EVENT_LEGACY_ENGLISH below only for the one-time rename
+// migration of calendar rows seeded before the translation.
 const OFFICIAL_EVENT_REFERENCES = Object.freeze([
-  ['solar-divine-tree', 'Solar Divine Tree / Blazing Sun Tree', 'Official tree observations; possible GoldenTree UI / C_BOTTLE_OP (8604) match',
-    'The official session showed a Solar Divine Tree home entry and a Blazing Sun Tree panel with Treasure Preview, Tree of Ancients Ascension, win records, and draw controls. Their exact route association was not captured. Local Golden Tree data has Bottle_Price and Golden Wand, but no authoritative prize table, activation window, or claim settlement.'],
-  ['arcane-feast', 'Arcane Feast', 'Official Hot Events panel; multiplexed route 142',
-    'Local route 142 sends the native recipe, task, and progress models; recipes enumerate all nine pairings across three molds and three ingredients, and progress/task claims and one-for-one ingredient offers settle per character. Four pairings, the recipe-board ordering, and 5/7/9 chest rewards are screenshot-backed; the remaining pairings follow the release food-template matrix.'],
-  ['angels-blessing', "Angel’s Blessing / Angelic Benediction", 'Official Hot Events panel; client route 9645/131 (AngelBlessingOpReq)',
-    'Official panel confirms paid Balens tiers and wish draws, but local payment entitlements, wish pools, and settlement are not available.'],
-  ['recharge-gift-pack', 'Recharge Gift Pack', 'Official Hot Events panel, 2026-11-29',
-    'Native 4.2 Rebate responses 4461/4463 advertise the Admin-scheduled event, eight cumulative Balens thresholds, and Balens actually credited by successful local recharge products during the configured cycle. Request 8574 refreshes that state. The release has no event-specific reward rows, so milestone claims remain safely rejected until rewards are configured.'],
-  ['special-exchange-ii', 'Special Exchange II', 'Official Hot Events panel, 2026-11-29',
-    'Captured 4.2 offer exchanges 25 Black Gold Quill Pens for 10 item 208022, up to 2 times. Each claim consumes its listed token.'],
-  ['light-up-wartune', 'Light Up Wartune', 'Official Hot Events panel, 2026-11-29',
-    'Reach level 1–160 during the event to claim this reward once.'],
-  ['stamina-consumption', 'Stamina Consumption', 'Official Hot Events sidebar, full scan 2026-11-29',
-    'Official type 505 thresholds are 150/300/450 stamina spent. Local stamina spending updates the same event counter.'],
-  ['solo-arena', 'Solo Arena · Hot Event', 'Official Hot Events sidebar, full scan 2026-11-29',
-    'Official type 26 thresholds are 3/5/8 completed Solo Arena challenges. Local completed challenges advance the event counter.'],
-  ['defeat-riotous-sylph-elite', 'Defeat Riotous Sylph Elite', 'Official Hot Events sidebar, full scan 2026-11-29',
-    'The shipped client identifies this counter as PETLAND_KILL_SENIOR (194). Local victories against MasterType 1003 Sylph Atoll senior encounters advance it.'],
-  ['dragon-tattoo-upgrade', 'Dragon Tattoo Upgrade', 'Official Hot Events sidebar, full scan 2026-11-29',
-    'Official type 509 thresholds are 20/50/100/200 successful tattoo upgrades. Local successful normal and advanced tattoo upgrades advance it.'],
-  ['clothing-devour', 'Clothing Devour', 'Official Hot Events sidebar, full scan 2026-11-29',
-    'The shipped client identifies type 501 as FASHION_SWALLOW. Local devour progress uses the successful fashion EXP granted by the operation.'],
-  ['black-gold-quill-pen', 'Black Gold Quill Pen', 'Official Hot Events sidebar, full scan 2026-11-29',
-    'Captured type-10 exchange offers use item 2126907 as their cost and the second listed item as the reward. Local claims verify and consume the cost item.'],
+  ['solar-divine-tree', 'Árvore Divina do Sol / Árvore do Sol Ardente', 'Official tree observations; possible GoldenTree UI / C_BOTTLE_OP (8604) match',
+    'A sessão oficial mostrou uma entrada da Árvore Divina do Sol e um painel com prévia de tesouro, ascensão, registros e sorteio. Não há tabela oficial de prêmios, janela de ativação ou liquidação.'],
+  ['arcane-feast', 'Banquete Arcano', 'Official Hot Events panel; multiplexed route 142',
+    'A rota 142 envia os modelos nativos de receita, tarefa e progresso; as receitas cobrem os nove pares de três moldes e três ingredientes, e os resgates de progresso/tarefa e as ofertas de ingrediente resolvem por personagem. Quatro pares, a ordem do quadro e as recompensas de baú 5/7/9 são confirmadas por print; os demais pares seguem a matriz de modelos de comida do catálogo.'],
+  ['angels-blessing', 'Bênção do Anjo / Bênção Angélica', 'Official Hot Events panel; client route 9645/131 (AngelBlessingOpReq)',
+    'O painel oficial confirma níveis pagos de Balens e sorteios, mas não há direito de pagamento, prêmios ou liquidação local.'],
+  ['recharge-gift-pack', 'Pacote de Presente de Recarga', 'Official Hot Events panel, 2026-11-29',
+    'Evento de recarga cumulativa com oito marcos de Balens durante o ciclo. As recompensas dos marcos ainda não foram configuradas.'],
+  ['special-exchange-ii', 'Troca Especial II', 'Official Hot Events panel, 2026-11-29',
+    'A oferta troca 25 Penas de Ouro Negro por 10 Varinhas Douradas (item 208022), até 2 vezes. Cada troca consome o item listado.'],
+  ['light-up-wartune', 'Ilumine Wartune', 'Official Hot Events panel, 2026-11-29',
+    'Alcance o nível 1–160 durante o evento para resgatar esta recompensa uma vez.'],
+  ['stamina-consumption', 'Consumo de Vigor', 'Official Hot Events sidebar, full scan 2026-11-29',
+    'Limites do evento: 150, 300 e 450 de vigor gasto. O vigor gasto atualiza o contador deste evento.'],
+  ['solo-arena', 'Arena Solo · Evento Especial', 'Official Hot Events sidebar, full scan 2026-11-29',
+    'Limites do evento: 3, 5 e 8 desafios da Arena Solo concluídos. Os desafios concluídos avançam o contador deste evento.'],
+  ['defeat-riotous-sylph-elite', 'Derrote a Sílfide Elite Tumultuada', 'Official Hot Events sidebar, full scan 2026-11-29',
+    'Vitórias contra encontros seniores do Atol dos Silfos avançam o contador deste evento.'],
+  ['dragon-tattoo-upgrade', 'Aprimoramento de Tatuagem de Dragão', 'Official Hot Events sidebar, full scan 2026-11-29',
+    'Limites do evento: 20, 50, 100 e 200 aprimoramentos de tatuagem bem-sucedidos. Aprimoramentos normais e avançados contam.'],
+  ['clothing-devour', 'Devoração de Trajes', 'Official Hot Events sidebar, full scan 2026-11-29',
+    'Devore trajes para ganhar EXP de moda; o progresso da devoração avança o contador deste evento.'],
+  ['black-gold-quill-pen', 'Pena de Ouro Negro', 'Official Hot Events sidebar, full scan 2026-11-29',
+    'As trocas usam a Pena de Ouro Negro (item 2126907) como custo e o segundo item listado como recompensa.'],
 ]);
 
 function taskPackage(id, threshold, rewards) {
@@ -137,8 +143,8 @@ const OFFICIAL_HOT_EVENT_RULES = Object.freeze({
     activeType: 45,
     minGrade: 1,
     maxGrade: 160,
-    activeDetail: 'Reach level 1–160 during the event to claim this reward once.',
-    conditionDetail: 'Available once per character while level 1–160 during the event.',
+    activeDetail: 'Alcance o nível 1–160 durante o evento para resgatar esta recompensa uma vez.',
+    conditionDetail: 'Disponível uma vez por personagem enquanto estiver no nível 1–160 durante o evento.',
     packages: Object.freeze([
       Object.freeze({ id: 'light-up-level-reward', limit: 1,
         condition: Object.freeze({ id: 45, value: 1, bak: 160, bak2: 0, bak3: 0, bak4: 0 }),
@@ -158,10 +164,31 @@ const OFFICIAL_HOT_EVENTS = Object.freeze(OFFICIAL_EVENT_REFERENCES
 const officialHotEventSourceId = (id) => 'local-hot-official-' + String(id || '');
 const officialHotEventIds = new Set(OFFICIAL_HOT_EVENTS.map((event) => officialHotEventSourceId(event.id)));
 
+// Legacy English display names (before the pt-BR translation, Jan 2 2027).
+// Used only by the one-time rename migration of Admin calendar rows seeded
+// with the English defaults: a row is renamed only when its current name
+// still equals the legacy English name, so an Admin-edited name is never
+// touched. Keyed by the official event id.
+const OFFICIAL_EVENT_LEGACY_ENGLISH_NAMES = Object.freeze({
+  'solar-divine-tree': 'Solar Divine Tree / Blazing Sun Tree',
+  'arcane-feast': 'Arcane Feast',
+  'angels-blessing': 'Angel’s Blessing / Angelic Benediction',
+  'recharge-gift-pack': 'Recharge Gift Pack',
+  'special-exchange-ii': 'Special Exchange II',
+  'light-up-wartune': 'Light Up Wartune',
+  'stamina-consumption': 'Stamina Consumption',
+  'solo-arena': 'Solo Arena · Hot Event',
+  'defeat-riotous-sylph-elite': 'Defeat Riotous Sylph Elite',
+  'dragon-tattoo-upgrade': 'Dragon Tattoo Upgrade',
+  'clothing-devour': 'Clothing Devour',
+  'black-gold-quill-pen': 'Black Gold Quill Pen',
+});
+
 module.exports = {
   OFFICIAL_EVENT_REFERENCES,
   OFFICIAL_HOT_EVENTS,
   OFFICIAL_HOT_EVENT_RULES,
+  OFFICIAL_EVENT_LEGACY_ENGLISH_NAMES,
   officialHotEventSourceId,
   officialHotEventIds,
 };

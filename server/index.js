@@ -53,7 +53,7 @@ const {
   playerBagItemCount,
 } = require('./hot-events-panel');
 const { OFFICIAL_EVENT_REFERENCES, OFFICIAL_HOT_EVENTS, officialHotEventSourceId, officialHotEventIds } = require('./official-hot-events');
-const { defaultHotEventCalendarRows } = require('./hot-events-default-schedule');
+const { defaultHotEventCalendarRows, defaultHotEventCalendarRenameMap } = require('./hot-events-default-schedule');
 const {
   SKY_RELIC_CALENDAR_ID,
   SKY_RELIC_DRAW_CURRENCY_ID,
@@ -3070,6 +3070,19 @@ for (const seedRow of defaultHotEventCalendarRows()) {
       .run(seedRow.name, seedRow.description, seedRow.starts_at, seedRow.ends_at,
         seedRow.source_active_id, now, now, seedRow.repeat_every_days, seedRow.repeat_count);
   }
+}
+
+// One-time pt-BR rename (Jan 2 2027): calendar rows seeded with the English
+// defaults now carry Portuguese names and descriptions in the game client.
+// A row is renamed only when its current name still equals the legacy
+// English default, so an Admin-edited name is never touched. After the
+// first run no row matches the legacy name anymore, so this is a no-op.
+for (const rename of defaultHotEventCalendarRenameMap()) {
+  const now = Date.now();
+  db.prepare(`UPDATE admin_event_calendar
+    SET name = ?, description = ?, updated_at = ?
+    WHERE source_active_id = ? AND name = ?`)
+    .run(rename.name, rename.description, now, rename.source_active_id, rename.legacyName);
 }
 
 function rowToAccount(row) {
@@ -15778,7 +15791,7 @@ function handleSeasonPassRequest(session, packet, request) {
 
   if (![1, 2, 3].includes(op) || !initialContext.active || !initialContext.linkId) {
     sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-      encodeMsg: 'The Season Battle Pass is not active on this realm.',
+      encodeMsg: 'O Passe de Batalha da Temporada não está ativo neste reino.',
     }, packet.clientId);
     sendSeasonPassInfo(session, initialAccount, packet.clientId, now);
     return false;

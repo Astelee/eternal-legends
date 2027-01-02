@@ -15,31 +15,31 @@ const HOT_EVENT_GROUPS = Object.freeze([
   {
     activeType: 131,
     key: 'angel-guardian-gifts',
-    title: 'Angel Guardian Gift Packs',
+    title: 'Pacotes de Presente do Anjo Guardião',
     order: 1,
     allowEmptyReward: true,
   },
-  { activeType: 141, key: 'wish-recruitment', title: 'Wish Recruitment Gifts', order: 2, calendarManaged: true },
-  { activeType: 150, key: 'return-gifts', title: 'Return Gifts', order: 3 },
-  { activeType: 1001, key: 'covenant-gifts', title: 'Covenant Gifts', order: 4, calendarManaged: true },
+  { activeType: 141, key: 'wish-recruitment', title: 'Presentes do Recrutamento de Desejos', order: 2, calendarManaged: true },
+  { activeType: 150, key: 'return-gifts', title: 'Presentes de Retorno', order: 3 },
+  { activeType: 1001, key: 'covenant-gifts', title: 'Presentes do Pacto', order: 4, calendarManaged: true },
   {
     activeType: 1002,
     key: 'season-battle-pass',
-    title: 'Season Battle Pass',
+    title: 'Passe de Batalha da Temporada',
     order: 5,
     allowEmptyReward: true,
   },
   {
     activeType: 1003,
     key: 'guard-recruitment-order',
-    title: 'Guard Recruitment Order',
+    title: 'Ordem de Recrutamento de Guarda',
     order: 6,
     allowEmptyReward: true,
   },
   {
     activeType: 1004,
     key: 'return-battle-pass',
-    title: 'Return Battle Pass',
+    title: 'Passe de Batalha de Retorno',
     order: 7,
     allowEmptyReward: true,
   },
@@ -124,7 +124,7 @@ function collectRosterEvents(sourceRows, groups, rechargeByProduct) {
         .filter((row) => String(row.Issue ?? '').trim() === issue)
         .sort((a, b) => int(a.Sort) - int(b.Sort) || int(a.Id) - int(b.Id));
       if (!rows.length) continue;
-      const issueSuffix = issueKeys.length > 1 ? ` · Cycle ${issueIndex + 1}` : '';
+      const issueSuffix = issueKeys.length > 1 ? ` · Ciclo ${issueIndex + 1}` : '';
       events.push({
         activeId: `local-hot-${group.key}${issue ? `-${issue}` : ''}`,
         group,
@@ -223,13 +223,13 @@ function buildHotEventPanelFeed(activityGiftPackages = [], rechargeRows = [], no
       beginDate: sourceEvent ? formatHotEventClientDate(sourceStartsAt) : '',
       endDate: sourceEvent ? formatHotEventClientDate(sourceEndsAt) : '',
       title: sourceEvent ? String(sourceEvent.name || event.title).slice(0, 120) : event.title,
-      detail: sourceEvent ? String(sourceEvent.description || 'A scheduled local Hot Events reward package.').slice(0, 500)
-        : 'Rewards configured in the local release catalog.',
+      detail: sourceEvent ? String(sourceEvent.description || 'Um pacote de recompensa de Hot Events agendado.').slice(0, 500)
+        : 'Recompensas configuradas no catálogo local.',
       conditionDetail: sourceEvent
         ? sourcePackageRow
-          ? 'Release offers remain available; the additional local reward can be claimed once during this scheduled window.'
-          : 'Release offers are available during this scheduled window.'
-        : 'Available rewards and purchase limits follow the release configuration.',
+          ? 'As ofertas continuam disponíveis; a recompensa local adicional pode ser resgatada uma vez durante esta janela agendada.'
+          : 'Ofertas disponíveis durante esta janela agendada.'
+        : 'As recompensas e os limites seguem a configuração do catálogo.',
       getway: 1,
       activeType: HOT_EVENT_VIEW_TYPE,
       startTime: sourceEvent ? formatHotEventClientDate(sourceStartsAt) : '',
@@ -322,9 +322,9 @@ function buildHotEventPanelFeed(activityGiftPackages = [], rechargeRows = [], no
       activeId,
       beginDate: startDateText,
       endDate: endDateText,
-      title: String(event.name || `Local Event ${eventId}`).slice(0, 120),
-      detail: String(event.description || 'A scheduled local event.').slice(0, 500),
-      conditionDetail: 'Available once per character during the scheduled event window.',
+      title: String(event.name || `Evento local ${eventId}`).slice(0, 120),
+      detail: String(event.description || 'Um evento local agendado.').slice(0, 500),
+      conditionDetail: 'Disponível uma vez por personagem durante a janela do evento.',
       getway: 1,
       activeType: HOT_EVENT_VIEW_TYPE,
       startTime: startDateText,
@@ -432,12 +432,12 @@ function buildHotEventPanelFeed(activityGiftPackages = [], rechargeRows = [], no
       endDate: endText,
       title: String(sourceEvent.name || reference.name).slice(0, 120),
       detail: String(reference.activeDetail || ((!hasPlayableRows && reference.previewDetail)
-        || sourceEvent.description || reference.description || 'Official Hot Event.')).slice(0, 500),
+        || sourceEvent.description || reference.description || 'Evento oficial.')).slice(0, 500),
       conditionDetail: reference.conditionDetail || (reference.progressKey
-        ? 'Progress and rewards follow the captured event requirements.'
+        ? 'O progresso e as recompensas seguem os requisitos do evento.'
         : hasPlayableRows
-          ? 'Exchange offers use the listed event token and captured purchase limits.'
-          : 'Captured reward preview; local progress or settlement is not available yet.'),
+          ? 'As trocas usam o item do evento listado e os limites registrados.'
+          : 'Prévia da recompensa; o progresso local ainda não está disponível.'),
       getway: 1,
       // The roster row carries the event's own type (505 for Stamina, 26
       // for Solo Arena, ...): the client's SumActiveinfoMsg proto defines
