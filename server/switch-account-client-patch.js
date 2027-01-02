@@ -1,20 +1,29 @@
 'use strict';
 
-// Faz o botão "trocar de conta" da tela inicial do jogo voltar para a tela
-// de conta do gate. No cliente oficial, o botão chama o logout do canal
-// nativo; na nossa WebView o logout do canal é no-op, então confirmar a
-// troca não fazia nada visível. Com este patch, depois do logout do canal a
-// página recarrega; como uma sessão de jogo estava rodando, o gate mostra a
-// tela de conta (em vez de entrar direto no jogo), onde "Sair" e o
-// "Mudar de conta" da engrenagem fazem o logout de verdade.
+// The native AccountSetting panel already contains btn_account above
+// btn_region. Keep it visible in the APK and route its confirmation through
+// the web session logout, which revokes the bearer token, clears account
+// storage, and reloads into the native login screen.
+const ACCOUNT_BUTTON_VISIBLE_ORIGINAL = 'onInit(){this.offEvent(),this.onInitData(),this.addEvent(),this._btn_account.visible=$It.isApp()}';
+const ACCOUNT_BUTTON_VISIBLE_PATCHED = 'onInit(){this.offEvent(),this.onInitData(),this.addEvent(),this._btn_account.visible=!0}';
+const ACCOUNT_BUTTON_LOGOUT_ORIGINAL = 'if(t)return cn.Instance.emit(Ee.SWITCH_ACCOUNT),void _0.Instance.exit(Hht.LoginSetting)';
+const ACCOUNT_BUTTON_LOGOUT_PATCHED = 'if(t)return _0.Instance.exit(Hht.LoginSetting),void(window.__elPerformLogout?window.__elPerformLogout():cn.Instance.emit(Ee.SWITCH_ACCOUNT))';
+
+// Legacy login-window switch handler. Keep its existing behavior for clients
+// that still expose the older confirmation path.
 const SWITCH_ACCOUNT_ORIGINAL = 'onSwitchAccountHandler(){Zr.Instance.Show(null,null,null,B.Instance.GetTranslation("Login.SwitchAccountTip"),null,null,t=>{t&&($It.isAndroid()?(this.clearUserData(),f1.Instance.getChannel().logout(!0)):$It.isIOS()&&f1.Instance.getChannel().logout(!0))})}';
 const SWITCH_ACCOUNT_PATCHED = 'onSwitchAccountHandler(){Zr.Instance.Show(null,null,null,B.Instance.GetTranslation("Login.SwitchAccountTip"),null,null,t=>{t&&($It.isAndroid()?(this.clearUserData(),f1.Instance.getChannel().logout(!0),window.location.reload()):$It.isIOS()&&(f1.Instance.getChannel().logout(!0),window.location.reload()))})}';
 
+function replaceAll(contents, original, patched) {
+  return contents.includes(original) ? contents.split(original).join(patched) : contents;
+}
+
 function patchSwitchAccountClientBundle(source) {
-  const contents = String(source);
-  if (contents.includes(SWITCH_ACCOUNT_PATCHED)) return contents;
-  if (!contents.includes(SWITCH_ACCOUNT_ORIGINAL)) return contents;
-  return contents.split(SWITCH_ACCOUNT_ORIGINAL).join(SWITCH_ACCOUNT_PATCHED);
+  let contents = String(source);
+  contents = replaceAll(contents, ACCOUNT_BUTTON_VISIBLE_ORIGINAL, ACCOUNT_BUTTON_VISIBLE_PATCHED);
+  contents = replaceAll(contents, ACCOUNT_BUTTON_LOGOUT_ORIGINAL, ACCOUNT_BUTTON_LOGOUT_PATCHED);
+  contents = replaceAll(contents, SWITCH_ACCOUNT_ORIGINAL, SWITCH_ACCOUNT_PATCHED);
+  return contents;
 }
 
 module.exports = { patchSwitchAccountClientBundle };
