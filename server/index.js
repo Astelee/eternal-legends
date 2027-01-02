@@ -11035,7 +11035,7 @@ function serveStatic(req, res, url) {
   // never boots, and the account list stays on "Loading accounts…" forever.
   const adminHtmlFiles = new Set(['/admin.html', '/admin-ultra.html', '/admin-painel.html']);
   if (adminPublicFile && adminHtmlFiles.has(pathname) && !isAdminAuthorizedRequest(req, url)) {
-    return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
+    return sendJson(res, 403, { error: 'Admin authorization required. A valid admin token is required (?adminToken= or Authorization: Bearer).' });
   }
   // CORS for the WebView login app's cross-site fetches of the game entry
   // scripts (loader, libs, client bundle). handleApi already applies these
@@ -70137,6 +70137,14 @@ function isAdminLoopbackRequest(req) {
   }
 }
 
+// Admin auth is token-based and works from any computer: a valid admin
+// token (?adminToken=, Authorization: Bearer, or the Referer of an admin
+// page opened with the token) authorizes the request from any IP — there
+// is no computer/IP restriction on token holders. The loopback allowance
+// below is only an extra convenience for internal calls: cross-realm admin
+// proxying (proxyAdminRealmRequest) fetches the other realm's admin service
+// over loopback with no token, so it relies on this allowance. Do not
+// remove it without making the proxy forward the token instead.
 function isAdminAuthorizedRequest(req, url) {
   if (isAdminLoopbackRequest(req)) return true;
   if (!ADMIN_TOKEN) return false;
@@ -70278,7 +70286,7 @@ async function handleApi(req, res, url) {
     return res.end(encoded);
   }
   if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
-    if (!isAdminAuthorizedRequest(req, url)) return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
+    if (!isAdminAuthorizedRequest(req, url)) return sendJson(res, 403, { error: 'Admin authorization required. A valid admin token is required (?adminToken= or Authorization: Bearer).' });
     if (req.method === 'POST' && url.pathname === '/api/admin/guild-battle/start') {
       if (!interRealmClient.enabled || !GUILD_BATTLE_EVENT_GROUP_ID) {
         return sendJson(res, 503, { error: 'Guild Battle requires the shared coordinator.' });
@@ -74182,7 +74190,7 @@ async function handleApi(req, res, url) {
   }
   if (req.method === 'GET' && url.pathname === '/api/admin/talent-diag') {
     if (!isAdminAuthorizedRequest(req, url)) {
-      return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
+      return sendJson(res, 403, { error: 'Admin authorization required. A valid admin token is required (?adminToken= or Authorization: Bearer).' });
     }
     const memoryLog = (globalThis.__talentDiagEntries || []).join('');
     let fileLog = '';
@@ -74277,7 +74285,7 @@ async function handleHttpRequest(req, res) {
       || url.pathname === '/admin-ultra' || url.pathname === '/admin-ultra/' || url.pathname === '/admin-ultra.html'
       || url.pathname === '/admin-painel' || url.pathname === '/admin-painel/' || url.pathname === '/admin-painel.html')
       && !isAdminAuthorizedRequest(req, url)) {
-      return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
+      return sendJson(res, 403, { error: 'Admin authorization required. A valid admin token is required (?adminToken= or Authorization: Bearer).' });
     }
     const handled = await handleApi(req, res, url);
     if (handled !== false) return;
