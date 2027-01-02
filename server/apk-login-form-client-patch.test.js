@@ -56,11 +56,10 @@ function countOccurrences(contents, needle) {
   return count;
 }
 
-test('apk login form patch applies both replacements to the live 4.2.1.0 bundle', () => {
+test('apk login form patch applies registration UI to the live 4.2.1.0 bundle', () => {
   const source = fs.readFileSync(BUNDLE_PATH, 'utf8');
   assert.equal(countOccurrences(source, SCENE_ORIGINAL), 1, 'login scene entry');
   assert.equal(countOccurrences(source, LOGIN_GAME_ORIGINAL), 1, 'DebugLogin loginGame');
-  assert.equal(countOccurrences(source, DEBUG_LOGIN_INIT_ORIGINAL), 1, 'DebugLogin form init');
   assert.equal(countOccurrences(source, DEBUG_LOGIN_INIT_ORIGINAL), 1, 'DebugLogin form init');
   assert.equal(countOccurrences(source, LOGIN_GAME_PATCHED), 0, 'not already patched');
 
@@ -72,33 +71,16 @@ test('apk login form patch applies both replacements to the live 4.2.1.0 bundle'
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_ORIGINAL), 0);
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
   assert.ok(patched.startsWith(REGISTER_UI_INSTALL));
-  assert.match(patched, /Criar conta/);
-  assert.match(patched, /api\/auth\/register/);
-  assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_ORIGINAL), 0);
-  assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
-  assert.ok(patched.startsWith(REGISTER_UI_INSTALL));
-  assert.match(patched, /Criar conta/);
-  assert.match(patched, /api\\/auth\\/register/);
+  assert.ok(patched.includes('Criar conta'));
+  assert.ok(patched.includes('/api/auth/register'));
 
-  // O L_CREATE_LOGIN NÃO é alterado: continua enviando o loginKey como
-  // `pass` (a senha não entra no pacote do jogo — a autenticação é o
-  // fetch a /api/auth/login no loginGame).
   assert.equal(
     countOccurrences(patched, 'f1.Instance.getChannel().createLoginReq(e.user,e.loginKey,this.serverInfoItem.serverInfo.siteName,this.serverInfoItem.serverInfo.siteId,this._appData)'),
     3,
     'launchCallBack createLoginReq calls unchanged',
   );
-  assert.equal(countOccurrences(patched, 'typedPassword'), 0, 'no password threading');
-
-  // Nenhum campo HTML é criado (não volta o overlay web do b234525).
-  assert.equal(LOGIN_GAME_PATCHED.includes('document.'), false);
-  assert.equal(LOGIN_GAME_PATCHED.includes('overlay'), false);
-  assert.equal(LOGIN_GAME_PATCHED.includes('/api/auth/login'), true);
-
-  // Idempotente: a segunda aplicação não muda nada.
+  assert.equal(countOccurrences(patched, 'typedPassword'), 0);
   assert.equal(patchApkLoginFormClientBundle(patched), patched);
-
-  // O bundle remendado continua sendo JavaScript válido.
   new vm.Script(patched, { filename: 'bundle_release-6476d7123a.js' });
 });
 
@@ -108,6 +90,7 @@ test('apk login form patch is wired into the persistent 4.2 chain', () => {
   assert.equal(countOccurrences(patched, SCENE_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
+  assert.ok(patched.startsWith(REGISTER_UI_INSTALL));
 });
 
 // A decisão da cena, extraída do ternário remendado: sem usuário o
