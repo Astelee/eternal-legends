@@ -4,13 +4,11 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
   if (window.__mountWartuneUltraLogo) return;
   window.__mountWartuneUltraLogo = function(loginWindow) {
     try {
-      if (window.__wartuneUltraLogoPending) return;
-      // The game has TWO login windows: the normal Login (server selection)
-      // and the DebugLogin (Conta/Senha form). Each has its OWN logo node.
-      // The old code mounted once globally, so whichever window opened
-      // first got Diego's logo and the other kept the Wartune logo. Mount
-      // per logo node instead: findLogo skips nodes that are already
-      // mounted, and the mount runs again for each window that opens.
+      // No global pending flag: each logo node loads independently. The
+      // old global __wartuneUltraLogoPending made the second window give
+      // up entirely when the first window's 1.6MB texture was still
+      // loading (about 30s on a slow connection) — its mount returned
+      // early and never retried.
       var findLogo = function(root) {
         var found = null;
         var isExact = function(node) {
@@ -20,11 +18,28 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
             && Math.abs(node.width - 599) < 3
             && Math.abs(node.height - 312) < 3
             && node._children && node._children.length === 1
-            && !node.__wartuneUltraLogoMounted;
+            && !node.__wartuneUltraLogoMounted
+            && !node.__wartuneUltraLogoPending;
+        };
+        // The FUI package names the two logo slots "Logo" and "Logo2"
+        // (one per login window, LoginWnd and LoginWndOS). Match by name
+        // first: it does not depend on the DebugLogin slot sitting at
+        // different coordinates from the normal Login slot.
+        var isLogoNamed = function(node) {
+          return node && node !== Laya.stage && node.visible !== false
+            && (node.name === 'Logo' || node.name === 'Logo2')
+            && node._children && node._children.length === 1
+            && !node.__wartuneUltraLogoMounted
+            && !node.__wartuneUltraLogoPending;
         };
         var isLogoLike = function(node) {
-          if (!node || node === Laya.stage || node.visible !== false) return false;
+          // visible === false rejects HIDDEN nodes. The old code had
+          // this backwards (visible !== false), which rejected every
+          // visible logo slot — exactly the DebugLogin case, whose
+          // Wartune logo is on screen.
+          if (!node || node === Laya.stage || node.visible === false) return false;
           if (node.__wartuneUltraLogoMounted) return false;
+          if (node.__wartuneUltraLogoPending) return false;
           if (!node._children || node._children.length !== 1) return false;
           var w = node.width, h = node.height;
           if (!(w >= 300 && w <= 1000 && h >= 150 && h <= 500)) return false;
@@ -44,8 +59,10 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
           (node._children || []).forEach(function(c) { visit(c, test); });
         };
         if (root) visit(root, isExact);
+        if (!found && root) visit(root, isLogoNamed);
         if (!found && root) visit(root, isLogoLike);
         if (!found) visit(Laya.stage, isExact);
+        if (!found) visit(Laya.stage, isLogoNamed);
         if (!found) visit(Laya.stage, isLogoLike);
         return found;
       };
@@ -77,10 +94,10 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
         window.__elStartScreenReadyDispatched = true;
         try { window.dispatchEvent(new CustomEvent('local-game-start-screen-ready')); } catch (error) {}
       }
-      if (target.__wartuneUltraLogoMounted) {
+      if (target.__wartuneUltraLogoMounted || target.__wartuneUltraLogoPending) {
         return;
       }
-      window.__wartuneUltraLogoPending = true;
+      target.__wartuneUltraLogoPending = true;
       var vanillaLogo = target.__wartuneUltraVanillaLogo || target._children[0];
       target.__wartuneUltraVanillaLogo = vanillaLogo;
       if (vanillaLogo) vanillaLogo.visible = false;
@@ -89,7 +106,7 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
       // scaled to the logo slot using the texture's real dimensions and
       // centered; no skeleton animation is loaded anymore.
       Laya.loader.load('res/game/logo/logo-eternal-legends.png', Laya.Handler.create(null, function(texture) {
-        window.__wartuneUltraLogoPending = false;
+        target.__wartuneUltraLogoPending = false;
         if (!texture) {
           window.__wartuneUltraLogoFallbackError = 'Could not load the Eternal Legends logo texture';
           window.__elLogoStatus = 'logo-load-failed';
@@ -117,7 +134,6 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
       }), null, Laya.Loader.IMAGE);
     } catch (error) {
       window.__wartuneUltraLogoError = String(error && error.message || error);
-      window.__wartuneUltraLogoPending = false;
     }
   };
 })();
@@ -128,11 +144,11 @@ const CHARACTER_BOOTSTRAP = String.raw`(function(){
   if (window.__mountWartuneUltraCharacter) return;
   window.__mountWartuneUltraCharacter = function() {
     try {
-      if (window.__wartuneUltraCharacterPending || window.__wartuneUltraCharacterMounted) return;
       var findRig = function() {
         var found = null;
         var visit = function(node) {
           if (!node || found) return;
+          if (node.__wartuneUltraCharacterMounted || node.__wartuneUltraCharacterPending) return;
           if (node._boneSlotArray && node._boneSlotArray.some(function(slot) {
             return /^juese_/.test(slot.name) && slot.currDisplayData;
           })) {
@@ -150,7 +166,7 @@ const CHARACTER_BOOTSTRAP = String.raw`(function(){
         if (window.__wartuneUltraCharacterAttempts <= 240) Laya.timer.once(16, window, window.__mountWartuneUltraCharacter);
         return;
       }
-      window.__wartuneUltraCharacterPending = true;
+      rig.__wartuneUltraCharacterPending = true;
       var rigSlots = rig._boneSlotArray.filter(function(slot) {
         return /^juese_/.test(slot.name) && slot.currDisplayData;
       });
@@ -164,7 +180,7 @@ const CHARACTER_BOOTSTRAP = String.raw`(function(){
         } }, rig._boneMatrixArray, true);
       });
       if (!(bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0)) {
-        window.__wartuneUltraCharacterPending = false;
+        rig.__wartuneUltraCharacterPending = false;
         window.__wartuneUltraCharacterMeasureAttempts = (window.__wartuneUltraCharacterMeasureAttempts || 0) + 1;
         if (window.__wartuneUltraCharacterMeasureAttempts <= 40) {
           Laya.timer.once(16, window, window.__mountWartuneUltraCharacter);
@@ -180,7 +196,7 @@ const CHARACTER_BOOTSTRAP = String.raw`(function(){
       }
       Laya.loader.load('res/game/login/skeleton-swimsuit-4592c971e8.png', Laya.Handler.create(null, function(texture) {
         if (!texture) {
-          window.__wartuneUltraCharacterPending = false;
+          rig.__wartuneUltraCharacterPending = false;
           return;
         }
         try {
@@ -201,15 +217,13 @@ const CHARACTER_BOOTSTRAP = String.raw`(function(){
             art.y = baseY + Math.sin(phase - 0.45) * 1.5;
           });
           rig.__wartuneUltraCharacterMounted = true;
-          window.__wartuneUltraCharacterMounted = true;
         } catch (error) {
           window.__wartuneUltraCharacterError = String(error && error.message || error);
         }
-        window.__wartuneUltraCharacterPending = false;
+        rig.__wartuneUltraCharacterPending = false;
       }), null, Laya.Loader.IMAGE);
     } catch (error) {
       window.__wartuneUltraCharacterError = String(error && error.message || error);
-      window.__wartuneUltraCharacterPending = false;
     }
   };
 })();
@@ -219,7 +233,10 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
   if (window.__mountWartuneUltraCopyright) return;
   window.__mountWartuneUltraCopyright = function(loginWindow) {
     try {
-      if (window.__wartuneUltraCopyrightMounted || window.__wartuneUltraCopyrightPending) return;
+      // No global "mounted" flag: each login window has its OWN footer
+      // text node, and the old global __wartuneUltraCopyrightMounted
+      // stopped the second window's footer from ever being processed.
+      if (window.__wartuneUltraCopyrightPending) return;
       window.__wartuneUltraCopyrightPending = true;
       var footer = null;
       var visited = [];
@@ -232,7 +249,8 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
           var plainText = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
           if (plainText.indexOf('copyright') >= 0
             && (plainText.indexOf('7road') >= 0 || plainText.indexOf('el') >= 0)
-            && plainText.indexOf('rights reserved') >= 0) {
+            && plainText.indexOf('rights reserved') >= 0
+            && !node.__wartuneUltraCopyrightMounted) {
             footer = node;
             return;
           }
@@ -295,7 +313,7 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
         width: newWidth,
         fontSize: fontSize
       };
-      window.__wartuneUltraCopyrightMounted = true;
+      footer.__wartuneUltraCopyrightMounted = true;
       window.__wartuneUltraCopyrightPending = false;
     } catch (error) {
       window.__wartuneUltraCopyrightError = String(error && error.message || error);

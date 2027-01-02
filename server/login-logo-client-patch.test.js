@@ -23,7 +23,23 @@ test('login logo patch loads Diego\'s logo file with its real dimensions', () =>
   assert.match(patched, /isLogoLike/);
   assert.match(patched, /windowHasMountedLogo/);
   assert.match(patched, /__mountWartuneUltraLogo\(this\)/);
-  assert.doesNotMatch(patched, /if \(window\.__wartuneUltraLogoPending \|\| window\.__wartuneUltraLogoMounted\) return;/);
+  assert.match(patched, /isLogoNamed/);
+  assert.match(patched, /node\.name === 'Logo' \|\| node\.name === 'Logo2'/);
+  // No global pending flag: when the first window's 1.6MB texture is
+  // still loading, the second window's mount must not give up — each
+  // logo node tracks its own pending state.
+  assert.doesNotMatch(patched, /window\.__wartuneUltraLogoPending/);
+  assert.match(patched, /target\.__wartuneUltraLogoPending/);
+  // isLogoLike must reject HIDDEN nodes (visible === false). The old code
+  // had this backwards (visible !== false), which rejected every visible
+  // logo slot — exactly the DebugLogin case.
+  assert.match(patched, /node\.visible === false\) return false;/);
+  assert.doesNotMatch(patched, /node\.visible !== false\) return false;/);
+  // The copyright and character mounts have the same per-window rule:
+  // no global "mounted" flag may stop the second window's footer or
+  // character from being processed.
+  assert.doesNotMatch(patched, /window\.__wartuneUltraCopyrightMounted/);
+  assert.doesNotMatch(patched, /window\.__wartuneUltraCharacterMounted/);
   // The mount reports its outcome so a missing logo can be diagnosed
   // from the server log instead of silently keeping the Wartune logo.
   assert.match(patched, /logo-not-found/);
