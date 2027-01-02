@@ -18,6 +18,7 @@ const {
   patchWorldBossClientBundle,
   patchWorldBossClientBundle42,
 } = require('./world-boss-client-patch');
+const { patchImageBitmapFetchRetryClientBundle } = require('./image-bitmap-fetch-retry-client-patch');
 
 // Reapply user-facing fixes to the upstream bundle on every request. Keep the
 // chain centralized so a newly supported release cannot omit these behaviors.
@@ -44,6 +45,7 @@ function applyPersistentClientFixes(source, protocol) {
     bundleText = patchGuardListClientBundle42(bundleText);
     bundleText = patchBattleProtectionClientBundle42(bundleText);
     bundleText = patchWorldBossClientBundle42(bundleText);
+    bundleText = patchImageBitmapFetchRetryClientBundle(bundleText);
     return patchArcaneFeastRecipePreview(bundleText);
   }
   if (protocol === 'legacy') {
