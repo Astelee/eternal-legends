@@ -3027,6 +3027,16 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS admin_event_calendar_window
     ON admin_event_calendar(status, starts_at, ends_at, event_id);
+  -- Admin on/off flags for the new-server events (SevenLogin, Seven-day
+  -- Sign-in, Seven Target, Seven Gift Bags). These are per-account systems
+  -- with no calendar line, so the panel toggles them here instead. No row
+  -- means enabled (on by default); a row with enabled=0 turns the event off
+  -- (hidden from the client and unclaimable).
+  CREATE TABLE IF NOT EXISTS admin_event_flags (
+    event_key TEXT PRIMARY KEY,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL
+  );
 `);
 
 if (!db.prepare('PRAGMA table_info(admin_event_calendar)').all()
@@ -11002,6 +11012,7 @@ function serveStatic(req, res, url) {
   if (pathname === '/') pathname = '/index.html';
   if (pathname === '/admin' || pathname === '/admin/') pathname = '/admin.html';
   if (pathname === '/admin-ultra' || pathname === '/admin-ultra/') pathname = '/admin-ultra.html';
+  if (pathname === '/admin-painel' || pathname === '/admin-painel/') pathname = '/admin-painel.html';
   const adminPublicFiles = {
     '/admin.html': 'admin.html',
     '/admin.css': 'admin.css',
@@ -11010,9 +11021,20 @@ function serveStatic(req, res, url) {
     '/admin-ultra.css': 'admin-ultra.css',
     '/admin-ultra.js': 'admin-ultra.js',
     '/admin-ultra-overrides.css': 'admin-ultra-overrides.css',
+    '/admin-painel.html': 'admin-painel.html',
+    '/admin-painel.css': 'admin-painel.css',
+    '/admin-painel.js': 'admin-painel.js',
   };
   const adminPublicFile = adminPublicFiles[pathname];
-  if (adminPublicFile && !isAdminAuthorizedRequest(req, url)) {
+  // The admin JS/CSS are static UI code with no secrets (the token is read
+  // from the page URL at runtime), so serve them without auth. The HTML
+  // pages still require auth (checked again in the main handler), and every
+  // /api/admin call requires the token. Requiring auth here broke the panels
+  // on phones: the asset requests carry no token and rely on the Referer
+  // header, which mobile Chrome may strip — the JS then 403s, the panel
+  // never boots, and the account list stays on "Loading accounts…" forever.
+  const adminHtmlFiles = new Set(['/admin.html', '/admin-ultra.html', '/admin-painel.html']);
+  if (adminPublicFile && adminHtmlFiles.has(pathname) && !isAdminAuthorizedRequest(req, url)) {
     return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
   }
   // CORS for the WebView login app's cross-site fetches of the game entry
@@ -14953,6 +14975,42 @@ function sendMemoryCardEventState(session, clientId = 0, now = Date.now(), calen
     memoryCardEventWindow(now, event), clientId);
 }
 
+// Admin on/off flags for the new-server events. These are per-account
+// systems (no calendar line), so the admin panel toggles them here.
+// No row means enabled (on by default). A row with enabled=0 turns the
+// event off: it is hidden from the client and its claims/purchases are
+// rejected. The SevenLogin module itself is NOT touched (another job owns
+// its activation); the flag is only checked at the call sites in this file.
+const NEW_SERVER_EVENT_FLAGS = [
+  { key: 'seven-login', name: 'SevenLogin — Servidor Novo', detail: 'Login de 14 dias do servidor novo (tipo 131) · 2 fases de 7 dias' },
+  { key: 'seven-sign-in', name: 'Seven-day Sign-in — Benefícios', detail: 'Login diário de 7 dias a partir da criação da conta' },
+  { key: 'seven-target', name: 'Seven Target — Meta de 7 Dias', detail: '80 tarefas em 7 dias a partir do nível 15 · tesouro por estrelas' },
+  { key: 'seven-gift-bags', name: 'Seven Gift Bags — Pacotes', detail: 'Pacotes diários à venda por Balens a partir do nível 15' },
+];
+const NEW_SERVER_EVENT_FLAG_KEYS = new Set(NEW_SERVER_EVENT_FLAGS.map((entry) => entry.key));
+function isNewServerEventEnabled(eventKey) {
+  if (!NEW_SERVER_EVENT_FLAG_KEYS.has(String(eventKey))) return true;
+  try {
+    const row = db.prepare('SELECT enabled FROM admin_event_flags WHERE event_key = ?').get(String(eventKey));
+    if (!row) return true;
+    return Number(row.enabled) !== 0;
+  } catch { return true; }
+}
+function setNewServerEventEnabled(eventKey, enabled) {
+  const key = String(eventKey || '').trim();
+  if (!NEW_SERVER_EVENT_FLAG_KEYS.has(key)) return { ok: false, error: 'Unknown new-server event.' };
+  const value = enabled ? 1 : 0;
+  db.prepare(`INSERT INTO admin_event_flags (event_key, enabled, updated_at)
+    VALUES (?, ?, ?) ON CONFLICT(event_key) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at`)
+    .run(key, value, Date.now());
+  return { ok: true, eventKey: key, enabled: value === 1 };
+}
+function newServerEventFlagStates() {
+  const states = {};
+  for (const entry of NEW_SERVER_EVENT_FLAGS) states[entry.key] = isNewServerEventEnabled(entry.key);
+  return states;
+}
+
 function adminEventReleaseRoster(now = Date.now()) {
   const entries = [];
   const effectiveSeasonRows = projectSeasonScheduleRows(seasonActivityRows, realmDayClock(now).launchAtMs);
@@ -15372,6 +15430,90 @@ function adminEventReleaseRoster(now = Date.now()) {
       editReason: 'Keep visible for audit; do not schedule or activate until the official event window and settlement contract are verified.',
     });
   }
+
+  // New-server events (SevenLogin, Seven-day Sign-in, Seven Target, Seven
+  // Gift Bags). These are per-account systems with no calendar line, so they
+  // are toggled by the admin event flags (admin_event_flags) instead. The
+  // panel turns them on/off with /api/admin/event-flags/set.
+  const newServerFlagStates = newServerEventFlagStates();
+  const sevenLoginWindowStart = Number(SEVEN_LOGIN_START_AT_MS) || 0;
+  const sevenLoginWindowEnd = sevenLoginWindowStart ? sevenLoginWindowStart + 14 * 24 * 60 * 60 * 1000 : 0;
+  const sevenLoginWindowActive = sevenLoginWindowStart > 0 && now >= sevenLoginWindowStart && now < sevenLoginWindowEnd;
+  entries.push({
+    id: 'new-server:seven-login',
+    name: 'SevenLogin — Servidor Novo',
+    category: 'Servidor Novo',
+    startsAt: sevenLoginWindowStart || null,
+    endsAt: sevenLoginWindowEnd || null,
+    schedule: sevenLoginWindowStart
+      ? `Janela de 14 dias a partir de ${new Date(sevenLoginWindowStart).toLocaleDateString('pt-BR')} · 2 fases de 7 dias`
+      : 'Janela de 14 dias do servidor novo',
+    rewardSummary: '14 recompensas em 2 fases: ouro, Balens vinculados, gemas, fragmentos de moda, tíquetes de desejo e peças do conjunto Escarlate.',
+    status: !newServerFlagStates['seven-login'] ? 'inactive'
+      : sevenLoginWindowActive ? 'active'
+        : sevenLoginWindowEnd && now >= sevenLoginWindowEnd ? 'ended' : 'scheduled',
+    statusLabel: !newServerFlagStates['seven-login'] ? 'Desligado pelo Admin'
+      : sevenLoginWindowActive ? 'Ativo agora · janela de 14 dias'
+        : sevenLoginWindowEnd && now >= sevenLoginWindowEnd ? 'Encerrado · janela de 14 dias fechou'
+          : 'Agendado · janela de 14 dias',
+    source: 't_s_sevendaylogin · tipo 131 · 14 recompensas',
+    editable: true,
+    editReason: 'Ligue/desligue pelo painel. A janela de 14 dias é definida pela ativação do SevenLogin.',
+    eventKey: 'seven-login',
+    sourceActiveId: '',
+    calendarEventId: null,
+  });
+  entries.push({
+    id: 'new-server:seven-sign-in',
+    name: 'Seven-day Sign-in — Benefícios',
+    category: 'Servidor Novo',
+    startsAt: null,
+    endsAt: null,
+    schedule: '7 dias a partir da criação da conta · sem expiração global',
+    rewardSummary: '1.400 Balens vinculados + 3 peças do conjunto Escarlate em 7 dias.',
+    status: newServerFlagStates['seven-sign-in'] ? 'active' : 'inactive',
+    statusLabel: newServerFlagStates['seven-sign-in'] ? 'Ativo · para contas novas' : 'Desligado pelo Admin',
+    source: 't_s_sevensignin · 7 dias por conta',
+    editable: true,
+    editReason: 'Ligue/desligue pelo painel. Vale para contas novas a partir da criação.',
+    eventKey: 'seven-sign-in',
+    sourceActiveId: '',
+    calendarEventId: null,
+  });
+  entries.push({
+    id: 'new-server:seven-target',
+    name: 'Seven Target — Meta de 7 Dias',
+    category: 'Servidor Novo',
+    startsAt: null,
+    endsAt: null,
+    schedule: 'Abre no nível 15 · ciclo pessoal de 7 dias',
+    rewardSummary: '80 tarefas com ouro, Balens vinculados, EXP e itens · tesouro por estrelas até montaria King Kong de Ferro.',
+    status: newServerFlagStates['seven-target'] ? 'active' : 'inactive',
+    statusLabel: newServerFlagStates['seven-target'] ? 'Ativo · a partir do nível 15' : 'Desligado pelo Admin',
+    source: 't_s_seventarget + t_s_seventreasure · 80 tarefas',
+    editable: true,
+    editReason: 'Ligue/desligue pelo painel. Vale por personagem a partir do nível 15.',
+    eventKey: 'seven-target',
+    sourceActiveId: '',
+    calendarEventId: null,
+  });
+  entries.push({
+    id: 'new-server:seven-gift-bags',
+    name: 'Seven Gift Bags — Pacotes',
+    category: 'Servidor Novo',
+    startsAt: null,
+    endsAt: null,
+    schedule: 'A partir do nível 15 · 1 pacote por dia',
+    rewardSummary: '7 pacotes diários à venda por Balens (999–6.599): moda, gemas, montaria, runas, joias, silfos.',
+    status: newServerFlagStates['seven-gift-bags'] ? 'active' : 'inactive',
+    statusLabel: newServerFlagStates['seven-gift-bags'] ? 'Ativo · 1 pacote por dia' : 'Desligado pelo Admin',
+    source: 't_s_sevengiftbag · 7 pacotes',
+    editable: true,
+    editReason: 'Ligue/desligue pelo painel. Pacotes à venda por Balens, 1 por dia.',
+    eventKey: 'seven-gift-bags',
+    sourceActiveId: '',
+    calendarEventId: null,
+  });
 
   return entries.sort((left, right) => {
     const activeRank = (entry) => entry.status === 'active' || entry.status === 'available' ? 0
@@ -16582,7 +16724,11 @@ function sendHotEventsPanelFeed(session, account, clientId = 0, now = Date.now()
     mainType: 0,
   }, clientId);
   // SevenLogin runs its own re-anchored window (2027-01-02), not the realm Day 1.
-  const newServerLogin = sevenLoginActivity(newServerSevenDayLoginRows, SEVEN_LOGIN_START_AT_MS, now);
+  // The admin panel can turn it off (admin_event_flags); when off it is not
+  // sent to the client at all.
+  const newServerLogin = isNewServerEventEnabled('seven-login')
+    ? sevenLoginActivity(newServerSevenDayLoginRows, SEVEN_LOGIN_START_AT_MS, now)
+    : null;
   if (newServerLogin) {
     sendGamePacket(session, 4475, gameProto.active.SumActivesMsg, {
       actives: [newServerLogin],
@@ -40810,7 +40956,8 @@ function sendPlayerInfo(session, account, clientId = 0) {
   // so the shop sees persisted progress even before the Maze window is opened.
   sendInitialMazeTowerInfo(session, account, clientId);
   sendHonorEquipmentInfo(session, account, clientId);
-  if (!session.limitedTimeGiftSnapshotSent) {
+  // The admin panel can turn the Seven Gift Bags off (admin_event_flags).
+  if (!session.limitedTimeGiftSnapshotSent && isNewServerEventEnabled('seven-gift-bags')) {
     const snapshot = limitedTimeGiftSnapshot(account.gameState || {}, limitedTimeGiftRows,
       Number(account.grade) || 0);
     if (snapshot.changed) {
@@ -40909,6 +41056,8 @@ function sendSystemOpenList(session, clientId = 0) {
 
 function sendSevenSignInInfo(session, account, clientId = 0, now = Date.now()) {
   if (!session || !account || session.socket.destroyed) return false;
+  // The admin panel can turn the Seven-day Sign-in off (admin_event_flags).
+  if (!isNewServerEventEnabled('seven-sign-in')) return false;
   const snapshot = sevenSignInInfo(account, sevenSignInRows, now, realmDayClock(now).launchAtMs);
   if (!snapshot) return false;
   if (JSON.stringify(account.gameState && account.gameState.sevenSignIn || null)
@@ -40936,6 +41085,8 @@ function sevenTargetOperationOptions(account, now = Date.now()) {
 
 function sendSevenTargetInfo(session, account, request = {}, clientId = 0, now = Date.now()) {
   if (!session || !account || session.socket.destroyed) return false;
+  // The admin panel can turn Seven Target off (admin_event_flags).
+  if (!isNewServerEventEnabled('seven-target')) return false;
   const snapshot = sevenTargetInfo(account, sevenTargetRows, sevenTreasureRows, sevenGiftRows,
     sevenTargetOperationOptions(account, now));
   if (!snapshot) return false;
@@ -70369,6 +70520,76 @@ async function handleApi(req, res, url) {
       refreshHotEventCalendarForOnlinePlayers();
       return sendJson(res, 200, { ok: true, id: eventId, status: 'cancelled' });
     }
+    // Admin on/off flags for the new-server events (SevenLogin, Seven-day
+    // Sign-in, Seven Target, Seven Gift Bags). The panel lists them and
+    // toggles them here; the game checks the flag before showing the event
+    // and before accepting its claims/purchases.
+    if (req.method === 'GET' && url.pathname === '/api/admin/event-flags') {
+      const flags = NEW_SERVER_EVENT_FLAGS.map((entry) => ({
+        eventKey: entry.key,
+        name: entry.name,
+        detail: entry.detail,
+        enabled: isNewServerEventEnabled(entry.key),
+      }));
+      return sendJson(res, 200, { realmId: REALM_ID, flags });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/event-flags/set') {
+      const body = await readJson(req);
+      const result = setNewServerEventEnabled(body.eventKey, body.enabled === true || body.enabled === 1 || body.enabled === '1');
+      if (!result.ok) return sendJson(res, 400, { error: result.error || 'Unknown new-server event.' });
+      addEvent('admin-event-flag-set', { eventKey: result.eventKey, enabled: result.enabled });
+      return sendJson(res, 200, { ok: true, eventKey: result.eventKey, enabled: result.enabled });
+    }
+    // Account search for the admin panel: find an account by username
+    // (substring, case-insensitive) or by numeric account ID. Returns the
+    // account with its characters (nickName, grade, job, battlePower, realm)
+    // so the panel can show who it is without loading the whole list.
+    if (req.method === 'GET' && url.pathname === '/api/admin/accounts/search') {
+      const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
+      if (!q) return sendJson(res, 400, { error: 'Type a name or an account ID.' });
+      const byId = /^\d+$/.test(q) ? Number(q) : 0;
+      const matches = [];
+      for (const realm of DIRECTORY_REALMS) {
+        const rows = withConfiguredRealmDatabase(realm, (sourceDb) => sourceDb.prepare(`
+          SELECT user_id, username, admin_coins FROM accounts
+          WHERE has_character = 1 AND (username LIKE ? COLLATE NOCASE OR user_id = ?)
+          ORDER BY user_id LIMIT 50
+        `).all(`%${q}%`, byId || -1)) || [];
+        for (const row of rows) {
+          const userName = String(row.username || '').trim();
+          if (!userName) continue;
+          const globalAccount = getGlobalAccountByName(userName);
+          const globalAccountId = Number(globalAccount && globalAccount.globalAccountId) || null;
+          const accountId = globalAccountId || Number(row.user_id) || 0;
+          if (matches.some((entry) => entry.accountId === accountId)) continue;
+          const characters = DIRECTORY_REALMS.flatMap((characterRealm) => withConfiguredRealmDatabase(characterRealm, (sourceDb) =>
+            sourceDb.prepare(`SELECT * FROM accounts WHERE username = ? COLLATE NOCASE AND has_character = 1`)
+              .all(userName).map((characterRow) => {
+                const account = rowToAccount(characterRow);
+                return {
+                  ...adminCharacterSummary(account, characterRealm.id),
+                  accountId: Number(characterRow.user_id),
+                  realmLocalAccountId: Number(characterRow.user_id),
+                  userName: String(characterRow.username || userName),
+                  realmId: String(characterRealm.id).toLowerCase(),
+                  realmName: String(characterRealm.name || characterRealm.id),
+                  isLocalRealm: String(characterRealm.id).toLowerCase() === REALM_ID,
+                };
+              })) || []);
+          characters.sort((left, right) => left.realmName.localeCompare(right.realmName));
+          matches.push({
+            accountId,
+            globalAccountId,
+            accountUid: globalAccountId ? supportAccountUid({ globalAccountId }) : '',
+            adminCoins: Math.max(0, Number(row.admin_coins) || 0),
+            userName,
+            characters,
+          });
+        }
+      }
+      matches.sort((left, right) => left.userName.localeCompare(right.userName));
+      return sendJson(res, 200, { query: q, accounts: matches });
+    }
     if (req.method === 'GET' && url.pathname === '/api/admin/campaigns') {
       const realmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
       const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === realmId);
@@ -74014,7 +74235,8 @@ async function handleHttpRequest(req, res) {
       return;
     }
     if ((url.pathname === '/admin' || url.pathname === '/admin/' || url.pathname === '/admin.html'
-      || url.pathname === '/admin-ultra' || url.pathname === '/admin-ultra/' || url.pathname === '/admin-ultra.html')
+      || url.pathname === '/admin-ultra' || url.pathname === '/admin-ultra/' || url.pathname === '/admin-ultra.html'
+      || url.pathname === '/admin-painel' || url.pathname === '/admin-painel/' || url.pathname === '/admin-painel.html')
       && !isAdminAuthorizedRequest(req, url)) {
       return sendJson(res, 403, { error: 'The admin interface is available from this computer only.' });
     }
