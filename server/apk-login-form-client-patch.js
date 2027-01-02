@@ -11,7 +11,7 @@ const SCENE_ORIGINAL = 'n.isDebug?_0.Instance.open(Hht.DebugLogin,e):_0.Instance
 const SCENE_PATCHED = '(n.isDebug||!e||!e.user)?_0.Instance.open(Hht.DebugLogin,e):_0.Instance.open(Hht.Login,e)';
 
 const DEBUG_LOGIN_INIT_ORIGINAL = 'this.btnEnterGame.onClick(this,this.loginGame)}';
-const DEBUG_LOGIN_INIT_PATCHED = 'this.ITextPlatfrom.text="1",this.ITextPlatfrom.visible=!1,(function hidePlatformLabel(root){try{var isLabel=function(node){try{if(!node||typeof node.text!=="string")return false;return node.text.replace(/<[^>]*>/g,"").trim()==="Plataforma"}catch(e){return false}};for(var k=0;k<(root.numChildren||0);k++){var child=root.getChildAt(k);if(child&&(child.name==="platformTxt"||child.name==="platformLabel"||child.name==="platformTitle")){child.visible=!1}if(isLabel(child)){child.visible=!1}if(child&&child.numChildren)hidePlatformLabel(child)}try{var input=root.ITextPlatfrom,p=input&&input.parent;if(p){for(var j=0;j<(p.numChildren||0);j++){var sib=p.getChildAt(j);if(sib&&sib!==input&&isLabel(sib)){sib.visible=!1}}}}catch(e2){}}catch(e){}})(this),this.btnEnterGame.onClick(this,this.loginGame)}';
+const DEBUG_LOGIN_INIT_PATCHED = 'this.ITextPlatfrom.text="1",this.ITextPlatfrom.visible=!1,window.__elInstallNativeRegisterButton(this),this.btnEnterGame.onClick(this,this.loginGame)}';
 
 // The first screen (LoginWnd / LoginWndOS, server selection) has its own
 // buttons: btnLoginGame ("Logar", the platform channel login) and
@@ -20,7 +20,7 @@ const DEBUG_LOGIN_INIT_PATCHED = 'this.ITextPlatfrom.text="1",this.ITextPlatfrom
 // touches this window. The anchor is the Login windows' addEvent; the
 // DebugLogin wires btnEnterGame to loginGame instead, so it cannot match.
 const LOGIN_WND_ADD_EVENT_ORIGINAL = 'this.btnEnterGame.onClick(this,this.onEnterGame),this.btnLoginGame.onClick(this,this.onLoginGame)';
-const LOGIN_WND_ADD_EVENT_PATCHED = 'this.btnEnterGame.onClick(this,this.onEnterGame),this.btnLoginGame.onClick(this,this.onLoginGame),(function(w){try{window.__elInstallLoginWndRegisterButton&&window.__elInstallLoginWndRegisterButton(w,function(){_0.Instance.open(Hht.DebugLogin,w.frameData)})}catch(e){}})(this)';
+const LOGIN_WND_ADD_EVENT_PATCHED = 'this.btnEnterGame.onClick(this,this.onEnterGame),this.btnLoginGame.onClick(this,this.onLoginGame),window.__elHidePlatformLabel(this)';
 
 const NATIVE_REGISTER_INSTALL = `(function(){
 if(window.__elNativeRegisterInstalled)return;
@@ -80,7 +80,8 @@ base.x=originalX;button.x=originalX+buttonWidth+gap;button.y=originalY;
 (base.parent||w.contentPane||w).addChild(button);
 return buttonWidth;
 };
-window.__elInstallNativeRegisterButton=function(w){try{report("register-button","disabled","the DebugLogin register button is removed; Criar conta lives only on the first screen")}catch(e){}};
+window.__elHidePlatformLabel=function(root){try{var isLabel=function(node){try{return !!node&&typeof node.text==="string"&&node.text.replace(/<[^>]*>/g,"").trim()==="Plataforma"}catch(e){return false}};for(var k=0;k<(root.numChildren||0);k++){var child=root.getChildAt(k);if(!child)continue;if(child.name==="platformTxt"||child.name==="platformLabel"||child.name==="platformTitle"||isLabel(child)){child.visible=false}if(child.numChildren)window.__elHidePlatformLabel(child)}try{var input=root.ITextPlatfrom,p=input&&input.parent;if(input)input.visible=false;if(p){for(var j=0;j<(p.numChildren||0);j++){var sib=p.getChildAt(j);if(sib&&sib!==input&&isLabel(sib))sib.visible=false}}}catch(e2){}}catch(e){}};
+window.__elInstallNativeRegisterButton=function(w){try{if(!w){report("register-button-debuglogin","no-window","DebugLogin window missing");return}window.__elHidePlatformLabel(w);var target=w.btnEnterGame||w.btnLoginGame;if(!target||target.isDisposed){report("register-button-debuglogin","no-target","DebugLogin login button missing");return}var old=w.__elRegisterButtonDebugLogin;if(old&&!old.isDisposed){report("register-button-debuglogin","already-installed","");return}var created=window.__elCreateButtonFrom(target);if(!created){report("register-button-debuglogin","create-failed","could not clone DebugLogin login button");return}var button=created.button;w.__elRegisterButtonDebugLogin=button;button.title="Criar conta";button.enabled=true;placeBeside(w,target,button);w.__elRegisterClickDebugLogin=function(){try{if(typeof w.loginGame==="function")w.loginGame();else report("register-button-debuglogin","click-no-handler","loginGame is unavailable")}catch(e){report("register-button-debuglogin","click-error",String(e&&e.message||e))}};button.onClick(w,w.__elRegisterClickDebugLogin);report("register-button-debuglogin","installed",created.method+" target="+(target.name||"btnEnterGame")+" size="+button.width+"x"+button.height)}catch(e){report("register-button-debuglogin","error",String(e&&e.message||e))}};
 window.__elInstallLoginWndRegisterButton=function(w,openDebugLogin){try{if(!w){report("register-button-loginwnd","no-window","no LoginWnd window");return}var target=null;if(w.btnLoginGame&&!w.btnLoginGame.isDisposed&&w.btnLoginGame.visible!==false){target=w.btnLoginGame}else if(w.btnEnterGame&&!w.btnEnterGame.isDisposed){target=w.btnEnterGame}if(!target){report("register-button-loginwnd","no-window","no btnLoginGame or btnEnterGame");return}var old=w.__elRegisterButtonLoginWnd;if(old&&!old.isDisposed){old.offClick(w,w.__elRegisterClickLoginWnd);old.dispose()}
 // Create the button from btnEnterGame, which is a real FUI button with a
 // packageItem, so the clone is a proper button with the right skin and
