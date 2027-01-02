@@ -13,9 +13,8 @@
 //   para o cliente).
 // - Com sessão lembrada: mostra direto o botão "Começar Jogo" com a conta
 //   conectada.
-// - Ao clicar em "Começar Jogo": mostra a tela de carregamento e só então
-//   carrega o cliente LayaAir (o download de ~11 MB acontece DEPOIS do
-//   clique, não antes).
+// - Ao clicar em "Começar Jogo": carrega o cliente LayaAir diretamente
+//   (o download de ~11 MB acontece DEPOIS do clique, não antes).
 // - "Mudar de conta" (engrenagem) volta para o formulário de login.
 //
 // Requer jsdom (não é dependência do repo): rode com
@@ -127,7 +126,7 @@ maybeTest('abre na tela combinada: formulário de login visível, "Começar Jogo
   assert.equal(document.getElementById('account-tabs').hidden, false);
   assert.equal(document.getElementById('login-tab').getAttribute('aria-pressed'), 'true');
   assert.equal(document.getElementById('account-ready').hidden, true);
-  assert.equal(document.getElementById('game-loading').hidden, true);
+  assert.equal(document.getElementById('game-loading'), null);
   dom.window.close();
 });
 
@@ -181,7 +180,7 @@ maybeTest('sessão lembrada mostra o botão "Começar Jogo" direto com a conta c
   dom.window.close();
 });
 
-maybeTest('clicar em "Começar Jogo" carrega o cliente com a tela de carregamento', async () => {
+maybeTest('clicar em "Começar Jogo" carrega o cliente diretamente, sem overlay', async () => {
   const { dom, navigations } = createDom();
   const { window, document } = dom.window;
   login(window, document);
@@ -190,7 +189,7 @@ maybeTest('clicar em "Começar Jogo" carrega o cliente com a tela de carregament
   assert.equal(window.location.search, '?user=testelogin&from=WAN');
   assert.deepEqual(navigations, []);
   assert.equal(document.getElementById('account-gate').hidden, true);
-  assert.equal(document.getElementById('game-loading').hidden, false);
+  assert.equal(document.getElementById('game-loading'), null);
   assert.equal(
     [...document.querySelectorAll('script')].some((s) => s.getAttribute('src') === 'index.js'),
     true,
