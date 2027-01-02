@@ -74490,10 +74490,14 @@ async function handleApi(req, res, url) {
     return sendJson(res, 410, { error: 'Guest login is disabled. Create an account and sign in with your password.' });
   }
   if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+    // The Android WebView can reach this endpoint with its HttpOnly global
+    // session cookie even when the realm bearer token is missing or stale.
+    // Revoke both credentials independently and always expire the cookie;
+    // otherwise the next page load silently authenticates the old account
+    // again and the native client returns to the "Começar" screen.
     const token = bearerSessionToken(req);
-    if (!token) return sendJson(res, 401, { error: 'Sign in first.' });
-    const account = sessionAccount(req);
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    const account = token ? sessionAccount(req) : null;
+    if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     const globalToken = cookieValue(req.headers.cookie, 'crossAccountSession');
     if (globalToken) crossDb.prepare('DELETE FROM global_sessions WHERE token = ?').run(globalToken);
     setGlobalSessionCookie(res, '', 0, Boolean(req.socket && req.socket.encrypted), webViewAppCookieSameSite(req));
