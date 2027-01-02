@@ -877,6 +877,8 @@ const {
 } = require('./seven-sign-in');
 const {
   EVENT_ID: NEW_SERVER_SEVEN_LOGIN_EVENT_ID,
+  SEVEN_LOGIN_START_AT_MS,
+  resolveSevenLoginRewardRows,
   sevenLoginActivity,
   sevenLoginActivityStatus,
   sevenLoginSnapshot,
@@ -1871,7 +1873,7 @@ const achievementRows = loadReleaseConfigTable('t_s_achievement_award');
 const achievementCategoryRows = loadReleaseConfigTable('t_s_achievement');
 const crisisCollectRows = loadReleaseConfigTable('t_s_crisiscollect');
 const sevenSignInRows = loadReleaseConfigTable('t_s_sevensignin');
-const newServerSevenDayLoginRows = loadReleaseConfigTable('t_s_sevendaylogin');
+const newServerSevenDayLoginRows = resolveSevenLoginRewardRows(loadReleaseConfigTable('t_s_sevendaylogin'));
 const sevenTargetRows = loadReleaseConfigTable('t_s_seventarget');
 const sevenTreasureRows = loadReleaseConfigTable('t_s_seventreasure');
 const sevenGiftRows = loadReleaseConfigTable('t_s_sevengiftbag');
@@ -16557,7 +16559,8 @@ function sendHotEventsPanelFeed(session, account, clientId = 0, now = Date.now()
     maxPage: 1,
     mainType: 0,
   }, clientId);
-  const newServerLogin = sevenLoginActivity(newServerSevenDayLoginRows, realmDayClock(now).launchAtMs, now);
+  // SevenLogin runs its own re-anchored window (2027-01-02), not the realm Day 1.
+  const newServerLogin = sevenLoginActivity(newServerSevenDayLoginRows, SEVEN_LOGIN_START_AT_MS, now);
   if (newServerLogin) {
     sendGamePacket(session, 4475, gameProto.active.SumActivesMsg, {
       actives: [newServerLogin],
@@ -16704,7 +16707,7 @@ function sendHotEventsPanelStatus(session, account, clientId = 0, feed = hotEven
   if (!session || session.socket.destroyed || !account) return false;
   const now = Date.now();
   const startupLoginStatus = sevenLoginActivityStatus(account, newServerSevenDayLoginRows,
-    now, realmDayClock(now).launchAtMs);
+    now, SEVEN_LOGIN_START_AT_MS);
   return sendGamePacket(session, 4476, gameProto.active.SumActiveDataMsg, {
     datas: [
       ...hotEventPanelStatus(account.gameState || {}, feed, account.grade),
@@ -52456,7 +52459,7 @@ function sendHotEventPanelOperationResult(session, account, request, ret, client
 function sendNewServerSevenLoginInfo(session, account, clientId = 0, now = Date.now()) {
   if (!session || session.socket.destroyed || !account) return false;
   const snapshot = sevenLoginSnapshot(account, newServerSevenDayLoginRows, now,
-    realmDayClock(now).launchAtMs);
+    SEVEN_LOGIN_START_AT_MS);
   if (!snapshot) return false;
   if (JSON.stringify(account.gameState && account.gameState.newServerSevenDayLogin || null)
       !== JSON.stringify(snapshot.state)) {
@@ -52469,7 +52472,8 @@ function sendNewServerSevenLoginInfo(session, account, clientId = 0, now = Date.
 
 function handleNewServerSevenLoginRequest(session, request, clientId, account) {
   const now = Date.now();
-  const launchAt = realmDayClock(now).launchAtMs;
+  // SevenLogin window is re-anchored to 2027-01-02 (its own start, not realm Day 1).
+  const launchAt = SEVEN_LOGIN_START_AT_MS;
   const eventEnd = launchAt + 14 * 24 * 60 * 60 * 1000;
   const activeId = String(request.activeId || '');
   if (Number(request.type) === 1) {

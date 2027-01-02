@@ -511,28 +511,30 @@ test('native game shop purchases debit the SQL wallet and replay safely over enc
     const sevenLoginClaim = gameProto.active.SumActiveActivateRespMsg.decode(
       received.slice(start).find((packet) => packet.code === 4496).body,
     );
-    assert.equal(Number(sevenLoginClaim.ret), 0,
-      'a release package with an unresolved reward template cannot be claimed');
-    const rejectedSevenLoginInfo = gameProto.newactive.SevenLoginInfoRes.decode(
+    assert.equal(Number(sevenLoginClaim.ret), 1,
+      'the day-one package claims after the missing reward templates are substituted');
+    const claimedSevenLoginInfo = gameProto.newactive.SevenLoginInfoRes.decode(
       received.slice(start).find((packet) => packet.code === 499).body,
     );
-    assert.deepEqual(rejectedSevenLoginInfo.awardRecord.map(Number), [],
-      'a rejected package is not recorded as claimed');
-    const rejectedSevenLoginStatus = gameProto.active.SumActiveDataMsg.decode(
+    assert.deepEqual(claimedSevenLoginInfo.awardRecord.map(Number), [1],
+      'a claimed package is recorded in the award record');
+    const claimedSevenLoginStatus = gameProto.active.SumActiveDataMsg.decode(
       received.slice(start).find((packet) => packet.code === 4476).body,
     ).datas.find((entry) => entry.activeId === newServerEventId);
-    assert.equal(Number(rejectedSevenLoginStatus.packdata.find((entry) => entry.packId === '1').status), 1,
-      'the package remains available after its unresolved release item is rejected');
+    assert.equal(Number(claimedSevenLoginStatus.packdata.find((entry) => entry.packId === '1').status), 2,
+      'the package shows as claimed after a successful claim');
     const sevenLoginAfterDb = new DatabaseSync(databasePath, { readOnly: true });
     const sevenLoginAfter = JSON.parse(sevenLoginAfterDb.prepare(
       'SELECT game_state FROM accounts WHERE user_id = ?',
     ).get(account.userId).game_state);
-    const sevenLoginRejection = sevenLoginAfterDb.prepare(`SELECT details_json FROM events
-      WHERE name = 'new-server-seven-login-claim-rejected' ORDER BY id DESC LIMIT 1`).get();
     sevenLoginAfterDb.close();
-    assert.deepEqual(sevenLoginAfter, sevenLoginBefore,
-      'the unresolved release item rejects atomically without consuming the claim or changing balances');
-    assert.equal(JSON.parse(sevenLoginRejection.details_json).reason, 'item-template-missing');
+    // Day 1 (substituted): Lv. 1-5 Gem Pack x5 + Lv. 1-5 Gem Pack x2 + 300,000 gold.
+    assert.equal(Number(sevenLoginAfter.gold) - Number(sevenLoginBefore.gold), 300000,
+      'the day-one gold reward is delivered');
+    assert.equal(inventoryCount(sevenLoginAfter, 2060014) - inventoryCount(sevenLoginBefore, 2060014), 7,
+      'the day-one gem packs are delivered (substituted for the missing War God Shield)');
+    assert.deepEqual((sevenLoginAfter.newServerSevenDayLogin || {}).claimedIds, [1],
+      'the claimed package ID is persisted');
 
     const cancelCalendarResponse = await fetch(`${adminBase}/api/admin/event-calendar/cancel`, {
       method: 'POST',

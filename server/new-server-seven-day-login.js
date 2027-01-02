@@ -5,6 +5,50 @@ const EVENT_ID = 'local-new-server-seven-day-login';
 const EVENT_TYPE = 131;
 const MAX_DAYS = 14;
 
+// Re-anchored start (Diego, 2027-01-02): the 14-day window used to follow the
+// realm Day 1 (2026-11-23), whose window ended 2026-12-07, so the event was
+// invisible and unclaimable. It now runs its own 14-day window from
+// 2027-01-02 00:00 UTC to 2027-01-16 00:00 UTC (server Days 40-53). The
+// global realm Day 1 is NOT changed: the season schedule, seven-sign-in and
+// seven-target all share it. Per-character progress still starts at the
+// later of account creation and this start (see normalizeSevenLoginState).
+const SEVEN_LOGIN_START_AT_MS = Date.UTC(2027, 0, 2);
+
+// Reward substitutions (Diego, 2027-01-02): three release reward items have
+// no template in any supported release (4.1.12, 4.2.0.0, 4.2.1.0), so every
+// claim rolled back atomically and nothing was ever delivered. The beta-only
+// config names them (Chinese only, no localized names) and the audit forbids
+// using beta-only data to settle claims, so the rewards use the closest
+// official existing equivalents, quantities unchanged:
+// - 2126010 War God Shield (event exchange token, SonType 210) -> 2060014
+//   Lv. 1-5 Gem Pack (official gem pack, already the Day 1 reward here).
+//   2126001 Warlord Shield is the same item but the release marks it
+//   "duplicate ID, do not use" (TemplateName_zhcn), so it is NOT used.
+// - 2126147 Beast Spirit Stone Lucky Bag (opens -> 1-5 Mount Training
+//   Whips) -> 2125090 Mount Training Whip Lucky Bag (same bag, same
+//   contents 1-5 whips, SonType 206; already a reward in official-hot-events).
+// - 2126148 Rune Stone Lucky Bag (opens -> 1-5 Runestones) -> 2131011
+//   Iron Runestone Pack (opens -> Runestones, SonType 206).
+// Swap the IDs back if the official templates are ever added to a
+// supported release.
+const SEVEN_LOGIN_ITEM_SUBSTITUTES = new Map([
+  [2126010, 2060014],
+  [2126147, 2125090],
+  [2126148, 2131011],
+]);
+
+function resolveSevenLoginRewardRows(rows = []) {
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    if (!row || typeof row.Item !== 'string') return row;
+    const item = row.Item.split('|').map((part) => {
+      const [idText, ...rest] = part.split(',');
+      const substitute = SEVEN_LOGIN_ITEM_SUBSTITUTES.get(Number(idText));
+      return substitute ? [substitute, ...rest].join(',') : part;
+    }).join('|');
+    return item === row.Item ? row : { ...row, Item: item };
+  });
+}
+
 function int(value, fallback = 0) {
   const number = Number(value);
   return Number.isSafeInteger(number) ? number : fallback;
@@ -203,6 +247,9 @@ module.exports = {
   EVENT_ID,
   EVENT_TYPE,
   MAX_DAYS,
+  SEVEN_LOGIN_START_AT_MS,
+  SEVEN_LOGIN_ITEM_SUBSTITUTES,
+  resolveSevenLoginRewardRows,
   normalizeSevenLoginState,
   sevenLoginSnapshot,
   sevenLoginActivity,

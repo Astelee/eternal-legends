@@ -44,9 +44,9 @@
     {
       "id": "new-server-seven-day-login",
       "name": "New Server SevenLogin · Phase 1 and Phase 2",
-      "startDay": 1,
+      "startDay": 40,
       "durationDays": 14,
-      "eligibility": "Native Open Server event type 131; visible from realm Day 1 for 14 days, with per-character login progression across two seven-day phases.",
+      "eligibility": "Native Open Server event type 131; re-anchored 2027-01-02 (Diego) to run 14 days from 2027-01-02 00:00 UTC (server Days 40-53) instead of realm Day 1, whose window ended 2026-12-07; each character progresses through two seven-day phases from its eligible login start.",
       "statePolicy": "Persist phase login day and exact claimed package IDs per character; settle only the matching release package."
     },
     {

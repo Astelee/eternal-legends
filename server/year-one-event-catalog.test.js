@@ -15,8 +15,15 @@ test('Day 1 startup event catalog exposes sign-in, level-gated targets, and gift
   assert.deepEqual(entries.map((entry) => entry.id), [
     'seven-day-sign-in', 'new-server-seven-day-login', 'seven-day-targets', 'seven-day-gifts',
   ]);
-  assert.ok(entries.every((entry) => entry.startDay === 1));
-  assert.equal(entries.find((entry) => entry.id === 'new-server-seven-day-login').durationDays, 14);
+  // Sign-in, targets and gifts start on realm Day 1; SevenLogin was
+  // re-anchored (Diego, 2027-01-02) to server Day 40 (2027-01-02).
+  assert.ok(entries.filter((entry) => entry.id !== 'new-server-seven-day-login')
+    .every((entry) => entry.startDay === 1));
+  const sevenLogin = entries.find((entry) => entry.id === 'new-server-seven-day-login');
+  assert.equal(sevenLogin.startDay, 40);
+  assert.equal(sevenLogin.durationDays, 14);
+  assert.match(sevenLogin.availability, /Scheduled for server Day 40/);
+  assert.match(sevenLogin.availability, /Available from server Day 40 for 14 days/);
   assert.ok(entries.filter((entry) => entry.durationDays === 7).length === 3);
   assert.match(entries[0].availability, /prelaunch characters without a saved cycle start at Day 1/);
   assert.match(entries[2].availability, /level 15/);
