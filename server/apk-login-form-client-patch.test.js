@@ -34,7 +34,7 @@ test('login screen starts in login mode and exposes a separate create-account bu
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
-  for (const needle of ['third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','register.title="Criar conta"','play.visible=true','play.onClick(w,w.loginGame)','registering=false','register.title="Cadastrar"','play.visible=false','/api/auth/register','/api/auth/login','Hht.Login','setPasswordMode(account,true)','setPasswordMode(password,true)','accountCreated=true','HTTP "+auth.status','Falha ao comunicar com o servidor']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
+  for (const needle of ['third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','register.title="Criar conta"','play.visible=true','play.onClick(w,w.loginGame)','registering=false','register.title="Cadastrar"','play.visible=false','/api/auth/register','/api/auth/login','Hht.Login','setPasswordMode(account,true)','setPasswordMode(password,true)','accountCreated=true','HTTP "+auth.status','Falha ao comunicar com o servidor','Voltar para entrar','already registered','Essa conta já está cadastrada','createObject("Base","Btn_Common")']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
   assert.equal(patchApkLoginFormClientBundle(patched), patched);
   new vm.Script(patched, {filename:'bundle_release-6476d7123a.js'});
 });
@@ -61,12 +61,14 @@ test('create account toggles registration fields; it does not register until cli
   assert.ok(NATIVE_REGISTER_INSTALL.includes('input.password=!!enabled'));
   assert.ok(NATIVE_REGISTER_INSTALL.includes('input.txt_web.password=!!enabled'));
   assert.equal(play.visible,true);
-  assert.equal(added.length,1);
+  assert.equal(added.length,2);
   const button=w.__elRegisterUi.button;
   assert.equal(button.title,'Criar conta');
   assert.ok(button.x<play.x);
   assert.equal(typeof play.handler,'function');
   assert.equal(typeof button.handler,'function');
+  assert.equal(w.__elRegisterUi.backButton.title,'Voltar para entrar');
+  assert.equal(w.__elRegisterUi.backButton.visible,false);
   assert.equal(w.__elRegisterUi.button.title,'Criar conta');
   button.handler();
   assert.equal(third.visible,true);
@@ -75,11 +77,13 @@ test('create account toggles registration fields; it does not register until cli
   assert.equal(password.promptText,'Repetir senha');
   assert.equal(play.visible,false);
   assert.equal(button.title,'Cadastrar');
+  assert.equal(w.__elRegisterUi.backButton.visible,true);
   assert.equal(typeof w.__elRegisterUi.submit,'function');
   w.__elRegisterUi.restoreLogin();
   assert.equal(third.visible,false);
   assert.equal(play.visible,true);
   assert.equal(button.title,'Criar conta');
+  assert.equal(w.__elRegisterUi.backButton.visible,false);
 });
 
 test('patch refuses an unknown upstream bundle', () => {
