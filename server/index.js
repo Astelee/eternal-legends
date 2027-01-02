@@ -873,6 +873,7 @@ const {
 } = require('./vip-system');
 const {
   claimSevenSignIn,
+  isSevenSignInOpen,
   sevenSignInInfo,
 } = require('./seven-sign-in');
 const {
@@ -887,6 +888,7 @@ const {
 const {
   claimSevenTargetGift,
   claimSevenTargetTask,
+  isSevenTargetOpen,
   recordSevenTargetProgress,
   sevenTargetInfo,
 } = require('./seven-target');
@@ -17382,6 +17384,26 @@ function playerInfoPayload(account) {
     // leaving it unset made the Battlefield always show 0 battles done
     // and the attempt check always fail.
     warFieldCount: warfieldState(account).attemptsUsed,
+    // New-server 7-day events (Jan 2 2027, Diego): the client only shows
+    // the Seven-day Sign-in tab in the Welfare window when PlayerMsg
+    // isSignOpen is true (and old_sevenday_login=1, which the release
+    // config has), and only adds the Seven Target button to the main-screen
+    // toolbar when the character is grade 15+ and PlayerMsg isTargetOpen
+    // is true. The server never sent either field, so both defaulted to
+    // false and the events were invisible even though their handlers
+    // (8790/8785) and the Seven Gift Bags inside the Target window work.
+    // The windows are the official 7-day per-character windows (sign-in
+    // from account creation, target from the grade-15 unlock); the Admin
+    // panel can turn each event off, which hides it again.
+    isTargetOpen: isNewServerEventEnabled('seven-target')
+      && isSevenTargetOpen(account, sevenTargetRows, {
+        unlockGrade: sevenTargetUnlockGrade,
+        maxDay: sevenTargetMaxDay,
+        refreshTime: sevenTargetRefreshTime,
+      }),
+    isSignOpen: isNewServerEventEnabled('seven-sign-in')
+      && isSevenSignInOpen(account, sevenSignInRows, Date.now(),
+        realmDayClock(Date.now()).launchAtMs),
   };
 }
 

@@ -7,6 +7,7 @@ const path = require('node:path');
 const {
   claimSevenTargetGift,
   claimSevenTargetTask,
+  isSevenTargetOpen,
   recordSevenTargetProgress,
   sevenTargetInfo,
 } = require('./seven-target');
@@ -67,6 +68,27 @@ test('Seven Target reports shipped release rows, gate, measured progress and tas
   const locked = sevenTargetInfo(account({ grade: 14 }), taskRows, treasureRows, giftRows, commonOptions);
   assert.equal(locked.response.day, 0);
   assert.deepEqual(locked.response.sevenTask, []);
+});
+
+test('isSevenTargetOpen drives the PlayerMsg flag the toolbar button reads', () => {
+  // The native client only adds the Seven Target button to the main-screen
+  // toolbar (and only requests the board, 8785) when the character is
+  // grade 15+ and PlayerMsg.isTargetOpen is true. The window is the
+  // official 7-day per-character window from the grade-15 unlock (5:00
+  // daily refresh); the Seven Gift Bags day packs live inside this window.
+  const options = { ...commonOptions };
+  assert.equal(isSevenTargetOpen(account(), taskRows, options), true);
+  assert.equal(isSevenTargetOpen(account({ grade: 14 }), taskRows, options), false);
+  assert.equal(isSevenTargetOpen(account({ grade: 160 }), taskRows, options), true);
+  assert.equal(isSevenTargetOpen(null, taskRows, options), false);
+  const day7 = account({ gameState: { sevenTarget: {
+    startTimeMs: new Date(2026, 9, 23, 5, 0, 0).getTime(),
+  } } });
+  assert.equal(isSevenTargetOpen(day7, taskRows, options), true);
+  const day8 = account({ gameState: { sevenTarget: {
+    startTimeMs: new Date(2026, 9, 22, 5, 0, 0).getTime(),
+  } } });
+  assert.equal(isSevenTargetOpen(day8, taskRows, options), false);
 });
 
 test('Seven Target reads building grades and records local cumulative actions', () => {

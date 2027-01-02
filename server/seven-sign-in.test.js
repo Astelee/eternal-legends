@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { claimSevenSignIn, normalizeSignInState, sevenSignInInfo } = require('./seven-sign-in');
+const { claimSevenSignIn, isSevenSignInOpen, normalizeSignInState, sevenSignInInfo } = require('./seven-sign-in');
 
 const start = Date.UTC(2026, 9, 26, 12);
 const rows = [
@@ -78,6 +78,19 @@ test('sign-in claims reject locked days and do not consume claim state on delive
   });
   assert.equal(invalid.ok, false);
   assert.equal(account.gameState.sevenSignIn, undefined);
+});
+
+test('isSevenSignInOpen drives the PlayerMsg flag the Welfare tab reads', () => {
+  // The native client only adds the seven-day sign-in tab to the Welfare
+  // window (and only requests the board, 8790) when PlayerMsg.isSignOpen
+  // is true. The board is open on days 1-7 of the per-character window.
+  const account = { createdAt: start, gameState: {} };
+  assert.equal(isSevenSignInOpen(account, rows, start), true);
+  assert.equal(isSevenSignInOpen(account, rows, start + 6 * 86_400_000), true);
+  assert.equal(isSevenSignInOpen(account, rows, start + 7 * 86_400_000), false);
+  assert.equal(isSevenSignInOpen(account, rows, start + 20 * 86_400_000), false);
+  assert.equal(isSevenSignInOpen(null, rows, start), false);
+  assert.equal(isSevenSignInOpen({}, rows, start), true);
 });
 
 test('full bag sends sign-in equipment to mail and still records the claim', () => {

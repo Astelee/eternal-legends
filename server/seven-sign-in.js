@@ -29,7 +29,24 @@ function normalizeSignInState(gameState = {}, accountCreatedAt = 0, now = Date.n
   return {
     state: { startTimeMs, rewardSite: claimedDays },
     days,
+    // Days since the sign-in window opened (UTC dates). The board is open
+    // on days 1-7 (elapsedDays 0-6); on elapsedDays 7 the 7-day window is
+    // over. Exposed so PlayerMsg can carry isSignOpen (see below).
+    elapsedDays,
   };
+}
+
+// Whether the native client should show the seven-day sign-in board.
+// The client only adds the "SevenLogin" tab to the Welfare window (and
+// only requests the board, 8790) when PlayerMsg.isSignOpen is true; the
+// server never sent that field, so it defaulted to false and the board was
+// invisible even though the claim handler works. The window is the official
+// 7-day per-character window from account creation (or the realm Day 1,
+// whichever is later), matching normalizeSignInState above.
+function isSevenSignInOpen(account, rewardRows = [], now = Date.now(), serverDayOneAtMs = 0) {
+  if (!account || typeof account !== 'object') return false;
+  const normalized = normalizeSignInState(account.gameState || {}, account.createdAt, now, serverDayOneAtMs);
+  return normalized.elapsedDays >= 0 && normalized.elapsedDays < MAX_SIGN_IN_DAYS;
 }
 
 function sevenSignInInfo(account, rewardRows = [], now = Date.now(), serverDayOneAtMs = 0) {
@@ -109,6 +126,7 @@ function claimSevenSignIn(account, dayValue, rewardRows = [], {
 
 module.exports = {
   MAX_SIGN_IN_DAYS,
+  isSevenSignInOpen,
   normalizeSignInState,
   sevenSignInInfo,
   claimSevenSignIn,

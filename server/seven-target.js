@@ -59,9 +59,36 @@ function normalizeState(account, now, options) {
       progress,
     },
     day,
+    daysSinceStart,
     residualTime,
     unlocked,
   };
+}
+
+// Whether the native client should show the Seven Target button on the
+// main-screen toolbar. The client only adds the QO.SEVEN_GOALS button
+// (and only requests the board, 8785) when the character is grade 15+ and
+// PlayerMsg.isTargetOpen is true; the server never sent that field, so it
+// defaulted to false and the event was invisible even though the handlers
+// work. The window is the official 7-day per-character window from the
+// grade-15 unlock (5:00 daily refresh), matching normalizeState above.
+// The Seven Gift Bags (t_s_sevengiftbag day packs, 999-6,599 Balens) live
+// inside this window's bag view, so they become visible with it.
+function isSevenTargetOpen(account, taskRows = [], {
+  unlockGrade = 15,
+  maxDay = 7,
+  refreshTime = '5:00:00',
+  now = Date.now(),
+} = {}) {
+  if (!account || typeof account !== 'object') return false;
+  const normalized = normalizeState(account, now, {
+    taskRows: Array.isArray(taskRows) ? taskRows : [],
+    unlockGrade: Math.max(1, int(unlockGrade, 15)),
+    maxDay: Math.max(1, Math.min(7, int(maxDay, 7))),
+    refreshTime: validRefreshTime(refreshTime),
+  });
+  return normalized.unlocked && normalized.daysSinceStart >= 0
+    && normalized.daysSinceStart < Math.max(1, Math.min(7, int(maxDay, 7)));
 }
 
 function taskTarget(row) {
@@ -329,6 +356,7 @@ function recordSevenTargetProgress(account, taskTypeValue, amountValue, taskRows
 module.exports = {
   claimSevenTargetGift,
   claimSevenTargetTask,
+  isSevenTargetOpen,
   measuredProgress,
   normalizeState,
   recordSevenTargetProgress,
