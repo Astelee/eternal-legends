@@ -45,9 +45,9 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
       var vanillaLogo = target.__wartuneUltraVanillaLogo || target._children[0];
       target.__wartuneUltraVanillaLogo = vanillaLogo;
       if (vanillaLogo) vanillaLogo.visible = false;
-      // Eternal Legends crest (512x512) in place of the Wartune Ultra logo.
+      // Eternal Legends crest (512x512) in place of the Eternal Legends logo.
       // The crest is square, so it is scaled to the logo slot height and
-      // centered; no Wartune skeleton animation is loaded anymore.
+      // centered; no Eternal Legends skeleton animation is loaded anymore.
       Laya.loader.load('res/game/logo/eternal-legends-crest.png', Laya.Handler.create(null, function(texture) {
         window.__wartuneUltraLogoPending = false;
         if (!texture) {
@@ -186,7 +186,7 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
         if (typeof text === 'string') {
           var plainText = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
           if (plainText.indexOf('copyright') >= 0
-            && plainText.indexOf('7road') >= 0
+            && (plainText.indexOf('7road') >= 0 || plainText.indexOf('el') >= 0)
             && plainText.indexOf('rights reserved') >= 0) {
             footer = node;
             return;
@@ -212,7 +212,7 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
         if (window.__wartuneUltraCopyrightAttempts <= 300 && window.Laya && Laya.timer) {
           Laya.timer.once(50, window, function() { window.__mountWartuneUltraCopyright(loginWindow); });
         } else {
-          window.__wartuneUltraCopyrightError = 'Could not locate the existing 7Road copyright text';
+          window.__wartuneUltraCopyrightError = 'Could not locate the existing EL copyright text';
         }
         return;
       }
