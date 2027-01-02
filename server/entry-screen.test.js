@@ -160,9 +160,14 @@ maybeTest('token expirado limpa o token e carrega sem conta, sem login web', asy
   await sleep(150);
   assert.equal(window.localStorage.getItem('localAccountToken'), null);
   assert.equal(window.localStorage.getItem('localAccountUsername'), null);
-  // O cliente carregou sem conta; a tela inicial do cliente mostra o
-  // login nativo dele — nenhuma tela web aparece.
+  // O cliente carregou sem conta; nenhum nome antigo pode permanecer
+  // na URL nem no armazenamento usado pelo login nativo.
   assert.equal(indexJsInjected(document), true);
+  assert.equal(window.location.search, '');
+  assert.equal(window.localStorage.getItem('localAccountUsername'), null);
+  assert.equal(window.localStorage.getItem('localAccountNickname'), null);
+  assert.equal(window.localStorage.getItem('localAccountUserId'), null);
+  assert.equal(window.__elAccount, null);
   window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
   await sleep(50);
   assert.equal(document.getElementById('start-login-overlay'), null);
@@ -182,6 +187,27 @@ maybeTest('logout revoga a sessão e limpa o token', async () => {
   assert.equal(window.localStorage.getItem('localAccountToken'), null);
   assert.equal(window.localStorage.getItem('localAccountUsername'), null);
   assert.equal(window.localStorage.getItem('localAccountUserId'), null);
+  dom.window.close();
+});
+
+
+maybeTest('sem sessão remove nome antigo da URL e do armazenamento antes do login nativo', async () => {
+  const { dom } = createDom({
+    url: 'http://localhost:18099/?user=wisadex&from=WAN&autostart=1&keep=1',
+    preset: {
+      localAccountUsername: 'wisadex',
+      localAccountNickname: 'Dex',
+      localAccountUserId: '23',
+    },
+  });
+  const { window, document } = dom.window;
+  await sleep(80);
+  assert.equal(indexJsInjected(document), true);
+  assert.equal(window.location.search, '?keep=1', 'parâmetros de conta antigos foram removidos');
+  assert.equal(window.localStorage.getItem('localAccountUsername'), null);
+  assert.equal(window.localStorage.getItem('localAccountNickname'), null);
+  assert.equal(window.localStorage.getItem('localAccountUserId'), null);
+  assert.equal(window.__elAccount, null);
   dom.window.close();
 });
 
