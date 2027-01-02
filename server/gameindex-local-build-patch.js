@@ -21,7 +21,7 @@
 // re-downloads the bundle and actually picks the fix up. The value only
 // needs to differ from the previous one; it is NOT the bundle hash.
 
-const GAMEINDEX_LOCAL_BUILD = 70;
+const GAMEINDEX_LOCAL_BUILD = 71;
 
 // The official gameindex.js ships `?localBuild=61` on the release bundle.
 const OFFICIAL_LOCAL_BUILD = 61;
