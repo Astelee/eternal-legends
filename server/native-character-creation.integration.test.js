@@ -580,3 +580,112 @@ test('registration and native character creation hand off to the local game gate
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('L_CREATE_LOGIN accepts the native client password when there is no browser session', {
+  timeout: 45000,
+}, async () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-login-password-'));
+  const dataDir = path.join(tempRoot, 'data');
+  const logDir = path.join(tempRoot, 'logs');
+  const port = await freePort();
+  const adminPort = await freePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(port),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  const childExited = new Promise((resolve) => child.once('exit', resolve));
+  const sockets = [];
+
+  try {
+    await waitForHealth(baseUrl, child, () => output);
+    const username = 'password-login-hero';
+    const registration = await postJson(`${baseUrl}/api/auth/register`, {
+      username, password: TEST_PASSWORD,
+    });
+    assert.equal(registration.status, 201);
+
+    // The APK WebView keeps its own cookies, separate from the browser, so
+    // its login socket carries no browser session: the native login must
+    // authenticate with the password the client sends.
+    const passwordSocket = connectLogin(baseUrl, username);
+    sockets.push(passwordSocket.socket);
+    await passwordSocket.open;
+    passwordSocket.send(28678, loginProto.createLoginReq, {
+      userName: username, pass: TEST_PASSWORD, site: 'Local',
+    });
+    const passwordLogin = await passwordSocket.waitFor(3846);
+    assert.equal(loginProto.createLoginRsp.decode(passwordLogin.body).result, 0,
+      'L_CREATE_LOGIN without a browser session accepts the correct password');
+    passwordSocket.socket.close();
+
+    const wrongPasswordSocket = connectLogin(baseUrl, username);
+    sockets.push(wrongPasswordSocket.socket);
+    await wrongPasswordSocket.open;
+    wrongPasswordSocket.send(28678, loginProto.createLoginReq, {
+      userName: username, pass: 'wrong-password', site: 'Local',
+    });
+    const wrongPasswordLogin = await wrongPasswordSocket.waitFor(3846);
+    assert.equal(loginProto.createLoginRsp.decode(wrongPasswordLogin.body).result, 1,
+      'L_CREATE_LOGIN without a browser session rejects a wrong password');
+    wrongPasswordSocket.socket.close();
+
+    const unknownSocket = connectLogin(baseUrl, 'unknown-local-user');
+    sockets.push(unknownSocket.socket);
+    await unknownSocket.open;
+    unknownSocket.send(28678, loginProto.createLoginReq, {
+      userName: 'unknown-local-user', pass: 'anything', site: 'Local',
+    });
+    const unknownLogin = await unknownSocket.waitFor(3846);
+    assert.equal(loginProto.createLoginRsp.decode(unknownLogin.body).result, 1,
+      'L_CREATE_LOGIN without a browser session rejects an unregistered account');
+    unknownSocket.socket.close();
+
+    // The cookie path is unchanged: a matching browser session still logs
+    // in, and a session for another account still cannot log in as this one.
+    const login = await postJson(`${baseUrl}/api/auth/login`, { username, password: TEST_PASSWORD });
+    assert.equal(login.status, 200);
+    const loginCookie = String(login.headers.get('set-cookie') || '').split(';', 1)[0];
+    assert.match(loginCookie, /^crossAccountSession=.+$/, 'the authenticated login response sets its browser session cookie');
+    const cookieSocket = connectLogin(baseUrl, username, '/ws/login', loginCookie);
+    sockets.push(cookieSocket.socket);
+    await cookieSocket.open;
+    cookieSocket.send(28678, loginProto.createLoginReq, {
+      userName: username, pass: TEST_PASSWORD, site: 'Local',
+    });
+    const cookieLogin = await cookieSocket.waitFor(3846);
+    assert.equal(loginProto.createLoginRsp.decode(cookieLogin.body).result, 0,
+      'L_CREATE_LOGIN with a matching browser session still succeeds');
+    cookieSocket.send(28678, loginProto.createLoginReq, {
+      userName: 'someone-else', pass: 'anything', site: 'Local',
+    });
+    const mismatchLogin = await cookieSocket.waitFor(3846);
+    assert.equal(loginProto.createLoginRsp.decode(mismatchLogin.body).result, 1,
+      'L_CREATE_LOGIN with a browser session for another account stays rejected');
+    cookieSocket.socket.close();
+  } finally {
+    for (const socket of sockets) {
+      if (socket.readyState < WebSocket.CLOSING) {
+        try { socket.close(); } catch {}
+      }
+    }
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([childExited, new Promise((resolve) => setTimeout(resolve, 2500))]);
+    }
+    if (child.exitCode === null) child.kill('SIGKILL');
+    await childExited;
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});

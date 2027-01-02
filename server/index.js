@@ -53645,13 +53645,27 @@ function handleLoginPacket(session, packet) {
         const cookieAccount = session.globalAuth;
         const usernameMatchesSession = requestedUsername && cookieAccount
           && requestedUsername.toLowerCase() === cookieAccount.userName.toLowerCase();
-        const globalAccount = usernameMatchesSession ? getGlobalAccountByName(cookieAccount.userName) : null;
-        if (!globalAccount || globalAccount.globalAccountId !== cookieAccount.globalAccountId) {
+        let globalAccount = usernameMatchesSession ? getGlobalAccountByName(cookieAccount.userName) : null;
+        let passwordRejected = false;
+        if (!globalAccount && !cookieAccount) {
+          // The native client in the APK WebView keeps its own cookies,
+          // separate from the browser, so there is no browser session to
+          // match against. Fall back to the password the client sends with
+          // the login request instead of rejecting every APK login.
+          const candidate = requestedUsername ? getGlobalAccountByName(requestedUsername) : null;
+          if (candidate && verifyPassword(req.pass, candidate.passwordHash)) {
+            globalAccount = candidate;
+            session.globalAuth = { globalAccountId: candidate.globalAccountId, userName: candidate.userName };
+          } else if (candidate) {
+            passwordRejected = true;
+          }
+        }
+        if (!globalAccount || (cookieAccount && globalAccount.globalAccountId !== cookieAccount.globalAccountId)) {
           session.txKey = DEFAULT_KEY.slice();
           sendGamePacket(session, 3846, loginProto.createLoginRsp, {
             userName: req.userName || '', site: req.site || 'Local', result: 1,
           });
-          addEvent('protocol-login-rejected', { reason: cookieAccount ? 'browser-account-mismatch' : 'browser-session-required' });
+          addEvent('protocol-login-rejected', { reason: passwordRejected ? 'password-mismatch' : cookieAccount ? 'browser-account-mismatch' : 'browser-session-required' });
           break;
         }
         const account = ensureRealmAccount(globalAccount);
