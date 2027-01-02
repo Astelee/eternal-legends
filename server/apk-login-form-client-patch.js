@@ -40,7 +40,7 @@ if(!button){try{if(window.fgui&&fgui.GButton&&base.packageItem){var g=new fgui.G
 // instead — LoginAccountBtn is the "Logar" account button, Btn_Enter the
 // "Enter Game" button, Btn_Common a generic fallback. Order the
 // candidates by which base we are cloning so the new button matches.
-if(!button){try{var names=(base&&base.name==="btnEnterGame")?["Btn_Enter","LoginAccountBtn","Btn_Common"]:["LoginAccountBtn","Btn_Enter","Btn_Common"];for(var i=0;i<names.length&&!button;i++){try{var b=fgui.UIPackage.createObject("Login",names[i]);if(b){button=b;method="createObject(Login,"+names[i]+")"}}catch(e5){}}}catch(e6){}}
+if(!button){try{var names=["Btn_Common","Btn_Enter","LoginAccountBtn"];for(var i=0;i<names.length&&!button;i++){try{var b=fgui.UIPackage.createObject("Login",names[i]);if(b){button=b;method="createObject(Login,"+names[i]+")"}}catch(e5){}}}catch(e6){}}
 return button?{button:button,method:method}:null;
 };
 var report=function(source,status,detail){try{window.__elRegisterButtonStatus=status;window.__elRegisterButtonError=detail||"";try{if(window.fetch){window.fetch("${API_BASE_URL}/clientlog",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source:source,status:status,detail:detail||""})}).catch(function(){})}}catch(e2){}}catch(e){}};
@@ -57,15 +57,21 @@ var buttonWidth=Math.max(110,Math.floor((originalWidth-gap)/2));
 base.setSize?base.setSize(buttonWidth,height):(base.width=buttonWidth,base.height=height);
 // The new button is a package component whose visual ignores setSize
 // (its background image keeps the FUI size and stays giant). Shrink
-// the whole button — visual included — with scale instead: keep its
-// natural logical size and scale it to the split size on screen.
-var natW=button.width||buttonWidth,natH=button.height||height;
-if(button.scaleX!==undefined&&natW>0&&natH>0){
-button.scaleX=buttonWidth/natW;button.scaleY=height/natH;
-}else{
+// the whole button — visual included — with scale instead. The
+// component's logical width can be far smaller than its visual: a
+// background child may overflow it, so measure the full content
+// extent (the button plus every child) and scale that to the split
+// size. Applied unconditionally — the build-91 guard
+// (scaleX!==undefined) let the giant LoginAccountBtn slip through
+// the setSize fallback, which never shrinks its image.
+var natW=button.width||0,natH=button.height||0;
+try{for(var ci=0;ci<(button.numChildren||0);ci++){var ch=button.getChildAt(ci);if(ch){var cw=(ch.x||0)+(ch.width||0),chh=(ch.y||0)+(ch.height||0);if(cw>natW)natW=cw;if(chh>natH)natH=chh}}}catch(e){}
+if(!natW||natW<=0)natW=buttonWidth;
+if(!natH||natH<=0)natH=height;
+try{button.scaleX=buttonWidth/natW;button.scaleY=height/natH;}catch(e2){}
 if(button.setSize)button.setSize(buttonWidth,height);
 button.width=buttonWidth;button.height=height;
-}
+try{window.__elRegisterButtonScale=buttonWidth+"/"+natW+"x"+height+"/"+natH}catch(e3){}
 base.x=originalX;button.x=originalX+buttonWidth+gap;button.y=originalY;
 (base.parent||w.contentPane||w).addChild(button);
 return buttonWidth;
@@ -80,7 +86,7 @@ window.__elInstallLoginWndRegisterButton=function(w,openDebugLogin){try{if(!w){r
 // button beside the target ("Logar" when present).
 var source=(w.btnEnterGame&&!w.btnEnterGame.isDisposed)?w.btnEnterGame:target;
 var created=window.__elCreateButtonFrom(source);
-if(!created){report("register-button-loginwnd","create-failed","all button creation paths failed source="+(source&&source.name||"?")+" hasResourceURL="+!!(source&&source.resourceURL)+" hasPackageItem="+!!(source&&source.packageItem));return}var button=created.button;w.__elRegisterButtonLoginWnd=button;button.title="Criar conta";button.enabled=true;placeBeside(w,target,button);report("register-button-loginwnd","installed",created.method+" source="+(source===w.btnEnterGame?"btnEnterGame":"btnLoginGame")+" target="+(target===w.btnLoginGame?"btnLoginGame":"btnEnterGame"));w.__elRegisterClickLoginWnd=function(){try{if(typeof openDebugLogin==="function")openDebugLogin();}catch(e){try{Va.Instance.show("Não foi possível abrir a tela de cadastro.")}catch(e2){}}};button.onClick(w,w.__elRegisterClickLoginWnd);
+if(!created){report("register-button-loginwnd","create-failed","all button creation paths failed source="+(source&&source.name||"?")+" hasResourceURL="+!!(source&&source.resourceURL)+" hasPackageItem="+!!(source&&source.packageItem));return}var button=created.button;w.__elRegisterButtonLoginWnd=button;button.title="Criar conta";button.enabled=true;placeBeside(w,target,button);report("register-button-loginwnd","installed",created.method+" source="+(source===w.btnEnterGame?"btnEnterGame":"btnLoginGame")+" target="+(target===w.btnLoginGame?"btnLoginGame":"btnEnterGame")+" scale="+(window.__elRegisterButtonScale||"?")+" btnSize="+button.width+"x"+button.height);w.__elRegisterClickLoginWnd=function(){try{if(typeof openDebugLogin==="function")openDebugLogin();}catch(e){try{Va.Instance.show("Não foi possível abrir a tela de cadastro.")}catch(e2){}}};button.onClick(w,w.__elRegisterClickLoginWnd);
 // Rename the "Plataforma" label to the Eternal Legends name on this window.
 var renamed=0;var rename=function(root){try{for(var k=0;k<(root.numChildren||0);k++){var child=root.getChildAt(k);if(!child)continue;try{if(typeof child.text==="string"&&child.text.replace(/<[^>]*>/g,"").trim()==="Plataforma"){child.text="Eternal Legends";renamed++}}catch(e){}if(child&&child.numChildren)rename(child)}}catch(e){}};try{rename(w)}catch(e){}report("register-button-loginwnd","platform-renamed","renamed="+renamed);}catch(e){report("register-button-loginwnd","error",String(e&&e.message||e))}};
 })();`;

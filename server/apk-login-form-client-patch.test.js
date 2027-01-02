@@ -200,7 +200,16 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
     window: {},
     fgui: {
       UIPackage: {
-        createObjectFromURL: (url) => (url === 'ui://pkg1btnEnter' ? makeButton('from-url') : null),
+        createObjectFromURL: (url) => {
+          if (url !== 'ui://pkg1btnEnter') return null;
+          const b = makeButton('from-url');
+          // The background image overflows the component's logical size
+          // (200x60) — the visual is 800x240. The scale must shrink the
+          // whole visual, not just the logical box.
+          b.numChildren = 1;
+          b.getChildAt = () => ({ x: 0, y: 0, width: 800, height: 240 });
+          return b;
+        },
         createObject: () => null,
         getById: () => null,
       },
@@ -222,10 +231,11 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   assert.equal(btnLoginGame.x, 1200);
   assert.equal(added[0].x, 1200 + 110 + 8);
   assert.equal(added[0].y, 400);
-  // The new button is scaled to the split size (110x60) instead of
-  // keeping its 200x60 FUI size, which is what rendered it giant.
-  assert.equal(added[0].scaleX, 110 / 200);
-  assert.equal(added[0].scaleY, 60 / 60);
+  // The new button is scaled to the split size (110x60) from its full
+  // visual extent (800x240), not its 200x60 logical size — scaling by
+  // the logical size would leave the 800px-wide image giant on screen.
+  assert.equal(added[0].scaleX, 110 / 800);
+  assert.equal(added[0].scaleY, 60 / 240);
   assert.equal(platformLabel.text, 'Eternal Legends');
   // Clicking the new button opens the DebugLogin form.
   assert.equal(typeof w.__elRegisterClickLoginWnd, 'function');
@@ -280,7 +290,8 @@ test('login-window installer creates the button by component name when the base 
       UIPackage: {
         createObjectFromURL: () => null,
         createObject: (pkgName, resName) => (
-          pkgName === 'Login' && resName === 'LoginAccountBtn' ? makeButton('from-LoginAccountBtn') : null
+          pkgName === 'Login' && resName === 'Btn_Common' ? makeButton('from-Btn_Common')
+            : pkgName === 'Login' && resName === 'LoginAccountBtn' ? makeButton('from-LoginAccountBtn') : null
         ),
         getById: () => null,
       },
@@ -298,7 +309,9 @@ test('login-window installer creates the button by component name when the base 
   vm.runInContext('window.__elInstallLoginWndRegisterButton(w, openDebugLogin)', sandbox, { filename: 'install-loginwnd-by-name.js' });
   assert.equal(added.length, 1);
   assert.equal(added[0].title, 'Criar conta');
-  assert.equal(added[0].kind, 'from-LoginAccountBtn');
+  // Btn_Common is tried first now: it is the generic button, so it is
+  // the right size, while LoginAccountBtn rendered giant.
+  assert.equal(added[0].kind, 'from-Btn_Common');
   assert.equal(btnLoginGame.width, 110);
   assert.equal(btnLoginGame.x, 1200);
   assert.equal(added[0].x, 1200 + 110 + 8);
