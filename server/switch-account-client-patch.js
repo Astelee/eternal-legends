@@ -7,7 +7,7 @@
 const ACCOUNT_BUTTON_VISIBLE_ORIGINAL = 'onInit(){this.offEvent(),this.onInitData(),this.addEvent(),this._btn_account.visible=$It.isApp()}';
 const ACCOUNT_BUTTON_VISIBLE_PATCHED = 'onInit(){this.offEvent(),this.onInitData(),this.addEvent(),this._btn_account.visible=!0}';
 const ACCOUNT_BUTTON_LOGOUT_ORIGINAL = 'if(t)return cn.Instance.emit(Ee.SWITCH_ACCOUNT),void _0.Instance.exit(Hht.LoginSetting)';
-const ACCOUNT_BUTTON_LOGOUT_PATCHED = 'if(t)return _0.Instance.exit(Hht.LoginSetting),void(window.__elPerformLogout?window.__elPerformLogout():cn.Instance.emit(Ee.SWITCH_ACCOUNT))';
+const ACCOUNT_BUTTON_LOGOUT_PATCHED = 'if(t)return void(window.__elPerformLogout?window.__elPerformLogout():(_0.Instance.exit(Hht.LoginSetting),cn.Instance.emit(Ee.SWITCH_ACCOUNT)))';
 
 // Legacy login-window switch handler. Keep its existing behavior for clients
 // that still expose the older confirmation path.
