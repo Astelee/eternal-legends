@@ -300,6 +300,83 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   assert.equal(openedDebugLogin, true);
 });
 
+test('login-window installer creates the button by component name when the base has no package info', () => {
+  // Regression: on the live client the LoginWnd "Logar" button is built
+  // at runtime, so it has no resourceURL and no packageItem — all four
+  // creation paths failed and the client reported "create-failed".
+  // The installer must fall back to creating a fresh button from the
+  // Login package by component name (LoginAccountBtn / Btn_Enter).
+  const added = [];
+  const makeButton = (kind) => ({
+    kind,
+    name: kind,
+    title: '',
+    enabled: false,
+    width: 200,
+    height: 60,
+    isDisposed: false,
+    visible: true,
+    setSize(w, h) { this.width = w; this.height = h; },
+    onClick() {},
+    offClick() {},
+    dispose() {},
+  });
+  const btnLoginGame = makeButton('btnLoginGame');
+  btnLoginGame.resourceURL = null;
+  btnLoginGame.packageItem = null;
+  btnLoginGame.x = 1200;
+  btnLoginGame.y = 400;
+  const btnEnterGame = makeButton('btnEnterGame');
+  btnEnterGame.resourceURL = null;
+  btnEnterGame.packageItem = null;
+  btnEnterGame.x = 1400;
+  btnEnterGame.y = 400;
+  const parent = { addChild(child) { added.push(child); } };
+  const w = {
+    width: 1920,
+    btnLoginGame,
+    btnEnterGame,
+    contentPane: parent,
+    numChildren: 0,
+    getChildAt: () => null,
+  };
+  let openedDebugLogin = false;
+  const sandbox = {
+    window: {},
+    fgui: {
+      UIPackage: {
+        createObjectFromURL: () => null,
+        createObject: (pkgName, resName) => (
+          pkgName === 'Login' && resName === 'LoginAccountBtn' ? makeButton('from-LoginAccountBtn') : null
+        ),
+        getById: () => null,
+      },
+    },
+    Va: { Instance: { show() {} } },
+    console,
+  };
+  sandbox.window.window = sandbox.window;
+  sandbox.window.fgui = sandbox.fgui;
+  sandbox.window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+  sandbox.w = w;
+  sandbox.openDebugLogin = () => { openedDebugLogin = true; };
+  vm.createContext(sandbox);
+  vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
+  vm.runInContext('window.__elInstallLoginWndRegisterButton(w, openDebugLogin)', sandbox, { filename: 'install-loginwnd-by-name.js' });
+  assert.equal(added.length, 1);
+  assert.equal(added[0].title, 'Criar conta');
+  assert.equal(added[0].kind, 'from-LoginAccountBtn');
+  assert.equal(btnLoginGame.width, 110);
+  assert.equal(btnLoginGame.x, 1200);
+  assert.equal(added[0].x, 1200 + 110 + 8);
+  assert.equal(added[0].y, 400);
+  // The installer finishes by reporting the Plataforma rename (which
+  // overwrites the "installed" status), so the button itself — not the
+  // final status — proves the by-name creation path ran.
+  w.__elRegisterClickLoginWnd();
+  assert.equal(openedDebugLogin, true);
+});
+
 test('patch refuses an unknown upstream bundle instead of serving a broken client', () => {
   assert.throws(
     () => patchApkLoginFormClientBundle('var x = 1;'),
