@@ -13,7 +13,7 @@ const { createInterRealmClient } = require('./interrealm-client');
 const { buildSortData } = require('./rankings');
 const { createMithrilMineService } = require('./mithril-mine');
 const { buildClientEventInventory } = require('./admin/event-activity-roster');
-const { startupEventEntries } = require('./year-one-event-catalog');
+const { startupEventEntries, applySevenLoginRosterStartDay } = require('./year-one-event-catalog');
 const {
   GAME_PACKET_HEADER_BYTES,
   MAX_GAME_PACKET_LENGTH,
@@ -1423,6 +1423,15 @@ const REALM_NAME = String(LOCAL_REALM.name || LOCAL_REALM.id);
 function realmDayClock(now = Date.now()) {
   return realmDaySnapshot(LOCAL_REALM.serverDayOneAt, now);
 }
+// The SevenLogin window was re-anchored to 2027-01-02 (Diego) in
+// server/new-server-seven-day-login.js (SEVEN_LOGIN_START_AT_MS). The Admin
+// catalog derives its text from the roster file above, but on Railway that
+// file lives under the persistent /app/server/data volume: the entrypoint
+// only copies seed files that are MISSING from the volume, so the volume's
+// older copy (startDay 1) shadows the image's updated file (startDay 40)
+// on every deploy. This override makes the catalog reflect the live window,
+// whatever the volume holds.
+applySevenLoginRosterStartDay(YEAR_ONE_EVENT_ROSTER, LOCAL_REALM.serverDayOneAt, SEVEN_LOGIN_START_AT_MS);
 function publicRealmDayClock(now = Date.now()) {
   const snapshot = realmDayClock(now);
   const payload = {

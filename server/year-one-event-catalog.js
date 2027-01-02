@@ -1,5 +1,9 @@
 'use strict';
 
+const { realmDaySnapshot } = require('./realm-day-clock');
+
+const SEVEN_LOGIN_ROSTER_ELIGIBILITY = 'Native Open Server event type 131; re-anchored 2027-01-02 (Diego) to run 14 days from 2027-01-02 00:00 UTC (server Days 40-53) instead of realm Day 1, whose window ended 2026-12-07; each character progresses through two seven-day phases from its eligible login start.';
+
 const STARTUP_DEFINITIONS = [
   {
     id: 'seven-day-sign-in',
@@ -58,4 +62,26 @@ function startupEventEntries(roster = {}, rowCounts = {}, serverDay = 0) {
   });
 }
 
-module.exports = { startupEventEntries };
+module.exports = { startupEventEntries, applySevenLoginRosterStartDay, SEVEN_LOGIN_ROSTER_ELIGIBILITY };
+
+// The SevenLogin window was re-anchored to 2027-01-02 (Diego); see
+// server/new-server-seven-day-login.js (SEVEN_LOGIN_START_AT_MS). The Admin
+// catalog derives its text from the roster file, but on Railway that file
+// lives under the persistent /app/server/data volume: the entrypoint only
+// copies seed files that are MISSING from the volume, so the volume's older
+// copy (startDay 1) shadows the image's updated file (startDay 40) on every
+// deploy. Call this after loading the roster so the catalog always reflects
+// the live window, whatever the volume holds. The roster file itself is
+// still updated, for local/dev and for the record. Returns the derived
+// startDay (1 when the inputs are unusable).
+function applySevenLoginRosterStartDay(roster, serverDayOneAt, sevenLoginStartAtMs) {
+  const startDay = Math.max(1, Math.floor(Number(
+    realmDaySnapshot(serverDayOneAt, sevenLoginStartAtMs).serverDay) || 1));
+  const events = roster && Array.isArray(roster.startupEvents) ? roster.startupEvents : [];
+  const entry = events.find((event) => event && event.id === 'new-server-seven-day-login');
+  if (entry) {
+    entry.startDay = startDay;
+    entry.eligibility = SEVEN_LOGIN_ROSTER_ELIGIBILITY;
+  }
+  return startDay;
+}
