@@ -45,19 +45,32 @@ return button?{button:button,method:method}:null;
 };
 var report=function(source,status,detail){try{window.__elRegisterButtonStatus=status;window.__elRegisterButtonError=detail||"";try{if(window.fetch){window.fetch("${API_BASE_URL}/clientlog",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source:source,status:status,detail:detail||""})}).catch(function(){})}}catch(e2){}}catch(e){}};
 var placeBeside=function(w,base,button){
-var gap=8,originalWidth=base.width,originalX=base.x,originalY=base.y,buttonWidth=Math.max(110,Math.floor((originalWidth-gap)/2)),height=base.height;
-// Shrink the new button to the split width and force its size: some
-// package components ignore setSize (their visual keeps the FUI size),
-// so set width/height directly too and reset any scale.
+var gap=8;
+// The buttons may not be laid out yet when addEvent runs (width/height
+// still 0). A zero height made both buttons invisible in build 90, so
+// fall back to the window's button row size when the base has no size.
+var originalWidth=base.width,originalX=base.x,originalY=base.y,height=base.height;
+if(!originalWidth||originalWidth<=0){originalWidth=440}
+if(!height||height<=0){height=64}
+var buttonWidth=Math.max(110,Math.floor((originalWidth-gap)/2));
+// The base is the game's own button, so setSize shrinks it normally.
 base.setSize?base.setSize(buttonWidth,height):(base.width=buttonWidth,base.height=height);
+// The new button is a package component whose visual ignores setSize
+// (its background image keeps the FUI size and stays giant). Shrink
+// the whole button — visual included — with scale instead: keep its
+// natural logical size and scale it to the split size on screen.
+var natW=button.width||buttonWidth,natH=button.height||height;
+if(button.scaleX!==undefined&&natW>0&&natH>0){
+button.scaleX=buttonWidth/natW;button.scaleY=height/natH;
+}else{
 if(button.setSize)button.setSize(buttonWidth,height);
 button.width=buttonWidth;button.height=height;
-if(button.scaleX!==undefined){button.scaleX=1;button.scaleY=1;}
+}
 base.x=originalX;button.x=originalX+buttonWidth+gap;button.y=originalY;
 (base.parent||w.contentPane||w).addChild(button);
 return buttonWidth;
 };
-window.__elInstallNativeRegisterButton=function(w){try{if(!w||!w.btnEnterGame||w.btnEnterGame.isDisposed){report("register-button","no-window","no DebugLogin window or btnEnterGame");return}var old=w.__elRegisterButton;if(old&&!old.isDisposed){old.offClick(w,w.__elRegisterClick);old.dispose()}var base=w.btnEnterGame,created=window.__elCreateButtonFrom(base);if(!created){report("register-button","create-failed","all button creation paths failed");return}var button=created.button;w.__elRegisterButton=button;button.title="Criar conta";button.enabled=true;placeBeside(w,base,button);report("register-button","installed",created.method);w.__elRegisterClick=function(){var username=String(w.ITextAccount&&w.ITextAccount.text||"").trim(),password=String(w.ITextPassword&&w.ITextPassword.text||"");if(username.length<3){try{Va.Instance.show("Digite um login com pelo menos 3 caracteres.")}catch(e){}return}if(password.length<8){try{Va.Instance.show("A senha deve ter pelo menos 8 caracteres.")}catch(e){}return}button.enabled=false;window.fetch("${API_BASE_URL}/api/auth/register",{method:"POST",headers:{"content-type":"application/json"},credentials:"include",body:JSON.stringify({username:username,password:password})}).then(function(r){return r.json().then(function(data){return{ok:r.ok,status:r.status,data:data}})}).then(function(result){if(!result.ok){try{Va.Instance.show(result.data&&result.data.error||"Não foi possível criar a conta.")}catch(e){}button.enabled=true;return}try{Va.Instance.show("Conta criada! Entrando...")}catch(e){}w.loginGame()}).catch(function(){try{Va.Instance.show("Falha de conexão. Tente novamente.")}catch(e){}button.enabled=true})};button.onClick(w,w.__elRegisterClick)}catch(e){report("register-button","error",String(e&&e.message||e))}};
+window.__elInstallNativeRegisterButton=function(w){try{report("register-button","disabled","the DebugLogin register button is removed; Criar conta lives only on the first screen")}catch(e){}};
 window.__elInstallLoginWndRegisterButton=function(w,openDebugLogin){try{if(!w){report("register-button-loginwnd","no-window","no LoginWnd window");return}var target=null;if(w.btnLoginGame&&!w.btnLoginGame.isDisposed&&w.btnLoginGame.visible!==false){target=w.btnLoginGame}else if(w.btnEnterGame&&!w.btnEnterGame.isDisposed){target=w.btnEnterGame}if(!target){report("register-button-loginwnd","no-window","no btnLoginGame or btnEnterGame");return}var old=w.__elRegisterButtonLoginWnd;if(old&&!old.isDisposed){old.offClick(w,w.__elRegisterClickLoginWnd);old.dispose()}
 // Create the button from btnEnterGame, which is a real FUI button with a
 // packageItem, so the clone is a proper button with the right skin and
@@ -73,7 +86,7 @@ var renamed=0;var rename=function(root){try{for(var k=0;k<(root.numChildren||0);
 })();`;
 
 const LOGIN_GAME_ORIGINAL = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!1,a.isWan=!1,_0.Instance.open(Hht.Login,a)';
-const LOGIN_GAME_PATCHED = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!1,a.isWan=!1,this.btnEnterGame.enabled=!1,(function(self){window.fetch("https://eternal-legends-production.up.railway.app/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:e,password:i}),credentials:"include"}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){if(!x.ok||!x.j||!x.j.token){var m="Conta ou senha incorreta.";if(x.status&&401!==x.status)m="Não foi possível conectar. Verifique sua conexão.";try{Va.Instance.show(m)}catch(_){}self.btnEnterGame.enabled=true;return}_0.Instance.open(Hht.Login,a)}).catch(function(){try{Va.Instance.show("Não foi possível conectar. Verifique sua conexão.")}catch(_){}self.btnEnterGame.enabled=true})})(this)';
+const LOGIN_GAME_PATCHED = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!1,a.isWan=!1,this.btnEnterGame.enabled=!1,(function(self){var doLogin=function(){return window.fetch("https://eternal-legends-production.up.railway.app/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:e,password:i}),credentials:"include"}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){if(x.ok&&x.j&&x.j.token){_0.Instance.open(Hht.Login,a);return}if(x.status===401){return window.fetch("https://eternal-legends-production.up.railway.app/api/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:e,password:i}),credentials:"include"}).then(function(rr){return rr.json().then(function(rj){return{ok:rr.ok,status:rr.status,j:rj}})}).then(function(y){if(y.ok){return doLogin()}var m="Conta ou senha incorreta.";if(y.j&&y.j.error)m=y.j.error;try{Va.Instance.show(m)}catch(_){}self.btnEnterGame.enabled=true})}var m="Conta ou senha incorreta.";if(x.status&&401!==x.status)m="Não foi possível conectar. Verifique sua conexão.";try{Va.Instance.show(m)}catch(_){}self.btnEnterGame.enabled=true})};doLogin().catch(function(){try{Va.Instance.show("Não foi possível conectar. Verifique sua conexão.")}catch(_){}self.btnEnterGame.enabled=true})})(this)';
 
 function countOccurrences(contents, needle) {
   let count = 0;

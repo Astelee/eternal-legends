@@ -112,127 +112,42 @@ test('native registration patch remains in the persistent 4.2 client chain', () 
   new vm.Script(patched, { filename: 'persistent-client-bundle.js' });
 });
 
-test('native register installer creates the button without createInstance', () => {
-  // Execute the installer in a VM with mocked FairyGUI objects: a GButton-like
-  // with NO createInstance, resourceURL returning a URL, and resourceURL
-  // returning null. This proves each creation path instead of only checking
-  // strings, which is how the broken createInstance() call shipped.
-  function runInstaller({ resourceURL, packageItem, withGButton }) {
-    const added = [];
-    const makeButton = (kind) => ({
-      kind,
-      title: '',
-      enabled: false,
-      width: 200,
-      height: 60,
-      isDisposed: false,
-      setSize(w, h) { this.width = w; this.height = h; },
-      onClick() {},
-      offClick() {},
-      dispose() {},
-    });
-    const base = makeButton('base');
-    base.resourceURL = resourceURL;
-    base.packageItem = packageItem;
-    base.x = 1500;
-    base.y = 100;
-    const parent = { addChild(child) { added.push(child); } };
-    const w = {
-      width: 1920,
-      btnEnterGame: base,
-      contentPane: parent,
-      ITextAccount: { text: '' },
-      ITextPassword: { text: '' },
-      loginGame() {},
-    };
-    const sandbox = {
-      window: {},
-      fgui: {
-        UIPackage: {
-          createObjectFromURL: (url) => (url === 'ui://pkg1btn1' ? makeButton('from-url') : null),
-          createObject: (pkgName, resName) => (
-            pkgName === 'Login' && resName === 'btnEnterGame' ? makeButton('from-pkg-res') : null
-          ),
-          getById: (id) => (id === 'pkg1' ? {
-            createObject: (resName) => (resName === 'btnEnterGame' ? makeButton('from-pkg-id') : null),
-          } : null),
-        },
-      },
-      Va: { Instance: { show() {} } },
-      console,
-    };
-    if (withGButton) {
-      sandbox.fgui.GButton = class {
-        constructor() {
-          const b = makeButton('new-GButton');
-          Object.assign(this, b);
-          this.constructFromResource = () => { this.skinned = true; };
-        }
-      };
-    }
-    sandbox.window.window = sandbox.window;
-    sandbox.window.fgui = sandbox.fgui;
-    sandbox.window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-    sandbox.w = w;
-    vm.createContext(sandbox);
-    vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
-    vm.runInContext('window.__elInstallNativeRegisterButton(w)', sandbox, { filename: 'install.js' });
-    return { added, base, w, status: sandbox.window.__elRegisterButtonStatus, error: sandbox.window.__elRegisterButtonError };
-  }
-
-  // Path 1: resourceURL set -> createObjectFromURL.
-  const viaUrl = runInstaller({ resourceURL: 'ui://pkg1btn1', packageItem: null, withGButton: true });
-  assert.equal(viaUrl.status, 'installed');
-  assert.equal(viaUrl.added.length, 1);
-  assert.equal(viaUrl.added[0].title, 'Criar conta');
-  assert.equal(viaUrl.base.width, 110); // max(110, floor((200 - 8) / 2))
-  // Both buttons stay where the original button was (right side, x=1500),
-  // instead of being centered over the login form.
-  assert.equal(viaUrl.base.x, 1500);
-  assert.equal(viaUrl.added[0].x, 1500 + 110 + 8);
-  assert.equal(viaUrl.added[0].y, 100);
-
-  // Path 2: resourceURL null, packageItem set -> createObject(pkg, res).
-  const viaPkg = runInstaller({
-    resourceURL: null,
-    packageItem: { owner: { name: 'Login' }, name: 'btnEnterGame' },
-    withGButton: true,
+test('debug-login register installer is a no-op: no button on the second screen', () => {
+  // The DebugLogin "Criar conta" button is removed by Diego's order: it
+  // must live only on the first screen. The installer is now a no-op so
+  // no code path can put a button on the second screen again, even if an
+  // old call survives somewhere.
+  const added = [];
+  const makeButton = (kind) => ({
+    kind, title: '', enabled: false, width: 200, height: 60,
+    isDisposed: false,
+    setSize(w, h) { this.width = w; this.height = h; },
+    onClick() {}, offClick() {}, dispose() {},
   });
-  assert.equal(viaPkg.status, 'installed');
-  assert.equal(viaPkg.added.length, 1);
-  assert.equal(viaPkg.added[0].title, 'Criar conta');
-  assert.equal(viaPkg.base.x, 1500);
-  assert.equal(viaPkg.added[0].x, 1500 + 110 + 8);
-
-  // Path 3: package name lookup fails, package id works -> pkg.createObject.
-  const viaPkgId = runInstaller({
-    resourceURL: null,
-    packageItem: { owner: { id: 'pkg1' }, name: 'btnEnterGame' },
-    withGButton: true,
-  });
-  assert.equal(viaPkgId.status, 'installed');
-  assert.equal(viaPkgId.added.length, 1);
-  assert.equal(viaPkgId.added[0].title, 'Criar conta');
-
-  // Path 4: package lookups fail but a package item exists -> bare GButton
-  // gets the skin from base via packageItem + constructFromResource().
-  const viaNew = runInstaller({
-    resourceURL: null,
-    packageItem: { owner: { name: 'Other', id: 'pkg9' }, name: 'btnEnterGame' },
-    withGButton: true,
-  });
-  assert.equal(viaNew.status, 'installed');
-  assert.equal(viaNew.added.length, 1);
-  assert.equal(viaNew.added[0].title, 'Criar conta');
-  assert.equal(viaNew.added[0].skinned, true);
-
-  // All paths fail -> reported, no silent return, no button added, and the
-  // original button is left exactly where it was (not moved or resized).
-  const failed = runInstaller({ resourceURL: null, packageItem: null, withGButton: false });
-  assert.equal(failed.status, 'create-failed');
-  assert.equal(failed.added.length, 0);
-  assert.equal(failed.base.x, 1500);
-  assert.equal(failed.base.width, 200);
+  const base = makeButton('base');
+  base.x = 1500; base.y = 100;
+  const w = {
+    width: 1920, btnEnterGame: base,
+    contentPane: { addChild(child) { added.push(child); } },
+    ITextAccount: { text: '' }, ITextPassword: { text: '' },
+    loginGame() {},
+  };
+  const sandbox = {
+    window: {}, fgui: { UIPackage: { createObjectFromURL: () => null, createObject: () => null, getById: () => null } },
+    Va: { Instance: { show() {} } }, console,
+  };
+  sandbox.window.window = sandbox.window;
+  sandbox.window.fgui = sandbox.fgui;
+  sandbox.window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+  sandbox.w = w;
+  vm.createContext(sandbox);
+  vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
+  vm.runInContext('window.__elInstallNativeRegisterButton(w)', sandbox, { filename: 'install.js' });
+  assert.equal(added.length, 0);
+  assert.equal(sandbox.window.__elRegisterButtonStatus, 'disabled');
+  assert.equal(base.x, 1500);
+  assert.equal(base.width, 200);
+  assert.equal(typeof w.__elRegisterClick, 'undefined');
 });
 
 test('login-window installer clones Logar, opens DebugLogin, renames Plataforma', () => {
@@ -251,6 +166,8 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
     enabled: false,
     width: 200,
     height: 60,
+    scaleX: 1,
+    scaleY: 1,
     isDisposed: false,
     visible: true,
     setSize(w, h) { this.width = w; this.height = h; },
@@ -305,6 +222,10 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   assert.equal(btnLoginGame.x, 1200);
   assert.equal(added[0].x, 1200 + 110 + 8);
   assert.equal(added[0].y, 400);
+  // The new button is scaled to the split size (110x60) instead of
+  // keeping its 200x60 FUI size, which is what rendered it giant.
+  assert.equal(added[0].scaleX, 110 / 200);
+  assert.equal(added[0].scaleY, 60 / 60);
   assert.equal(platformLabel.text, 'Eternal Legends');
   // Clicking the new button opens the DebugLogin form.
   assert.equal(typeof w.__elRegisterClickLoginWnd, 'function');
