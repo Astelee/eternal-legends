@@ -56,14 +56,14 @@ function countOccurrences(contents, needle) {
 test('apk login form patch applies both replacements to the live 4.2.1.0 bundle', () => {
   const source = fs.readFileSync(BUNDLE_PATH, 'utf8');
   assert.equal(countOccurrences(source, SCENE_ORIGINAL), 1, 'login scene entry');
-  assert.equal(countOccurrences(source, LOGIN_GAME_ORIGINAL), 1, 'DebugLogin loginGame');
+  assert.equal(countOccurrences(source, LOGIN_GAME_ORIGINAL), 1, 'DebugLogin loginGame');\n  assert.equal(countOccurrences(source, DEBUG_LOGIN_INIT_ORIGINAL), 1, 'DebugLogin form init');
   assert.equal(countOccurrences(source, LOGIN_GAME_PATCHED), 0, 'not already patched');
 
   const patched = patchApkLoginFormClientBundle(source);
   assert.equal(countOccurrences(patched, SCENE_ORIGINAL), 0);
   assert.equal(countOccurrences(patched, SCENE_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_ORIGINAL), 0);
-  assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
+  assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);\n  assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_ORIGINAL), 0);\n  assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);\n  assert.ok(patched.startsWith(REGISTER_UI_INSTALL));\n  assert.match(patched, /Criar conta/);\n  assert.match(patched, /api\\/auth\\/register/);
 
   // O L_CREATE_LOGIN NÃO é alterado: continua enviando o loginKey como
   // `pass` (a senha não entra no pacote do jogo — a autenticação é o
