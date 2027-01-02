@@ -41,7 +41,9 @@ test('login uses only native FairyGUI controls and hides the complete platform r
   assert.ok(patched.startsWith(NATIVE_REGISTER_INSTALL));
   assert.ok(patched.includes('this.ITextPlatfrom.text="1"'));
   assert.ok(patched.includes('this.ITextPlatfrom.visible=!1'));
-  assert.ok(patched.includes('this.getChild("platformTxt").visible=!1'));
+  assert.ok(patched.includes('child.name==="platformTitle"'));
+  assert.ok(patched.includes('(base.parent||w.contentPane||w).addChild(button)'));
+  assert.ok(!patched.includes('w.addChild(button)'));
   assert.ok(patched.includes('createInstance()'));
   assert.ok(patched.includes('button.title="Criar conta"'));
   assert.ok(patched.includes(API_BASE_URL + '/api/auth/register'));
