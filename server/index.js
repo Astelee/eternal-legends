@@ -16874,8 +16874,11 @@ function handleRechargeGiftPackRequest(session, packet) {
 function sendHotEventsPanelStatus(session, account, clientId = 0, feed = hotEventsPanelFeed()) {
   if (!session || session.socket.destroyed || !account) return false;
   const now = Date.now();
-  const startupLoginStatus = sevenLoginActivityStatus(account, newServerSevenDayLoginRows,
-    now, SEVEN_LOGIN_START_AT_MS);
+  // The admin panel can turn SevenLogin off (admin_event_flags).
+  const startupLoginStatus = isNewServerEventEnabled('seven-login')
+    ? sevenLoginActivityStatus(account, newServerSevenDayLoginRows,
+      now, SEVEN_LOGIN_START_AT_MS)
+    : null;
   return sendGamePacket(session, 4476, gameProto.active.SumActiveDataMsg, {
     datas: [
       ...hotEventPanelStatus(account.gameState || {}, feed, account.grade),
@@ -41117,9 +41120,12 @@ function sendSevenTargetRewardUpdates(session, account, deliveries, clientId, {
 
 function handleSevenTargetTaskClaim(session, account, request, clientId = 0) {
   const now = Date.now();
-  const result = claimSevenTargetTask(account, request.taskId,
-    sevenTargetRows, sevenTreasureRows, sevenGiftRows,
-    sevenTargetOperationOptions(account, now));
+  // The admin panel can turn Seven Target off (admin_event_flags).
+  const result = isNewServerEventEnabled('seven-target')
+    ? claimSevenTargetTask(account, request.taskId,
+      sevenTargetRows, sevenTreasureRows, sevenGiftRows,
+      sevenTargetOperationOptions(account, now))
+    : { ok: false, reason: 'event-disabled-by-admin' };
   if (result.ok) {
     saveAccount(account);
     session.account = account;
@@ -41155,9 +41161,12 @@ function handleSevenTargetTaskClaim(session, account, request, clientId = 0) {
 
 function handleSevenTargetGiftClaim(session, account, request, clientId = 0) {
   const now = Date.now();
-  const result = claimSevenTargetGift(account, request,
-    sevenTargetRows, sevenTreasureRows, sevenGiftRows,
-    sevenTargetOperationOptions(account, now));
+  // The admin panel can turn Seven Target off (admin_event_flags).
+  const result = isNewServerEventEnabled('seven-target')
+    ? claimSevenTargetGift(account, request,
+      sevenTargetRows, sevenTreasureRows, sevenGiftRows,
+      sevenTargetOperationOptions(account, now))
+    : { ok: false, reason: 'event-disabled-by-admin' };
   if (result.ok) {
     saveAccount(account);
     session.account = account;
@@ -41409,11 +41418,14 @@ function handleDailySignClaim(session, account, request, clientId = 0) {
 
 function handleSevenSignInClaim(session, account, request, clientId = 0) {
   const now = Date.now();
-  const result = claimSevenSignIn(account, request.site, sevenSignInRows, {
-    itemTemplates,
-    bagCapacity: playerBagCapacity(account, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE),
-    now,
-  });
+  // The admin panel can turn the Seven-day Sign-in off (admin_event_flags).
+  const result = isNewServerEventEnabled('seven-sign-in')
+    ? claimSevenSignIn(account, request.site, sevenSignInRows, {
+      itemTemplates,
+      bagCapacity: playerBagCapacity(account, PLAYER_BAG_COUNT, PLAYER_BAG_MAX_PURCHASE),
+      now,
+    })
+    : { ok: false, reason: 'event-disabled-by-admin' };
   if (result.ok) {
     saveAccount(account);
     session.account = account;
@@ -52631,6 +52643,8 @@ function sendHotEventPanelOperationResult(session, account, request, ret, client
 
 function sendNewServerSevenLoginInfo(session, account, clientId = 0, now = Date.now()) {
   if (!session || session.socket.destroyed || !account) return false;
+  // The admin panel can turn SevenLogin off (admin_event_flags).
+  if (!isNewServerEventEnabled('seven-login')) return false;
   const snapshot = sevenLoginSnapshot(account, newServerSevenDayLoginRows, now,
     SEVEN_LOGIN_START_AT_MS);
   if (!snapshot) return false;
@@ -52655,13 +52669,14 @@ function handleNewServerSevenLoginRequest(session, request, clientId, account) {
     return true;
   }
   if (Number(request.type) !== 2 || Number(request.count || 1) !== 1
-    || activeId !== NEW_SERVER_SEVEN_LOGIN_EVENT_ID || now < launchAt || now >= eventEnd) {
+    || activeId !== NEW_SERVER_SEVEN_LOGIN_EVENT_ID || now < launchAt || now >= eventEnd
+    || !isNewServerEventEnabled('seven-login')) {
     sendHotEventPanelOperationResult(session, account, request, false, clientId);
     sendNewServerSevenLoginInfo(session, account, clientId, now);
     addEvent('new-server-seven-login-claim-rejected', {
       userId: Number(account.userId) || 0,
       packageId: String(request.packageId || ''),
-      reason: 'invalid-operation-or-event-window',
+      reason: !isNewServerEventEnabled('seven-login') ? 'event-disabled-by-admin' : 'invalid-operation-or-event-window',
     });
     return false;
   }
@@ -58522,6 +58537,8 @@ function handleGamePacket(session, packet) {
       if (!activeAccount || !activeAccount.userId) return;
 
       if (Number(request.op) === 0) {
+        // The admin panel can turn the Seven Gift Bags off (admin_event_flags).
+        if (!isNewServerEventEnabled('seven-gift-bags')) return;
         const snapshot = limitedTimeGiftSnapshot(activeAccount.gameState || {}, limitedTimeGiftRows,
           Number(activeAccount.grade) || 0);
         if (snapshot.changed) {
@@ -58540,6 +58557,16 @@ function handleGamePacket(session, packet) {
           templateId: Number(request.templateId) || 0,
           type: Number(request.type) || 0,
           reason: 'unsupported-operation',
+        });
+        return;
+      }
+      // The admin panel can turn the Seven Gift Bags off (admin_event_flags).
+      if (!isNewServerEventEnabled('seven-gift-bags')) {
+        addEvent('limited-time-gift-purchase-rejected', {
+          userId: Number(activeAccount.userId) || 0,
+          templateId: Number(request.templateId) || 0,
+          type: Number(request.type) || 0,
+          reason: 'event-disabled-by-admin',
         });
         return;
       }
