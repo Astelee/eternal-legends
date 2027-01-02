@@ -524,6 +524,10 @@ const {
   adminMaxoutApply,
 } = require('./admin-maxout');
 const {
+  deleteRealmAccount,
+  listRealmAccounts,
+} = require('./admin-delete-account');
+const {
   dailyTargetList,
   DAILY_TARGET_LIST_OPCODE,
 } = require('./daily-target');
@@ -70914,6 +70918,13 @@ async function handleApi(req, res, url) {
     // (substring, case-insensitive) or by numeric account ID. Returns the
     // account with its characters (nickName, grade, job, battlePower, realm)
     // so the panel can show who it is without loading the whole list.
+    // Lists EVERY realm account, including login-only ones without a
+    // character (accounts/search only returns has_character = 1, which hides
+    // the test accounts). Used to enumerate accounts before a deletion and
+    // to verify the deletion actually removed the row.
+    if (req.method === 'GET' && url.pathname === '/api/admin/accounts/list') {
+      return sendJson(res, 200, { realmId: REALM_ID, accounts: listRealmAccounts(db) });
+    }
     if (req.method === 'GET' && url.pathname === '/api/admin/accounts/search') {
       const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
       if (!q) return sendJson(res, 400, { error: 'Type a name or an account ID.' });
@@ -70959,6 +70970,49 @@ async function handleApi(req, res, url) {
       }
       matches.sort((left, right) => left.userName.localeCompare(right.userName));
       return sendJson(res, 200, { query: q, accounts: matches });
+    }
+    // Deletes one account entirely (realm row + linked global row). Account
+    // 23 (Dex) is protected in code and can never be deleted through this
+    // endpoint. A JSON backup of both rows is written to the server data
+    // directory before anything is removed.
+    if (req.method === 'POST' && url.pathname === '/api/admin/accounts/delete') {
+      const body = await readJson(req);
+      let targetId = Number(body.accountId);
+      if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+        const username = String(body.username || '').trim();
+        if (!username) return sendJson(res, 400, { error: 'Send accountId or username.' });
+        const found = db.prepare('SELECT user_id FROM accounts WHERE username = ? COLLATE NOCASE')
+          .get(username);
+        targetId = found ? Number(found.user_id) : NaN;
+      }
+      try {
+        const report = deleteRealmAccount({
+          db,
+          crossDb,
+          userId: targetId,
+          dataDir: DATA_DIR,
+          closeSession: (userId) => {
+            const liveSession = activeGameSessionForUser(userId);
+            if (liveSession && liveSession.socket && !liveSession.socket.destroyed) {
+              liveSession.socket.destroy();
+              return true;
+            }
+            return false;
+          },
+        });
+        addEvent('admin-account-deleted', { userId: report.deletedUserId, username: report.username });
+        return sendJson(res, 200, report);
+      } catch (error) {
+        const statusByCode = {
+          'invalid-account-id': 400,
+          'account-not-found': 404,
+          'account-protected': 403,
+          'guild-has-other-members': 409,
+          'backup-failed': 500,
+        };
+        const status = statusByCode[error.code] || 500;
+        return sendJson(res, status, { error: error.message || 'Account could not be deleted.', code: error.code || 'delete-failed' });
+      }
     }
     if (req.method === 'GET' && url.pathname === '/api/admin/campaigns') {
       const realmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
