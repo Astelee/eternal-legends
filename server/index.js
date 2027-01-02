@@ -11214,8 +11214,8 @@ function serveStatic(req, res, url) {
     // Session user for the start-screen-as-login entry (Diego, 2 Jan 2027):
     // the game's start screen IS the login. When the crossAccountSession
     // cookie resolves to a valid account, inject it so the entry page can
-    // load the client already logged in (the button reads "Iniciar" with
-    // the account ID above it). Without a session the client loads without
+    // load the client already logged in (the button stays "Começar Jogo").
+    // Without a session the client loads without
     // a user and its start screen shows the native login (Conta/Senha/
     // Começar a Jogar) — there is no web login overlay on the page anymore.
     // The userId comes from a read-only realm lookup by username — serving
@@ -11388,9 +11388,6 @@ function serveStatic(req, res, url) {
           const loginLogoPatchPath = require.resolve('./login-logo-client-patch');
           delete require.cache[loginLogoPatchPath];
           const { patchLoginLogoClientBundle } = require(loginLogoPatchPath);
-          const startScreenLoginPatchPath = require.resolve('./start-screen-login-client-patch');
-          delete require.cache[startScreenLoginPatchPath];
-          const { patchStartScreenLoginClientBundle } = require(startScreenLoginPatchPath);
           const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
           delete require.cache[switchAccountPatchPath];
           const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
@@ -11406,9 +11403,9 @@ function serveStatic(req, res, url) {
           const coreStatPatchPath = require.resolve('./core-stat-derived-client-patch');
           delete require.cache[coreStatPatchPath];
           const { patchCoreStatDerivedClientBundle } = require(coreStatPatchPath);
-          bundleText = patchChannelLogoutClientBundle(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchStartScreenLoginClientBundle(patchLoginLogoClientBundle(
+          bundleText = patchChannelLogoutClientBundle(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
             patchGameBoxScheduleBundle(bundleText),
-          )))));
+          ))));
           bundleText = patchCampaignRoomSelectionClientBundle(bundleText);
           bundleText = patchCoreStatDerivedClientBundle(bundleText);
           const farmPanelPatchPath = require.resolve('./farm-panel-client-patch');
@@ -11577,9 +11574,6 @@ function serveStatic(req, res, url) {
           const loginLogoPatchPath = require.resolve('./login-logo-client-patch');
           delete require.cache[loginLogoPatchPath];
           const { patchLoginLogoClientBundle } = require(loginLogoPatchPath);
-          const startScreenLoginPatchPath = require.resolve('./start-screen-login-client-patch');
-          delete require.cache[startScreenLoginPatchPath];
-          const { patchStartScreenLoginClientBundle } = require(startScreenLoginPatchPath);
           const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
           delete require.cache[switchAccountPatchPath];
           const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
@@ -11629,7 +11623,6 @@ function serveStatic(req, res, url) {
           bundleText = patchWarfieldClientBundle(bundleText);
           bundleText = patchGuardArenaClientBundle(bundleText);
           bundleText = patchLoginLogoClientBundle(bundleText);
-          bundleText = patchStartScreenLoginClientBundle(bundleText);
           bundleText = patchSwitchAccountClientBundle(bundleText);
           bundleText = patchChannelLogoutClientBundle(bundleText);
           patched = Buffer.from(bundleText);

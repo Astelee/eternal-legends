@@ -6,9 +6,8 @@
 // carrega o cliente direto na tela inicial e o login é o NATIVO do
 // cliente (Conta/Senha/Começar a Jogar). Logado (cookie injetado pelo
 // servidor ou token salvo válido), o cliente carrega já logado e o botão
-// vira "Iniciar" com o ID da conta acima dele (patch
-// server/start-screen-login-client-patch.js); clicar em "Iniciar" entra
-// no jogo ou mostra a seleção de campeão.
+// continua "Começar Jogo" (o "Iniciar" foi removido a pedido do Diego,
+// 2 jan 2027); clicar nele entra no jogo ou mostra a seleção de campeão.
 //
 // Requer jsdom (não é dependência do repo): rode com
 //   NODE_PATH=/caminho/para/node_modules node --test server/entry-screen.test.js

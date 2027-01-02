@@ -209,8 +209,8 @@ function createMockTimer() {
 // (entra no jogo e desabilita o botão, como o real) ou 'refuse' (recusa e
 // deixa o botão habilitado, como servidor em manutenção).
 // `autostart`: se a URL tem ?autostart=1 (fluxo do app de login). Sem ele o
-// auto-enter NÃO dispara — o jogador já logado vê "Iniciar" na tela inicial
-// e clica para entrar (Diego, 2 jan 2027).
+// auto-enter NÃO dispara — o jogador já logado vê "Começar Jogo" na tela
+// inicial e clica para entrar (Diego, 2 jan 2027).
 function runAutoEnter(patchedBundle, { buttonEnabledAtStart = true, enterBehavior = 'launch', autostart = true } = {}) {
   const { timer, getNow } = createMockTimer();
   const Laya = { timer };
@@ -347,10 +347,10 @@ test('auto-enter: fora do WAN não agenda nada', () => {
   assert.equal(timer.pending(), 0, 'sem tick fora do WAN');
 });
 
-test('auto-enter: sem ?autostart=1 não agenda nada (o jogador clica em Iniciar)', () => {
+test('auto-enter: sem ?autostart=1 não agenda nada (o jogador clica em Começar Jogo)', () => {
   // Fluxo normal (entrada direta no jogo, já logado): a tela inicial é o
-  // login — o botão mostra "Iniciar" e o jogador clica. Auto-enter aqui
-  // pularia a tela inicial e o jogador nunca veria qual conta vai entrar.
+  // login — o botão mostra "Começar Jogo" e o jogador clica. Auto-enter
+  // aqui pularia a tela inicial.
   const patched = checkPatchedBundle(BUNDLE_42_PATH, '4.2');
   const sim = runAutoEnter(patched, { buttonEnabledAtStart: true, autostart: false });
   const realDateNow = Date.now;

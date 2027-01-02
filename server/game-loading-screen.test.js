@@ -4,11 +4,10 @@
 // (Diego, 2 jan 2027). Não há mais NENHUM formulário web na página: o
 // overlay de login/criação do d2f8699 foi removido. A entrada carrega o
 // cliente direto na tela inicial, e o login é o NATIVO do cliente
-// (Conta/Senha/Começar a Jogar). Logado, o botão do cliente vira
-// "Iniciar" com o ID da conta acima dele (patch
-// server/start-screen-login-client-patch.js); clicar em "Iniciar" entra
-// no jogo ou mostra a seleção de campeão (o cliente mostra a criação
-// quando a conta não tem personagem).
+// (Conta/Senha/Começar a Jogar). Logado, o botão do cliente continua
+// "Começar Jogo" (o "Iniciar" foi removido a pedido do Diego, 2 jan
+// 2027); clicar nele entra no jogo ou mostra a seleção de campeão (o
+// cliente mostra a criação quando a conta não tem personagem).
 //
 // - Sem sessão: o cliente carrega direto no boot; nenhuma tela web
 //   aparece — a tela inicial do cliente mostra o login nativo dele.

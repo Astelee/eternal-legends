@@ -22,9 +22,10 @@
 //   * A única autenticação real é /api/auth/login (usuário + senha →
 //     cookie crossAccountSession + Bearer token). O formulário web que
 //     chamava esse endpoint foi removido no b234525, e nada o substituiu
-//     na tela nativa: o patch start-screen-login-client-patch.js só troca
-//     o botão para "Iniciar" quando a sessão JÁ existe. Sem sessão, o
-//     jogo carrega sem conta autenticada e o servidor rejeita a entrada.
+//     na tela nativa até este patch: sem sessão, o jogo carrega sem
+//     conta autenticada e o servidor rejeita a entrada. (O botão
+//     "Iniciar" do antigo start-screen-login-client-patch.js foi removido
+//     a pedido do Diego, 2 jan 2027; o botão continua "Começar Jogo".)
 //   * O socket de login (/ws/login) conecta de forma preguiçosa: só
 //     quando o jogador toca "Começar Jogo" (onEnterGame → Lz.lunch →
 //     socketConnect → onLoginSocketConnect → T1.connect). Por isso um
@@ -37,24 +38,25 @@
 //   1. Cena de login: sem dados de usuário (sem sessão), abre o
 //      formulário nativo DebugLogin mesmo no app —
 //      `(n.isDebug||!e||!e.user)`. Com sessão o fluxo não muda (vai para
-//      Login, caminho do cookie, botão "Iniciar"). Nenhum campo HTML é
+//      Login, caminho do cookie). Nenhum campo HTML é
 //      criado: o formulário é o do próprio jogo (DebugLoginWnd, com
 //      ITextPlatfrom/ITextAccount/ITextPassword e btnEnterGame), então os
 //      testes do b234525 (sem overlay web) continuam passando e não há
 //      segunda tela.
 //   2. loginGame() (confirmação do formulário, btnEnterGame.onClick):
 //      antes de abrir a janela Login, chama /api/auth/login com a conta
-//      e a senha digitadas. Sucesso → salva o Bearer token no
-//      localStorage (mesmas chaves que a página usa: localAccountToken,
-//      localAccountUsername, localAccountUserId) e abre a janela Login
-//      como antes; o "Começar Jogo" depois entra pelo cookie. Falha 401
-//      → "Conta ou senha incorreta." e fica no formulário; falha de rede
-//      → "Não foi possível conectar. Verifique sua conexão." e fica no
-//      formulário. A senha digitada nunca entra no pacote do jogo.
-//   * O fluxo depois da autenticação não muda: a mesma tela libera o
-//     botão ("Iniciar" quando há sessão) e, se a conta não tiver
-//     personagem, o servidor responde a lista vazia / "Login Succeed No
-//     Visualize" e o cliente abre a criação/seleção de campeão nativa.
+//      e a senha digitadas. Sucesso → abre a janela Login como antes; o
+//      "Começar Jogo" depois entra pelo cookie (o fetch com credentials
+//      same-origin já guardou o crossAccountSession no WebView). Nada é
+//      salvo no localStorage (Diego, 2 jan 2027, junto com a remoção do
+//      botão "Iniciar"). Falha 401 → "Conta ou senha incorreta." e fica
+//      no formulário; falha de rede → "Não foi possível conectar.
+//      Verifique sua conexão." e fica no formulário. A senha digitada
+//      nunca entra no pacote do jogo.
+//   * O fluxo depois da autenticação não muda: o botão continua
+//     "Começar Jogo" e, se a conta não tiver personagem, o servidor
+//     responde a lista vazia / "Login Succeed No Visualize" e o cliente
+//     abre a criação/seleção de campeão nativa.
 //   * A conta do Diego NÃO precisa de redefinição de senha: wisadex tem
 //     conta global (id 23, password_hash NOT NULL por schema) e o cookie
 //     que funcionou até ~2 Jan só é emitido após verifyPassword — a senha
@@ -77,7 +79,7 @@ const LOGIN_GAME_ORIGINAL = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!
 // "Começar Jogo", depois daqui). Erro 401 mostra "Conta ou senha
 // incorreta."; qualquer outra falha mostra a mensagem de conexão — o
 // erro bruto do fetch nunca é exibido.
-const LOGIN_GAME_PATCHED = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!1,a.isWan=!1,this.btnEnterGame.enabled=!1,(function(self){window.fetch(\'/api/auth/login\',{method:\'POST\',headers:{\'content-type\':\'application/json\'},body:JSON.stringify({username:e,password:i}),credentials:\'same-origin\'}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){if(!x.ok||!x.j||!x.j.token){var m=\'Conta ou senha incorreta.\';if(x.status&&401!==x.status)m=\'Não foi possível conectar. Verifique sua conexão.\';try{Va.Instance.show(m)}catch(_){}self.btnEnterGame.enabled=!0;return}try{localStorage.setItem(\'localAccountToken\',x.j.token),localStorage.setItem(\'localAccountUsername\',e),x.j.account&&x.j.account.userId&&localStorage.setItem(\'localAccountUserId\',String(x.j.account.userId)),window.__elAccount={userName:e,userId:x.j.account&&x.j.account.userId||null}}catch(_){}_0.Instance.open(Hht.Login,a)}).catch(function(){try{Va.Instance.show(\'Não foi possível conectar. Verifique sua conexão.\')}catch(_){}self.btnEnterGame.enabled=!0})})(this)';
+const LOGIN_GAME_PATCHED = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!1,a.isWan=!1,this.btnEnterGame.enabled=!1,(function(self){window.fetch(\'/api/auth/login\',{method:\'POST\',headers:{\'content-type\':\'application/json\'},body:JSON.stringify({username:e,password:i}),credentials:\'same-origin\'}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){if(!x.ok||!x.j||!x.j.token){var m=\'Conta ou senha incorreta.\';if(x.status&&401!==x.status)m=\'Não foi possível conectar. Verifique sua conexão.\';try{Va.Instance.show(m)}catch(_){}self.btnEnterGame.enabled=!0;return}_0.Instance.open(Hht.Login,a)}).catch(function(){try{Va.Instance.show(\'Não foi possível conectar. Verifique sua conexão.\')}catch(_){}self.btnEnterGame.enabled=!0})})(this)';
 
 function countOccurrences(contents, needle) {
   let count = 0;

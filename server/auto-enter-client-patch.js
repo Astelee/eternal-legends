@@ -22,12 +22,11 @@
 // Auto-enter is gated on ?autostart=1 (Diego, 2 Jan 2027 — the start screen
 // IS the login): only the login app's autostart flow enters the game on its
 // own. In the normal flow the player is already logged in on the start
-// screen — the button reads "Iniciar" with the account ID above it (see
-// server/start-screen-login-client-patch.js) — and THEY tap it to enter.
-// Auto-entering there would skip the "Iniciar" state entirely, so the
-// player would never see which account is about to enter. The gate reads
-// the autostart URL param with the bundle's own query helper
-// ($It/f_t.GetUrlQueryString), which returns the value ("1") or null.
+// screen and taps "Começar Jogo" to enter (the old "Iniciar" relabel was
+// removed at Diego's request, 2 Jan 2027). Auto-entering there would skip
+// the start screen entirely. The gate reads the autostart URL param with
+// the bundle's own query helper ($It/f_t.GetUrlQueryString), which returns
+// the value ("1") or null.
 //
 // The first version of this patch scheduled onEnterGame exactly once, 600 ms
 // after the server list loaded, and only if the button was already enabled

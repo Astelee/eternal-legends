@@ -19,7 +19,8 @@
 //   * a decisão da cena: sem usuário → formulário DebugLogin (mesmo no
 //     app); com usuário (sessão) → janela Login normal;
 //   * o loginGame remendado, executado de verdade com fetch falso:
-//     sucesso → abre a janela Login e salva o token; 401 → mostra
+//     sucesso → abre a janela Login (o cookie do fetch autentica o
+//     WebSocket; nada é salvo no localStorage); 401 → mostra
 //     "Conta ou senha incorreta." e fica no formulário; falha de rede →
 //     mostra a mensagem de conexão e fica no formulário.
 //   * o patch não cria nenhum campo HTML (não volta o overlay web do
@@ -163,12 +164,10 @@ test('loginGame authenticates via /api/auth/login and opens Login only on succes
   assert.equal(ok.opened.length, 1);
   assert.equal(ok.opened[0].which, 'Login');
   assert.equal(ok.opened[0].arg.user.user, 'testuser');
-  assert.equal(ok.storage.get('localAccountToken'), 'tok123');
-  assert.equal(ok.storage.get('localAccountUsername'), 'testuser');
-  assert.equal(ok.storage.get('localAccountUserId'), '42');
-  // A conta fica visível para o patch da tela inicial trocar o botão
-  // para "Iniciar" com o ID acima dele.
-  assert.deepEqual(ok.elAccount, { userName: 'testuser', userId: 42 });
+  // Nada é salvo localmente (Diego, 2 jan 2027): o cookie do fetch é o
+  // que autentica o WebSocket; localStorage e __elAccount não são tocados.
+  assert.equal(ok.storage.size, 0);
+  assert.equal(ok.elAccount, undefined);
   assert.deepEqual(ok.shown, []);
 
   const denied = await runLoginGameTail({

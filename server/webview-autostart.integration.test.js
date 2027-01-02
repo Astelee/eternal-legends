@@ -11,7 +11,7 @@
 // client shows it for an empty player list). The server also injects
 // window.__elSessionUser whenever the cookie is valid (with or without
 // ?autostart=1), so the entry page loads the client already logged in and
-// the start screen shows "Iniciar" with the account ID above it. Without a
+// the start screen keeps the "Começar Jogo" button. Without a
 // valid cookie the client loads without a user and the start screen shows
 // the client's native login (Conta/Senha/Começar a Jogar) — there is no
 // web login overlay on the page anymore. The start screen IS the login

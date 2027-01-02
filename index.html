@@ -12,8 +12,8 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
        A tela inicial do jogo (a tela "Começar Jogo" do cliente) É o login
        (Diego, 2 jan 2027): não há nenhum formulário web na página. Sem
        sessão, o login é o NATIVO do cliente (Conta/Senha/Começar a Jogar);
-       logado, o botão do cliente vira "Iniciar" com o ID da conta acima
-       dele (patch server/start-screen-login-client-patch.js). */
+       o botão continua "Começar Jogo" mesmo logado (o "Iniciar" foi
+       removido a pedido do Diego, 2 jan 2027). */
     /* ---- Intro pós-login ---- */
     .game-intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;box-sizing:border-box;color:#f5ecd9}
     .game-intro[hidden]{display:none}
@@ -188,10 +188,9 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
   // O login/criação de conta é o NATIVO do cliente (Conta/Senha/Começar
   // a Jogar). A sessão é resolvida primeiro (cookie injetado pelo
   // servidor, ou token salvo validado via /api/profile) e
-  // window.__elAccount é definido antes de carregar o cliente — o patch
-  // da tela inicial lê isso para mostrar "Iniciar" com o ID da conta
-  // acima do botão. Sem sessão, o cliente carrega sem usuário e a tela
-  // inicial mostra o login nativo dele.
+  // window.__elAccount é definido antes de carregar o cliente. Sem
+  // sessão, o cliente carrega sem usuário e a tela inicial mostra o
+  // login nativo dele.
   window.startLocalGame = window.startLocalGame || function () {
     if (window.__localGameStarted) return;
     window.__localGameStarted = true;
