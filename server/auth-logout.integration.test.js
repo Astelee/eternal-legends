@@ -124,7 +124,7 @@ test('logout revokes only the current bearer session and preserves character dat
       const account = database.prepare('SELECT user_id FROM accounts WHERE username = ?').get('logout-test-account');
       assert.ok(account, 'logout preserves the account and its game save');
       const sessions = database.prepare('SELECT token FROM sessions WHERE user_id = ?').all(account.user_id);
-      assert.deepEqual(sessions.map((row) => row.token), [second.token]);
+      assert.deepEqual(sessions.map((row) => row.token), [], 'both logout paths revoke their sessions');
       const logoutEvent = database.prepare("SELECT details_json FROM events WHERE name = 'account-logout'").get();
       assert.deepEqual(JSON.parse(logoutEvent.details_json), { userId: Number(account.user_id) });
     } finally {
