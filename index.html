@@ -313,9 +313,20 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       window.startLocalGame();
     }
     function loadGameWithoutAccount() {
-      // Sem sessão: o cliente carrega sem ?user= e a tela inicial mostra
-      // o login nativo dele (Conta/Senha/Começar a Jogar). Não há mais
-      // overlay web na página.
+      // Sem sessão válida, nunca reutilize a conta que ficou na URL ou no
+      // armazenamento local de uma sessão anterior. O cliente lê ?user=
+      // antes de desenhar o login nativo e pode exibir um nome antigo.
+      var query = new URLSearchParams(location.search);
+      ['user', 'from', 'autostart'].forEach(function (key) { query.delete(key); });
+      var cleanSearch = query.toString();
+      try {
+        history.replaceState(null, '', location.pathname + (cleanSearch ? '?' + cleanSearch : '') + location.hash);
+      } catch (error) {}
+      clearStored('localAccountUsername');
+      clearStored('localAccountNickname');
+      clearStored('localAccountUserId');
+      window.__elAccount = null;
+      // Sem sessão: o cliente carrega sem usuário e mostra o login nativo.
       window.startLocalGame();
     }
     // Autostart (?autostart=1 + sessão válida, injetado pelo servidor):
