@@ -21,6 +21,18 @@ test('switch-account patch reloads the page after the channel logout', () => {
     'patched bundle should reload after the channel logout',
   );
   assert.ok(
+    patched.includes('onInit(){this.offEvent(),this.onInitData(),this.addEvent(),this._btn_account.visible=!0}'),
+    'switch-account button should be visible in the APK settings',
+  );
+  assert.ok(
+    patched.includes('if(t)return _0.Instance.exit(Hht.LoginSetting),void(window.__elPerformLogout?window.__elPerformLogout():cn.Instance.emit(Ee.SWITCH_ACCOUNT))'),
+    'switch-account confirmation should revoke the web session and return to login',
+  );
+  assert.ok(
+    !patched.includes('this._btn_account.visible=$It.isApp()'),
+    'button visibility should not depend on the native channel detector',
+  );
+  assert.ok(
     !patched.includes('f1.Instance.getChannel().logout(!0)):$It.isIOS()&&f1.Instance.getChannel().logout(!0))})}'),
     'patched bundle should not keep the original handler without a reload',
   );
