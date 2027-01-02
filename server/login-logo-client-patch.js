@@ -249,7 +249,7 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
           var plainText = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
           if (plainText.indexOf('copyright') >= 0
             && (plainText.indexOf('7road') >= 0 || plainText.indexOf('el') >= 0)
-            && plainText.indexOf('rights reserved') >= 0
+            && (plainText.indexOf('rights reserved') >= 0 || plainText.indexOf('direitos reservados') >= 0)
             && !node.__wartuneUltraCopyrightMounted) {
             footer = node;
             return;
@@ -279,10 +279,16 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
         }
         return;
       }
-      // Preserve the game's original legal footer. Do not append personal
-      // names, mod credits, or third-party branding to the login screen.
+      // Replace the old "7Road" copyright with the Eternal Legends brand.
+      // The old code kept combinedText equal to the original text, so even
+      // when it found the footer it never changed what the player sees.
+      // The footer in the game is in Portuguese ("Todos os Direitos
+      // Reservados"), so the English-only match never found it either.
       var originalText = String(footer.text || '');
-      var combinedText = originalText;
+      var combinedText = originalText.replace(/7Road/gi, 'Eternal Legends');
+      if (combinedText === originalText) {
+        combinedText = 'Copyright © Eternal Legends. Todos os Direitos Reservados';
+      }
       var stageWidth = Number(Laya.stage && Laya.stage.width) || Number(window.innerWidth) || 1920;
       var parent = footer.parent || footer._parent;
       var parentWidth = Number(parent && parent.width) || stageWidth;

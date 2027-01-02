@@ -40,6 +40,13 @@ test('login logo patch loads Diego\'s logo file with its real dimensions', () =>
   // character from being processed.
   assert.doesNotMatch(patched, /window\.__wartuneUltraCopyrightMounted/);
   assert.doesNotMatch(patched, /window\.__wartuneUltraCharacterMounted/);
+  // The footer mount must match the Portuguese text: the game shows
+  // "Copyright © 7Road. Todos os Direitos Reservados", so an English-only
+  // "rights reserved" match never finds it. And it must actually replace
+  // the text — the old code kept combinedText equal to the original.
+  assert.match(patched, /direitos reservados/);
+  assert.match(patched, /Eternal Legends/);
+  assert.doesNotMatch(patched, /var combinedText = originalText;/);
   // The mount reports its outcome so a missing logo can be diagnosed
   // from the server log instead of silently keeping the Wartune logo.
   assert.match(patched, /logo-not-found/);
@@ -49,11 +56,15 @@ test('login logo patch loads Diego\'s logo file with its real dimensions', () =>
   assert.equal(patchLoginLogoClientBundle(patched), patched, 'patch remains idempotent');
 });
 
-test('login logo patch preserves the original footer without adding a personal name', () => {
+test('login logo patch rebrands the footer to Eternal Legends', () => {
   const source = 'this.setLogoActive(),this.btnLoginGame.btnInternal=3e3';
   const patched = patchLoginLogoClientBundle(source);
+  // The footer is rebranded (7Road -> Eternal Legends), not preserved as-is:
+  // the old code kept combinedText equal to the original text, so the
+  // Wartune copyright stayed on screen.
   assert.match(patched, /var originalText = String\(footer\.text \|\| ''\);/);
-  assert.match(patched, /var combinedText = originalText;/);
+  assert.match(patched, /combinedText = originalText\.replace\(\/7Road\/gi, 'Eternal Legends'\)/);
+  assert.doesNotMatch(patched, /var combinedText = originalText;/);
   assert.doesNotMatch(patched, /ZergLing|Modded By/);
   assert.equal(patchLoginLogoClientBundle(patched), patched, 'patch remains idempotent');
 });

@@ -74507,6 +74507,13 @@ async function handleApi(req, res, url) {
         rechargeCredited: Boolean(result.balances.balens),
       });
     }
+    // Read the client log (register-button and logo diagnostics posted by
+    // the client patches). Diagnostic only, no gameplay effect.
+    if (req.method === 'GET' && url.pathname === '/api/admin/client-log') {
+      let fileLog = '';
+      try { fileLog = fs.readFileSync(path.join(LOG_DIR, 'client.log'), 'utf8'); } catch { fileLog = ''; }
+      return sendJson(res, 200, { log: fileLog.slice(-20000) });
+    }
     return sendJson(res, 404, { error: 'Admin API route not found.' });
   }
   if (req.method === 'GET' && url.pathname === '/health') {
@@ -74674,16 +74681,6 @@ async function handleApi(req, res, url) {
     fs.appendFile(path.join(LOG_DIR, 'client.log'), line, () => {});
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     return res.end();
-  }
-  // Read the client log (register-button and logo diagnostics posted by the
-  // client patches). Admin token required. Diagnostic only, no gameplay effect.
-  if (req.method === 'GET' && url.pathname === '/api/admin/client-log') {
-    if (!isAdminAuthorizedRequest(req, url)) {
-      return sendJson(res, 403, { error: 'Admin authorization required. A valid admin token is required (?adminToken= or Authorization: Bearer).' });
-    }
-    let fileLog = '';
-    try { fileLog = fs.readFileSync(path.join(LOG_DIR, 'client.log'), 'utf8'); } catch { fileLog = ''; }
-    return sendJson(res, 200, { log: fileLog.slice(-20000) });
   }
   // Temporary diagnostic for the dead Talent nodes. The client patch posts
   // node info and stage hit-test results here; the server keeps them in

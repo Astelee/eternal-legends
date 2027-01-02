@@ -15,6 +15,8 @@ const {
   LOGIN_GAME_PATCHED,
   DEBUG_LOGIN_INIT_ORIGINAL,
   DEBUG_LOGIN_INIT_PATCHED,
+  LOGIN_WND_ADD_EVENT_ORIGINAL,
+  LOGIN_WND_ADD_EVENT_PATCHED,
   NATIVE_REGISTER_INSTALL,
 } = require('./apk-login-form-client-patch');
 const { applyPersistentClientFixes } = require('./persistent-client-fixes');
@@ -59,6 +61,16 @@ test('login uses only native FairyGUI controls and hides the complete platform r
   assert.ok(patched.includes('constructFromResource'));
   assert.ok(patched.includes('window.__elRegisterButtonStatus'));
   assert.ok(patched.includes('/clientlog'));
+  // The button creation is shared by both windows through one helper.
+  assert.ok(patched.includes('window.__elCreateButtonFrom=function'));
+  // The first screen (LoginWnd / LoginWndOS) gets its own installer: it
+  // clones btnLoginGame ("Logar"), opens the DebugLogin form on click, and
+  // renames the "Plataforma" label to "Eternal Legends".
+  assert.ok(patched.includes('window.__elInstallLoginWndRegisterButton=function'));
+  assert.ok(patched.includes('btnLoginGame'));
+  assert.ok(patched.includes('__elInstallLoginWndRegisterButton'));
+  assert.ok(patched.includes('Eternal Legends'));
+  assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
   // The two buttons stay where the original button was (its own x), instead
   // of being centered over the login form.
   assert.ok(patched.includes('originalX=base.x'));
@@ -215,6 +227,77 @@ test('native register installer creates the button without createInstance', () =
   assert.equal(failed.added.length, 0);
   assert.equal(failed.base.x, 1500);
   assert.equal(failed.base.width, 200);
+});
+
+test('login-window installer clones Logar, opens DebugLogin, renames Plataforma', () => {
+  // Execute the LoginWnd installer in a VM with mocked FairyGUI objects.
+  // It must clone btnLoginGame ("Logar"), place "Criar conta" beside it,
+  // open the DebugLogin form on click, and rename the "Plataforma" label
+  // to "Eternal Legends" — the first screen never had these before.
+  const added = [];
+  const makeButton = (kind) => ({
+    kind,
+    title: '',
+    enabled: false,
+    width: 200,
+    height: 60,
+    isDisposed: false,
+    visible: true,
+    setSize(w, h) { this.width = w; this.height = h; },
+    onClick() {},
+    offClick() {},
+    dispose() {},
+  });
+  const btnLoginGame = makeButton('btnLoginGame');
+  btnLoginGame.resourceURL = 'ui://pkg1btnLogin';
+  btnLoginGame.packageItem = null;
+  btnLoginGame.x = 1200;
+  btnLoginGame.y = 400;
+  const btnEnterGame = makeButton('btnEnterGame');
+  btnEnterGame.x = 1400;
+  btnEnterGame.y = 400;
+  const platformLabel = { name: 'platformTitle', text: 'Plataforma', visible: true, numChildren: 0 };
+  const parent = { addChild(child) { added.push(child); } };
+  const w = {
+    width: 1920,
+    btnLoginGame,
+    btnEnterGame,
+    contentPane: parent,
+    numChildren: 1,
+    getChildAt: () => platformLabel,
+  };
+  let openedDebugLogin = false;
+  const sandbox = {
+    window: {},
+    fgui: {
+      UIPackage: {
+        createObjectFromURL: (url) => (url === 'ui://pkg1btnLogin' ? makeButton('from-url') : null),
+        createObject: () => null,
+        getById: () => null,
+      },
+    },
+    Va: { Instance: { show() {} } },
+    console,
+  };
+  sandbox.window.window = sandbox.window;
+  sandbox.window.fgui = sandbox.fgui;
+  sandbox.window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+  sandbox.w = w;
+  sandbox.openDebugLogin = () => { openedDebugLogin = true; };
+  vm.createContext(sandbox);
+  vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
+  vm.runInContext('window.__elInstallLoginWndRegisterButton(w, openDebugLogin)', sandbox, { filename: 'install-loginwnd.js' });
+  assert.equal(added.length, 1);
+  assert.equal(added[0].title, 'Criar conta');
+  assert.equal(btnLoginGame.width, 110);
+  assert.equal(btnLoginGame.x, 1200);
+  assert.equal(added[0].x, 1200 + 110 + 8);
+  assert.equal(added[0].y, 400);
+  assert.equal(platformLabel.text, 'Eternal Legends');
+  // Clicking the new button opens the DebugLogin form.
+  assert.equal(typeof w.__elRegisterClickLoginWnd, 'function');
+  w.__elRegisterClickLoginWnd();
+  assert.equal(openedDebugLogin, true);
 });
 
 test('patch refuses an unknown upstream bundle instead of serving a broken client', () => {
