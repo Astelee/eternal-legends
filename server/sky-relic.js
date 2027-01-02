@@ -12,6 +12,13 @@ const SKY_RELIC_BASE_PITY = Object.freeze({ fashion: 200, mount: 400 });
 const SKY_RELIC_POINTS_PER_DRAW = 1;
 const SKY_RELIC_ROUND_COUNT = 3;
 
+// Display names shown in the Sky Relic window (tab titles, featured title, draw
+// records). Official 4.2.1.0 pt-BR names: mount 8667 is "Monte de Neve
+// Gigante"; the Frost Giant Heir fashion set pieces are "…do Herdeiro do
+// Gigante de Gelo" (items 1098321/1108321/1118321/1128321).
+const SKY_RELIC_FASHION_DISPLAY_NAME = 'O Herdeiro do Gigante de Gelo';
+const SKY_RELIC_MOUNT_DISPLAY_NAME = 'Monte de Neve Gigante';
+
 // Reward rows transcribed from the official Sky Relic ranking panel. Item IDs
 // were matched to the shipped 4.2.1 item catalog and artwork.
 const SKY_RELIC_ROUND_RANK_REWARDS = Object.freeze([
@@ -358,25 +365,25 @@ function activeTemplates(event) {
   return [
     {
       ...common, uuid: activeIds[SKY_RELIC_TYPES.FASHION], type: SKY_RELIC_TYPES.FASHION,
-      param4: SKY_RELIC_BASE_PITY.fashion, param5: 'The Frost Giant Heir',
-      desc: 'Fashion Relic',
+      param4: SKY_RELIC_BASE_PITY.fashion, param5: SKY_RELIC_FASHION_DISPLAY_NAME,
+      desc: 'Relíquia de Moda',
       awardTemp: lotteryAwardTemplates(activeIds[SKY_RELIC_TYPES.FASHION], SKY_RELIC_TYPES.FASHION),
     },
     {
       ...common, uuid: activeIds[SKY_RELIC_TYPES.MOUNT], type: SKY_RELIC_TYPES.MOUNT,
-      param4: SKY_RELIC_BASE_PITY.mount, param5: 'Giant Snow Mound',
-      desc: 'Mount Relic',
+      param4: SKY_RELIC_BASE_PITY.mount, param5: SKY_RELIC_MOUNT_DISPLAY_NAME,
+      desc: 'Relíquia de Montaria',
       awardTemp: lotteryAwardTemplates(activeIds[SKY_RELIC_TYPES.MOUNT], SKY_RELIC_TYPES.MOUNT),
     },
     {
       ...common, uuid: activeIds[SKY_RELIC_TYPES.EXCHANGE], type: SKY_RELIC_TYPES.EXCHANGE,
       param1: SKY_RELIC_VOUCHER_ID,
-      param4: 0, desc: 'Relic Exchange',
+      param4: 0, desc: 'Troca de Relíquia',
       awardTemp: exchangeAwardTemplates(activeIds[SKY_RELIC_TYPES.EXCHANGE]),
     },
     {
       ...common, uuid: activeIds[SKY_RELIC_TYPES.TOTAL_RANK], type: SKY_RELIC_TYPES.TOTAL_RANK,
-      param4: 0, desc: 'Total Score Ranking',
+      param4: 0, desc: 'Ranking de Pontuação Total',
       awardTemp: skyRelicRankAwardTemplates(activeIds[SKY_RELIC_TYPES.TOTAL_RANK],
         SKY_RELIC_TOTAL_RANK_REWARDS),
     },
@@ -390,7 +397,7 @@ function activeTemplates(event) {
         endTime: date(window.endAt),
         showTime: date(window.endAt),
         param4: 0,
-        desc: `${['1st', '2nd', '3rd'][window.round - 1]} round ranking`,
+        desc: `Ranking da ${['1ª', '2ª', '3ª'][window.round - 1]} rodada`,
         awardTemp: skyRelicRankAwardTemplates(activeId, SKY_RELIC_ROUND_RANK_REWARDS),
       };
     }),
@@ -475,6 +482,8 @@ module.exports = {
   SKY_RELIC_BASE_PITY,
   SKY_RELIC_POINTS_PER_DRAW,
   SKY_RELIC_ROUND_COUNT,
+  SKY_RELIC_FASHION_DISPLAY_NAME,
+  SKY_RELIC_MOUNT_DISPLAY_NAME,
   SKY_RELIC_ROUND_RANK_REWARDS,
   SKY_RELIC_TOTAL_RANK_REWARDS,
   SKY_RELIC_TYPES,

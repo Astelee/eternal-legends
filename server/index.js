@@ -61,6 +61,8 @@ const {
   SKY_RELIC_DRAW_COSTS,
   SKY_RELIC_BASE_PITY,
   SKY_RELIC_POINTS_PER_DRAW,
+  SKY_RELIC_FASHION_DISPLAY_NAME,
+  SKY_RELIC_MOUNT_DISPLAY_NAME,
   SKY_RELIC_TYPES,
   SKY_RELIC_EXCHANGE_OFFERS,
   activeIdsForEvent: skyRelicActiveIds,
@@ -14456,7 +14458,7 @@ function skyRelicRankInfoPayload(account, event, now = Date.now()) {
 
 function skyRelicRankHistoryPayload(account, event, now = Date.now()) {
   const history = [];
-  const ordinal = ['1st', '2nd', '3rd'];
+  const ordinal = ['1ª', '2ª', '3ª'];
   for (const window of skyRelicRoundWindows(event)) {
     // Include the in-progress local round so Ranking Record is populated
     // before its first round has settled. The rows still come only from this
@@ -14466,7 +14468,7 @@ function skyRelicRankHistoryPayload(account, event, now = Date.now()) {
     const ranks = skyRelicRankRows(event, activeId, window.round);
     history.push({
       activeId,
-      desc: `${ordinal[window.round - 1]} round ranking`,
+      desc: `Ranking da ${ordinal[window.round - 1]} rodada`,
       ranks: ranks.slice(0, 50),
       self: skyRelicRankSelf(account, event, ranks, activeId, window.round),
     });
@@ -14476,7 +14478,7 @@ function skyRelicRankHistoryPayload(account, event, now = Date.now()) {
     const ranks = skyRelicRankRows(event, activeId, 0);
     history.push({
       activeId,
-      desc: 'Total score ranking',
+      desc: 'Ranking de Pontuação Total',
       ranks: ranks.slice(0, 50),
       self: skyRelicRankSelf(account, event, ranks, activeId, 0),
     });
@@ -14536,11 +14538,11 @@ function settleSkyRelicExpiredPeriods(event, now = Date.now(), liveSession = nul
           count,
           isBind: false,
         })), itemTemplates, now, {
-          title: scope.isTotal ? 'Sky Relic Total Ranking Reward'
-            : `Sky Relic Round ${scope.round} Ranking Reward`,
+          title: scope.isTotal ? 'Recompensa do Ranking Total das Relíquias do Céu'
+            : `Recompensa do Ranking da ${scope.round}ª Rodada das Relíquias do Céu`,
           contents: scope.isTotal
-            ? 'Your Sky Relic total ranking reward is attached.'
-            : `Your Sky Relic round ${scope.round} ranking reward is attached.`,
+            ? 'Sua recompensa do ranking total das Relíquias do Céu está em anexo.'
+            : `Sua recompensa do ranking da ${scope.round}ª rodada das Relíquias do Céu está em anexo.`,
         });
         if (!delivery.ok) {
           if (delivery.reason !== 'mailbox-full') {
@@ -14724,7 +14726,8 @@ function handleSkyRelicPacket(session, packet) {
       lottery.draws += count;
       lottery.jackpotRemaining = jackpotRemaining;
       if (isFree) lottery.nextFreeAt = skyRelicNextDailyResetAt(now);
-      const activeName = type === SKY_RELIC_TYPES.FASHION ? 'The Frost Giant Heir' : 'Giant Snow Mound';
+      const activeName = type === SKY_RELIC_TYPES.FASHION
+        ? SKY_RELIC_FASHION_DISPLAY_NAME : SKY_RELIC_MOUNT_DISPLAY_NAME;
       const time = formatSeasonDateTime(now);
       state.records.push(...selected.map((reward) => ({
         time,
