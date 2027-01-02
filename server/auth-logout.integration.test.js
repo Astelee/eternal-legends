@@ -103,6 +103,22 @@ test('logout revokes only the current bearer session and preserves character dat
     });
     assert.equal(otherSession.status, 200, 'logging out does not revoke another login session');
 
+    // APK/WebView fallback: logout must also work when only the HttpOnly
+    // cross-account cookie is available (no bearer Authorization header).
+    const secondCookie = String(secondLogin.headers.get('set-cookie') || '').split(';', 1)[0];
+    assert.match(secondCookie, /^crossAccountSession=.+$/, 'login creates the global session cookie');
+    const cookieOnlyLogout = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { cookie: secondCookie },
+    });
+    assert.equal(cookieOnlyLogout.status, 200, 'cookie-only logout succeeds');
+    assert.deepEqual(await cookieOnlyLogout.json(), { ok: true });
+    assert.match(String(cookieOnlyLogout.headers.get('set-cookie') || ''), /Max-Age=0/, 'logout expires the global session cookie');
+    const cookieRevoked = await fetch(`${baseUrl}/api/profile`, {
+      headers: { authorization: `Bearer ${second.token}` },
+    });
+    assert.equal(cookieRevoked.status, 401, 'cookie-only logout revokes the second account session');
+
     const database = new DatabaseSync(databasePath, { readOnly: true });
     try {
       const account = database.prepare('SELECT user_id FROM accounts WHERE username = ?').get('logout-test-account');
