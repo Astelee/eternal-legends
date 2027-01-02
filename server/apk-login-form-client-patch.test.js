@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const {
   patchApkLoginFormClientBundle,
+  API_BASE_URL,
   SCENE_ORIGINAL,
   SCENE_PATCHED,
   LOGIN_GAME_ORIGINAL,
@@ -43,8 +44,10 @@ test('login uses only native FairyGUI controls and hides the complete platform r
   assert.ok(patched.includes('this.getChild("platformTxt").visible=!1'));
   assert.ok(patched.includes('createInstance()'));
   assert.ok(patched.includes('button.title="Criar conta"'));
-  assert.ok(patched.includes('/api/auth/register'));
-  assert.ok(patched.includes('/api/auth/login'));
+  assert.ok(patched.includes(API_BASE_URL + '/api/auth/register'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('window.fetch("/api/auth/register"'));
+  assert.ok(patched.includes(API_BASE_URL + '/api/auth/login'));
+  assert.ok(!LOGIN_GAME_PATCHED.includes('window.fetch("/api/auth/login"'));
   assert.ok(!NATIVE_REGISTER_INSTALL.includes('document.createElement'));
   assert.ok(!NATIVE_REGISTER_INSTALL.includes('el-register-modal'));
   assert.ok(!NATIVE_REGISTER_INSTALL.includes('position:fixed'));
