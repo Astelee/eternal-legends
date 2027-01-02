@@ -208,12 +208,15 @@ function createMockTimer() {
 // `enterBehavior`: o que o onEnterGame falso faz quando dispara — 'launch'
 // (entra no jogo e desabilita o botão, como o real) ou 'refuse' (recusa e
 // deixa o botão habilitado, como servidor em manutenção).
-function runAutoEnter(patchedBundle, { buttonEnabledAtStart = true, enterBehavior = 'launch' } = {}) {
+// `autostart`: se a URL tem ?autostart=1 (fluxo do app de login). Sem ele o
+// auto-enter NÃO dispara — o jogador já logado vê "Iniciar" na tela inicial
+// e clica para entrar (Diego, 2 jan 2027).
+function runAutoEnter(patchedBundle, { buttonEnabledAtStart = true, enterBehavior = 'launch', autostart = true } = {}) {
   const { timer, getNow } = createMockTimer();
   const Laya = { timer };
   // O método referencia $It (4.2) ou f_t (legacy) — ambos existem no escopo.
-  const $It = { isQQHall: () => false };
-  const f_t = { isQQHall: () => false };
+  const $It = { isQQHall: () => false, GetUrlQueryString: (k) => (k === 'autostart' && autostart ? '1' : null) };
+  const f_t = { isQQHall: () => false, GetUrlQueryString: (k) => (k === 'autostart' && autostart ? '1' : null) };
   const methodSrc = extractMethod(patchedBundle, 'autoEnterGame');
   const holder = eval(`({ ${methodSrc} })`);
   const enterCalls = [];
@@ -342,6 +345,38 @@ test('auto-enter: fora do WAN não agenda nada', () => {
   };
   holder.autoEnterGame.call(fakeWindow);
   assert.equal(timer.pending(), 0, 'sem tick fora do WAN');
+});
+
+test('auto-enter: sem ?autostart=1 não agenda nada (o jogador clica em Iniciar)', () => {
+  // Fluxo normal (entrada direta no jogo, já logado): a tela inicial é o
+  // login — o botão mostra "Iniciar" e o jogador clica. Auto-enter aqui
+  // pularia a tela inicial e o jogador nunca veria qual conta vai entrar.
+  const patched = checkPatchedBundle(BUNDLE_42_PATH, '4.2');
+  const sim = runAutoEnter(patched, { buttonEnabledAtStart: true, autostart: false });
+  const realDateNow = Date.now;
+  Date.now = () => sim.getNow();
+  try {
+    sim.timer.advance(30000);
+    assert.equal(sim.enterCalls.length, 0, 'nenhuma entrada sem ?autostart=1');
+    assert.equal(sim.timer.pending(), 0, 'nenhum tick sem ?autostart=1');
+  } finally {
+    Date.now = realDateNow;
+  }
+});
+
+test('auto-enter: com ?autostart=1 entra sozinho (fluxo do app de login)', () => {
+  // O app de login navega para a raiz com ?autostart=1 e sessão válida:
+  // entra direto, sem passar pela tela de login.
+  const patched = checkPatchedBundle(BUNDLE_42_PATH, '4.2');
+  const sim = runAutoEnter(patched, { buttonEnabledAtStart: true, autostart: true });
+  const realDateNow = Date.now;
+  Date.now = () => sim.getNow();
+  try {
+    sim.timer.advance(1100);
+    assert.equal(sim.enterCalls.length, 1, 'onEnterGame disparou com ?autostart=1');
+  } finally {
+    Date.now = realDateNow;
+  }
 });
 
 // --- Execução real do reRequestServerList corrigido ----------------------

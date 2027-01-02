@@ -8,26 +8,18 @@
   <style>
 html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;height:100%;font-family:Inter,"Segoe UI",Arial,sans-serif}
     [hidden]{display:none!important}
-    /* ============ Eternal Legends — tela de login ============ */
-    .account-gate{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;overflow-y:auto;color:#f6f0e6;background:
-      radial-gradient(ellipse 70% 45% at 50% -6%,rgba(212,175,105,.28),transparent 60%),
-      radial-gradient(ellipse 60% 45% at 50% 112%,rgba(64,116,186,.26),transparent 60%),
-      radial-gradient(ellipse 120% 95% at 50% 50%,rgba(10,14,26,.25),transparent 70%),
-      linear-gradient(180deg,#0a0f1e 0%,#101a2e 46%,#070a12 100%)}
-    .gate-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
-    .gate-heroine{position:fixed;left:-30px;bottom:0;height:min(92vh,760px);width:auto;z-index:1;pointer-events:none;filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))}
-    .gate-pegasus{position:fixed;right:2%;top:6%;width:min(300px,26vw);height:auto;z-index:1;pointer-events:none;opacity:.92;filter:drop-shadow(0 0 26px rgba(120,180,255,.35)) drop-shadow(0 10px 22px rgba(0,0,0,.5))}
-    .gate-gear{position:fixed;top:14px;right:14px;z-index:30;display:grid;place-items:center;width:46px;height:46px;border:1px solid rgba(214,177,105,.55);border-radius:50%;background:linear-gradient(180deg,rgba(44,28,18,.92),rgba(18,16,12,.92));color:#d8b978;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.5)}
-    .gate-gear:hover{border-color:#d2a75e;color:#f4e6c9;filter:brightness(1.12)}
-    .gate-gear svg{width:24px;height:24px}
-    .gate-inner{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(340px,440px);gap:28px;align-items:center;width:min(100%,1060px);margin:auto;padding:26px 30px;box-sizing:border-box}
-    .gate-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 8px}
-    .gate-logo{display:block;width:auto;height:min(150px,22vh);filter:drop-shadow(0 12px 26px rgba(0,0,0,.7)) drop-shadow(0 0 30px rgba(222,177,89,.22))}
-    .gate-title{margin:14px 0 4px;color:#f0d79a;font:800 clamp(26px,4.4vw,40px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:.14em;text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 26px rgba(222,177,89,.28)}
-    .gate-subtitle{margin:0 0 4px;color:#d8b978;font:700 12px/1.6 Georgia,"Times New Roman",serif;letter-spacing:.34em;text-transform:uppercase;text-shadow:0 1px 8px rgba(0,0,0,.75)}
-    .gate-divider{display:block;width:min(264px,62vw);height:auto;margin:10px 0 8px;opacity:.96;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
-    .gate-realm{margin:0;color:#b9ac8f;font:700 11px/1.5 Georgia,"Times New Roman",serif;letter-spacing:.28em;text-transform:uppercase;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.75)}
-    .gate-tagline{max-width:420px;margin:16px 0 0;color:#cfc8b8;font-size:13px;line-height:1.65}
+    /* ============ Eternal Legends — tela inicial COMO login ============
+       A tela inicial do jogo (a tela "Começar Jogo" do cliente) É o login
+       (Diego, 2 jan 2027). Não há mais formulário web antes do jogo: a
+       página carrega o cliente direto, e quando não há sessão um overlay
+       de login/criação de conta aparece SOBRE a tela inicial do cliente.
+       Logado, o botão do cliente vira "Iniciar" com o ID da conta acima
+       dele (patch server/start-screen-login-client-patch.js). */
+    .start-login-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:18px;box-sizing:border-box;pointer-events:none}
+    .start-login-card{pointer-events:auto;width:min(100%,420px);max-height:92vh;overflow-y:auto}
+    .start-login-logo{display:block;width:auto;height:84px;margin:0 auto 6px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.7)) drop-shadow(0 0 22px rgba(222,177,89,.22))}
+    .start-login-card h2{text-align:center}
+    .start-login-card .card-sub{text-align:center}
     .account-card{position:relative;width:100%;box-sizing:border-box;padding:30px 28px 24px;border:1px solid rgba(214,177,105,.6);border-radius:14px;background:linear-gradient(180deg,#2c1c12 0%,#1e150e 38%,#12100c 100%);box-shadow:0 24px 80px rgba(0,0,0,.72),inset 0 0 0 1px rgba(0,0,0,.5),inset 0 1px rgba(255,255,255,.06)}
     .account-card:before{content:"";position:absolute;left:0;right:0;top:0;height:12px;border-radius:13px 13px 0 0;background:linear-gradient(180deg,#9a322c,#5f1d1a 72%,#4a1512);box-shadow:0 1px 0 rgba(214,177,105,.55),inset 0 1px rgba(255,255,255,.16)}
     .account-card h2{margin:0 0 4px;color:#f0d79a;font:700 20px/1.2 Georgia,"Times New Roman",serif;letter-spacing:.04em}
@@ -51,47 +43,11 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     .account-message{min-height:20px;margin:14px 0 8px;color:#c3bda9;font-size:13px;line-height:1.45}
     .account-message[data-tone="error"]{color:#ff9d92}
     .account-message[data-tone="success"]{color:#b7df9b}
-    .account-server{margin:0 0 14px;text-align:center;color:#d8b978;font:700 12px/1.5 Georgia,"Times New Roman",serif;letter-spacing:.18em;text-transform:uppercase}
     .account-primary{width:100%;min-height:48px;border:1px solid #6b4d1c;border-radius:9px;background-image:url(res/game/login-web/button-gold.png);background-size:100% 100%;color:#241a08;font-size:15px;font-weight:800;font-family:Georgia,"Times New Roman",serif;letter-spacing:.05em;cursor:pointer;text-shadow:0 1px rgba(255,240,200,.55);box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 1px rgba(255,255,255,.4);transition:filter .15s ease,transform .1s ease}
     .account-primary:hover{filter:brightness(1.08)}
     .account-primary:active{transform:scale(.985)}
     .account-primary:disabled{opacity:.6;cursor:wait;transform:none}
-    .account-secondary{display:block;width:100%;min-height:40px;margin-top:10px;border:1px solid rgba(214,177,105,.4);border-radius:8px;background:linear-gradient(180deg,#3a1d18,#241210);color:#d4c3a1;font:700 13px Georgia,"Times New Roman",serif;letter-spacing:.04em;cursor:pointer}
-    .account-secondary:hover{border-color:#d2a75e;color:#f4e6c9}
-    .account-secondary:disabled{opacity:.6;cursor:wait}
     .account-footnote{margin:18px 0 0;text-align:center;color:#8a8272;font-size:11px;line-height:1.6}
-    .gate-footer{position:relative;z-index:2;padding:0 16px 16px;text-align:center;color:#7d7462;font-size:11px;letter-spacing:.08em}
-    /* ---- Painel de configurações ---- */
-    .settings-overlay{position:fixed;inset:0;z-index:10001;display:grid;place-items:center;padding:18px;box-sizing:border-box;background:rgba(4,6,12,.72);backdrop-filter:blur(3px)}
-    .settings-card{position:relative;width:min(100%,440px);max-height:88vh;overflow-y:auto;box-sizing:border-box;padding:28px 26px 22px;border:1px solid rgba(214,177,105,.6);border-radius:14px;background:linear-gradient(180deg,#2c1c12 0%,#1e150e 45%,#12100c 100%);box-shadow:0 24px 80px rgba(0,0,0,.8)}
-    .settings-card:before{content:"";position:absolute;left:0;right:0;top:0;height:12px;border-radius:13px 13px 0 0;background:linear-gradient(180deg,#9a322c,#5f1d1a 72%,#4a1512);box-shadow:0 1px 0 rgba(214,177,105,.55),inset 0 1px rgba(255,255,255,.16)}
-    .settings-card h2{margin:0 0 4px;color:#f0d79a;font:700 20px/1.2 Georgia,"Times New Roman",serif}
-    .settings-card .card-sub{margin:0 0 18px;color:#b3a98f;font-size:12px;line-height:1.5}
-    .settings-close{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:34px;height:34px;border:1px solid rgba(214,177,105,.4);border-radius:8px;background:transparent;color:#d4c3a1;font-size:18px;line-height:1;cursor:pointer}
-    .settings-close:hover{border-color:#d2a75e;color:#f4e6c9}
-    .settings-group{margin-bottom:18px}
-    .settings-group>h3{margin:0 0 10px;color:#d8b978;font:700 12px/1.4 Georgia,"Times New Roman",serif;letter-spacing:.22em;text-transform:uppercase}
-    .settings-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 2px;border-top:1px solid rgba(214,177,105,.14)}
-    .settings-row:first-of-type{border-top:0}
-    .settings-row label{color:#e3d6b4;font-size:14px}
-    .settings-row small{display:block;color:#9a917c;font-size:11px;margin-top:2px}
-    .switch{position:relative;flex:none;width:48px;height:26px}
-    .switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-    .switch .track{position:absolute;inset:0;border:1px solid #6b5a35;border-radius:999px;background:#171208;transition:background .15s ease}
-    .switch .track:after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:linear-gradient(180deg,#e8d5a4,#b08c46);box-shadow:0 2px 5px rgba(0,0,0,.5);transition:transform .15s ease}
-    .switch input:checked+.track{background:#7a5c22}
-    .switch input:checked+.track:after{transform:translateX(22px)}
-    .switch input:focus-visible+.track{outline:2px solid #d2a75e;outline-offset:2px}
-    .volume-row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:8px 2px}
-    .volume-row label{color:#e3d6b4;font-size:14px}
-    .volume-row output{color:#d8b978;font:700 13px Georgia,serif}
-    .volume-row input[type=range]{grid-column:1/-1;width:100%;accent-color:#c9a24d;cursor:pointer}
-    .volume-row.disabled{opacity:.45}
-    .settings-note{margin:6px 0 16px;color:#9a917c;font-size:11px;line-height:1.6}
-    .settings-saved{min-height:18px;margin:0 0 4px;text-align:center;color:#b7df9b;font-size:12px}
-    .settings-account-btn{flex:0 0 auto;min-height:38px;padding:0 16px;border:1px solid rgba(214,177,105,.4);border-radius:8px;background:linear-gradient(180deg,#3a1d18,#241210);color:#d4c3a1;font:700 13px Georgia,"Times New Roman",serif;letter-spacing:.04em;cursor:pointer;white-space:nowrap}
-    .settings-account-btn:hover{border-color:#d2a75e;color:#f4e6c9}
-    .settings-account-btn:disabled{opacity:.55;cursor:not-allowed}
     /* ---- Intro pós-login ---- */
     .game-intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;box-sizing:border-box;color:#f5ecd9}
     .game-intro[hidden]{display:none}
@@ -115,131 +71,49 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     .game-intro-character-caption strong{overflow:hidden;color:#f4e6c9;font:700 20px/1.15 Georgia,"Times New Roman",serif;text-overflow:ellipsis;white-space:nowrap}
     .game-intro-character-caption small{color:#aaa39a;font-size:11px;letter-spacing:.08em}
     @media(max-width:680px){.game-intro{padding:14px}.game-intro-card{grid-template-columns:minmax(0,1fr);min-height:0;max-width:480px}.game-intro-copy{padding:34px 28px 24px}.game-intro-eyebrow{margin-bottom:18px}.game-intro-character{grid-row:1;min-height:200px;border-left:0;border-bottom:1px solid rgba(218,183,115,.18)}.game-intro-character:before{inset:10px 22% 48px;border-radius:120px 120px 12px 12px}.game-intro-character img{inset:0 0 35px;height:calc(100% - 35px);width:100%}.game-intro-character-caption{padding:8px 12px 10px}.game-intro-character-caption strong{font-size:17px}.game-intro-copy h2{font-size:31px}.game-intro-copy p{font-size:14px}.game-intro-markers{margin:18px 0 22px}}
-    @media(prefers-reduced-motion:no-preference){.game-intro-card{animation:intro-arrive .4s cubic-bezier(.2,.8,.2,1) both}@keyframes intro-arrive{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}.gate-logo{animation:logo-glow 5s ease-in-out infinite}@keyframes logo-glow{0%,100%{filter:drop-shadow(0 12px 26px rgba(0,0,0,.7)) drop-shadow(0 0 22px rgba(222,177,89,.16))}50%{filter:drop-shadow(0 12px 26px rgba(0,0,0,.7)) drop-shadow(0 0 38px rgba(222,177,89,.34))}}.gate-pegasus{animation:pegasus-float 7s ease-in-out infinite}@keyframes pegasus-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}.account-card{animation:card-arrive .45s cubic-bezier(.2,.8,.2,1) both}@keyframes card-arrive{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}}
-    /* ---- Telas menores / retrato ---- */
-    @media(max-width:860px),(orientation:portrait){
-      .gate-inner{grid-template-columns:minmax(0,1fr);gap:18px;width:min(100%,480px);padding:20px 16px}
-      .gate-heroine{display:none}
-      .gate-pegasus{position:static;width:min(150px,38vw);margin:0 auto 2px;order:-1}
-      .gate-hero{order:-1}
-      .gate-logo{height:min(120px,18vh)}
-      .gate-title{font-size:26px;margin-top:8px}
-      .gate-tagline{display:none}
-      .gate-inner{padding-top:14px}
-    }
-    @media(max-height:620px) and (orientation:landscape){
-      .gate-heroine{height:min(78vh,560px)}
-      .gate-logo{height:min(110px,20vh)}
-      .gate-title{font-size:24px;margin-top:6px}
-      .gate-tagline{display:none}
-      .gate-inner{padding:12px 24px;gap:20px}
-      .account-card{padding:24px 22px 18px}
-    }
-    @media(prefers-reduced-motion:reduce){.gate-logo,.gate-pegasus,.account-card{animation:none!important}}
+    @media(prefers-reduced-motion:no-preference){.game-intro-card{animation:intro-arrive .4s cubic-bezier(.2,.8,.2,1) both}@keyframes intro-arrive{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}.account-card{animation:card-arrive .45s cubic-bezier(.2,.8,.2,1) both}@keyframes card-arrive{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}}
+    @media(prefers-reduced-motion:reduce){.account-card{animation:none!important}}
   </style>
 </head>
 <body>
-<main id="account-gate" class="account-gate" aria-label="Eternal Legends — entrar">
-  <canvas id="gate-particles" class="gate-canvas" aria-hidden="true"></canvas>
-  <img class="gate-heroine" src="res/game/login/skeleton-swimsuit-4592c971e8.png" alt="" aria-hidden="true">
-  <img class="gate-pegasus" src="res/game/login-web/pegasus.png" alt="" aria-hidden="true">
-  <button id="settings-open" class="gate-gear" type="button" aria-label="Abrir configurações" title="Configurações">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-  </button>
-  <div class="gate-inner">
-    <div class="gate-hero">
-      <img class="gate-logo" src="res/game/logo/eternal-legends-crest.png" alt="Eternal Legends">
-      <h1 class="gate-title">ETERNAL LEGENDS</h1>
-      <p class="gate-subtitle">MMORPG de Fantasia Medieval</p>
-      <img class="gate-divider" src="res/game/login-web/divider-gold.png" alt="" aria-hidden="true">
-      <p class="gate-realm">Eternal Legends &middot; v4.2.1.0</p>
-      <p class="gate-tagline">Erga sua bandeira, explore a cidade e siga sua jornada. Seu reino começa aqui.</p>
+<!-- Overlay de login/criação de conta SOBRE a tela inicial do cliente.
+     Aparece só quando não há sessão (a tela inicial do cliente é o login).
+     O fundo deixa o clique passar para o canvas — os ícones do cliente
+     (Anúncios, Suporte, configurações) continuam usáveis ao redor do cartão. -->
+<section id="start-login-overlay" class="start-login-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="start-login-title">
+  <div class="start-login-card account-card">
+    <img class="start-login-logo" src="res/game/logo/eternal-legends-crest.png" alt="Eternal Legends">
+    <h2 id="start-login-title">Eternal Legends</h2>
+    <p class="card-sub">Entre com sua conta ou crie uma para começar.</p>
+    <div id="start-login-tabs" class="account-tabs" role="group" aria-label="Ação da conta">
+      <button id="start-login-tab" class="account-tab" type="button" aria-pressed="true">Entrar</button>
+      <button id="start-register-tab" class="account-tab" type="button" aria-pressed="false">Criar conta</button>
     </div>
-    <section class="account-card" aria-label="Acesso à conta">
-      <h2 id="account-card-title">Bem-vindo de volta, Senhor</h2>
-      <p class="card-sub">Entre com sua conta para continuar sua jornada.</p>
-      <div id="account-tabs" class="account-tabs" role="group" aria-label="Ação da conta">
-        <button id="login-tab" class="account-tab" type="button" aria-pressed="true">Entrar</button>
-        <button id="register-tab" class="account-tab" type="button" aria-pressed="false">Criar conta</button>
+    <form id="start-login-form" novalidate>
+      <div class="account-fields">
+        <label class="account-field">Usuário
+          <span class="input-wrap"><input id="start-login-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]{3,32}" autocomplete="username" placeholder="3–32 caracteres" required></span>
+        </label>
+        <label class="account-field">Senha
+          <span class="input-wrap"><input id="start-login-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Mínimo de 8 caracteres" required>
+          <button id="start-password-toggle" class="password-toggle" type="button" aria-label="Mostrar senha" title="Mostrar senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+        </label>
+        <label id="start-confirm-field" class="account-field" hidden>Confirmar senha
+          <span class="input-wrap"><input id="start-login-confirm" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Digite a senha novamente">
+          <button id="start-confirm-toggle" class="password-toggle" type="button" aria-label="Mostrar senha" title="Mostrar senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+        </label>
       </div>
-      <form id="account-form" novalidate>
-        <div class="account-fields">
-          <label class="account-field">Usuário
-            <span class="input-wrap"><input id="account-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]{3,32}" autocomplete="username" placeholder="3–32 caracteres" required></span>
-          </label>
-          <label class="account-field">Senha
-            <span class="input-wrap"><input id="account-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Mínimo de 8 caracteres" required>
-            <button id="password-toggle" class="password-toggle" type="button" aria-label="Mostrar senha" title="Mostrar senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
-          </label>
-          <label id="confirm-field" class="account-field" hidden>Confirmar senha
-            <span class="input-wrap"><input id="account-confirm" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Digite a senha novamente">
-            <button id="confirm-toggle" class="password-toggle" type="button" aria-label="Mostrar senha" title="Mostrar senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
-          </label>
-        </div>
-        <div class="account-row">
-          <label class="remember-me"><input id="remember-me" type="checkbox" checked> Lembrar-me</label>
-        </div>
-        <p id="account-message" class="account-message" role="status" aria-live="polite"></p>
-        <button id="account-submit" class="account-primary" type="submit">Entrar no Reino</button>
-      </form>
-      <section id="account-ready" hidden>
-        <p id="account-ready-message" class="account-message" data-tone="success" role="status"></p>
-        <p class="account-server">Reino: Eternal Legends</p>
-        <button id="launch-game" class="account-primary" type="button">Começar Jogo</button>
-        <button id="logout-account" class="account-secondary" type="button">Sair</button>
-      </section>
-      <p class="account-footnote">Eternal Legends &middot; Sua conta e seu progresso ficam salvos no servidor.</p>
+      <div class="account-row">
+        <label class="remember-me"><input id="start-remember-me" type="checkbox" checked> Lembrar-me</label>
+      </div>
+      <p id="start-login-message" class="account-message" role="status" aria-live="polite"></p>
+      <button id="start-login-submit" class="account-primary" type="submit">Entrar no Reino</button>
+    </form>
+    <section id="start-login-error" hidden>
+      <p id="start-login-error-message" class="account-message" data-tone="error" role="status"></p>
+      <button id="start-login-retry" class="account-primary" type="button">Tentar novamente</button>
     </section>
-  </div>
-  <p class="gate-footer">ETERNAL LEGENDS &middot; v4.2.1.0</p>
-</main>
-<section id="settings-overlay" class="settings-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
-  <div class="settings-card">
-    <button id="settings-close" class="settings-close" type="button" aria-label="Fechar configurações">&times;</button>
-    <h2 id="settings-title">Configurações</h2>
-    <p class="card-sub">Ajustes de áudio e efeitos. As alterações são salvas neste aparelho e aplicadas ao entrar no jogo.</p>
-    <div class="settings-group">
-      <h3>Áudio</h3>
-      <div class="settings-row">
-        <label for="setting-music">Música<small>Trilha sonora do jogo</small></label>
-        <span class="switch"><input id="setting-music" type="checkbox"><span class="track" aria-hidden="true"></span></span>
-      </div>
-      <div class="volume-row" id="music-volume-row">
-        <label for="setting-music-volume">Volume da música</label>
-        <output id="music-volume-value" for="setting-music-volume">50%</output>
-        <input id="setting-music-volume" type="range" min="0" max="100" step="1" value="50">
-      </div>
-      <div class="settings-row">
-        <label for="setting-sound">Efeitos sonoros<small>Sons de batalha e interface</small></label>
-        <span class="switch"><input id="setting-sound" type="checkbox"><span class="track" aria-hidden="true"></span></span>
-      </div>
-      <div class="volume-row" id="sound-volume-row">
-        <label for="setting-sound-volume">Volume dos efeitos</label>
-        <output id="sound-volume-value" for="setting-sound-volume">50%</output>
-        <input id="setting-sound-volume" type="range" min="0" max="100" step="1" value="50">
-      </div>
-    </div>
-    <div class="settings-group">
-      <h3>Gráficos</h3>
-      <div class="settings-row">
-        <label for="setting-scene-fx">Efeitos visuais do cenário<small>Brilhos e efeitos do mapa</small></label>
-        <span class="switch"><input id="setting-scene-fx" type="checkbox"><span class="track" aria-hidden="true"></span></span>
-      </div>
-      <div class="settings-row">
-        <label for="setting-reduce-motion">Reduzir animações da tela de login<small>Desliga as partículas douradas</small></label>
-        <span class="switch"><input id="setting-reduce-motion" type="checkbox"><span class="track" aria-hidden="true"></span></span>
-      </div>
-    </div>
-    <div class="settings-group">
-      <h3>Conta</h3>
-      <div class="settings-row">
-        <label>Conta atual<small id="settings-account-name">Nenhuma conta conectada</small></label>
-        <button id="settings-switch-account" class="settings-account-btn" type="button">Mudar de conta</button>
-      </div>
-    </div>
-    <p class="settings-note">As opções de áudio e efeitos do cenário usam o mesmo sistema de configurações do jogo e valem para sua conta ao entrar.</p>
-    <p id="settings-saved" class="settings-saved" role="status" aria-live="polite"></p>
-    <button id="settings-done" class="account-primary" type="button">Concluir</button>
+    <p class="account-footnote">Eternal Legends &middot; Sua conta e seu progresso ficam salvos no servidor.</p>
   </div>
 </section>
 <section id="game-intro" class="game-intro" hidden role="dialog" aria-modal="true" aria-labelledby="game-intro-title" aria-describedby="game-intro-text">
@@ -322,6 +196,73 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
   })();
 </script>
 <script>
+  // Eternal Legends — configurações salvas neste aparelho.
+  // As opções de áudio/efeitos do cenário são as mesmas do jogo: o cliente
+  // guarda tudo por conta no SharedObject "7Road_undefined"
+  // ({data:{allowMusic<userId>, allowSound<userId>, musicVolumn<userId>,
+  // soundVolumn<userId>, allowSceneEffect<userId>}}). Quando a conta é
+  // conhecida, escrevemos lá antes do jogo abrir (startLocalGame chama
+  // __elApplyGameSettings); as escolhas ficam salvas neste aparelho
+  // (el.loginSettings.v1) para valerem antes do login. Não há mais painel
+  // de configurações na página — a tela inicial do cliente tem a própria
+  // engrenagem de configurações, que escreve direto no SharedObject do jogo.
+  (function () {
+    var SETTINGS_KEY = 'el.loginSettings.v1';
+    var GAME_SETTINGS_KEY = '7Road_undefined';
+    var DEFAULTS = { music: true, musicVol: 50, sound: true, soundVol: 50, sceneFx: true, reduceMotion: false };
+    function clampVol(v) { v = Number(v); return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50; }
+    function readOwnSettings() {
+      var out = {};
+      Object.keys(DEFAULTS).forEach(function (k) { out[k] = DEFAULTS[k]; });
+      try {
+        var raw = localStorage.getItem(SETTINGS_KEY);
+        if (!raw) return out;
+        var parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return out;
+        if (typeof parsed.music === 'boolean') out.music = parsed.music;
+        if (typeof parsed.sound === 'boolean') out.sound = parsed.sound;
+        if (typeof parsed.sceneFx === 'boolean') out.sceneFx = parsed.sceneFx;
+        if (typeof parsed.reduceMotion === 'boolean') out.reduceMotion = parsed.reduceMotion;
+        if (parsed.musicVol !== undefined) out.musicVol = clampVol(parsed.musicVol);
+        if (parsed.soundVol !== undefined) out.soundVol = clampVol(parsed.soundVol);
+      } catch (error) {}
+      return out;
+    }
+    function readUserId() {
+      try { return sessionStorage.getItem('localAccountUserId') || localStorage.getItem('localAccountUserId') || ''; } catch (error) { return ''; }
+    }
+    // Aplica as configurações salvas ao armazenamento do jogo. Chamado
+    // sempre antes de abrir o jogo (startLocalGame), para o cliente ler os
+    // valores no boot.
+    window.__elApplyGameSettings = function () {
+      var userId = readUserId();
+      if (!userId) return false;
+      var s = readOwnSettings();
+      try {
+        var raw = localStorage.getItem(GAME_SETTINGS_KEY);
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (!parsed || typeof parsed !== 'object') parsed = {};
+        if (!parsed.data || typeof parsed.data !== 'object') parsed.data = {};
+        parsed.data['allowMusic' + userId] = !!s.music;
+        parsed.data['allowSound' + userId] = !!s.sound;
+        parsed.data['musicVolumn' + userId] = clampVol(s.musicVol);
+        parsed.data['soundVolumn' + userId] = clampVol(s.soundVol);
+        parsed.data['allowSceneEffect' + userId] = !!s.sceneFx;
+        localStorage.setItem(GAME_SETTINGS_KEY, JSON.stringify(parsed));
+        return true;
+      } catch (error) { return false; }
+    };
+  })();
+</script>
+<script>
+  // A tela inicial do jogo É o login (Diego, 2 jan 2027): a página carrega
+  // o cliente direto na tela inicial, sem formulário web antes. A sessão é
+  // resolvida primeiro (cookie injetado pelo servidor, ou token salvo
+  // validado via /api/profile) e window.__elAccount é definido antes de
+  // carregar o cliente — o patch da tela inicial lê isso para mostrar
+  // "Iniciar" com o ID da conta acima do botão. Sem sessão, o cliente
+  // carrega sem usuário e o overlay de login/criação aparece sobre a tela
+  // inicial (quando ela estiver pronta, ou após 15 s).
   window.startLocalGame = window.startLocalGame || function () {
     if (window.__localGameStarted) return;
     window.__localGameStarted = true;
@@ -338,20 +279,19 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
     document.body.appendChild(gameScript);
   };
   (function () {
+    var overlay = document.getElementById('start-login-overlay');
+    var form = document.getElementById('start-login-form');
+    var username = document.getElementById('start-login-username');
+    var password = document.getElementById('start-login-password');
+    var confirmPassword = document.getElementById('start-login-confirm');
+    var message = document.getElementById('start-login-message');
+    var submit = document.getElementById('start-login-submit');
+    var errorSection = document.getElementById('start-login-error');
+    var errorMessage = document.getElementById('start-login-error-message');
+    var retryBtn = document.getElementById('start-login-retry');
+    var rememberMe = document.getElementById('start-remember-me');
     var mode = 'login';
-    var gate = document.getElementById('account-gate');
-    var form = document.getElementById('account-form');
-    var username = document.getElementById('account-username');
-    var password = document.getElementById('account-password');
-    var confirmPassword = document.getElementById('account-confirm');
-    var message = document.getElementById('account-message');
-    var submit = document.getElementById('account-submit');
-    var ready = document.getElementById('account-ready');
-    var readyMessage = document.getElementById('account-ready-message');
-    var tabs = document.getElementById('account-tabs');
-    var logout = document.getElementById('logout-account');
-    var rememberMe = document.getElementById('remember-me');
-    var cardTitle = document.getElementById('account-card-title');
+    var gameLoadFailed = false;
     // Tradução das mensagens do servidor (que chegam em inglês) para pt-BR.
     var ERROR_PT = {
       'Username must be 3–32 characters using letters, numbers, dot, dash, or underscore.': 'O usuário deve ter de 3 a 32 caracteres, usando letras, números, ponto, traço ou sublinhado.',
@@ -390,62 +330,32 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         if (account.userId) store.setItem('localAccountUserId', String(account.userId));
       } catch (error) {}
     }
-    // Estado "pronto para jogar" da tela de entrada: o formulário some e o
-    // botão "Começar Jogo" aparece em destaque. O cliente só começa a
-    // carregar depois do clique nesse botão (nunca sozinho).
-    function showReady(username, text) {
-      form.hidden = true;
-      tabs.hidden = true;
-      ready.hidden = false;
-      if (cardTitle) cardTitle.textContent = 'Pronto para jogar';
-      readyMessage.textContent = text || 'Você entrou como ' + username + '. Toque em "Começar Jogo" para abrir o jogo.';
+    // Overlay de login: um cartão centrado sobre a tela inicial do cliente.
+    // O fundo deixa o clique passar para o canvas (os ícones do cliente —
+    // Anúncios, Suporte, configurações — continuam usáveis ao redor dele).
+    function showOverlay() {
+      if (!overlay) return;
+      overlay.hidden = false;
+      try { if (username && !username.value) username.focus(); } catch (error) {}
     }
-    // Abre o jogo: chamado SÓ quando o jogador toca em "Começar Jogo" na
-    // tela de entrada. É aqui — e só aqui — que o cliente LayaAir começa a
-    // carregar (~11 MB): o download acontece DEPOIS do clique, nunca antes.
-    // A URL ?user=&from=WAN é ajustada sem recarregar a página (o cliente lê
-    // os parâmetros em tempo de execução). A tela de entrada some e a tela de
-    // carregamento cobre o intervalo até o primeiro quadro do jogo.
-    function goToGame(accountName) {
-      var query = new URLSearchParams(location.search);
-      if (query.get('user') === accountName && query.get('from') === 'WAN') {
-        gate.hidden = true;
-        window.startLocalGame();
-        return;
-      }
-      try {
-        history.replaceState(null, '', '/?user=' + encodeURIComponent(accountName) + '&from=WAN');
-      } catch (error) {
-        location.href = '/?user=' + encodeURIComponent(accountName) + '&from=WAN';
-        return;
-      }
-      gate.hidden = true;
-      window.startLocalGame();
-    }
-    // Se o cliente falhar ao carregar depois do clique em "Começar Jogo",
-    // volta a mostrar a tela de entrada com o botão "Começar Jogo".
-    window.__elGameLoadFailed = function () {
-      gate.hidden = false;
-      var accountName = readStored('localAccountUsername');
-      if (accountName) showReady(accountName, 'Não foi possível carregar o jogo. Toque em "Começar Jogo" para tentar novamente.');
-    };
+    function hideOverlay() { if (overlay) overlay.hidden = true; }
+    window.__elShowStartLogin = showOverlay;
+    window.__elHideStartLogin = hideOverlay;
 
     function setMode(nextMode) {
       mode = nextMode;
       var registering = mode === 'register';
-      document.getElementById('login-tab').setAttribute('aria-pressed', String(!registering));
-      document.getElementById('register-tab').setAttribute('aria-pressed', String(registering));
-      document.getElementById('confirm-field').hidden = !registering;
+      document.getElementById('start-login-tab').setAttribute('aria-pressed', String(!registering));
+      document.getElementById('start-register-tab').setAttribute('aria-pressed', String(registering));
+      document.getElementById('start-confirm-field').hidden = !registering;
       confirmPassword.required = registering;
       password.autocomplete = registering ? 'new-password' : 'current-password';
       submit.textContent = registering ? 'Criar conta' : 'Entrar no Reino';
-      if (cardTitle) cardTitle.textContent = registering ? 'Crie sua conta' : 'Bem-vindo de volta, Senhor';
       message.textContent = '';
       message.dataset.tone = '';
     }
-
-    document.getElementById('login-tab').addEventListener('click', function () { setMode('login'); });
-    document.getElementById('register-tab').addEventListener('click', function () { setMode('register'); });
+    document.getElementById('start-login-tab').addEventListener('click', function () { setMode('login'); });
+    document.getElementById('start-register-tab').addEventListener('click', function () { setMode('register'); });
 
     function wirePasswordToggle(buttonId, input) {
       var button = document.getElementById(buttonId);
@@ -458,8 +368,8 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         input.focus();
       });
     }
-    wirePasswordToggle('password-toggle', password);
-    wirePasswordToggle('confirm-toggle', confirmPassword);
+    wirePasswordToggle('start-password-toggle', password);
+    wirePasswordToggle('start-confirm-toggle', confirmPassword);
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -470,7 +380,6 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         message.dataset.tone = 'error';
         return;
       }
-
       submit.disabled = true;
       submit.textContent = mode === 'register' ? 'Criando conta…' : 'Entrando…';
       message.textContent = '';
@@ -499,13 +408,13 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
           return;
         }
         storeAccount(result.token, result.account);
-        submit.disabled = false;
-        submit.textContent = 'Entrar no Reino';
-        // Login feito: mostra o botão "Começar Jogo" na mesma tela (sem
-        // recarregar e sem avançar sozinho para o cliente).
-        showReady(result.account.userName, result.account.hasCharacter === false
-          ? 'Sua conta ainda não tem personagem. Toque em "Começar Jogo" para criar seu herói.'
-          : undefined);
+        // Login feito: recarrega a página com ?user= para o cliente iniciar
+        // já logado — a tela inicial mostra "Iniciar" com o ID da conta
+        // acima do botão. O cookie de sessão (definido pelo login) faz a
+        // página injetar window.__elSessionUser no recarregamento. Não dá
+        // para injetar o usuário no cliente já carregado: ele lê ?user=
+        // no boot (ramo WAN) e não há como trocar a conta sem recarregar.
+        location.href = '/?user=' + encodeURIComponent(result.account.userName) + '&from=WAN';
       } catch (error) {
         message.textContent = translateError(error.message) || 'Não foi possível falar com o servidor.';
         message.dataset.tone = 'error';
@@ -514,18 +423,14 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       }
     });
 
-    // Botão "Começar Jogo": único caminho para abrir o cliente. O download
-    // do jogo (~11 MB) só começa depois deste clique.
-    document.getElementById('launch-game').addEventListener('click', function () {
-      var accountName = readStored('localAccountUsername');
-      if (!accountName) { setMode('login'); form.hidden = false; tabs.hidden = false; ready.hidden = true; return; }
-      goToGame(accountName);
-    });
     // Encerra a sessão (revoga no servidor e limpa o token) e volta para a
-    // tela de login. Usado pelo "Sair", pelo "Mudar de conta" da engrenagem
-    // e pelo "Retornar ao login" da tela de carregamento.
-    // Guarda contra dois logouts simultâneos (dois cliques, ou o "Sair" e o
-    // "Retornar ao login" ao mesmo tempo): o segundo chamado é ignorado.
+    // tela inicial como login. Usado pelo "Retornar ao login" do cliente
+    // (o patch de logout do canal chama window.__elPerformLogout). O
+    // recarregamento mata o cliente do jogo (canvas, cenas, timers e
+    // conexões), sem deixar nada ativo em segundo plano. Personagem,
+    // progresso, inventário e configurações ficam salvos no servidor.
+    // Guarda contra dois logouts simultâneos (dois cliques): o segundo
+    // chamado é ignorado.
     var logoutInFlight = false;
     async function performLogout(button) {
       if (logoutInFlight) return;
@@ -561,15 +466,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         : 'Você saiu neste navegador. O servidor não confirmou o encerramento da sessão.');
       location.reload();
     }
-    // A tela de carregamento usa o mesmo logout (botão "Retornar ao login"):
-    // o logout mora no escopo privado desta rotina, então é exposto aqui.
-    // O recarregamento mata o cliente do jogo (canvas, cenas, timers e
-    // conexões), sem deixar nada ativo em segundo plano. Personagem,
-    // progresso, inventário e configurações ficam salvos no servidor.
     window.__elPerformLogout = performLogout;
-    logout.addEventListener('click', function () { performLogout(logout); });
-    var switchAccountBtn = document.getElementById('settings-switch-account');
-    if (switchAccountBtn) switchAccountBtn.addEventListener('click', function () { performLogout(switchAccountBtn); });
     // Defesa: o cliente lê `isSwitchSite`/`siteData` do localStorage ao
     // carregar a lista de servidores; um siteData corrompido faria o parse
     // quebrar antes de habilitar o botão "Começar" do cliente, sem nenhuma
@@ -588,18 +485,79 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         try { localStorage.removeItem('siteData'); } catch (e) {}
       }
     })();
+    // Se o cliente falhar ao carregar (index.js), mostra o overlay com um
+    // erro e um botão de tentar de novo, em vez do formulário de login.
+    window.__elGameLoadFailed = function () {
+      gameLoadFailed = true;
+      if (!overlay) return;
+      form.hidden = true;
+      if (errorSection) errorSection.hidden = false;
+      if (errorMessage) errorMessage.textContent = 'Não foi possível carregar o jogo. Verifique sua conexão e toque em "Tentar novamente".';
+      overlay.hidden = false;
+    };
+    if (retryBtn) retryBtn.addEventListener('click', function () {
+      gameLoadFailed = false;
+      if (errorSection) errorSection.hidden = true;
+      form.hidden = false;
+      hideOverlay();
+      window.startLocalGame();
+    });
+
+    // ---- Boot: resolve a sessão, depois carrega o cliente ----
+    function loadGameForAccount(account) {
+      window.__elAccount = { userName: account.userName, userId: account.userId || null };
+      // Guarda nome/ID para o game-intro e para __elApplyGameSettings.
+      try {
+        var store = tokenStore();
+        store.setItem('localAccountUsername', account.userName);
+        if (account.nickName) store.setItem('localAccountNickname', account.nickName);
+        if (account.userId) store.setItem('localAccountUserId', String(account.userId));
+      } catch (error) {}
+      var query = new URLSearchParams(location.search);
+      if (query.get('user') !== account.userName || query.get('from') !== 'WAN') {
+        try { history.replaceState(null, '', '/?user=' + encodeURIComponent(account.userName) + '&from=WAN'); } catch (error) {}
+      }
+      window.startLocalGame();
+    }
+    function loadGameWithoutAccount() {
+      // Sem sessão: o cliente carrega sem ?user= e a tela inicial mostra o
+      // botão "Começar Jogo" desabilitado; o overlay de login aparece sobre
+      // ela quando a tela inicial estiver pronta (ou após 15 s, caso o
+      // evento não chegue). Quem voltou do jogo pelo logout vê o aviso.
+      var previousUsername = sessionStorage.getItem('localLogoutUsername');
+      if (previousUsername) {
+        username.value = previousUsername;
+        sessionStorage.removeItem('localLogoutUsername');
+      }
+      window.startLocalGame();
+      var shown = false;
+      var showIfNoSession = function () {
+        if (shown || gameLoadFailed) return;
+        shown = true;
+        if (window.__elAccount) return;
+        var logoutNotice = sessionStorage.getItem('localLogoutNotice');
+        if (logoutNotice) {
+          message.textContent = translateError(logoutNotice);
+          message.dataset.tone = sessionStorage.getItem('localLogoutRevoked') === 'true' ? 'success' : 'error';
+          sessionStorage.removeItem('localLogoutNotice');
+          sessionStorage.removeItem('localLogoutRevoked');
+        }
+        showOverlay();
+      };
+      window.addEventListener('local-game-start-screen-ready', showIfNoSession);
+      setTimeout(showIfNoSession, 15000);
+    }
     // Autostart do app de login (WebView): o servidor injeta
     // window.__elAutostart quando a URL traz ?autostart=1 e o cookie de
-    // sessão é válido. Pula a tela antiga de login e entra direto no jogo
-    // (conta existente) ou na criação de personagem (conta nova, sem
-    // personagem — o cliente mostra a criação quando a lista de jogadores
-    // vem vazia). A tela some na hora (sem piscar) e o jogo só começa
-    // depois que o DOM carrega, para a tela de carregamento já existir.
-    // O ?autostart=1 fica na URL para um recarregamento entrar de novo
-    // direto, sem voltar para a tela antiga.
+    // sessão é válido. Entra direto no jogo (conta existente) ou na criação
+    // de personagem (conta nova, sem personagem — o cliente mostra a criação
+    // quando a lista de jogadores vem vazia). O ?autostart=1 fica na URL
+    // para um recarregamento entrar de novo direto, sem voltar para a tela
+    // de login. Sem sessão válida o servidor não injeta nada, então um
+    // ?autostart=1 forjado cai no fluxo normal (overlay de login).
     if (typeof window.__elAutostart === 'object' && window.__elAutostart && window.__elAutostart.user) {
       var autostartName = String(window.__elAutostart.user);
-      gate.hidden = true;
+      window.__elAccount = { userName: autostartName, userId: (window.__elSessionUser && window.__elSessionUser.userId) || null };
       var startAutostartGame = function () {
         try {
           history.replaceState(null, '', '/?user=' + encodeURIComponent(autostartName) + '&from=WAN&autostart=1');
@@ -613,293 +571,42 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
       }
       return;
     }
-    var savedToken = readStored('localAccountToken');
-    var logoutNotice = sessionStorage.getItem('localLogoutNotice');
-    if (logoutNotice) {
-      message.textContent = translateError(logoutNotice);
-      message.dataset.tone = sessionStorage.getItem('localLogoutRevoked') === 'true' ? 'success' : 'error';
-      sessionStorage.removeItem('localLogoutNotice');
-      sessionStorage.removeItem('localLogoutRevoked');
-    }
-    var previousUsername = sessionStorage.getItem('localLogoutUsername');
-    if (previousUsername) {
-      username.value = previousUsername;
-      sessionStorage.removeItem('localLogoutUsername');
-    }
-    if (savedToken) {
-      fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + savedToken } })
-        .then(async function (response) {
-          var result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'Session expired.');
-          try {
-            var store = tokenStore();
-            store.setItem('localAccountUsername', result.account.userName);
-            store.setItem('localAccountNickname', result.account.nickName || result.account.userName);
-            if (result.account.userId) store.setItem('localAccountUserId', String(result.account.userId));
-          } catch (error) {}
-          // Sessão lembrada: mostra a tela de entrada com o botão "Começar
-          // Jogo" em destaque (não avança sozinho para o cliente — o
-          // download do jogo só começa depois do clique). Vale também para
-          // quem voltou do jogo pelo botão interno ("Retornar ao Login" da
-          // tela de configurações do cliente): a conta continua conectada
-          // e é só tocar em "Começar Jogo" de novo. O "Retornar ao login"
-          // da tela de carregamento, ao contrário, encerra a sessão (veja
-          // o botão game-loading-back) — por isso ele pede o login de novo.
-          showReady(result.account.userName, result.account.hasCharacter
-            ? 'Bem-vindo de volta, ' + result.account.userName + '. Toque em "Começar Jogo" para abrir o jogo.'
-            : 'Você entrou como ' + result.account.userName + '. Toque em "Começar Jogo" para criar seu personagem no jogo.');
-        })
-        .catch(function () {
-          clearStored('localAccountToken');
-          clearStored('localAccountUsername');
-          clearStored('localAccountNickname');
-          clearStored('localAccountUserId');
-        });
-    }
-  })();
-</script>
-<script>
-  // Eternal Legends — configurações da tela de login + partículas douradas.
-  // As opções de áudio/efeitos do cenário são as mesmas do jogo: o cliente
-  // guarda tudo por conta no SharedObject "7Road_undefined"
-  // ({data:{allowMusic<userId>, allowSound<userId>, musicVolumn<userId>,
-  // soundVolumn<userId>, allowSceneEffect<userId>}}). Quando a conta é
-  // conhecida, escrevemos lá antes do jogo abrir; as escolhas também ficam
-  // salvas neste aparelho (el.loginSettings.v1) para valerem antes do login.
-  (function () {
-    var SETTINGS_KEY = 'el.loginSettings.v1';
-    var GAME_SETTINGS_KEY = '7Road_undefined';
-    var DEFAULTS = { music: true, musicVol: 50, sound: true, soundVol: 50, sceneFx: true, reduceMotion: false };
-    function clampVol(v) { v = Number(v); return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50; }
-    function readOwnSettings() {
-      var out = {};
-      Object.keys(DEFAULTS).forEach(function (k) { out[k] = DEFAULTS[k]; });
-      try {
-        var raw = localStorage.getItem(SETTINGS_KEY);
-        if (!raw) return out;
-        var parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return out;
-        if (typeof parsed.music === 'boolean') out.music = parsed.music;
-        if (typeof parsed.sound === 'boolean') out.sound = parsed.sound;
-        if (typeof parsed.sceneFx === 'boolean') out.sceneFx = parsed.sceneFx;
-        if (typeof parsed.reduceMotion === 'boolean') out.reduceMotion = parsed.reduceMotion;
-        if (parsed.musicVol !== undefined) out.musicVol = clampVol(parsed.musicVol);
-        if (parsed.soundVol !== undefined) out.soundVol = clampVol(parsed.soundVol);
-      } catch (error) {}
-      return out;
-    }
-    function saveOwnSettings(s) {
-      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (error) {}
-    }
-    function readUserId() {
-      try { return sessionStorage.getItem('localAccountUserId') || localStorage.getItem('localAccountUserId') || ''; } catch (error) { return ''; }
-    }
-    function readGameSettings(userId) {
-      try {
-        var raw = localStorage.getItem(GAME_SETTINGS_KEY);
-        if (!raw) return null;
-        var parsed = JSON.parse(raw);
-        return (parsed && typeof parsed === 'object' && parsed.data) ? parsed.data : null;
-      } catch (error) { return null; }
-    }
-    // Aplica as configurações da tela de login ao armazenamento do jogo.
-    // Chamado ao mudar uma opção (se a conta já é conhecida) e sempre antes
-    // de abrir o jogo (startLocalGame), para o cliente ler os valores no boot.
-    window.__elApplyGameSettings = function () {
-      var userId = readUserId();
-      if (!userId) return false;
-      var s = readOwnSettings();
-      try {
-        var raw = localStorage.getItem(GAME_SETTINGS_KEY);
-        var parsed = raw ? JSON.parse(raw) : null;
-        if (!parsed || typeof parsed !== 'object') parsed = {};
-        if (!parsed.data || typeof parsed.data !== 'object') parsed.data = {};
-        parsed.data['allowMusic' + userId] = !!s.music;
-        parsed.data['allowSound' + userId] = !!s.sound;
-        parsed.data['musicVolumn' + userId] = clampVol(s.musicVol);
-        parsed.data['soundVolumn' + userId] = clampVol(s.soundVol);
-        parsed.data['allowSceneEffect' + userId] = !!s.sceneFx;
-        localStorage.setItem(GAME_SETTINGS_KEY, JSON.stringify(parsed));
-        return true;
-      } catch (error) { return false; }
-    };
-    function loadSettings() {
-      var s = readOwnSettings();
-      var userId = readUserId();
-      if (userId) {
-        var data = readGameSettings(userId);
-        if (data) {
-          if (typeof data['allowMusic' + userId] === 'boolean') s.music = data['allowMusic' + userId];
-          if (typeof data['allowSound' + userId] === 'boolean') s.sound = data['allowSound' + userId];
-          if (typeof data['musicVolumn' + userId] === 'number') s.musicVol = clampVol(data['musicVolumn' + userId]);
-          if (typeof data['soundVolumn' + userId] === 'number') s.soundVol = clampVol(data['soundVolumn' + userId]);
-          if (typeof data['allowSceneEffect' + userId] === 'boolean') s.sceneFx = data['allowSceneEffect' + userId];
-        }
-      }
-      return s;
-    }
-
-    // ---- Painel de configurações ----
-    var overlay = document.getElementById('settings-overlay');
-    var openBtn = document.getElementById('settings-open');
-    var closeBtn = document.getElementById('settings-close');
-    var doneBtn = document.getElementById('settings-done');
-    var savedNote = document.getElementById('settings-saved');
-    var els = {
-      music: document.getElementById('setting-music'),
-      musicVol: document.getElementById('setting-music-volume'),
-      musicVolOut: document.getElementById('music-volume-value'),
-      musicVolRow: document.getElementById('music-volume-row'),
-      sound: document.getElementById('setting-sound'),
-      soundVol: document.getElementById('setting-sound-volume'),
-      soundVolOut: document.getElementById('sound-volume-value'),
-      soundVolRow: document.getElementById('sound-volume-row'),
-      sceneFx: document.getElementById('setting-scene-fx'),
-      reduceMotion: document.getElementById('setting-reduce-motion')
-    };
-    var saveTimer = null;
-    function refreshPanel() {
-      var s = loadSettings();
-      els.music.checked = !!s.music;
-      els.musicVol.value = String(s.musicVol);
-      els.musicVolOut.textContent = s.musicVol + '%';
-      els.musicVolRow.classList.toggle('disabled', !s.music);
-      els.musicVol.disabled = !s.music;
-      els.sound.checked = !!s.sound;
-      els.soundVol.value = String(s.soundVol);
-      els.soundVolOut.textContent = s.soundVol + '%';
-      els.soundVolRow.classList.toggle('disabled', !s.sound);
-      els.soundVol.disabled = !s.sound;
-      els.sceneFx.checked = !!s.sceneFx;
-      els.reduceMotion.checked = !!s.reduceMotion;
-      applyReduceMotion(s.reduceMotion);
-      var accountName = '';
-      try { accountName = sessionStorage.getItem('localAccountUsername') || localStorage.getItem('localAccountUsername') || ''; } catch (error) {}
-      var accountNameEl = document.getElementById('settings-account-name');
-      if (accountNameEl) accountNameEl.textContent = accountName ? ('Conectado como ' + accountName) : 'Nenhuma conta conectada';
-      var switchBtn = document.getElementById('settings-switch-account');
-      if (switchBtn) switchBtn.disabled = !accountName;
-    }
-    function collectSettings() {
-      return {
-        music: els.music.checked,
-        musicVol: clampVol(els.musicVol.value),
-        sound: els.sound.checked,
-        soundVol: clampVol(els.soundVol.value),
-        sceneFx: els.sceneFx.checked,
-        reduceMotion: els.reduceMotion.checked
-      };
-    }
-    function onSettingsChanged() {
-      var s = collectSettings();
-      saveOwnSettings(s);
-      window.__elApplyGameSettings();
-      els.musicVolOut.textContent = s.musicVol + '%';
-      els.soundVolOut.textContent = s.soundVol + '%';
-      els.musicVolRow.classList.toggle('disabled', !s.music);
-      els.musicVol.disabled = !s.music;
-      els.soundVolRow.classList.toggle('disabled', !s.sound);
-      els.soundVol.disabled = !s.sound;
-      applyReduceMotion(s.reduceMotion);
-      if (savedNote) {
-        savedNote.textContent = 'Configurações salvas.';
-        if (saveTimer) clearTimeout(saveTimer);
-        saveTimer = setTimeout(function () { savedNote.textContent = ''; }, 2500);
+    // Sessão do cookie (injetada pelo servidor): carrega o cliente já logado.
+    var sessionUser = (typeof window.__elSessionUser === 'object' && window.__elSessionUser) ? window.__elSessionUser : null;
+    if (sessionUser && sessionUser.user) {
+      loadGameForAccount({ userName: sessionUser.user, userId: sessionUser.userId });
+    } else {
+      var savedToken = readStored('localAccountToken');
+      if (savedToken) {
+        // Valida o token salvo antes de carregar o cliente (no máximo 3 s —
+        // se o servidor não responder, carrega sem conta e o overlay aparece).
+        var tokenChecked = false;
+        var tokenTimer = setTimeout(function () {
+          if (!tokenChecked) { tokenChecked = true; loadGameWithoutAccount(); }
+        }, 3000);
+        fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + savedToken } })
+          .then(async function (response) {
+            var result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Session expired.');
+            if (tokenChecked) return;
+            tokenChecked = true;
+            clearTimeout(tokenTimer);
+            loadGameForAccount(result.account);
+          })
+          .catch(function () {
+            if (tokenChecked) return;
+            tokenChecked = true;
+            clearTimeout(tokenTimer);
+            clearStored('localAccountToken');
+            clearStored('localAccountUsername');
+            clearStored('localAccountNickname');
+            clearStored('localAccountUserId');
+            loadGameWithoutAccount();
+          });
+      } else {
+        loadGameWithoutAccount();
       }
     }
-    function openSettings() { refreshPanel(); overlay.hidden = false; if (closeBtn) closeBtn.focus(); }
-    function closeSettings() { overlay.hidden = true; if (openBtn) openBtn.focus(); }
-    if (openBtn) openBtn.addEventListener('click', openSettings);
-    if (closeBtn) closeBtn.addEventListener('click', closeSettings);
-    if (doneBtn) doneBtn.addEventListener('click', closeSettings);
-    if (overlay) overlay.addEventListener('click', function (e) { if (e.target === overlay) closeSettings(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && overlay && !overlay.hidden) closeSettings(); });
-    ['music', 'sound', 'sceneFx', 'reduceMotion'].forEach(function (key) {
-      if (els[key]) els[key].addEventListener('change', onSettingsChanged);
-    });
-    if (els.musicVol) els.musicVol.addEventListener('input', onSettingsChanged);
-    if (els.soundVol) els.soundVol.addEventListener('input', onSettingsChanged);
-
-    // ---- Partículas douradas (leve, desliga com "Reduzir animações") ----
-    var canvas = document.getElementById('gate-particles');
-    var ctx = canvas ? canvas.getContext('2d') : null;
-    var particles = [];
-    var rafId = 0;
-    var running = false;
-    function reduceMotionOn() {
-      var s = readOwnSettings();
-      return !!s.reduceMotion || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    }
-    function sizeCanvas() {
-      if (!canvas) return;
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      canvas.style.width = window.innerWidth + 'px';
-      canvas.style.height = window.innerHeight + 'px';
-      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    function seedParticles() {
-      particles = [];
-      var count = window.innerWidth < 700 ? 22 : 38;
-      for (var i = 0; i < count; i++) {
-        particles.push({
-          x: Math.random() * window.innerWidth,
-          y: Math.random() * window.innerHeight,
-          r: 0.8 + Math.random() * 2.2,
-          vy: -(0.12 + Math.random() * 0.35),
-          vx: (Math.random() - 0.5) * 0.18,
-          a: 0.25 + Math.random() * 0.55,
-          tw: Math.random() * Math.PI * 2
-        });
-      }
-    }
-    function drawParticles() {
-      if (!ctx || !running) return;
-      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      var t = Date.now() / 1000;
-      for (var i = 0; i < particles.length; i++) {
-        var p = particles[i];
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(t * 0.6 + p.tw) * 0.12;
-        if (p.y < -6) { p.y = window.innerHeight + 6; p.x = Math.random() * window.innerWidth; }
-        if (p.x < -6) p.x = window.innerWidth + 6;
-        if (p.x > window.innerWidth + 6) p.x = -6;
-        var alpha = p.a * (0.7 + 0.3 * Math.sin(t * 1.4 + p.tw));
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(232, 197, 120, ' + alpha.toFixed(3) + ')';
-        ctx.fill();
-      }
-      rafId = requestAnimationFrame(drawParticles);
-    }
-    function startParticles() {
-      if (running || !canvas || reduceMotionOn()) return;
-      running = true;
-      sizeCanvas();
-      seedParticles();
-      rafId = requestAnimationFrame(drawParticles);
-    }
-    function stopParticles() {
-      running = false;
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = 0;
-      if (ctx) ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    }
-    function applyReduceMotion(on) {
-      if (on) stopParticles();
-      else startParticles();
-    }
-    window.addEventListener('resize', function () { if (running) { sizeCanvas(); seedParticles(); } });
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
-      else if (running) { rafId = requestAnimationFrame(drawParticles); }
-    });
-    refreshPanel();
-    startParticles();
-    // A tela de carregamento para as partículas ao abrir o jogo (economiza
-    // CPU enquanto o cliente carrega).
-    window.__elStopGateFx = stopParticles;
   })();
 </script>
 <script>

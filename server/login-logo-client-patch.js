@@ -259,7 +259,7 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
 })();
 `;
 
-const LOGO_MOUNT_PATCHED = 'this.setLogoActive(),window.__mountWartuneUltraLogo&&window.__mountWartuneUltraLogo(this),window.__mountWartuneUltraCharacter&&window.__mountWartuneUltraCharacter(this),window.__mountWartuneUltraCopyright&&window.__mountWartuneUltraCopyright(this),this.btnLoginGame.btnInternal=3e3';
+const LOGO_MOUNT_PATCHED = 'window.__elLoginWindow=this,this.setLogoActive(),window.__mountWartuneUltraLogo&&window.__mountWartuneUltraLogo(this),window.__mountWartuneUltraCharacter&&window.__mountWartuneUltraCharacter(this),window.__mountWartuneUltraCopyright&&window.__mountWartuneUltraCopyright(this),this.btnLoginGame.btnInternal=3e3';
 
 function patchLoginLogoClientBundle(source) {
   const contents = String(source);

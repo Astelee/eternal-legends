@@ -1,21 +1,12 @@
 'use strict';
 
-// Tela de entrada combinada: login + "Começar Jogo" numa única tela
-// (index.html), como no jogo oficial.
-//
-// Ao abrir o app, cai direto nessa tela: identidade Eternal Legends, o
-// formulário de login (abas "Entrar"/"Criar conta", usuário, senha com
-// mostrar/ocultar, "Lembrar-me"), a exibição do servidor ("Eternal
-// Legends"), a engrenagem de configurações e o botão "Começar Jogo".
-//
-// - Sem login: mostra o formulário. Ao logar, a tela passa a mostrar o
-//   botão "Começar Jogo" em destaque (sem recarregar e sem avançar sozinho
-//   para o cliente).
-// - Com sessão lembrada: mostra direto o botão "Começar Jogo" com a conta
-//   conectada.
-// - Ao clicar em "Começar Jogo": carrega o cliente LayaAir diretamente
-//   (o download de ~11 MB acontece DEPOIS do clique, não antes).
-// - "Mudar de conta" (engrenagem) volta para o formulário de login.
+// Tela inicial como login (Diego, 2 jan 2027): a página carrega o cliente
+// direto na tela inicial do jogo e, sem sessão, um overlay de login/criação
+// de conta aparece SOBRE a tela inicial (quando ela fica pronta). O overlay
+// tem abas "Entrar"/"Criar conta", usuário, senha com mostrar/ocultar e
+// "Lembrar-me". O login recarrega a página com ?user= (o cliente inicia já
+// logado e o botão vira "Iniciar" com o ID da conta acima dele); o registro
+// cria a conta e volta para a aba de login.
 //
 // Requer jsdom (não é dependência do repo): rode com
 //   NODE_PATH=/caminho/para/node_modules node --test server/entry-screen.test.js
@@ -37,7 +28,7 @@ try {
 const INDEX_HTML = path.join(__dirname, '..', 'index.html');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function createDom({ url = 'http://localhost:18099/', token = null } = {}) {
+function createDom({ url = 'http://localhost:18099/', loginFails = false, preset = null } = {}) {
   const navigations = [];
   const { VirtualConsole } = require('jsdom');
   const virtualConsole = new VirtualConsole();
@@ -55,14 +46,17 @@ function createDom({ url = 'http://localhost:18099/', token = null } = {}) {
         addEventListener() {},
         removeEventListener() {},
       });
-      if (token) {
-        window.localStorage.setItem('localAccountToken', token);
-        window.localStorage.setItem('localAccountUsername', 'testelogin');
+      if (preset) {
+        for (const [key, value] of Object.entries(preset)) {
+          if (key.startsWith('session:')) window.sessionStorage.setItem(key.slice(8), value);
+          else window.localStorage.setItem(key, value);
+        }
       }
       window.fetch = async (input, init = {}) => {
         const target = String(input);
         const json = async () => {
           if (target.includes('/api/auth/login')) {
+            if (loginFails) return { error: 'Username or password is incorrect.' };
             return {
               token: 'test-token',
               account: { userName: 'testelogin', nickName: 'testelogin', userId: 7, hasCharacter: false },
@@ -84,6 +78,9 @@ function createDom({ url = 'http://localhost:18099/', token = null } = {}) {
           if (target.includes('/api/auth/logout')) return {};
           return {};
         };
+        if (target.includes('/api/auth/login') && loginFails) {
+          return { ok: false, status: 401, json };
+        }
         return { ok: true, status: 200, json };
       };
       const originalHref = Object.getOwnPropertyDescriptor(window.Location.prototype, 'href');
@@ -99,10 +96,19 @@ function createDom({ url = 'http://localhost:18099/', token = null } = {}) {
   return { dom, navigations };
 }
 
-function login(window, document, { username = 'testelogin', password = 'senha1234' } = {}) {
-  document.getElementById('account-username').value = username;
-  document.getElementById('account-password').value = password;
-  document.getElementById('account-form').dispatchEvent(
+function showOverlay(window, document) {
+  window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
+  assert.equal(document.getElementById('start-login-overlay').hidden, false);
+}
+
+function fillLogin(document, { username = 'testelogin', password = 'senha1234', confirm = null } = {}) {
+  document.getElementById('start-login-username').value = username;
+  document.getElementById('start-login-password').value = password;
+  if (confirm !== null) document.getElementById('start-login-confirm').value = confirm;
+}
+
+function submitForm(window, document) {
+  document.getElementById('start-login-form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true }),
   );
 }
@@ -113,122 +119,118 @@ const maybeTest = (name, fn) => run(name, { skip: !JSDOM }, async (t) => {
   await fn(t);
 });
 
-maybeTest('abre na tela combinada: formulário de login visível, "Começar Jogo" escondido', async () => {
-  const { dom } = createDom();
-  const { document } = dom.window;
-  // Identidade do jogo e servidor exibidos.
-  assert.equal(document.getElementById('account-gate').hidden, false);
-  assert.match(document.querySelector('.gate-title').textContent, /ETERNAL LEGENDS/);
-  assert.match(document.querySelector('.gate-realm').textContent, /Eternal Legends/);
-  assert.ok(document.getElementById('settings-open'), 'engrenagem de configurações presente');
-  // Formulário de login visível; o "Começar Jogo" só aparece depois do login.
-  assert.equal(document.getElementById('account-form').hidden, false);
-  assert.equal(document.getElementById('account-tabs').hidden, false);
-  assert.equal(document.getElementById('login-tab').getAttribute('aria-pressed'), 'true');
-  assert.equal(document.getElementById('account-ready').hidden, true);
-  assert.equal(document.getElementById('game-loading'), null);
-  dom.window.close();
-});
-
-maybeTest('login mostra o botão "Começar Jogo" com a conta e o reino', async () => {
+maybeTest('sem sessão, o overlay de login aparece sobre a tela inicial pronta', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
-  login(window, document);
-  await sleep(100);
-  // O formulário some e o estado "pronto para jogar" aparece na mesma tela.
-  assert.equal(document.getElementById('account-form').hidden, true);
-  assert.equal(document.getElementById('account-tabs').hidden, true);
-  assert.equal(document.getElementById('account-ready').hidden, false);
-  assert.equal(document.getElementById('account-card-title').textContent, 'Pronto para jogar');
-  assert.match(
-    document.getElementById('account-ready-message').textContent,
-    /testelogin/,
-  );
-  assert.match(document.getElementById('account-ready-message').textContent, /ainda não tem personagem/);
-  assert.equal(document.querySelector('.account-server').textContent, 'Reino: Eternal Legends');
-  assert.equal(document.getElementById('launch-game').textContent, 'Começar Jogo');
-  // Sem avançar sozinho: a tela de entrada continua visível e o cliente não
-  // começou a carregar.
-  assert.equal(document.getElementById('account-gate').hidden, false);
-  assert.equal(document.getElementById('game-loading').hidden, true);
-  assert.equal(window.location.search, '');
-  assert.equal(
-    [...document.querySelectorAll('script')].some((s) => s.getAttribute('src') === 'index.js'),
-    false,
-  );
+  await sleep(50);
+  // O cliente já começou a carregar direto no boot; o overlay ainda está
+  // escondido até a tela inicial do cliente ficar pronta.
+  assert.equal(document.getElementById('start-login-overlay').hidden, true);
+  showOverlay(window, document);
+  // O overlay tem o formulário de login (aba Entrar ativa), sem formulário web.
+  assert.equal(document.getElementById('account-form'), null);
+  assert.equal(document.getElementById('start-login-form').hidden, false);
+  assert.equal(document.getElementById('start-login-tab').getAttribute('aria-pressed'), 'true');
+  assert.equal(document.getElementById('start-register-tab').getAttribute('aria-pressed'), 'false');
+  assert.equal(document.getElementById('start-confirm-field').hidden, true);
+  assert.equal(document.getElementById('start-login-submit').textContent, 'Entrar no Reino');
+  assert.ok(document.getElementById('start-remember-me').checked, 'Lembrar-me marcado por padrão');
   dom.window.close();
 });
 
-maybeTest('sessão lembrada mostra o botão "Começar Jogo" direto com a conta conectada', async () => {
-  const { dom } = createDom({ token: 'test-token' });
-  const { window, document } = dom.window;
-  await sleep(150);
-  assert.equal(document.getElementById('account-gate').hidden, false);
-  assert.equal(document.getElementById('account-form').hidden, true);
-  assert.equal(document.getElementById('account-ready').hidden, false);
-  assert.equal(document.getElementById('launch-game').textContent, 'Começar Jogo');
-  assert.match(
-    document.getElementById('account-ready-message').textContent,
-    /Bem-vindo de volta, testelogin/,
-  );
-  // Nada do cliente foi carregado e a URL não mudou.
-  assert.equal(document.getElementById('game-loading').hidden, true);
-  assert.equal(window.location.search, '');
-  assert.equal(
-    [...document.querySelectorAll('script')].some((s) => s.getAttribute('src') === 'index.js'),
-    false,
-  );
-  dom.window.close();
-});
-
-maybeTest('clicar em "Começar Jogo" carrega o cliente diretamente, sem overlay', async () => {
+maybeTest('login no overlay recarrega a página com ?user= (cliente inicia logado)', async () => {
   const { dom, navigations } = createDom();
   const { window, document } = dom.window;
-  login(window, document);
+  await sleep(50);
+  showOverlay(window, document);
+  fillLogin(document);
+  submitForm(window, document);
   await sleep(100);
-  document.getElementById('launch-game').click();
-  assert.equal(window.location.search, '?user=testelogin&from=WAN');
-  assert.deepEqual(navigations, []);
-  assert.equal(document.getElementById('account-gate').hidden, true);
-  assert.equal(document.getElementById('game-loading'), null);
-  assert.equal(
-    [...document.querySelectorAll('script')].some((s) => s.getAttribute('src') === 'index.js'),
-    true,
-  );
+  // O login guarda o token e recarrega com ?user= — o cliente inicia já
+  // logado e a tela inicial mostra "Iniciar" com o ID da conta.
+  assert.deepEqual(navigations, ['/?user=testelogin&from=WAN']);
+  assert.equal(window.localStorage.getItem('localAccountToken'), 'test-token');
+  assert.equal(window.localStorage.getItem('localAccountUsername'), 'testelogin');
+  assert.equal(window.localStorage.getItem('localAccountUserId'), '7');
   dom.window.close();
 });
 
-maybeTest('engrenagem mostra a conta conectada e "Mudar de conta" volta ao login', async () => {
-  const { dom } = createDom({ token: 'test-token' });
+maybeTest('criar conta no overlay cria e volta para a aba de login', async () => {
+  const { dom, navigations } = createDom();
   const { window, document } = dom.window;
-  await sleep(150);
-  // A engrenagem mostra a conta conectada e libera a troca de conta.
-  document.getElementById('settings-open').click();
-  assert.equal(document.getElementById('settings-overlay').hidden, false);
-  assert.match(
-    document.getElementById('settings-account-name').textContent,
-    /Conectado como testelogin/,
-  );
-  assert.equal(document.getElementById('settings-switch-account').disabled, false);
-  // "Mudar de conta" revoga a sessão e limpa o token. Na página real o
-  // reload seguinte mostra o formulário de login (sem token salvo); no
-  // jsdom o reload não acontece, então valida-se o logout em si.
-  document.getElementById('settings-switch-account').click();
+  await sleep(50);
+  showOverlay(window, document);
+  document.getElementById('start-register-tab').click();
+  assert.equal(document.getElementById('start-register-tab').getAttribute('aria-pressed'), 'true');
+  assert.equal(document.getElementById('start-confirm-field').hidden, false);
+  assert.equal(document.getElementById('start-login-submit').textContent, 'Criar conta');
+  fillLogin(document, { confirm: 'senha1234' });
+  submitForm(window, document);
   await sleep(100);
+  // Conta criada: volta para a aba de login com a mensagem de sucesso e o
+  // usuário pré-preenchido; não navega (o jogador entra com a senha).
+  assert.deepEqual(navigations, []);
+  assert.equal(document.getElementById('start-login-tab').getAttribute('aria-pressed'), 'true');
+  assert.match(document.getElementById('start-login-message').textContent, /Conta criada/);
+  assert.equal(document.getElementById('start-login-username').value, 'testelogin');
   assert.equal(window.localStorage.getItem('localAccountToken'), null);
-  assert.equal(window.localStorage.getItem('localAccountUsername'), null);
-  assert.match(window.sessionStorage.getItem('localLogoutNotice') || '', /Você saiu/);
   dom.window.close();
 });
 
-maybeTest('sem conta conectada a engrenagem mostra "Nenhuma conta conectada" e desabilita a troca', async () => {
+maybeTest('criar conta com senhas diferentes mostra o erro e não envia', async () => {
+  const { dom, navigations } = createDom();
+  const { window, document } = dom.window;
+  await sleep(50);
+  showOverlay(window, document);
+  document.getElementById('start-register-tab').click();
+  fillLogin(document, { confirm: 'outra-senha' });
+  submitForm(window, document);
+  await sleep(100);
+  assert.deepEqual(navigations, []);
+  assert.match(document.getElementById('start-login-message').textContent, /As senhas não coincidem/);
+  dom.window.close();
+});
+
+maybeTest('login com senha errada mostra a mensagem traduzida', async () => {
+  const { dom, navigations } = createDom({ loginFails: true });
+  const { window, document } = dom.window;
+  await sleep(50);
+  showOverlay(window, document);
+  fillLogin(document, { password: 'senha-errada' });
+  submitForm(window, document);
+  await sleep(100);
+  assert.deepEqual(navigations, []);
+  assert.match(document.getElementById('start-login-message').textContent, /Usuário ou senha incorretos/);
+  assert.equal(window.localStorage.getItem('localAccountToken'), null);
+  dom.window.close();
+});
+
+maybeTest('mostrar/ocultar senha alterna o tipo do campo', async () => {
   const { dom } = createDom();
-  const { document } = dom.window;
-  document.getElementById('settings-open').click();
-  assert.equal(
-    document.getElementById('settings-account-name').textContent,
-    'Nenhuma conta conectada',
-  );
-  assert.equal(document.getElementById('settings-switch-account').disabled, true);
+  const { window, document } = dom.window;
+  await sleep(50);
+  showOverlay(window, document);
+  const password = document.getElementById('start-login-password');
+  assert.equal(password.type, 'password');
+  document.getElementById('start-password-toggle').click();
+  assert.equal(password.type, 'text');
+  document.getElementById('start-password-toggle').click();
+  assert.equal(password.type, 'password');
+  dom.window.close();
+});
+
+maybeTest('aviso de logout aparece no overlay e o usuário é pré-preenchido', async () => {
+  const { dom } = createDom({
+    preset: {
+      'session:localLogoutNotice': 'Você saiu. Seu personagem e seu progresso estão salvos.',
+      'session:localLogoutRevoked': 'true',
+      'session:localLogoutUsername': 'testelogin',
+    },
+  });
+  const { window, document } = dom.window;
+  await sleep(50);
+  showOverlay(window, document);
+  assert.match(document.getElementById('start-login-message').textContent, /Você saiu/);
+  assert.equal(document.getElementById('start-login-username').value, 'testelogin');
   dom.window.close();
 });

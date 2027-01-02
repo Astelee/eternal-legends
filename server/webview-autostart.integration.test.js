@@ -6,16 +6,19 @@
 // The new login app authenticates on its own screen, then navigates to the
 // game root with ?autostart=1. When the request carries a valid
 // crossAccountSession cookie, the server injects window.__elAutostart into
-// the entry page so it skips the old login gate and enters the game
-// directly (an existing account goes to the world; a new account lands on
-// character creation, because the client shows it for an empty player
-// list). Without a valid cookie the normal gate is served, so the web and
-// game-APK login flows are unchanged.
+// the entry page so it enters the game directly (an existing account goes
+// to the world; a new account lands on character creation, because the
+// client shows it for an empty player list). The server also injects
+// window.__elSessionUser whenever the cookie is valid (with or without
+// ?autostart=1), so the entry page loads the client already logged in and
+// the start screen shows "Iniciar" with the account ID above it. Without a
+// valid cookie the client loads without a user and the entry page shows the
+// login overlay over the start screen. The start screen IS the login
+// (Diego, 2 Jan 2027) — there is no web login form anymore.
 //
-// The integrated game entry page keeps its account form for normal web
-// access. A valid app session plus ?autostart=1 skips that form and starts
-// the client; an invalid/missing cookie leaves the form available. A forged
-// ?autostart=1 URL can never bypass authentication.
+// A valid app session plus ?autostart=1 enters the game directly; an
+// invalid/missing cookie leaves the start-screen login overlay available.
+// A forged ?autostart=1 URL can never bypass authentication.
 //
 // The login page also pre-downloads the game entry scripts for its loading
 // screen, so those paths need the same exact-origin CORS headers as the
@@ -66,7 +69,7 @@ function sessionCookieFrom(response) {
   return match ? `crossAccountSession=${match[1]}` : '';
 }
 
-test('WebView autostart: valid session skips the old login gate, others do not', {
+test('WebView autostart: valid session enters directly, others get the start-screen login', {
   timeout: 30000,
 }, async () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-webview-autostart-'));
@@ -108,7 +111,8 @@ test('WebView autostart: valid session skips the old login gate, others do not',
     const profile = await login.json();
     assert.equal(profile.account.hasCharacter, false, 'fresh account has no character yet');
 
-    // ?autostart=1 with a valid session cookie injects the flag.
+    // ?autostart=1 with a valid session cookie injects the flag and the
+    // session user (so the client loads already logged in).
     const autostart = await fetch(`${baseUrl}/?autostart=1`, {
       headers: { cookie },
     });
@@ -119,31 +123,41 @@ test('WebView autostart: valid session skips the old login gate, others do not',
       new RegExp(`window\\.__elAutostart=\\{"user":"${username}"\\}`),
       'autostart flag is injected with the account name',
     );
+    assert.match(
+      autostartHtml,
+      new RegExp(`window\\.__elSessionUser=\\{"user":"${username}","userId":\\d+\\}`),
+      'session user is injected with the account name and realm id',
+    );
     assert.equal(
       autostart.headers.get('cache-control'), 'no-store',
       'autostart page is not cached',
     );
-    // The form remains in the HTML for ordinary access, but the injected
-    // autostart flag is the only thing that lets the page hide it and start.
-    assert.match(autostartHtml, /id="account-username"/,
-      'integrated login form remains available');
-    assert.match(autostartHtml, /id="launch-game"/,
-      'the start-game action remains in the same entry page');
+    // The start-screen login overlay is in the HTML (hidden while there is
+    // a session); the client loads directly on entry, no web form before it.
+    assert.match(autostartHtml, /id="start-login-overlay"/,
+      'start-screen login overlay is in the entry page');
+    assert.match(autostartHtml, /id="start-login-username"/,
+      'login overlay username field is in the entry page');
+    assert.doesNotMatch(autostartHtml, /id="account-form"/,
+      'no web login form in the entry page');
 
-    // ?autostart=1 without a cookie leaves the integrated login form available.
+    // ?autostart=1 without a cookie leaves the start-screen login overlay
+    // available (the client loads without a user and the overlay appears).
     const noCookie = await fetch(`${baseUrl}/?autostart=1`);
     assert.equal(noCookie.status, 200, 'autostart without a cookie still loads the page');
     const noCookieHtml = await noCookie.text();
     assert.doesNotMatch(noCookieHtml, /window\.__elAutostart=/,
       'no flag without a session cookie');
-    assert.match(noCookieHtml, /id="account-username"/,
-      'login form is shown without a session');
+    assert.doesNotMatch(noCookieHtml, /window\.__elSessionUser=/,
+      'no session user without a session cookie');
+    assert.match(noCookieHtml, /id="start-login-username"/,
+      'login overlay is available without a session');
     assert.match(noCookieHtml, /Entrar no Reino/,
       'login action is available without a session');
     assert.doesNotMatch(noCookieHtml, /Baixar o aplicativo de login/,
       'no external login-app download is required');
 
-    // ?autostart=1 with a bogus cookie leaves the integrated login form available.
+    // ?autostart=1 with a bogus cookie leaves the login overlay available.
     const bogus = await fetch(`${baseUrl}/?autostart=1`, {
       headers: { cookie: 'crossAccountSession=does-not-exist' },
     });
@@ -151,20 +165,28 @@ test('WebView autostart: valid session skips the old login gate, others do not',
     const bogusHtml = await bogus.text();
     assert.doesNotMatch(bogusHtml, /window\.__elAutostart=/,
       'no flag for a bogus session cookie');
-    assert.match(bogusHtml, /id="account-username"/,
-      'login form remains for a bogus session');
+    assert.doesNotMatch(bogusHtml, /window\.__elSessionUser=/,
+      'no session user for a bogus session cookie');
+    assert.match(bogusHtml, /id="start-login-username"/,
+      'login overlay remains for a bogus session');
     assert.match(bogusHtml, /Entrar no Reino/,
       'login action remains available for a bogus session');
 
-    // Plain game root with a valid cookie serves the integrated login page
-    // without the autostart flag; only the explicit handoff skips the form.
+    // Plain game root with a valid cookie injects the session user (so the
+    // client loads already logged in) but no autostart flag; only the
+    // explicit handoff enters the game directly.
     const plain = await fetch(`${baseUrl}/`, { headers: { cookie } });
     assert.equal(plain.status, 200, 'plain game root loads');
     const plainHtml = await plain.text();
     assert.doesNotMatch(plainHtml, /window\.__elAutostart=/,
       'no flag without ?autostart=1');
-    assert.match(plainHtml, /id="account-username"/,
-      'login form is available on the plain game root');
+    assert.match(
+      plainHtml,
+      new RegExp(`window\\.__elSessionUser=\\{"user":"${username}","userId":\\d+\\}`),
+      'session user is injected on the plain game root with a valid cookie',
+    );
+    assert.match(plainHtml, /id="start-login-username"/,
+      'login overlay is in the plain game root');
 
     // CORS on the game entry scripts for the WebView origin.
     for (const asset of ['/index.js', '/gameindex.js', '/libs/laya-14c709d9c8.core.js']) {

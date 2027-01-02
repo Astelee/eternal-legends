@@ -11197,21 +11197,33 @@ function serveStatic(req, res, url) {
     return;
   }
 
-  if (pathname === '/index.html' && url.searchParams.get('autostart') === '1') {
+  if (pathname === '/index.html') {
+    // Session user for the start-screen-as-login entry (Diego, 2 Jan 2027):
+    // the game's start screen IS the login. When the crossAccountSession
+    // cookie resolves to a valid account, inject it so the entry page can
+    // load the client already logged in (the button reads "Iniciar" with
+    // the account ID above it) instead of showing the login overlay. The
+    // userId comes from a read-only realm lookup by username — serving the
+    // page must never create an account as a side effect.
     // Autostart for the WebView login app: the player already authenticated
     // on the new login screen, which set the crossAccountSession cookie.
-    // When the cookie resolves to a valid account, inject a flag so the
-    // entry page skips the old login gate and enters the game directly
-    // (an existing account goes to the world; a new account lands on
-    // character creation, because the client shows it for an empty player
-    // list). Without a valid cookie the normal gate is served, so the web
-    // and game-APK login flows are unchanged. The flag is server-injected,
-    // so a forged ?autostart=1 URL without a session cannot skip the gate.
-    const autostartAccount = globalSessionAccount(cookieValue(req.headers.cookie, 'crossAccountSession'));
-    if (autostartAccount) {
+    // When the cookie resolves to a valid account AND ?autostart=1 is
+    // present, ALSO inject the autostart flag so the entry page enters the
+    // game directly (an existing account goes to the world; a new account
+    // lands on character creation, because the client shows it for an empty
+    // player list). A forged ?autostart=1 URL without a session injects
+    // nothing, so it cannot skip the login.
+    const sessionAccount = globalSessionAccount(cookieValue(req.headers.cookie, 'crossAccountSession'));
+    if (sessionAccount) {
+      const realmAccount = getAccountByName(sessionAccount.userName);
+      const sessionUser = {
+        user: sessionAccount.userName,
+        userId: realmAccount ? Number(realmAccount.userId) : null,
+      };
+      const isAutostart = url.searchParams.get('autostart') === '1';
+      const flag = `<script>window.__elSessionUser=${JSON.stringify(sessionUser)};${isAutostart ? `window.__elAutostart=${JSON.stringify({ user: sessionAccount.userName })};` : ''}</script>`;
       return fs.readFile(filename, 'utf8', (error, source) => {
         if (error) return sendJson(res, 404, { error: 'Not found' });
-        const flag = `<script>window.__elAutostart=${JSON.stringify({ user: autostartAccount.userName })};</script>`;
         const injected = source.includes('</head>')
           ? source.replace('</head>', `${flag}</head>`)
           : source.replace('<body>', `<body>${flag}`);
@@ -11225,11 +11237,12 @@ function serveStatic(req, res, url) {
         return res.end(body);
       });
     }
-    // No valid session: fall through to the normal gate below.
+    // No valid session: fall through to the normal entry below (the start
+    // screen loads without a user and the page shows the login overlay).
   }
 
   if (pathname === '/gameindex.js') {
-    // Bump the bundle cache-buster (?localBuild=61 -> 62) so the WebView
+    // Bump the bundle cache-buster (?localBuild=61 -> 63) so the WebView
     // client re-downloads the patched bundle on its next launch instead of
     // reusing a URL-keyed cached copy of the pre-fix bundle (World Boss:
     // ce251df's arriveWorldBoss fix never reached Diego's app because the
@@ -11354,6 +11367,9 @@ function serveStatic(req, res, url) {
           const loginLogoPatchPath = require.resolve('./login-logo-client-patch');
           delete require.cache[loginLogoPatchPath];
           const { patchLoginLogoClientBundle } = require(loginLogoPatchPath);
+          const startScreenLoginPatchPath = require.resolve('./start-screen-login-client-patch');
+          delete require.cache[startScreenLoginPatchPath];
+          const { patchStartScreenLoginClientBundle } = require(startScreenLoginPatchPath);
           const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
           delete require.cache[switchAccountPatchPath];
           const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
@@ -11369,9 +11385,9 @@ function serveStatic(req, res, url) {
           const coreStatPatchPath = require.resolve('./core-stat-derived-client-patch');
           delete require.cache[coreStatPatchPath];
           const { patchCoreStatDerivedClientBundle } = require(coreStatPatchPath);
-          bundleText = patchChannelLogoutClientBundle(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchLoginLogoClientBundle(
+          bundleText = patchChannelLogoutClientBundle(patchAutoEnterClientBundle(patchSwitchAccountClientBundle(patchStartScreenLoginClientBundle(patchLoginLogoClientBundle(
             patchGameBoxScheduleBundle(bundleText),
-          ))));
+          )))));
           bundleText = patchCampaignRoomSelectionClientBundle(bundleText);
           bundleText = patchCoreStatDerivedClientBundle(bundleText);
           const farmPanelPatchPath = require.resolve('./farm-panel-client-patch');
@@ -11540,6 +11556,9 @@ function serveStatic(req, res, url) {
           const loginLogoPatchPath = require.resolve('./login-logo-client-patch');
           delete require.cache[loginLogoPatchPath];
           const { patchLoginLogoClientBundle } = require(loginLogoPatchPath);
+          const startScreenLoginPatchPath = require.resolve('./start-screen-login-client-patch');
+          delete require.cache[startScreenLoginPatchPath];
+          const { patchStartScreenLoginClientBundle } = require(startScreenLoginPatchPath);
           const switchAccountPatchPath = require.resolve('./switch-account-client-patch');
           delete require.cache[switchAccountPatchPath];
           const { patchSwitchAccountClientBundle } = require(switchAccountPatchPath);
@@ -11589,6 +11608,7 @@ function serveStatic(req, res, url) {
           bundleText = patchWarfieldClientBundle(bundleText);
           bundleText = patchGuardArenaClientBundle(bundleText);
           bundleText = patchLoginLogoClientBundle(bundleText);
+          bundleText = patchStartScreenLoginClientBundle(bundleText);
           bundleText = patchSwitchAccountClientBundle(bundleText);
           bundleText = patchChannelLogoutClientBundle(bundleText);
           patched = Buffer.from(bundleText);

@@ -19,6 +19,16 @@
 // never trips — and checkPrivacy() returns true outside the special
 // platforms).
 //
+// Auto-enter is gated on ?autostart=1 (Diego, 2 Jan 2027 — the start screen
+// IS the login): only the login app's autostart flow enters the game on its
+// own. In the normal flow the player is already logged in on the start
+// screen — the button reads "Iniciar" with the account ID above it (see
+// server/start-screen-login-client-patch.js) — and THEY tap it to enter.
+// Auto-entering there would skip the "Iniciar" state entirely, so the
+// player would never see which account is about to enter. The gate reads
+// the autostart URL param with the bundle's own query helper
+// ($It/f_t.GetUrlQueryString), which returns the value ("1") or null.
+//
 // The first version of this patch scheduled onEnterGame exactly once, 600 ms
 // after the server list loaded, and only if the button was already enabled
 // at that instant. That single shot was fragile in three ways, all confirmed
@@ -52,9 +62,9 @@
 // its loading screen — never a black canvas.
 
 const AUTO_ENTER_42_ORIGINAL = 'autoEnterGame(){$It.isQQHall()&&(Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(3e4,this,this.onEnterGame))}';
-const AUTO_ENTER_42_PATCHED = 'autoEnterGame(){if($It.isQQHall()){Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(3e4,this,this.onEnterGame)}else if(this.objData&&this.objData.isWan){this.__elAutoEnterTick&&Laya.timer.clear(this,this.__elAutoEnterTick),Laya.timer.clear(this,this.onEnterGame),this.__elAutoEnterWaits=0,this.__elAutoEnterTries=0,this.__elAutoEnterLastTry=0,this.__elAutoEnterTick=function(){if(!this.btnEnterGame||!this.btnEnterGame.enabled){if(this.__elAutoEnterTries>0){Laya.timer.clear(this,this.__elAutoEnterTick);return}if(++this.__elAutoEnterWaits>240){Laya.timer.clear(this,this.__elAutoEnterTick);return}return}var now=Date.now();if(this.__elAutoEnterLastTry&&now-this.__elAutoEnterLastTry<3000)return;if(this.__elAutoEnterTries>=3){Laya.timer.clear(this,this.__elAutoEnterTick);return}this.__elAutoEnterTries++,this.__elAutoEnterLastTry=now,Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(600,this,this.onEnterGame)},Laya.timer.loop(500,this,this.__elAutoEnterTick)}}';
+const AUTO_ENTER_42_PATCHED = 'autoEnterGame(){if($It.isQQHall()){Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(3e4,this,this.onEnterGame)}else if(this.objData&&this.objData.isWan&&$It.GetUrlQueryString("autostart")){this.__elAutoEnterTick&&Laya.timer.clear(this,this.__elAutoEnterTick),Laya.timer.clear(this,this.onEnterGame),this.__elAutoEnterWaits=0,this.__elAutoEnterTries=0,this.__elAutoEnterLastTry=0,this.__elAutoEnterTick=function(){if(!this.btnEnterGame||!this.btnEnterGame.enabled){if(this.__elAutoEnterTries>0){Laya.timer.clear(this,this.__elAutoEnterTick);return}if(++this.__elAutoEnterWaits>240){Laya.timer.clear(this,this.__elAutoEnterTick);return}return}var now=Date.now();if(this.__elAutoEnterLastTry&&now-this.__elAutoEnterLastTry<3000)return;if(this.__elAutoEnterTries>=3){Laya.timer.clear(this,this.__elAutoEnterTick);return}this.__elAutoEnterTries++,this.__elAutoEnterLastTry=now,Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(600,this,this.onEnterGame)},Laya.timer.loop(500,this,this.__elAutoEnterTick)}}';
 const AUTO_ENTER_LEGACY_ORIGINAL = 'autoEnterGame(){f_t.isQQHall()&&(Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(3e4,this,this.onEnterGame))}';
-const AUTO_ENTER_LEGACY_PATCHED = 'autoEnterGame(){if(f_t.isQQHall()){Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(3e4,this,this.onEnterGame)}else if(this.objData&&this.objData.isWan){this.__elAutoEnterTick&&Laya.timer.clear(this,this.__elAutoEnterTick),Laya.timer.clear(this,this.onEnterGame),this.__elAutoEnterWaits=0,this.__elAutoEnterTries=0,this.__elAutoEnterLastTry=0,this.__elAutoEnterTick=function(){if(!this.btnEnterGame||!this.btnEnterGame.enabled){if(this.__elAutoEnterTries>0){Laya.timer.clear(this,this.__elAutoEnterTick);return}if(++this.__elAutoEnterWaits>240){Laya.timer.clear(this,this.__elAutoEnterTick);return}return}var now=Date.now();if(this.__elAutoEnterLastTry&&now-this.__elAutoEnterLastTry<3000)return;if(this.__elAutoEnterTries>=3){Laya.timer.clear(this,this.__elAutoEnterTick);return}this.__elAutoEnterTries++,this.__elAutoEnterLastTry=now,Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(600,this,this.onEnterGame)},Laya.timer.loop(500,this,this.__elAutoEnterTick)}}';
+const AUTO_ENTER_LEGACY_PATCHED = 'autoEnterGame(){if(f_t.isQQHall()){Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(3e4,this,this.onEnterGame)}else if(this.objData&&this.objData.isWan&&f_t.GetUrlQueryString("autostart")){this.__elAutoEnterTick&&Laya.timer.clear(this,this.__elAutoEnterTick),Laya.timer.clear(this,this.onEnterGame),this.__elAutoEnterWaits=0,this.__elAutoEnterTries=0,this.__elAutoEnterLastTry=0,this.__elAutoEnterTick=function(){if(!this.btnEnterGame||!this.btnEnterGame.enabled){if(this.__elAutoEnterTries>0){Laya.timer.clear(this,this.__elAutoEnterTick);return}if(++this.__elAutoEnterWaits>240){Laya.timer.clear(this,this.__elAutoEnterTick);return}return}var now=Date.now();if(this.__elAutoEnterLastTry&&now-this.__elAutoEnterLastTry<3000)return;if(this.__elAutoEnterTries>=3){Laya.timer.clear(this,this.__elAutoEnterTick);return}this.__elAutoEnterTries++,this.__elAutoEnterLastTry=now,Laya.timer.clear(this,this.onEnterGame),Laya.timer.once(600,this,this.onEnterGame)},Laya.timer.loop(500,this,this.__elAutoEnterTick)}}';
 
 // The castle branch of SceneManager.setScene. 4.2 and legacy use different
 // minified identifiers (ha/jo/J2 vs sa/Uo/G$), so both variants are patched.
