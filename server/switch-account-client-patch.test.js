@@ -25,7 +25,7 @@ test('switch-account patch reloads the page after the channel logout', () => {
     'switch-account button should be visible in the APK settings',
   );
   assert.ok(
-    patched.includes('if(t)return _0.Instance.exit(Hht.LoginSetting),void(window.__elPerformLogout?window.__elPerformLogout():cn.Instance.emit(Ee.SWITCH_ACCOUNT))'),
+    patched.includes('if(t)return void(window.__elPerformLogout?window.__elPerformLogout():(_0.Instance.exit(Hht.LoginSetting),cn.Instance.emit(Ee.SWITCH_ACCOUNT)))'),
     'switch-account confirmation should revoke the web session and return to login',
   );
   assert.ok(
