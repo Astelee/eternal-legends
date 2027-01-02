@@ -97,10 +97,15 @@ function patchApkLoginFormClientBundle(source) {
   if (countOccurrences(contents, SCENE_ORIGINAL) !== 1) {
     throw new Error('Could not find the login scene entry in the client bundle');
   }
-  if (countOccurrences(contents, DEBUG_LOGIN_INIT_ORIGINAL) !== 1) {\n    throw new Error('Could not find DebugLogin form initialization');\n  }\n  if (countOccurrences(contents, LOGIN_GAME_ORIGINAL) !== 1) {
+  if (countOccurrences(contents, DEBUG_LOGIN_INIT_ORIGINAL) !== 1) {
+    throw new Error('Could not find DebugLogin form initialization');
+  }
+  if (countOccurrences(contents, LOGIN_GAME_ORIGINAL) !== 1) {
     throw new Error('Could not find DebugLogin loginGame in the client bundle');
   }
-  let patched = REGISTER_UI_INSTALL + contents.split(SCENE_ORIGINAL).join(SCENE_PATCHED);\n  patched = patched.split(DEBUG_LOGIN_INIT_ORIGINAL).join(DEBUG_LOGIN_INIT_PATCHED);\n  patched = patched.replace('(()=>{', '(()=>{');
+  let patched = REGISTER_UI_INSTALL + contents.split(SCENE_ORIGINAL).join(SCENE_PATCHED);
+  patched = patched.split(DEBUG_LOGIN_INIT_ORIGINAL).join(DEBUG_LOGIN_INIT_PATCHED);
+  patched = patched.replace('(()=>{', '(()=>{');
   patched = patched.split(LOGIN_GAME_ORIGINAL).join(LOGIN_GAME_PATCHED);
   return patched;
 }
