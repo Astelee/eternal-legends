@@ -9,8 +9,10 @@ const {
   claimSevenTargetTask,
   isSevenTargetOpen,
   recordSevenTargetProgress,
+  seedSevenTargetBackfill,
   sevenTargetInfo,
 } = require('./seven-target');
+const { staminaCycleKey } = require('./temple-stamina');
 
 const configDir = path.join(__dirname, '..', 'res', 'release', 'config');
 function table(name) {
@@ -165,3 +167,107 @@ test('Seven Target rejects locked, incomplete, unaffordable and undefined-curren
   assert.deepEqual(noFunds.gameState, { balens: 14 });
 });
 
+
+// Diego, 2 Jan 2027: the altar claim (type 72) and the Catacombs clears
+// (type 38) never counted — no server handler called
+// recordSevenTargetProgress for those types, so the board stayed at 0/1
+// and 0/20. The three hooks live in server/index.js (temple claim,
+// live maze floor clear, blitz settle); the backfill below credits the
+// actions the player already did, from proof already in gameState.
+const backfillRows = [
+  { Id: 1108, Day: 1, Type: 72, MainType: 1, Num: 1, Para1: 1, Sort: 1, Item: '208021,1' },
+  { Id: 1501, Day: 1, Type: 38, MainType: 1, Num: 3, Para1: 20, Sort: 2, Item: '208021,1' },
+  { Id: 2109, Day: 2, Type: 38, MainType: 1, Num: 2, Para1: 25, Sort: 3, Item: '208021,1' },
+];
+
+function claimedToday() {
+  return {
+    dayKey: staminaCycleKey(new Date(commonOptions.now)),
+    claimedSlots: [1],
+  };
+}
+
+test('Seven Target backfill seeds the altar claim from the current stamina cycle', () => {
+  const player = account({ gameState: { templeStamina: claimedToday() } });
+  assert.equal(seedSevenTargetBackfill(player, backfillRows, commonOptions), true);
+  assert.equal(player.gameState.sevenTarget.progress[1108], 1);
+  // Idempotent: a second run seeds nothing more.
+  assert.equal(seedSevenTargetBackfill(player, backfillRows, commonOptions), false);
+  assert.equal(player.gameState.sevenTarget.progress[1108], 1);
+
+  const unclaimed = account({ gameState: { templeStamina: { dayKey: staminaCycleKey(new Date(commonOptions.now)), claimedSlots: [] } } });
+  assert.equal(seedSevenTargetBackfill(unclaimed, backfillRows, commonOptions), false);
+  assert.equal(unclaimed.gameState.sevenTarget, undefined);
+
+  // A claim from a previous cycle does not prove today's claim.
+  const yesterday = account({ gameState: { templeStamina: { dayKey: '2000-01-01', claimedSlots: [1] } } });
+  assert.equal(seedSevenTargetBackfill(yesterday, backfillRows, commonOptions), false);
+  assert.equal(yesterday.gameState.sevenTarget, undefined);
+
+  // Locked characters (grade < 15) get no credit.
+  const locked = account({ grade: 14, gameState: { templeStamina: claimedToday() } });
+  assert.equal(seedSevenTargetBackfill(locked, backfillRows, commonOptions), false);
+  assert.equal(locked.gameState.sevenTarget, undefined);
+});
+
+test('Seven Target backfill seeds one Catacombs clear from the maze progress', () => {
+  const player = account({ gameState: { mazeProgress: { 0: { maxIndex: 2, towerIndex: 2 } } } });
+  assert.equal(seedSevenTargetBackfill(player, backfillRows, commonOptions), true);
+  assert.equal(player.gameState.sevenTarget.progress[1501], 1);
+  assert.equal(player.gameState.sevenTarget.progress[2109], 1);
+  // Idempotent: a second run seeds nothing more.
+  assert.equal(seedSevenTargetBackfill(player, backfillRows, commonOptions), false);
+  assert.equal(player.gameState.sevenTarget.progress[1501], 1);
+
+  const noFloor = account({ gameState: { mazeProgress: { 0: { maxIndex: 0, towerIndex: 0 } } } });
+  assert.equal(seedSevenTargetBackfill(noFloor, backfillRows, commonOptions), false);
+  assert.equal(noFloor.gameState.sevenTarget, undefined);
+
+  const noMaze = account();
+  assert.equal(seedSevenTargetBackfill(noMaze, backfillRows, commonOptions), false);
+  assert.equal(noMaze.gameState.sevenTarget, undefined);
+});
+
+test('Seven Target board shows the backfilled altar and Catacombs progress', () => {
+  const player = account({
+    gameState: {
+      templeStamina: claimedToday(),
+      mazeProgress: { 0: { maxIndex: 1, towerIndex: 1 } },
+    },
+  });
+  const snapshot = sevenTargetInfo(player, backfillRows, treasureRows, giftRows, commonOptions);
+  const altar = snapshot.response.sevenTask.find((entry) => entry.taskId === 1108);
+  const catacombs = snapshot.response.sevenTask.find((entry) => entry.taskId === 1501);
+  assert.equal(altar.finishNum, 1);
+  assert.equal(altar.status, 1);
+  assert.equal(catacombs.finishNum, 1);
+  assert.equal(catacombs.status, 0);
+  // The seeded state is what the board sender persists.
+  assert.equal(snapshot.state.progress[1108], 1);
+  assert.equal(snapshot.state.progress[1501], 1);
+  // The seeded altar task is claimable.
+  assert.equal(claimSevenTargetTask(player, 1108, backfillRows, treasureRows, giftRows, commonOptions).ok, true);
+});
+
+test('Seven Target progress hooks are wired in server/index.js', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  // 1. Altar claim (C_TEMPLE_RECEIVE 8796): type 72, before the next handler.
+  const temple = src.indexOf('if (packet.code === 8796) { // C_TEMPLE_RECEIVE');
+  const altarCall = src.indexOf('recordSevenTargetProgress(account, 72, 1, sevenTargetRows');
+  const nextHandler = src.indexOf('if (packet.code === CASTLE_UPDATE_REQUEST_CODE)', temple);
+  assert.ok(temple !== -1 && altarCall > temple && altarCall < nextHandler,
+    'altar claim must record Seven Target type 72');
+  // 2. Live maze floor clear (campaign 8001, boss node MasterType 42): type 38 +1.
+  const mazeBlock = src.indexOf('Number(node && node.MasterType) === 42');
+  const mazeCall = src.indexOf('recordSevenTargetProgress(account, 38, 1, sevenTargetRows');
+  const mazeInfo = src.indexOf('sendMazeTowerInfo(session, account, mazeIndex, clientId)', mazeBlock);
+  assert.ok(mazeBlock !== -1 && mazeCall > mazeBlock && mazeCall < mazeInfo,
+    'live Catacombs floor clear must record Seven Target type 38');
+  // 3. Catacombs blitz settle (blitzCampaignId === 8001): type 38, one per run.
+  const blitzBlock = src.indexOf('if (blitzCampaignId === 8001)');
+  const blitzCall = src.indexOf(
+    'recordSevenTargetProgress(account, 38, Math.max(1, Number(settled.sweep.count) || 1)');
+  const bounty = src.indexOf('const activeBounty', blitzBlock);
+  assert.ok(blitzBlock !== -1 && blitzCall > blitzBlock && blitzCall < bounty,
+    'Catacombs blitz settle must record Seven Target type 38');
+});

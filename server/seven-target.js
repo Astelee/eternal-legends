@@ -1,5 +1,6 @@
 'use strict';
 
+const { normalizeTempleStaminaState } = require('./temple-stamina');
 const { grantVipPackItem, parsePackItems } = require('./vip-system');
 
 const MAX_CURRENCY = 0x7fffffff;
@@ -196,6 +197,15 @@ function sevenTargetInfo(account, taskRows = [], treasureRows = [], giftRows = [
     maxDay: Math.max(1, Math.min(7, int(maxDay, 7))),
     refreshTime: validRefreshTime(refreshTime),
   };
+  // One-time credit for actions the player already did before the tracking
+  // hooks existed (Diego, 2027-01-02): the altar claim and the Catacombs
+  // floor clears were never recorded, but the server state proves them.
+  // Seeds exactly 1 each, only while the recorded progress is still 0, and
+  // only from proof already in gameState — never invented. Idempotent: once
+  // seeded (or once a live hook records), the progress is non-zero and the
+  // seed never fires again. The board sender persists the seeded state when
+  // it differs, so the credit lands on the next board open.
+  seedSevenTargetBackfill(account, rows, { unlockGrade: options.unlockGrade, now });
   const normalized = normalizeState(account, now, options);
   const state = normalized.state;
   const starNum = claimedStars(state, rows);
@@ -353,6 +363,32 @@ function recordSevenTargetProgress(account, taskTypeValue, amountValue, taskRows
   return true;
 }
 
+function seedSevenTargetBackfill(account, taskRows = [], { unlockGrade = 15, now = Date.now() } = {}) {
+  if (!account || !account.gameState || int(account.grade) < int(unlockGrade, 15)) return false;
+  const rows = Array.isArray(taskRows) ? taskRows : [];
+  const gameState = account.gameState;
+  const source = gameState.sevenTarget && typeof gameState.sevenTarget === 'object'
+    ? gameState.sevenTarget : {};
+  const progress = source.progress || {};
+  let seeded = false;
+  // Altar of Ennoblement (type 72, task 1108): a claim in the current
+  // stamina cycle (05:00 reset) proves the player already collected it.
+  const altarRows = rows.filter((row) => int(row && row.Type) === 72);
+  if (altarRows.length && altarRows.every((row) => Math.max(0, int(progress[int(row.Id)])) <= 0)) {
+    const claimed = normalizeTempleStaminaState(gameState.templeStamina, new Date(now)).claimedSlots;
+    if (claimed.length > 0 && recordSevenTargetProgress(account, 72, 1, rows, { unlockGrade })) seeded = true;
+  }
+  // Forgotten Catacombs (type 38): maze 0 is campaign 8001, and maxIndex is
+  // the highest floor cleared, so maxIndex >= 1 proves a floor was cleared.
+  const catacombRows = rows.filter((row) => int(row && row.Type) === 38);
+  if (catacombRows.length && catacombRows.every((row) => Math.max(0, int(progress[int(row.Id)])) <= 0)) {
+    const maze = gameState.mazeProgress && gameState.mazeProgress['0'];
+    if (Math.max(0, int(maze && maze.maxIndex)) >= 1
+      && recordSevenTargetProgress(account, 38, 1, rows, { unlockGrade })) seeded = true;
+  }
+  return seeded;
+}
+
 module.exports = {
   claimSevenTargetGift,
   claimSevenTargetTask,
@@ -360,5 +396,6 @@ module.exports = {
   measuredProgress,
   normalizeState,
   recordSevenTargetProgress,
+  seedSevenTargetBackfill,
   sevenTargetInfo,
 };

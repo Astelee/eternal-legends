@@ -26406,6 +26406,10 @@ function finishTutorialBattle(session, account, battle, clientId) {
           recordQuestActionProgress(account, questConditionTemplates, [38], {
             predicate: (condition) => Number(condition.Para1) === 8001,
           });
+          // Seven Target, type 38: each cleared Catacombs floor counts once
+          // toward the Day 1/2/4/7 clear tasks. Without this the counter
+          // stayed at 0/20 forever (Diego, 2027-01-02).
+          recordSevenTargetProgress(account, 38, 1, sevenTargetRows, { unlockGrade: sevenTargetUnlockGrade });
         }
         sendMazeTowerInfo(session, account, mazeIndex, clientId);
       }
@@ -39040,6 +39044,10 @@ function sendCampaignBlitzSettlement(session, account, clientId, { allowEarly = 
         amount: Math.max(1, Number(settled.sweep.count) || 1),
         predicate: (condition) => Number(condition.Para1) === blitzCampaignId,
       });
+      // Seven Target, type 38: each blitz run counts once, same as a live
+      // floor clear (Diego, 2027-01-02).
+      recordSevenTargetProgress(account, 38, Math.max(1, Number(settled.sweep.count) || 1),
+        sevenTargetRows, { unlockGrade: sevenTargetUnlockGrade });
     }
     const activeBounty = account.gameState && account.gameState.offerRewardActiveTask;
     const bountyKillConditions = activeBounty
@@ -59685,6 +59693,10 @@ function handleGamePacket(session, packet) {
           weary: result.staminaAfter,
           templeStamina: result.state,
         };
+        // Seven Target Day 1, task 1108 (type 72): claiming stamina at the
+        // Altar of Ennoblement counts once. Without this the counter stayed
+        // at 0/1 forever (Diego, 2027-01-02).
+        recordSevenTargetProgress(account, 72, 1, sevenTargetRows, { unlockGrade: sevenTargetUnlockGrade });
         saveAccount(account);
         session.account = account;
         sendPlayerInfo(session, account, packet.clientId);
