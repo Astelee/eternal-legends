@@ -1,17 +1,11 @@
 'use strict';
 
-// Entrada do jogo (index.html) — sem tela de login e sem tela de
-// carregamento.
-//
-// A tela de login antiga (formulário usuário/senha) foi removida em
-// 78cd798 e a tela de carregamento ("Preparando o reino…", overlay
-// #game-loading entre o login e o jogo) foi removida por ordem do Diego
-// em 1º/jan/2027: o app de login baixa os arquivos e o jogo carrega
-// direto, sem overlay. Este arquivo cobre o que restou da entrada:
-// o aviso do aplicativo (sem sessão), a entrada direta (autostart e
-// startLocalGame), a falha ao carregar e o comportamento de boot
-// (siteData). Ele também trava a remoção: se o overlay voltar, o
-// teste de regressão falha.
+// Entrada do jogo (index.html): login integrado, botão Começar Jogo e
+// carregamento direto do cliente, sem overlay intermediário.
+// O login usa as rotas de autenticação existentes; o clique em Começar
+// Jogo inicia o cliente. Contas sem personagem seguem para a criação
+// nativa do cliente; contas com personagem entram no mundo. Este arquivo
+// também garante que o overlay antigo não volte e cobre autostart e boot.
 //
 // Requer jsdom (não é dependência do repo): rode com
 //   NODE_PATH=/caminho/para/node_modules node --test server/game-loading-screen.test.js
@@ -135,7 +129,7 @@ const maybeTest = (name, fn) => run(name, { skip: !JSDOM }, async (t) => {
   await fn(t);
 });
 
-maybeTest('a tela de carregamento foi removida (regressão)', async () => {
+maybeTest('a tela de carregamento foi removida e o login integrado está presente', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
   // Nenhum elemento do overlay existe na página.
@@ -145,23 +139,23 @@ maybeTest('a tela de carregamento foi removida (regressão)', async () => {
   // Nem as funções que o mostravam/escondiam.
   assert.equal(typeof window.__elShowGameLoading, 'undefined');
   assert.equal(typeof window.__elHideGameLoading, 'undefined');
-  // O aviso do aplicativo continua existindo (é a única entrada sem sessão).
+  // A entrada principal é o formulário de conta integrado.
   assert.ok(document.getElementById('account-gate'));
-  assert.ok(document.getElementById('gate-notice'));
+  assert.ok(document.getElementById('account-form'));
+  assert.ok(document.getElementById('launch-game'));
   dom.window.close();
 });
 
-maybeTest('sem sessão, a entrada mostra o aviso do aplicativo (sem formulário de login)', async () => {
+maybeTest('sem sessão, mostra o formulário de login e mantém Começar Jogo escondido', async () => {
   const { dom } = createDom();
   const { document } = dom.window;
-  // O aviso está visível e diz para entrar pelo aplicativo.
   assert.equal(document.getElementById('account-gate').hidden, false);
-  assert.match(document.getElementById('account-gate').textContent, /Entre pelo aplicativo/);
-  // Não existe mais formulário de login nem botão "Começar Jogo".
-  assert.equal(document.getElementById('account-form'), null);
-  assert.equal(document.getElementById('account-username'), null);
-  assert.equal(document.getElementById('account-password'), null);
-  assert.equal(document.getElementById('launch-game'), null);
+  assert.equal(document.getElementById('account-form').hidden, false);
+  assert.equal(document.getElementById('account-username').type, 'text');
+  assert.equal(document.getElementById('account-password').type, 'password');
+  assert.equal(document.getElementById('account-tabs').hidden, false);
+  assert.equal(document.getElementById('account-ready').hidden, true);
+  assert.equal(document.getElementById('launch-game').textContent, 'Começar Jogo');
   // Nem a tela de carregamento.
   assert.equal(document.getElementById('game-loading'), null);
   dom.window.close();
@@ -195,8 +189,8 @@ maybeTest('dois startLocalGame injetam o index.js uma só vez', async () => {
   dom.window.close();
 });
 
-maybeTest('falha ao carregar o jogo mostra o aviso e libera nova tentativa', async () => {
-  const { dom } = createDom();
+maybeTest('falha ao carregar o jogo retorna ao estado pronto para jogar', async () => {
+  const { dom } = createDom({ preset: { localAccountUsername: 'testelogin' } });
   const { window, document } = dom.window;
   window.startLocalGame();
   await sleep(50);
@@ -210,10 +204,8 @@ maybeTest('falha ao carregar o jogo mostra o aviso e libera nova tentativa', asy
   await sleep(50);
   assert.equal(document.getElementById('account-gate').hidden, false);
   assert.equal(window.__localGameStarted, false);
-  assert.match(
-    document.getElementById('gate-notice').textContent,
-    /Não foi possível carregar o jogo/,
-  );
+  assert.equal(document.getElementById('account-ready').hidden, false);
+  assert.match(document.getElementById('account-ready-message').textContent, /Não foi possível carregar o jogo/);
   window.startLocalGame();
   assert.equal(
     [...document.querySelectorAll('script')].filter(
@@ -240,7 +232,7 @@ maybeTest('autostart entra direto no jogo, sem overlay', async () => {
   dom.window.close();
 });
 
-maybeTest('sessão expirada limpa o token e mostra o aviso do aplicativo', async () => {
+maybeTest('sessão expirada limpa o token e mantém o formulário de login', async () => {
   const { dom } = createDom({
     profile: { __httpStatus: 401, __error: 'Session expired.' },
     preset: { localAccountToken: 'test-token', localAccountUsername: 'testelogin' },
@@ -250,7 +242,7 @@ maybeTest('sessão expirada limpa o token e mostra o aviso do aplicativo', async
   assert.equal(window.localStorage.getItem('localAccountToken'), null);
   assert.equal(window.localStorage.getItem('localAccountUsername'), null);
   assert.equal(document.getElementById('account-gate').hidden, false);
-  assert.match(document.getElementById('account-gate').textContent, /Entre pelo aplicativo/);
+  assert.equal(document.getElementById('account-form').hidden, false);
   dom.window.close();
 });
 
