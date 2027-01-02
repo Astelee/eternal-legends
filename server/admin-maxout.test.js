@@ -194,6 +194,43 @@ test('apply maxes every guardian to 400/6 and every equipped relic to grade 20',
   assert.equal(summary.bagRelicMaxedCount, 1);
 });
 
+test('summary flags the Codex 1 set when the account owns no relic', () => {
+  const bare = account();
+  bare.gameState.originRelic = { equip: [], buyBagCount: 0 };
+  const summary = adminMaxoutSummary(bare, options);
+  assert.equal(summary.relicCount, 0);
+  assert.equal(summary.bagRelicCount, 0);
+  assert.deepEqual(
+    summary.wouldGrantRelicSet.map((relic) => relic.templateId),
+    [1210001, 1210002, 1210003, 1210004, 1210005, 1210006],
+  );
+  assert.equal(summary.wouldGrantRelicSet[0].name, 'Restos Sagrados do Submundo - Brincos');
+});
+
+test('apply grants, equips and maxes the Codex 1 set when the account has no relic', () => {
+  const bare = account();
+  bare.gameState.originRelic = { equip: [], buyBagCount: 0 };
+  const result = adminMaxoutApply(bare, options);
+  assert.equal(result.ok, true);
+  assert.equal(result.relics.granted.length, 6);
+  assert.equal(result.relics.maxed.length, 6);
+  assert.equal(result.relics.alreadyMax.length, 0);
+  assert.equal(result.guardians.maxed.length, 7);
+  assert.equal(result.isMaxed, true);
+  const equipped = bare.gameState.originRelic.equip;
+  assert.equal(equipped.length, 6);
+  for (const entry of equipped) {
+    assert.equal(entry.grade, 20, `relic ${entry.templateId} grade`);
+    assert.ok(entry.equipPos >= 1 && entry.equipPos <= 6, 'equipped');
+    assert.equal(entry.templateId, 1210000 + entry.equipPos, 'one template per part');
+    assert.ok(entry.subAttr.length > 0, 'sub-attributes rolled');
+  }
+  const summary = adminMaxoutSummary(bare, options);
+  assert.equal(summary.relicCount, 6);
+  assert.equal(summary.relicMaxedCount, 6);
+  assert.equal(summary.wouldGrantRelicSet.length, 0);
+});
+
 test('apply keeps relic sub-attributes, locks and codex positions', () => {
   const target = account();
   target.gameState.originRelic.equip[0].subAttr = [101, 202];

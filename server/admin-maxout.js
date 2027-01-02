@@ -43,9 +43,19 @@ const {
   combatGuardianStatBonuses,
 } = require('./combat-guardians');
 const {
+  grantOriginRelicTemplate,
   normalizeOriginRelicState,
   originRelicStatBonuses,
 } = require('./origin-relic');
+
+// The full Primordial Relic set granted when the account owns no
+// relic at all (Dex's case on Jan 2): the Codex 1 set, "Restos
+// Sagrados do Submundo" (Nether Saintbone), the first of the two
+// official codex sets in t_s_originrelic_equip — one template per
+// part (Brincos, Anel, Cinto, Colar, Pulseira, Emblema). The second
+// set, Codex 2 "Sangue de Espinhos do Tormento" (1210011-1210016),
+// is left for Diego to pick if he prefers it.
+const DEFAULT_RELIC_SET = [1210001, 1210002, 1210003, 1210004, 1210005, 1210006];
 
 function integer(value, fallback = 0) {
   const number = Number(value);
@@ -246,6 +256,15 @@ function adminMaxoutSummary(account, options = {}) {
     bagRelicCount: bag.length,
     bagRelicMaxedCount: bag.filter((relic) => relic.isMaxed).length,
     bagRelicRealCost: sumCosts(bag.map((relic) => relic.realCost)),
+    // When the account owns no relic at all, a max-all first grants
+    // the Codex 1 set (see DEFAULT_RELIC_SET) so there is a relic to
+    // max. Nothing is granted when the account already owns relics.
+    wouldGrantRelicSet: relics.length + bag.length === 0
+      ? DEFAULT_RELIC_SET.map((templateId) => ({
+        templateId,
+        name: relicName(templateId, (originRelicTables(options).equipRows || [])),
+      }))
+      : [],
     relicStatBonuses: relicBonuses || {},
     isMaxed: guardians.every((guardian) => guardian.isMaxed)
       && relics.every((relic) => relic.isMaxed)
@@ -276,15 +295,44 @@ function adminMaxoutApply(account, options = {}) {
     return next;
   });
 
-  // Update relic grades in place on the saved entries (by id), so
-  // every other field (sub-attributes, lock, codex position) is kept.
+  // When the account owns no relic at all, grant the Codex 1 set
+  // first (official templates, sub-attributes rolled the official
+  // way) and equip it, so there is a Primordial Relic to max. This
+  // is what "leave the Primordial Relic at the maximum" means for an
+  // account like Dex, which had none on Jan 2.
+  const grantedRelics = [];
   const savedRelic = state.originRelic && typeof state.originRelic === 'object' ? state.originRelic : {};
   const savedEquip = Array.isArray(savedRelic.equip) ? savedRelic.equip : [];
+  if (before.relics.length + before.bagRelics.length === 0) {
+    const tables = originRelicTables(options);
+    const equipRows = tables.equipRows || [];
+    for (const templateId of DEFAULT_RELIC_SET) {
+      const granted = grantOriginRelicTemplate(
+        { originRelic: { equip: savedEquip, buyBagCount: savedRelic.buyBagCount || 0 } },
+        templateId, tables,
+      );
+      if (!granted.ok || !granted.entry) continue;
+      const template = equipRows.find((row) => integer(row.TemplateId) === templateId) || {};
+      const part = integer(template.Part, 0);
+      // Equip it in its own part (same as opType 1 in
+      // applyOriginRelicOperation); a fresh set has no conflicts.
+      if (part >= 1 && part <= 6) granted.entry.equipPos = part;
+      savedEquip.push(granted.entry);
+      grantedRelics.push(describeRelic(granted.entry, options));
+    }
+  }
+
+  // Update relic grades in place on the saved entries (by id), so
+  // every other field (sub-attributes, lock, codex position) is kept.
+  const fresh = adminMaxoutSummary(
+    { gameState: { ...state, originRelic: { ...savedRelic, equip: savedEquip } } }, options,
+  );
+  const relicsToMax = [...fresh.relics, ...fresh.bagRelics];
   const maxedRelics = [];
   const alreadyMaxRelics = [];
   const maxedBagRelics = [];
   const alreadyMaxBagRelics = [];
-  for (const relic of [...before.relics, ...before.bagRelics]) {
+  for (const relic of relicsToMax) {
     const saved = savedEquip.find((entry) => integer(entry && entry.id) === relic.id);
     if (!saved) continue;
     const target = relic.part > 0 ? maxedRelics : maxedBagRelics;
@@ -313,6 +361,7 @@ function adminMaxoutApply(account, options = {}) {
       realCost: before.guardianRealCost,
     },
     relics: {
+      granted: grantedRelics,
       maxed: maxedRelics,
       alreadyMax: alreadyMaxRelics,
       before: before.relics,
