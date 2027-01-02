@@ -46,12 +46,16 @@ return button?{button:button,method:method}:null;
 var report=function(source,status,detail){try{window.__elRegisterButtonStatus=status;window.__elRegisterButtonError=detail||"";try{if(window.fetch){window.fetch("${API_BASE_URL}/clientlog",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source:source,status:status,detail:detail||""})}).catch(function(){})}}catch(e2){}}catch(e){}};
 var placeBeside=function(w,base,button){
 var gap=8;
-// The buttons may not be laid out yet when addEvent runs (width/height
-// still 0). A zero height made both buttons invisible in build 90, so
-// fall back to the window's button row size when the base has no size.
+// The buttons may not be laid out yet when addEvent runs. A zero size
+// made both buttons invisible in build 90, so fall back to the
+// window's button row size — and a FUI design size (the "Logar" button
+// reads 1178x189 before layout) is just as wrong: splitting it made a
+// 585x189 "Criar conta", the giant button Diego kept seeing. So any
+// size larger than the real button row is treated as "not laid out
+// yet" and falls back to the row size too.
 var originalWidth=base.width,originalX=base.x,originalY=base.y,height=base.height;
-if(!originalWidth||originalWidth<=0){originalWidth=440}
-if(!height||height<=0){height=64}
+if(!originalWidth||originalWidth<=0||originalWidth>600){originalWidth=440}
+if(!height||height<=0||height>100){height=64}
 var buttonWidth=Math.max(110,Math.floor((originalWidth-gap)/2));
 // The base is the game's own button, so setSize shrinks it normally.
 base.setSize?base.setSize(buttonWidth,height):(base.width=buttonWidth,base.height=height);
@@ -86,7 +90,14 @@ window.__elInstallLoginWndRegisterButton=function(w,openDebugLogin){try{if(!w){r
 // button beside the target ("Logar" when present).
 var source=(w.btnEnterGame&&!w.btnEnterGame.isDisposed)?w.btnEnterGame:target;
 var created=window.__elCreateButtonFrom(source);
-if(!created){report("register-button-loginwnd","create-failed","all button creation paths failed source="+(source&&source.name||"?")+" hasResourceURL="+!!(source&&source.resourceURL)+" hasPackageItem="+!!(source&&source.packageItem));return}var button=created.button;w.__elRegisterButtonLoginWnd=button;button.title="Criar conta";button.enabled=true;placeBeside(w,target,button);report("register-button-loginwnd","installed",created.method+" source="+(source===w.btnEnterGame?"btnEnterGame":"btnLoginGame")+" target="+(target===w.btnLoginGame?"btnLoginGame":"btnEnterGame")+" scale="+(window.__elRegisterButtonScale||"?")+" btnSize="+button.width+"x"+button.height);w.__elRegisterClickLoginWnd=function(){try{if(typeof openDebugLogin==="function")openDebugLogin();}catch(e){try{Va.Instance.show("Não foi possível abrir a tela de cadastro.")}catch(e2){}}};button.onClick(w,w.__elRegisterClickLoginWnd);
+if(!created){report("register-button-loginwnd","create-failed","all button creation paths failed source="+(source&&source.name||"?")+" hasResourceURL="+!!(source&&source.resourceURL)+" hasPackageItem="+!!(source&&source.packageItem));return}var button=created.button;w.__elRegisterButtonLoginWnd=button;button.title="Criar conta";button.enabled=true;
+// Place the button after the window layout runs. At addEvent time the
+// buttons still carry their FUI design size (the "Logar" button reads
+// 1178x189), so placing now split a giant row. After layout the base
+// has its real on-screen size; placeBeside also caps any still-huge
+// size to the button row, so the button can never come out giant.
+var place=function(){try{if(w.isDisposed||target.isDisposed||button.isDisposed)return;placeBeside(w,target,button);report("register-button-loginwnd","installed",created.method+" source="+(source===w.btnEnterGame?"btnEnterGame":"btnLoginGame")+" target="+(target===w.btnLoginGame?"btnLoginGame":"btnEnterGame")+" scale="+(window.__elRegisterButtonScale||"?")+" btnSize="+button.width+"x"+button.height);}catch(e){report("register-button-loginwnd","place-error",String(e&&e.message||e))}};
+try{if(typeof Laya!=="undefined"&&Laya.timer&&Laya.timer.once){Laya.timer.once(120,w,place)}else{setTimeout(place,120)}}catch(e){place()}w.__elRegisterClickLoginWnd=function(){try{if(typeof openDebugLogin==="function")openDebugLogin();}catch(e){try{Va.Instance.show("Não foi possível abrir a tela de cadastro.")}catch(e2){}}};button.onClick(w,w.__elRegisterClickLoginWnd);
 // Rename the "Plataforma" label to the Eternal Legends name on this window.
 var renamed=0;var rename=function(root){try{for(var k=0;k<(root.numChildren||0);k++){var child=root.getChildAt(k);if(!child)continue;try{if(typeof child.text==="string"&&child.text.replace(/<[^>]*>/g,"").trim()==="Plataforma"){child.text="Eternal Legends";renamed++}}catch(e){}if(child&&child.numChildren)rename(child)}}catch(e){}};try{rename(w)}catch(e){}report("register-button-loginwnd","platform-renamed","renamed="+renamed);}catch(e){report("register-button-loginwnd","error",String(e&&e.message||e))}};
 })();`;

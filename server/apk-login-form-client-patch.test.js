@@ -180,6 +180,11 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   btnLoginGame.packageItem = null;
   btnLoginGame.x = 1200;
   btnLoginGame.y = 400;
+  // Before layout the buttons still carry their FUI design size
+  // (the "Logar" button reads 1178x189) — the size that made the
+  // "Criar conta" button 585x189 on the live client.
+  btnLoginGame.width = 1178;
+  btnLoginGame.height = 189;
   const btnEnterGame = makeButton('btnEnterGame');
   btnEnterGame.resourceURL = 'ui://pkg1btnEnter';
   btnEnterGame.packageItem = null;
@@ -222,20 +227,34 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   sandbox.window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
   sandbox.w = w;
   sandbox.openDebugLogin = () => { openedDebugLogin = true; };
+  // Capture the deferred placement instead of running it: the
+  // installer waits for the window layout before placing the button.
+  let deferredPlace = null;
+  sandbox.Laya = { timer: { once: (ms, target, fn) => { deferredPlace = fn; } } };
   vm.createContext(sandbox);
   vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
   vm.runInContext('window.__elInstallLoginWndRegisterButton(w, openDebugLogin)', sandbox, { filename: 'install-loginwnd.js' });
+  // Not placed yet: the installer waits for the layout.
+  assert.equal(typeof deferredPlace, 'function');
+  assert.equal(added.length, 0);
+  // The layout runs: the "Logar" button now has its real on-screen
+  // size (440x64), not the FUI design size.
+  btnLoginGame.width = 440;
+  btnLoginGame.height = 64;
+  deferredPlace();
   assert.equal(added.length, 1);
   assert.equal(added[0].title, 'Criar conta');
-  assert.equal(btnLoginGame.width, 110);
+  assert.equal(btnLoginGame.width, 216);
   assert.equal(btnLoginGame.x, 1200);
-  assert.equal(added[0].x, 1200 + 110 + 8);
+  assert.equal(added[0].x, 1200 + 216 + 8);
   assert.equal(added[0].y, 400);
-  // The new button is scaled to the split size (110x60) from its full
-  // visual extent (800x240), not its 200x60 logical size — scaling by
-  // the logical size would leave the 800px-wide image giant on screen.
-  assert.equal(added[0].scaleX, 110 / 800);
-  assert.equal(added[0].scaleY, 60 / 240);
+  // The new button is scaled to the split size (216x64) from its full
+  // visual extent (800x240), not its logical size — scaling by the
+  // logical size would leave the 800px-wide image giant on screen.
+  // With the FUI design size (1178x189) the cap would have forced the
+  // same 216x64 row instead of a 585x189 button.
+  assert.equal(added[0].scaleX, 216 / 800);
+  assert.equal(added[0].scaleY, 64 / 240);
   assert.equal(platformLabel.text, 'Eternal Legends');
   // Clicking the new button opens the DebugLogin form.
   assert.equal(typeof w.__elRegisterClickLoginWnd, 'function');
@@ -304,9 +323,13 @@ test('login-window installer creates the button by component name when the base 
   sandbox.window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
   sandbox.w = w;
   sandbox.openDebugLogin = () => { openedDebugLogin = true; };
+  let deferredPlace = null;
+  sandbox.Laya = { timer: { once: (ms, target, fn) => { deferredPlace = fn; } } };
   vm.createContext(sandbox);
   vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
   vm.runInContext('window.__elInstallLoginWndRegisterButton(w, openDebugLogin)', sandbox, { filename: 'install-loginwnd-by-name.js' });
+  assert.equal(typeof deferredPlace, 'function');
+  deferredPlace();
   assert.equal(added.length, 1);
   assert.equal(added[0].title, 'Criar conta');
   // Btn_Common is tried first now: it is the generic button, so it is
