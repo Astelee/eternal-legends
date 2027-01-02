@@ -34,7 +34,7 @@ test('login screen starts in login mode and exposes a separate create-account bu
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
-  for (const needle of ['third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','register.title="Criar conta"','play.visible=true','play.onClick(w,w.loginGame)','registering=false','register.title="Cadastrar"','play.visible=false','/api/auth/register','/api/auth/login','Hht.Login','setPasswordMode(account,true)','setPasswordMode(password,true)','accountCreated=true','HTTP "+auth.status','Falha ao comunicar com o servidor','Voltar para entrar','already registered','Essa conta já está cadastrada','createObject("Base","Btn_Common")']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
+  for (const needle of ['play.clone()','setTitle(play,"Voltar")','setTitle(register,"Cadastrar")','play.offClick(w,w.loginGame)','ctx.Va.Instance.show(ctx.B.Instance.GetTranslation(key))','LoginSDK.ERROR.CODE_101','third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','register.title="Criar conta"','play.visible=true','play.onClick(w,w.loginGame)','registering=false','register.title="Cadastrar"','play.visible=false','/api/auth/register','/api/auth/login','Hht.Login','setPasswordMode(account,true)','setPasswordMode(password,true)','accountCreated=true','HTTP "+auth.status','Falha ao comunicar com o servidor','Voltar para entrar','already registered','Essa conta já está cadastrada','createObject("Base","Btn_Common")']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
   assert.equal(patchApkLoginFormClientBundle(patched), patched);
   new vm.Script(patched, {filename:'bundle_release-6476d7123a.js'});
 });
@@ -46,15 +46,16 @@ test('create account toggles registration fields; it does not register until cli
   };
   const third=makeInput('Plataforma'),account=makeInput('Conta'),password=makeInput('Senha');
   const added=[];
-  const play={x:900,y:400,width:150,height:150,visible:true,enabled:true,parent:{addChild:b=>added.push(b)},onClick(owner,fn){this.handler=fn;}};
+  const play={x:900,y:400,width:150,height:150,visible:true,enabled:true,parent:{addChild:b=>added.push(b)},onClick(owner,fn){this.handler=fn;},offClick(){},clone(){return{visible:true,enabled:true,title:'',setSize(w,h){this.width=w;this.height=h},onClick(owner,fn){this.handler=fn;}}}};
   const w={ITextPlatfrom:third,ITextAccount:account,ITextPassword:password,btnEnterGame:play,loginGame(){}};
-  const sandbox={window:{},fgui:{UIPackage:{createObject(){return{title:'',enabled:false,visible:false,setSize(w,h){this.width=w;this.height=h},onClick(owner,fn){this.handler=fn}}}}},Va:{Instance:{show(m){sandbox.message=m}}},_0:{Instance:{open(){}}},Hht:{Login:'Login'},Cn:{Instance:{setProperty(){}}}};
+  const sandbox={window:{},fgui:{UIPackage:{}},Va:{Instance:{show(m){sandbox.message=m}}},B:{Instance:{GetTranslation(k){return k}}},_0:{Instance:{open(){}}},Hht:{Login:'Login'},Cn:{Instance:{setProperty(){}}}};
   sandbox.window.window=sandbox.window;
   sandbox.window.fetch=async()=>{throw new Error('unexpected network request')};
   vm.createContext(sandbox);
   vm.runInContext(NATIVE_REGISTER_INSTALL,sandbox);
   sandbox.w=w;
-  vm.runInContext('window.__elInstallAccountRegisterForm(w)',sandbox);
+  sandbox.ctx={fgui:sandbox.fgui,Va:sandbox.Va,B:sandbox.B,_0:sandbox._0,Hht:sandbox.Hht,Cn:sandbox.Cn};
+  vm.runInContext('window.__elInstallAccountRegisterForm(w,ctx)',sandbox);
   assert.equal(third.visible,false);
   assert.equal(account.visible,true);
   assert.equal(password.visible,true);
@@ -66,6 +67,9 @@ test('create account toggles registration fields; it does not register until cli
   assert.equal(button.title,'Criar conta');
   assert.ok(button.x<play.x);
   assert.equal(typeof play.handler,'function');
+  assert.equal(w.__elRegisterUi.backButton,play);
+  assert.equal(button.width,150);
+  assert.equal(button.height,150);
   assert.equal(typeof button.handler,'function');
   assert.equal(w.__elRegisterUi.backButton.title,'Voltar para entrar');
   assert.equal(w.__elRegisterUi.backButton.visible,false);
@@ -77,6 +81,8 @@ test('create account toggles registration fields; it does not register until cli
   assert.equal(password.promptText,'Repetir senha');
   assert.equal(play.visible,false);
   assert.equal(button.title,'Cadastrar');
+  assert.equal(play.title,'Voltar');
+  assert.equal(typeof play.handler,'function');
   assert.equal(w.__elRegisterUi.backButton.visible,true);
   assert.equal(typeof w.__elRegisterUi.submit,'function');
   w.__elRegisterUi.restoreLogin();
