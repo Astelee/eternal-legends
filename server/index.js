@@ -74496,9 +74496,16 @@ async function handleApi(req, res, url) {
     // otherwise the next page load silently authenticates the old account
     // again and the native client returns to the "Começar" screen.
     const token = bearerSessionToken(req);
-    const account = token ? sessionAccount(req) : null;
-    if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     const globalToken = cookieValue(req.headers.cookie, 'crossAccountSession');
+    const cookieAccount = globalSessionAccount(globalToken);
+    const account = token ? sessionAccount(req) : (cookieAccount ? getAccountByName(cookieAccount.userName) : null);
+    if (token) {
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    } else if (account) {
+      // Cookie-only WebView logout: revoke the realm sessions belonging to
+      // the account represented by this global cookie as well.
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(account.userId);
+    }
     if (globalToken) crossDb.prepare('DELETE FROM global_sessions WHERE token = ?').run(globalToken);
     setGlobalSessionCookie(res, '', 0, Boolean(req.socket && req.socket.encrypted), webViewAppCookieSameSite(req));
     if (account) addEvent('account-logout', { userId: account.userId });
