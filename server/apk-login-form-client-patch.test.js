@@ -45,22 +45,24 @@ test('bundle replaces platform/account/password rows with a native account-regis
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
   assert.ok(DEBUG_LOGIN_INIT_PATCHED.includes('__elInstallAccountRegisterForm(this)'));
-  assert.ok(NATIVE_REGISTER_INSTALL.includes('user.promptText="Criar conta"'));
-  assert.ok(NATIVE_REGISTER_INSTALL.includes('pass.promptText="Senha"'));
-  assert.ok(NATIVE_REGISTER_INSTALL.includes('repeat.promptText="Repetir senha"'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('setPrompt(user,"Criar conta")'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('setPrompt(pass,"Senha")'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('setPrompt(repeat,"Repetir senha")'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('createObject("Login","Btn_Common")'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('buttonWidth=280,buttonHeight=64'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('oldButton.visible=false'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('submit.title="Criar conta"'));
   assert.ok(NATIVE_REGISTER_INSTALL.includes('/api/auth/register'));
   assert.ok(NATIVE_REGISTER_INSTALL.includes('/api/auth/login'));
   assert.ok(NATIVE_REGISTER_INSTALL.includes('isDebug:false'));
-  assert.ok(!NATIVE_REGISTER_INSTALL.includes('createObjectFromURL'));
-  assert.ok(!NATIVE_REGISTER_INSTALL.includes('placeBeside'));
-  assert.ok(!NATIVE_REGISTER_INSTALL.includes('new fgui.GButton'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('position:fixed'));
   assert.equal(patchApkLoginFormClientBundle(patched), patched);
   new vm.Script(patched, { filename: 'bundle_release-6476d7123a.js' });
 });
 
-test('form validates confirmation, registers account, signs in, and opens server selection', async () => {
+test('form validates confirmation, registers, signs in, and opens server selection', async () => {
   const makeInput = (text) => {
-    const label = { text, visible: true };
+    const label = { text, visible: true, numChildren: 0 };
     const parent = { numChildren: 1, getChildAt: () => label };
     return { text: '', promptText: '', visible: true, parent, label };
   };
@@ -69,16 +71,31 @@ test('form validates confirmation, registers account, signs in, and opens server
   const repeat = makeInput('Senha');
   const calls = [];
   const opened = [];
+  const added = [];
+  const oldButton = {
+    x: 800, y: 400, width: 150, height: 150, visible: true, enabled: true,
+    parent: { addChild(child) { added.push(child); } },
+  };
   const w = {
     ITextPlatfrom: user,
     ITextAccount: pass,
     ITextPassword: repeat,
-    btnEnterGame: { title: '', enabled: true, onClick(owner, fn) { this.handler = fn; } },
+    btnEnterGame: oldButton,
+    contentPane: { addChild(child) { added.push(child); } },
     checkSaveAccount: { visible: true },
     checkSavePwd: { visible: true },
   };
   const sandbox = {
     window: {},
+    fgui: { UIPackage: { createObject(pkg, name) {
+      assert.equal(pkg, 'Login');
+      assert.equal(name, 'Btn_Common');
+      return {
+        title: '', name: '', enabled: false, visible: false, x: 0, y: 0,
+        setSize(width, height) { this.width = width; this.height = height; },
+        onClick(owner, handler) { this.handler = handler; },
+      };
+    } } },
     Va: { Instance: { show(message) { sandbox.lastMessage = message; } } },
     _0: { Instance: { open(...args) { opened.push(args); } } },
     Hht: { Login: 'Login' },
@@ -93,6 +110,7 @@ test('form validates confirmation, registers account, signs in, and opens server
   vm.createContext(sandbox);
   vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
   vm.runInContext('window.__elInstallAccountRegisterForm(w)', Object.assign(sandbox, { w }));
+
   assert.equal(user.promptText, 'Criar conta');
   assert.equal(pass.promptText, 'Senha');
   assert.equal(repeat.promptText, 'Repetir senha');
@@ -104,17 +122,25 @@ test('form validates confirmation, registers account, signs in, and opens server
   assert.equal(repeat.label.text, 'Repetir senha');
   assert.equal(w.checkSaveAccount.visible, false);
   assert.equal(w.checkSavePwd.visible, false);
-  assert.equal(w.btnEnterGame.title, 'Criar conta');
+  assert.equal(oldButton.visible, false);
+  assert.equal(oldButton.enabled, false);
+  assert.equal(added.length, 1);
+  const button = w.__elRegisterAccountButton;
+  assert.equal(button.title, 'Criar conta');
+  assert.equal(button.width, 280);
+  assert.equal(button.height, 64);
+  assert.equal(button.visible, true);
+  assert.equal(typeof button.handler, 'function');
 
   user.text = 'jogador123';
   pass.text = 'senha-forte-123';
   repeat.text = 'senha-diferente';
-  await w.__elRegisterAccountHandler();
+  await button.handler();
   assert.equal(calls.length, 0);
   assert.equal(sandbox.lastMessage, 'As senhas não coincidem.');
 
   repeat.text = 'senha-forte-123';
-  await w.__elRegisterAccountHandler();
+  await button.handler();
   assert.equal(calls.length, 2);
   assert.match(calls[0].url, /\/api\/auth\/register$/);
   assert.match(calls[1].url, /\/api\/auth\/login$/);
