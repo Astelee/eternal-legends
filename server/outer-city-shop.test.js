@@ -7,11 +7,15 @@ const path = require('node:path');
 const {
   SECRET_STONE_ITEM_ID,
   SHOP_SCORE_PER_REFRESH,
+  DEFAULT_MAX_DAILY_REFRESHES,
+  MAX_LUCKY_PLAYER_ENTRIES,
+  todayString,
   normalizeShopState,
   shopOffers,
   outerCityShopInfoPayload,
   tryBuyOuterCityShopItem,
   tryRefreshOuterCityShop,
+  luckyPlayerEntryText,
 } = require('./outer-city-shop');
 
 const configDir = path.resolve(__dirname, '..', 'res', 'release', 'config');
@@ -63,7 +67,7 @@ test('the daily random offers are deterministic and match the historical daily s
 
 test('buying a random offer spends Balens, delivers the item, and blocks a second purchase', () => {
   const account = shopAccount();
-  const state = normalizeShopState(account, '2026-12-28');
+  const state = normalizeShopState(account, todayString());
   const offers = shopOffers(account, shopRows, itemTemplates, state);
   const row = shopRows.find((candidate) => Number(candidate.MapShopId) === Number(offers[0].mapshopitemid));
   const cost = Math.floor(Number(row.Point) || 0);
@@ -87,7 +91,7 @@ test('buying a random offer spends Balens, delivers the item, and blocks a secon
   assert.equal(again.ok, false);
   assert.equal(again.reason, 'outer-city-shop-already-bought');
   assert.equal(account.gameState.balens, 10_000 - cost, 'the rejected repurchase spends nothing');
-  const payload = outerCityShopInfoPayload(account, shopRows, itemTemplates, '2026-12-28');
+  const payload = outerCityShopInfoPayload(account, shopRows, itemTemplates, todayString());
   assert.equal(payload.items[0].isbuy, true, 'the bought offer shows as bought in the shop');
   assert.equal(payload.freshCount, 0);
 });
@@ -108,7 +112,7 @@ test('buying with insufficient Balens is rejected without changing anything', ()
 
 test('a bound-Balens purchase spends bound Balens first', () => {
   const account = shopAccount();
-  const state = normalizeShopState(account, '2026-12-28');
+  const state = normalizeShopState(account, todayString());
   const offers = shopOffers(account, shopRows, itemTemplates, state);
   const row = shopRows.find((candidate) => Number(candidate.MapShopId) === Number(offers[0].mapshopitemid));
   const cost = Math.floor(Number(row.Point) || 0);
@@ -121,7 +125,7 @@ test('a bound-Balens purchase spends bound Balens first', () => {
 
 test('refreshing spends the refresh cost, re-rolls the offers, and clears bought offers', () => {
   const account = shopAccount();
-  const state = normalizeShopState(account, '2026-12-28');
+  const state = normalizeShopState(account, todayString());
   const before = shopOffers(account, shopRows, itemTemplates, state);
   const bought = tryBuyOuterCityShopItem(account,
     { para1: 2, para2: 0, payType: 1, count: 1 }, shopRows, itemTemplates, { playerBagCapacity: 500 });
@@ -134,14 +138,14 @@ test('refreshing spends the refresh cost, re-rolls the offers, and clears bought
   assert.equal(refreshed.balensSpent, 75);
   assert.equal(account.gameState.balens, balensAfterBuy - 75);
   const after = shopOffers(account, shopRows, itemTemplates,
-    normalizeShopState(account, '2026-12-28'));
+    normalizeShopState(account, todayString()));
   assert.notDeepEqual(
     after.map((offer) => offer.mapshopitemid),
     before.map((offer) => offer.mapshopitemid),
     'the refreshed shop shows different offers',
   );
   assert.ok(after.every((offer) => offer.isbuy === false), 'a refresh clears the bought marks');
-  const payload = outerCityShopInfoPayload(account, shopRows, itemTemplates, '2026-12-28');
+  const payload = outerCityShopInfoPayload(account, shopRows, itemTemplates, todayString());
   assert.equal(payload.freshCount, 1);
 });
 
@@ -215,6 +219,98 @@ test('refreshing grants shop Score points and reports the new balance', () => {
   assert.equal(again.ok, true);
   assert.equal(again.score, SHOP_SCORE_PER_REFRESH * 2);
   assert.equal(account.gameState.outerCityShopScore, SHOP_SCORE_PER_REFRESH * 2);
+});
+
+test('the daily refresh limit (ShopFresh_DayCount = 10) is enforced and never goes negative', () => {
+  assert.equal(DEFAULT_MAX_DAILY_REFRESHES, 10, 'the official daily limit is 10');
+  const account = shopAccount();
+  const max = DEFAULT_MAX_DAILY_REFRESHES;
+  let last = null;
+  for (let n = 0; n < max; n += 1) {
+    last = tryRefreshOuterCityShop(account, { payType: 1 },
+      { refreshCost: 75, maxRefreshCount: max });
+    assert.equal(last.ok, true, `refresh ${n + 1} of ${max} is allowed`);
+    assert.equal(last.refreshCount, n + 1);
+  }
+  // The 11th refresh is rejected without spending Balens.
+  const balensBefore = account.gameState.balens;
+  const denied = tryRefreshOuterCityShop(account, { payType: 1 },
+    { refreshCost: 75, maxRefreshCount: max });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.reason, 'outer-city-shop-refresh-limit');
+  assert.equal(denied.required, max);
+  assert.equal(account.gameState.balens, balensBefore, 'the rejected refresh spends nothing');
+  const payload = outerCityShopInfoPayload(account, shopRows, itemTemplates, todayString());
+  assert.equal(payload.freshCount, max, 'the count caps at 10, so the client button shows (0), never (-4)');
+  // The limit resets on a new day.
+  const nextDay = tryRefreshOuterCityShop(account, { payType: 1 },
+    { refreshCost: 75, maxRefreshCount: max });
+  assert.equal(nextDay.ok, false, 'same-day state still blocks');
+  account.gameState.outerCityShop.date = '2026-12-27';
+  const fresh = tryRefreshOuterCityShop(account, { payType: 1 },
+    { refreshCost: 75, maxRefreshCount: max });
+  assert.equal(fresh.ok, true, 'a new day resets the count');
+  assert.equal(fresh.refreshCount, 1);
+});
+
+test('buying a rare offer reports isRare and the pt-BR item name for the lucky list', () => {
+  // Rare offers are only ~5.7% of the roll weight, so sweep userIds for a
+  // first roll that contains one instead of depending on a lucky seed.
+  let account = null;
+  let rareIndex = -1;
+  let rareRow = null;
+  for (let userId = 1; userId <= 100 && rareIndex < 0; userId += 1) {
+    const candidate = shopAccount({ account: { userId } });
+    const offers = shopOffers(candidate, shopRows, itemTemplates,
+      normalizeShopState(candidate, todayString()));
+    for (let i = 0; i < offers.length; i += 1) {
+      const row = shopRows.find((candidateRow) => Number(candidateRow.MapShopId)
+        === Number(offers[i].mapshopitemid));
+      if (row && Number(row.IsDrop) === 1) {
+        account = candidate;
+        rareIndex = i;
+        rareRow = row;
+        break;
+      }
+    }
+  }
+  assert.ok(rareRow, 'a rare offer appears in some first roll');
+  const result = tryBuyOuterCityShopItem(account,
+    { para1: 2, para2: rareIndex, payType: 1, count: 1 }, shopRows, itemTemplates,
+    { playerBagCapacity: 500 });
+  assert.equal(result.ok, true);
+  assert.equal(result.isRare, true);
+  const template = itemTemplates.get(Number(rareRow.ItemId));
+  assert.equal(result.itemName, String(template.TemplateName_pt || ''));
+  assert.ok(result.itemName.length > 0, 'the lucky entry has a pt-BR item name');
+  const entry = luckyPlayerEntryText('Dex', result.itemName, result.count);
+  assert.ok(entry.startsWith('Dex obteve '), 'the entry names the player and the item');
+  assert.ok(entry.includes(result.itemName));
+  // A non-rare offer in the same roll is not flagged.
+  const offers = shopOffers(account, shopRows, itemTemplates,
+    normalizeShopState(account, todayString()));
+  const plainIndex = offers.findIndex((offer) => {
+    const row = shopRows.find((candidateRow) => Number(candidateRow.MapShopId)
+      === Number(offer.mapshopitemid));
+    return row && Number(row.IsDrop) !== 1;
+  });
+  assert.ok(plainIndex >= 0, 'the roll also has a non-rare offer');
+  const plain = tryBuyOuterCityShopItem(account,
+    { para1: 2, para2: plainIndex, payType: 1, count: 1 }, shopRows, itemTemplates,
+    { playerBagCapacity: 500 });
+  assert.equal(plain.ok, true);
+  assert.equal(plain.isRare, false);
+});
+
+test('luckyPlayerEntryText formats the list line and rejects blanks', () => {
+  assert.equal(
+    luckyPlayerEntryText('Dex', 'Pedra de Refinamento EX', 5),
+    'Dex obteve Pedra de Refinamento EX ×5',
+  );
+  assert.equal(luckyPlayerEntryText('', 'Pedra de Refinamento EX', 5), '');
+  assert.equal(luckyPlayerEntryText('Dex', '', 5), '');
+  assert.equal(luckyPlayerEntryText('Dex', 'Mahra', 0), 'Dex obteve Mahra ×1');
+  assert.equal(MAX_LUCKY_PLAYER_ENTRIES, 20);
 });
 
 test('a Score exchange purchase spends points, delivers the item, and enforces the weekly limit', () => {

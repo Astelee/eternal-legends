@@ -371,6 +371,8 @@ const {
   outerCityShopInfoPayload: buildOuterCityShopInfoPayload,
   tryBuyOuterCityShopItem,
   tryRefreshOuterCityShop,
+  luckyPlayerEntryText,
+  MAX_LUCKY_PLAYER_ENTRIES,
 } = require('./outer-city-shop');
 const {
   tryEnchant,
@@ -2513,6 +2515,11 @@ const MATE_LORDS_JOIN_COST = Math.max(0, Math.floor(Number(releaseConfig.get('Ma
 const MATE_LORDS_EVENT_DAY = Math.max(1, Math.min(7, Number(releaseConfig.get('MateLords_Day')) || 5));
 const OUTER_CITY_SHOP_REFRESH_COST = Math.max(0,
   Math.floor(Number(releaseConfig.get('ShopFresh_NeedDiamond')) || 75));
+// Official daily paid-refresh limit for the Mystery Shop (t_s_config
+// ShopFresh_DayCount = 10, "【神秘商店】每日刷新次数上限"). The client shows
+// (limit - freshCount) on the refresh button, so the server enforces it.
+const OUTER_CITY_SHOP_MAX_DAILY_REFRESHES = Math.max(0,
+  Math.floor(Number(releaseConfig.get('ShopFresh_DayCount')) || 10));
 const MATE_LORDS_EVENT_TIME = String(releaseConfig.get('Mate_Time') || '20:00,21:00');
 const MATE_LORDS_TEAM_THRESHOLDS = String(releaseConfig.get('Mate_TeamType') || '2600,1500,800,200')
   .split(',').map((value) => Math.max(0, Number(value) || 0));
@@ -69412,6 +69419,41 @@ function handleGamePacket(session, packet) {
       handleLocalTeamPacket(session, packet);
       return;
     }
+// Mystery Shop "Jogador Sortudo" list (U_C_OUTER_CITY_SHOP_PASS, opcode
+// 294, BottlePassMsg with `infos` strings). The client only fills the
+// list when it receives this packet — the server never sent it before, so
+// the list stayed empty even after a rare purchase (Diego's report,
+// 2027-01-02: bought the rare Pedra de Refinamento EX and nobody showed
+// up). Entries are kept in memory (like the manual World Boss opening):
+// a restart clears the list and it rebuilds as rare items are bought.
+const outerCityShopLuckyEntries = [];
+function sendOuterCityShopLuckyPlayers(session, clientId = 0) {
+  if (!session || session.socket.destroyed) return false;
+  return sendGamePacket(session, 294, gameProto.item.BottlePassMsg, {
+    infos: [...outerCityShopLuckyEntries],
+  }, clientId);
+}
+function broadcastOuterCityShopLuckyPlayers() {
+  for (const session of activeGameSessions) {
+    if (!session || session.socket.destroyed || !Number(session.userId)) continue;
+    sendOuterCityShopLuckyPlayers(session, 0);
+  }
+}
+function recordOuterCityShopLuckyPlayer(account, result) {
+  if (!result || !result.ok || !result.isRare) return false;
+  const text = luckyPlayerEntryText(
+    account && (account.nickName || account.userName),
+    result.itemName,
+    result.count,
+  );
+  if (!text) return false;
+  outerCityShopLuckyEntries.push(text);
+  while (outerCityShopLuckyEntries.length > MAX_LUCKY_PLAYER_ENTRIES) {
+    outerCityShopLuckyEntries.shift();
+  }
+  return true;
+}
+
     if (packet.code === 9528) { // C_MAPSHOPINFO multiplexes MapShopquestMsg and ShopFreshReqMsg.
       const fields = protobufFields(packet.body);
       const isMapShopQuest = fields && fields.some((field) => field.fieldNumber === 5)
@@ -69433,6 +69475,7 @@ function handleGamePacket(session, packet) {
         if (Number(request.op) === 1) {
           sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
             outerCityShopInfoPayload(account), packet.clientId);
+          sendOuterCityShopLuckyPlayers(session, packet.clientId);
           addEvent('outer-city-shop-info-served', {
             userId: Number(account.userId) || 0,
             offerCount: outerCityShopInfoPayload(account).items.length,
@@ -69445,6 +69488,9 @@ function handleGamePacket(session, packet) {
           if (result.ok) {
             saveAccount(account);
             session.account = account;
+            if (recordOuterCityShopLuckyPlayer(account, result)) {
+              broadcastOuterCityShopLuckyPlayers();
+            }
             sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
               outerCityShopInfoPayload(account), packet.clientId);
             sendBagUpdate(session, account, packet.clientId);
@@ -69458,22 +69504,23 @@ function handleGamePacket(session, packet) {
               boundBalensSpent: result.boundBalensSpent,
               secretStonesSpent: result.secretStonesSpent,
               scoreSpent: result.scoreSpent || 0,
+              isRare: Boolean(result.isRare),
             });
           } else {
             const reasonMessages = {
-              'insufficient-balens': 'You do not have enough Balens for this purchase.',
-              'insufficient-secret-stone': 'You do not have enough Secret Stones for this exchange.',
-              'insufficient-shop-score': 'You do not have enough Mystery Shop points for this exchange. Refresh the shop to earn more.',
-              'outer-city-shop-offer-not-found': 'This shop offer is no longer available.',
-              'outer-city-shop-already-bought': 'You already bought this offer.',
-              'outer-city-shop-not-eligible': 'Your level does not meet this offer.',
-              'outer-city-shop-weekly-limit': 'You reached the weekly limit for this exchange.',
-              'outer-city-shop-unknown-type': 'This shop request could not be identified.',
-              'bag-full': 'Your bag is full. Make room before buying.',
+              'insufficient-balens': 'Você não tem Balens suficientes para esta compra.',
+              'insufficient-secret-stone': 'Você não tem Pedras Secretas suficientes para esta troca.',
+              'insufficient-shop-score': 'Você não tem pontos suficientes da Loja Misteriosa para esta troca. Atualize a loja para ganhar mais pontos.',
+              'outer-city-shop-offer-not-found': 'Esta oferta da loja não está mais disponível.',
+              'outer-city-shop-already-bought': 'Você já comprou esta oferta.',
+              'outer-city-shop-not-eligible': 'Seu nível não atende a esta oferta.',
+              'outer-city-shop-weekly-limit': 'Você atingiu o limite semanal desta troca.',
+              'outer-city-shop-unknown-type': 'Não foi possível identificar esta solicitação da loja.',
+              'bag-full': 'Sua bolsa está cheia. Libere espaço antes de comprar.',
             };
             sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
               encodeMsg: reasonMessages[result.reason]
-                || 'This Outer City Shop purchase could not be completed.',
+                || 'Não foi possível concluir esta compra na Loja Misteriosa.',
             }, packet.clientId);
             sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
               outerCityShopInfoPayload(account), packet.clientId);
@@ -69486,6 +69533,7 @@ function handleGamePacket(session, packet) {
         } else if (Number(request.op) === 3) {
           const result = tryRefreshOuterCityShop(account, request, {
             refreshCost: OUTER_CITY_SHOP_REFRESH_COST,
+            maxRefreshCount: OUTER_CITY_SHOP_MAX_DAILY_REFRESHES,
           });
           if (result.ok) {
             saveAccount(account);
@@ -69494,7 +69542,7 @@ function handleGamePacket(session, packet) {
               outerCityShopInfoPayload(account), packet.clientId);
             sendPlayerInfo(session, account, packet.clientId);
             sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-              encodeMsg: `The Mystery Shop offers have been refreshed. +${result.scoreGranted || 0} shop points.`,
+              encodeMsg: `As ofertas da Loja Misteriosa foram atualizadas. +${result.scoreGranted || 0} pontos da loja.`,
             }, packet.clientId);
             addEvent('outer-city-shop-refreshed', {
               userId: Number(account.userId) || 0,
@@ -69506,8 +69554,10 @@ function handleGamePacket(session, packet) {
           } else {
             sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
               encodeMsg: result.reason === 'insufficient-balens'
-                ? 'You do not have enough Balens to refresh the shop.'
-                : 'The Mystery Shop could not be refreshed.',
+                ? 'Você não tem Balens suficientes para atualizar a loja.'
+                : result.reason === 'outer-city-shop-refresh-limit'
+                  ? `Você já atingiu o limite diário de atualizações da Loja Misteriosa (${Number(result.required) || OUTER_CITY_SHOP_MAX_DAILY_REFRESHES} por dia).`
+                  : 'Não foi possível atualizar a Loja Misteriosa.',
             }, packet.clientId);
             sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
               outerCityShopInfoPayload(account), packet.clientId);
@@ -69519,7 +69569,7 @@ function handleGamePacket(session, packet) {
           }
         } else {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-            encodeMsg: 'This Outer City Shop request is not supported. No currency or items were changed.',
+            encodeMsg: 'Esta solicitação da Loja Misteriosa não é suportada. Nenhuma moeda ou item foi alterado.',
           }, packet.clientId);
           sendGamePacket(session, 4946, gameProto.mapshop.MapShopInfoMsg,
             outerCityShopInfoPayload(account), packet.clientId);
@@ -69541,6 +69591,7 @@ function handleGamePacket(session, packet) {
         });
         const result = tryRefreshOuterCityShop(account, request, {
           refreshCost: OUTER_CITY_SHOP_REFRESH_COST,
+          maxRefreshCount: OUTER_CITY_SHOP_MAX_DAILY_REFRESHES,
         });
         const payload = outerCityShopInfoPayload(account);
         if (result.ok) {
@@ -69558,8 +69609,10 @@ function handleGamePacket(session, packet) {
         } else {
           sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
             encodeMsg: result.reason === 'insufficient-balens'
-              ? 'You do not have enough Balens to refresh the shop.'
-              : 'The Mystery Shop could not be refreshed.',
+              ? 'Você não tem Balens suficientes para atualizar a loja.'
+              : result.reason === 'outer-city-shop-refresh-limit'
+                ? `Você já atingiu o limite diário de atualizações da Loja Misteriosa (${Number(result.required) || OUTER_CITY_SHOP_MAX_DAILY_REFRESHES} por dia).`
+                : 'Não foi possível atualizar a Loja Misteriosa.',
           }, packet.clientId);
           addEvent('outer-city-shop-refresh-rejected', {
             userId: Number(account.userId) || 0,
@@ -69584,7 +69637,7 @@ function handleGamePacket(session, packet) {
         dispatch: 'rejected-ambiguous-or-invalid-payload',
       });
       sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
-        encodeMsg: 'This Outer City Shop request could not be identified. No currency or items were changed.',
+        encodeMsg: 'Não foi possível identificar esta solicitação da Loja Misteriosa. Nenhuma moeda ou item foi alterado.',
       }, packet.clientId);
       addEvent('protocol-request-rejected', {
         userId: Number(session.userId) || 0,

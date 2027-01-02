@@ -32,6 +32,27 @@ const MAX_RANDOM_OFFERS = 6;
 // the `score` field of the shop info payload (gameState.outerCityShopScore).
 const SHOP_SCORE_PER_REFRESH = 100;
 
+// Official daily paid-refresh limit (t_s_config ShopFresh_DayCount = 10,
+// "【神秘商店】每日刷新次数上限"). The client shows (limit - freshCount)
+// on the refresh button, so the server must enforce it: without the check
+// the count grows past 10 and the button goes negative (Diego's report,
+// 2027-01-02: "Atualizar Agora (-4)").
+const DEFAULT_MAX_DAILY_REFRESHES = 10;
+
+// How many recent lucky-player entries the realm keeps for the shop's
+// "Jogador Sortudo" list (opcode 294, BottlePassMsg).
+const MAX_LUCKY_PLAYER_ENTRIES = 20;
+
+// One line of the "Jogador Sortudo" list: who bought which rare item.
+// The client renders the string verbatim as a channel-103 chat line.
+function luckyPlayerEntryText(nickName, itemName, count) {
+  const name = String(nickName || '').trim();
+  const item = String(itemName || '').trim();
+  const qty = Math.max(1, Math.floor(Number(count) || 1));
+  if (!name || !item) return '';
+  return `${name} obteve ${item} ×${qty}`;
+}
+
 function todayString(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
@@ -286,6 +307,7 @@ function tryBuyOuterCityShopItem(account, request, rows, itemTemplates, options 
   });
   if (!granted) return { ok: false, reason: 'bag-full' };
 
+  const template = itemTemplates.get(Number(row.ItemId)) || {};
   const nextState = {
     ...state,
     bought: { ...state.bought },
@@ -313,6 +335,11 @@ function tryBuyOuterCityShopItem(account, request, rows, itemTemplates, options 
     scoreSpent,
     score: Math.max(0, Math.floor(Number(account.gameState.outerCityShopScore) || 0)),
     shopState: nextState,
+    // Rare offers (IsDrop = 1, the client's "Raro" tag) feed the shop's
+    // "Jogador Sortudo" list (opcode 294, BottlePassMsg). The list is
+    // empty without it: the server never sent that packet before.
+    isRare: Number(row.IsDrop) === 1,
+    itemName: String(template.TemplateName_pt || template.TemplateName_en || ''),
   };
 }
 
@@ -320,6 +347,15 @@ function tryRefreshOuterCityShop(account, request, options = {}) {
   const gameState = (account && account.gameState) || {};
   const today = todayString();
   const state = normalizeShopState(account, today);
+  // Daily paid-refresh limit (t_s_config ShopFresh_DayCount, 10). Without
+  // it the count grows forever and the client button goes negative
+  // ("Atualizar Agora (-4)" after 14 refreshes). The check runs before
+  // any Balens are deducted, so a rejected refresh costs nothing.
+  const maxRefreshCount = Math.max(0, Math.floor(Number(
+    options.maxRefreshCount ?? DEFAULT_MAX_DAILY_REFRESHES)));
+  if (state.refreshCount >= maxRefreshCount) {
+    return { ok: false, reason: 'outer-city-shop-refresh-limit', required: maxRefreshCount };
+  }
   const cost = Math.max(0, Math.floor(Number(options.refreshCost) || 0));
   const payType = Math.floor(Number(request && request.payType) || 1);
   const payment = deductShopBalens(gameState, cost, payType);
@@ -353,6 +389,8 @@ function tryRefreshOuterCityShop(account, request, options = {}) {
 module.exports = {
   SECRET_STONE_ITEM_ID,
   SHOP_SCORE_PER_REFRESH,
+  DEFAULT_MAX_DAILY_REFRESHES,
+  MAX_LUCKY_PLAYER_ENTRIES,
   RANDOM_SHOP_TYPE,
   EXCHANGE_SHOP_TYPE,
   todayString,
@@ -362,6 +400,7 @@ module.exports = {
   outerCityShopInfoPayload,
   deductShopBalens,
   consumeInventoryItem,
+  luckyPlayerEntryText,
   tryBuyOuterCityShopItem,
   tryRefreshOuterCityShop,
 };
