@@ -64,12 +64,18 @@ test('login uses only native FairyGUI controls and hides the complete platform r
   // The button creation is shared by both windows through one helper.
   assert.ok(patched.includes('window.__elCreateButtonFrom=function'));
   // The first screen (LoginWnd / LoginWndOS) gets its own installer: it
-  // clones btnLoginGame ("Logar"), opens the DebugLogin form on click, and
-  // renames the "Plataforma" label to "Eternal Legends".
+  // creates "Criar conta" from btnEnterGame (a real FUI button, so the
+  // clone is a proper button), places it beside btnLoginGame ("Logar"),
+  // opens the DebugLogin form on click, and renames the "Plataforma"
+  // label to "Eternal Legends".
   assert.ok(patched.includes('window.__elInstallLoginWndRegisterButton=function'));
   assert.ok(patched.includes('btnLoginGame'));
   assert.ok(patched.includes('__elInstallLoginWndRegisterButton'));
   assert.ok(patched.includes('Eternal Legends'));
+  // The register button lives ONLY on the first screen: the DebugLogin
+  // init must not install one (Diego: it appeared there giant, and the
+  // second screen must not have it at all).
+  assert.ok(!DEBUG_LOGIN_INIT_PATCHED.includes('__elInstallNativeRegisterButton'));
   assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
   // The two buttons stay where the original button was (its own x), instead
   // of being centered over the login form.
@@ -231,9 +237,13 @@ test('native register installer creates the button without createInstance', () =
 
 test('login-window installer clones Logar, opens DebugLogin, renames Plataforma', () => {
   // Execute the LoginWnd installer in a VM with mocked FairyGUI objects.
-  // It must clone btnLoginGame ("Logar"), place "Criar conta" beside it,
-  // open the DebugLogin form on click, and rename the "Plataforma" label
-  // to "Eternal Legends" — the first screen never had these before.
+  // It must create "Criar conta" from btnEnterGame (a real FUI button
+  // with package info, so the clone is a proper button), place it beside
+  // btnLoginGame ("Logar"), open the DebugLogin form on click, and rename
+  // the "Plataforma" label to "Eternal Legends" — the first screen never
+  // had these before. Cloning from the runtime-built "Logar" button
+  // produced a giant unclickable panel, so it is only the position
+  // target now, never the clone source.
   const added = [];
   const makeButton = (kind) => ({
     kind,
@@ -254,6 +264,8 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   btnLoginGame.x = 1200;
   btnLoginGame.y = 400;
   const btnEnterGame = makeButton('btnEnterGame');
+  btnEnterGame.resourceURL = 'ui://pkg1btnEnter';
+  btnEnterGame.packageItem = null;
   btnEnterGame.x = 1400;
   btnEnterGame.y = 400;
   const platformLabel = { name: 'platformTitle', text: 'Plataforma', visible: true, numChildren: 0 };
@@ -271,7 +283,7 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
     window: {},
     fgui: {
       UIPackage: {
-        createObjectFromURL: (url) => (url === 'ui://pkg1btnLogin' ? makeButton('from-url') : null),
+        createObjectFromURL: (url) => (url === 'ui://pkg1btnEnter' ? makeButton('from-url') : null),
         createObject: () => null,
         getById: () => null,
       },
