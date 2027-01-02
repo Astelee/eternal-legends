@@ -36,6 +36,13 @@ test('New Server SevenLogin activity uses the native Open Server contract and re
   });
 });
 
+test('SevenLogin activity ships in pt-BR (Diego, Jan 2 2027) so it reads in the Events panel', () => {
+  const active = sevenLoginActivity(rows, SEVEN_LOGIN_START_AT_MS, SEVEN_LOGIN_START_AT_MS + 60_000);
+  assert.equal(active.title, 'Login de 7 Dias do Servidor Novo');
+  assert.equal(active.detail, 'Duas fases de recompensas de login de sete dias para servidores novos.');
+  assert.equal(active.conditionDetail, 'Entre todos os dias para desbloquear a recompensa daquele dia.');
+});
+
 test('login phase and package status advance from phase 1 to phase 2 per character', () => {
   const account = { createdAt: launch, gameState: {} };
   const phaseOne = sevenLoginSnapshot(account, rows, launch + 6 * 86_400_000, launch);

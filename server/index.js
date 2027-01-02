@@ -3091,6 +3091,25 @@ for (const seedRow of defaultHotEventCalendarRows()) {
   }
 }
 
+// Memory Card (Diego, Jan 2 2027): the event was removed from the game.
+// It never had an Admin calendar line, and without one
+// memoryCardEventWindow defaults to always open (a rolling one-hour
+// window), so the client kept showing the "Cartão de Memória" tab and the
+// 8682 handler kept accepting flips. Seed a cancelled line so the window
+// is closed: the client hides the tab and the handler rejects flips, buys
+// and refreshes. Only insert when no line exists, so an Admin re-enable
+// (status back to 'scheduled') is never overwritten.
+if (!db.prepare('SELECT event_id FROM admin_event_calendar WHERE source_active_id = ? LIMIT 1')
+  .get(MEMORY_CARD_EVENT_ID)) {
+  const now = Date.now();
+  db.prepare(`INSERT INTO admin_event_calendar
+    (name, description, starts_at, ends_at, rewards_json, source_active_id,
+      status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, '[]', ?, 'cancelled', ?, ?)`)
+    .run('Memory Flips (removed)', 'Removed by Diego, Jan 2 2027 — the Memory Card event is closed.',
+      now, now + 7 * 24 * 60 * 60 * 1000, MEMORY_CARD_EVENT_ID, now, now);
+}
+
 // One-time pt-BR rename (Jan 2 2027): calendar rows seeded with the English
 // defaults now carry Portuguese names and descriptions in the game client.
 // A row is renamed only when its current name still equals the legacy
@@ -16713,8 +16732,25 @@ function sendHotEventsPanelFeed(session, account, clientId = 0, now = Date.now()
   sendGamePacket(session, 4484, gameProto.player.AppellsMsg, appellListPayload(account, appellTemplates, now), clientId);
   const dataStamp = Math.max(Math.floor(Number(now) / 1000), Number(session.hotEventRosterStamp || 0) + 1);
   session.hotEventRosterStamp = dataStamp;
+  // SevenLogin runs its own re-anchored window (2027-01-02), not the realm Day 1.
+  // The admin panel can turn it off (admin_event_flags); when off it is not
+  // sent to the client at all.
+  // The client only renders mainType 2 (Open Server) in the separate Service
+  // Launching Event window. Diego opens the Hot Events "Eventos" panel, which
+  // renders mainType 0 only — and its SevenLogin detail view reads from the
+  // mainType-0 list — so the activity is ALSO included in the mainType-0 feed
+  // (Jan 2 2027: he opened the game and could not find the event anywhere in
+  // that panel). Order 0 puts it first in the list. It is still sent as
+  // mainType 2 below, so the Service Launching window and getSevenData()
+  // keep working. The feed object itself is not mutated: the 4476 status is
+  // built from feed.actives, and SevenLogin's status comes only from
+  // sevenLoginActivityStatus (appended in sendHotEventsPanelStatus).
+  const newServerLogin = isNewServerEventEnabled('seven-login')
+    ? sevenLoginActivity(newServerSevenDayLoginRows, SEVEN_LOGIN_START_AT_MS, now)
+    : null;
+  if (newServerLogin) newServerLogin.order = 0;
   sendGamePacket(session, 4475, gameProto.active.SumActivesMsg, {
-    actives: feed.actives,
+    actives: newServerLogin ? [...feed.actives, newServerLogin] : feed.actives,
     // The client clears its cached event rows only when dataStamp increases.
     // Advance the connection-local stamp so an admin calendar edit refreshes
     // an already-connected client's Hot Events list immediately.
@@ -16723,12 +16759,6 @@ function sendHotEventsPanelFeed(session, account, clientId = 0, now = Date.now()
     maxPage: 1,
     mainType: 0,
   }, clientId);
-  // SevenLogin runs its own re-anchored window (2027-01-02), not the realm Day 1.
-  // The admin panel can turn it off (admin_event_flags); when off it is not
-  // sent to the client at all.
-  const newServerLogin = isNewServerEventEnabled('seven-login')
-    ? sevenLoginActivity(newServerSevenDayLoginRows, SEVEN_LOGIN_START_AT_MS, now)
-    : null;
   if (newServerLogin) {
     sendGamePacket(session, 4475, gameProto.active.SumActivesMsg, {
       actives: [newServerLogin],
