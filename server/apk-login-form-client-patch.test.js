@@ -34,7 +34,7 @@ test('login screen starts in login mode and exposes a separate create-account bu
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
-  for (const needle of ['third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','register.title="Criar conta"','play.visible=true','play.onClick(w,w.loginGame)','registering=false','register.title="Cadastrar"','play.visible=false','/api/auth/register','/api/auth/login','Hht.Login']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
+  for (const needle of ['third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','register.title="Criar conta"','play.visible=true','play.onClick(w,w.loginGame)','registering=false','register.title="Cadastrar"','play.visible=false','/api/auth/register','/api/auth/login','Hht.Login','setPasswordMode(account,true)','setPasswordMode(password,true)','accountCreated=true','HTTP "+auth.status','Falha ao comunicar com o servidor']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
   assert.equal(patchApkLoginFormClientBundle(patched), patched);
   new vm.Script(patched, {filename:'bundle_release-6476d7123a.js'});
 });
@@ -58,6 +58,8 @@ test('create account toggles registration fields; it does not register until cli
   assert.equal(third.visible,false);
   assert.equal(account.visible,true);
   assert.equal(password.visible,true);
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('input.password=!!enabled'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('input.txt_web.password=!!enabled'));
   assert.equal(play.visible,true);
   assert.equal(added.length,1);
   const button=w.__elRegisterUi.button;
