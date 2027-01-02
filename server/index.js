@@ -66466,7 +66466,7 @@ function handleGamePacket(session, packet) {
         const appellName = String(appell && (appell.Title_pt || appell.Title_en || appell.Title) || 'título');
         const appellMessage = Number(result.durationDays) > 0
           ? `${appellName} título ${result.durationExtended ? 'com duração estendida em' : 'ativado por'} ${Number(result.durationDays)} dias. Abra o painel de títulos para equipá-lo.`
-          : `${appellName} título desbloqueado. Abra o painel de títulos para equipá-lo.`;
+          : `${appellName} título desbloqueado e ativado.`;
         sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
           encodeMsg: appellMessage,
         }, packet.clientId);

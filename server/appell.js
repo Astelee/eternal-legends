@@ -125,12 +125,21 @@ function unlockAppellFromItem(account, request, itemTemplate, appellTemplates, n
   if (owned.includes(appellId)) return { ok: false, reason: 'appell-already-owned', appellId };
   const consumed = consumeOneFromBag(account, request);
   if (!consumed.ok) return consumed;
+  // Using a permanent title card activates the title at once: the card is
+  // the activation, so the title is equipped here instead of leaving the
+  // player to find it in the titles panel. This matters for titles like
+  // "Ilumine o Mundo" (218), whose text is hidden (IsHide 1) and which
+  // grant no stats, so an unlock alone is invisible in-game.
   account.gameState = {
     ...(account.gameState || {}),
     inventory: consumed.inventory,
     ownedAppellIds: [...owned, appellId].sort((a, b) => a - b),
+    appellId,
   };
-  return { ok: true, resource: 'appell', consumed: 1, appellId, appellInfo: appellInfo(appellId) };
+  return {
+    ok: true, resource: 'appell', consumed: 1, appellId,
+    equipped: true, appellInfo: appellInfo(appellId),
+  };
 }
 
 function exchangeAppell(account, request, appellTemplates, nowMs = Date.now()) {

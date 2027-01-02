@@ -56,10 +56,36 @@ test('First Recharge title card unlocks once and consumes exactly one card', () 
   assert.equal(result.appellId, 1364);
   assert.equal(result.consumed, 1);
   assert.deepEqual(account.gameState.ownedAppellIds, [1364]);
+  assert.equal(account.gameState.appellId, 1364, 'using the card activates the title at once');
   assert.equal(account.gameState.inventory[0].count, 1);
 
   const beforeDuplicate = structuredClone(account.gameState);
   const duplicate = useTitleCard(account);
+  assert.equal(duplicate.reason, 'appell-already-owned');
+  assert.deepEqual(account.gameState, beforeDuplicate, 'duplicate title card remains in the bag');
+});
+
+test('Ilumine o Mundo title card unlocks and activates the title at once', () => {
+  // Official 4.2.1.0 row for the Light Up Wartune reward card (2124070):
+  // MasterType 2, SonType 221, Property1 218 ("Ilumine o Mundo").
+  const lightWorldCard = {
+    TemplateId: 2124070, MasterType: 2, SonType: 221, Property1: 218, NeedGrades: 10,
+  };
+  const account = accountHolding(2124070, { grade: 160, count: 2 });
+  const result = unlockAppellFromItem(account, { bagType: 1, pos: 24, count: 1 },
+    lightWorldCard, appellTemplates);
+  assert.equal(result.ok, true);
+  assert.equal(result.resource, 'appell');
+  assert.equal(result.appellId, 218);
+  assert.equal(result.equipped, true);
+  assert.equal(result.consumed, 1);
+  assert.deepEqual(account.gameState.ownedAppellIds, [218]);
+  assert.equal(account.gameState.appellId, 218, 'using the card activates the title');
+  assert.equal(account.gameState.inventory[0].count, 1);
+
+  const beforeDuplicate = structuredClone(account.gameState);
+  const duplicate = unlockAppellFromItem(account, { bagType: 1, pos: 24, count: 1 },
+    lightWorldCard, appellTemplates);
   assert.equal(duplicate.reason, 'appell-already-owned');
   assert.deepEqual(account.gameState, beforeDuplicate, 'duplicate title card remains in the bag');
 });

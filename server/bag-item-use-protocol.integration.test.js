@@ -733,6 +733,16 @@ test('bundled bag packets use items and manage live inventory state', {
     const titleCard = titleBagState.inventory.find((entry) =>
       Number(entry.templateId) === TITLE_CARD_TEMPLATE_ID && (Number(entry.bagType) || 1) === 1);
     assert.ok(titleCard, 'claiming the title-card mail adds the card to the bag');
+    // Using a title card equips the title at once, so the baseline hero
+    // snapshot must be taken before the use: after the use the +50/+50
+    // from the title is already in the hero model.
+    const heroRefreshStart = received.length;
+    send(8224, gameProto.player.PlayerDataMsg, { army: true }, 84);
+    await waitFor(() => received.slice(heroRefreshStart).some((packet) => packet.clientId === 84 && packet.code === 113),
+      child, diagnostics, 'refresh hero info before using the title card');
+    const heroBeforeTitle = gameProto.army.SimpleHeroInfoMsg.decode(
+      received.filter((packet) => packet.code === 113).at(-1).body,
+    );
     const titleUseStart = received.length;
     send(5006, gameProto.item.ItemUseMsg, {
       bagType: Number(titleCard.bagType) || 1,
@@ -741,7 +751,8 @@ test('bundled bag packets use items and manage live inventory state', {
     }, 69);
     await waitFor(() => received.slice(titleUseStart).some((packet) => packet.clientId === 69 && packet.code === 115)
       && received.slice(titleUseStart).some((packet) => packet.clientId === 69 && packet.code === 4484)
-      && received.slice(titleUseStart).some((packet) => packet.clientId === 69 && packet.code === 4491),
+      && received.slice(titleUseStart).some((packet) => packet.clientId === 69 && packet.code === 4491)
+      && received.slice(titleUseStart).some((packet) => packet.clientId === 69 && packet.code === 3),
     child, diagnostics, 'consume the card and receive title unlock packets');
     const titleResponses = received.slice(titleUseStart);
     const unlockedTitles = gameProto.player.AppellsMsg.decode(
@@ -753,6 +764,10 @@ test('bundled bag packets use items and manage live inventory state', {
     );
     assert.equal(Number(unlockedTitle.appellId), 1364);
     assert.equal(unlockedTitle.isGet, true);
+    const playerAfterUse = gameProto.player.PlayerMsg.decode(
+      titleResponses.find((packet) => packet.clientId === 69 && packet.code === 3).body,
+    );
+    assert.equal(Number(playerAfterUse.appellId), 1364, 'using the card equips the title at once');
     assert.equal(socket.readyState, WebSocket.OPEN, 'unlocking a title keeps the client connected');
 
     const titleListStart = received.length;
@@ -764,17 +779,6 @@ test('bundled bag packets use items and manage live inventory state', {
     );
     assert.deepEqual(panelTitles.appells.map((entry) => Number(entry.appellId)), [1364]);
 
-    // Item uses (Crusade, Guard cards) change hero stats but only push
-    // PlayerMsg (code 3); the last 113 is still the login-era snapshot.
-    // Refresh the hero model before the equip so the before/after delta
-    // measures the title alone.
-    const heroRefreshStart = received.length;
-    send(8224, gameProto.player.PlayerDataMsg, { army: true }, 84);
-    await waitFor(() => received.slice(heroRefreshStart).some((packet) => packet.clientId === 84 && packet.code === 113),
-      child, diagnostics, 'refresh hero info before equipping the title');
-    const heroBeforeTitle = gameProto.army.SimpleHeroInfoMsg.decode(
-      received.filter((packet) => packet.code === 113).at(-1).body,
-    );
     const equipStart = received.length;
     send(8597, gameProto.player.AppellExchangeMsg, { appellId: 1364, look: false }, 71);
     await waitFor(() => received.slice(equipStart).some((packet) => packet.clientId === 71 && packet.code === 3)
