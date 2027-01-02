@@ -31,7 +31,7 @@ function countOccurrences(contents, needle) {
   return count;
 }
 
-test('register button is installed on DebugLogin, not the server-selection LoginWnd', () => {
+test('bundle replaces platform/account/password rows with a native account-registration form', () => {
   const source = fs.readFileSync(BUNDLE_PATH, 'utf8');
   assert.equal(countOccurrences(source, SCENE_ORIGINAL), 1);
   assert.equal(countOccurrences(source, DEBUG_LOGIN_INIT_ORIGINAL), 1);
@@ -44,68 +44,88 @@ test('register button is installed on DebugLogin, not the server-selection Login
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
-  assert.ok(DEBUG_LOGIN_INIT_PATCHED.includes('window.__elInstallNativeRegisterButton(this)'));
-  assert.ok(LOGIN_WND_ADD_EVENT_PATCHED.includes('window.__elHidePlatformLabel(this)'));
-  assert.ok(!LOGIN_WND_ADD_EVENT_PATCHED.includes('__elInstallLoginWndRegisterButton'));
-  assert.ok(NATIVE_REGISTER_INSTALL.includes('window.__elInstallNativeRegisterButton=function(w)'));
-  assert.ok(NATIVE_REGISTER_INSTALL.includes('button.title="Criar conta"'));
-  assert.ok(NATIVE_REGISTER_INSTALL.includes('window.__elHidePlatformLabel(w)'));
-  assert.ok(NATIVE_REGISTER_INSTALL.includes('button.onClick(w,w.__elRegisterClickDebugLogin)'));
-  assert.ok(patched.includes('this.ITextPlatfrom.visible=!1'));
-  assert.ok(patched.includes('child.name==="platformTitle"'));
+  assert.ok(DEBUG_LOGIN_INIT_PATCHED.includes('__elInstallAccountRegisterForm(this)'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('user.promptText="Criar conta"'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('pass.promptText="Senha"'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('repeat.promptText="Repetir senha"'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('/api/auth/register'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('/api/auth/login'));
+  assert.ok(NATIVE_REGISTER_INSTALL.includes('isDebug:false'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('createObjectFromURL'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('placeBeside'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('new fgui.GButton'));
   assert.equal(patchApkLoginFormClientBundle(patched), patched);
   new vm.Script(patched, { filename: 'bundle_release-6476d7123a.js' });
 });
 
-test('DebugLogin installer creates a native register button beside the login button and hides Plataforma', () => {
-  const added = [];
-  const makeButton = (kind) => ({
-    kind, name: kind, title: '', enabled: false, width: 440, height: 64,
-    x: 400, y: 300, scaleX: 1, scaleY: 1, visible: true, isDisposed: false,
-    setSize(w, h) { this.width = w; this.height = h; },
-    onClick(owner, callback) { this.callback = callback; },
-    offClick() {}, dispose() {},
-  });
-  const base = makeButton('btnEnterGame');
-  base.resourceURL = 'ui://pkg1btnEnter';
-  const platformLabel = { name: 'platformTitle', text: 'Plataforma', visible: true, numChildren: 0 };
-  const platformInput = { text: '1', visible: true, parent: { numChildren: 1, getChildAt: () => platformLabel } };
-  const parent = { addChild(child) { if (!added.includes(child)) added.push(child); } };
+test('form validates confirmation, registers account, signs in, and opens server selection', async () => {
+  const makeInput = (text) => {
+    const label = { text, visible: true };
+    const parent = { numChildren: 1, getChildAt: () => label };
+    return { text: '', promptText: '', visible: true, parent, label };
+  };
+  const user = makeInput('Plataforma');
+  const pass = makeInput('Conta');
+  const repeat = makeInput('Senha');
+  const calls = [];
+  const opened = [];
   const w = {
-    btnEnterGame: base, ITextPlatfrom: platformInput, contentPane: parent,
-    numChildren: 1, getChildAt: () => platformLabel, loginGame() { this.didLogin = true; },
+    ITextPlatfrom: user,
+    ITextAccount: pass,
+    ITextPassword: repeat,
+    btnEnterGame: { title: '', enabled: true, onClick(owner, fn) { this.handler = fn; } },
+    checkSaveAccount: { visible: true },
+    checkSavePwd: { visible: true },
   };
   const sandbox = {
     window: {},
-    fgui: { UIPackage: {
-      createObjectFromURL: () => {
-        const b = makeButton('clone');
-        b.numChildren = 1;
-        b.getChildAt = () => ({ x: 0, y: 0, width: 440, height: 64 });
-        return b;
-      },
-      createObject: () => null, getById: () => null,
-    } },
+    Va: { Instance: { show(message) { sandbox.lastMessage = message; } } },
+    _0: { Instance: { open(...args) { opened.push(args); } } },
+    Hht: { Login: 'Login' },
+    Cn: { Instance: { setProperty() {} } },
     console,
   };
   sandbox.window.window = sandbox.window;
-  sandbox.window.fgui = sandbox.fgui;
-  sandbox.window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-  sandbox.Laya = { timer: { once() {} } };
-  sandbox.w = w;
+  sandbox.window.fetch = async (url, options) => {
+    calls.push({ url, body: JSON.parse(options.body) });
+    return { ok: true, json: async () => ({ token: 'session-token' }) };
+  };
   vm.createContext(sandbox);
   vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
-  vm.runInContext('window.__elInstallNativeRegisterButton(w)', sandbox);
-  assert.equal(added.length, 1);
-  assert.equal(added[0].title, 'Criar conta');
-  assert.equal(platformInput.visible, false);
-  assert.equal(platformLabel.visible, false);
-  assert.equal(typeof w.__elRegisterClickDebugLogin, 'function');
-  w.__elRegisterClickDebugLogin();
-  assert.equal(w.didLogin, true);
+  vm.runInContext('window.__elInstallAccountRegisterForm(w)', Object.assign(sandbox, { w }));
+  assert.equal(user.promptText, 'Criar conta');
+  assert.equal(pass.promptText, 'Senha');
+  assert.equal(repeat.promptText, 'Repetir senha');
+  assert.equal(user.visible, true);
+  assert.equal(pass.displayAsPassword, true);
+  assert.equal(repeat.displayAsPassword, true);
+  assert.equal(user.label.text, 'Criar conta');
+  assert.equal(pass.label.text, 'Senha');
+  assert.equal(repeat.label.text, 'Repetir senha');
+  assert.equal(w.checkSaveAccount.visible, false);
+  assert.equal(w.checkSavePwd.visible, false);
+  assert.equal(w.btnEnterGame.title, 'Criar conta');
+
+  user.text = 'jogador123';
+  pass.text = 'senha-forte-123';
+  repeat.text = 'senha-diferente';
+  await w.__elRegisterAccountHandler();
+  assert.equal(calls.length, 0);
+  assert.equal(sandbox.lastMessage, 'As senhas não coincidem.');
+
+  repeat.text = 'senha-forte-123';
+  await w.__elRegisterAccountHandler();
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /\/api\/auth\/register$/);
+  assert.match(calls[1].url, /\/api\/auth\/login$/);
+  assert.deepEqual(calls[0].body, { username: 'jogador123', password: 'senha-forte-123' });
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0][0], 'Login');
+  assert.equal(opened[0][1].user.user, 'jogador123');
+  assert.equal(opened[0][1].isDebug, false);
 });
 
-test('patch rejects an unknown upstream bundle instead of serving a broken client', () => {
+test('patch refuses an unknown upstream bundle instead of serving a broken client', () => {
   assert.throws(
     () => patchApkLoginFormClientBundle('var x = 1;'),
     /Could not find the login scene entry/,
