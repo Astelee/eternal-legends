@@ -46,16 +46,24 @@ test('login uses only native FairyGUI controls and hides the complete platform r
   assert.ok(!patched.includes('w.addChild(button)'));
   // createInstance() does not exist on FairyGUI GButton: the installer must
   // not depend on it. It creates the button via UIPackage and falls back to
-  // createObject(pkg, res) and finally new fgui.GButton(), and it reports
-  // which path succeeded (or failed) instead of returning silently.
-  // (The game's own bundle code still contains createInstance() elsewhere;
-  // the assertion is on the installer, not the whole patched bundle.)
+  // createObject(pkg, res), pkg.createObject by package id, and finally a
+  // bare GButton skinned from base via packageItem + constructFromResource().
+  // It reports which path succeeded (or failed) instead of returning
+  // silently. (The game's own bundle code still contains createInstance()
+  // elsewhere; the assertion is on the installer, not the whole bundle.)
   assert.ok(!NATIVE_REGISTER_INSTALL.includes('createInstance()'));
   assert.ok(patched.includes('fgui.UIPackage.createObjectFromURL'));
   assert.ok(patched.includes('fgui.UIPackage.createObject('));
+  assert.ok(patched.includes('fgui.UIPackage.getById'));
   assert.ok(patched.includes('new fgui.GButton()'));
+  assert.ok(patched.includes('constructFromResource'));
   assert.ok(patched.includes('window.__elRegisterButtonStatus'));
   assert.ok(patched.includes('/clientlog'));
+  // The two buttons stay where the original button was (its own x), instead
+  // of being centered over the login form.
+  assert.ok(patched.includes('originalX=base.x'));
+  assert.ok(patched.includes('button.x=originalX+buttonWidth+gap'));
+  assert.ok(!patched.includes('start=Math.max(0,(w.width-total)/2)'));
   // The platform label is hidden by name, by its "Plataforma" text, and as a
   // sibling of the platform input, so it hides even when the runtime name
   // differs from the three known names.
@@ -108,11 +116,11 @@ test('native register installer creates the button without createInstance', () =
     const base = makeButton('base');
     base.resourceURL = resourceURL;
     base.packageItem = packageItem;
-    base.x = 0;
+    base.x = 1500;
     base.y = 100;
     const parent = { addChild(child) { added.push(child); } };
     const w = {
-      width: 800,
+      width: 1920,
       btnEnterGame: base,
       contentPane: parent,
       ITextAccount: { text: '' },
@@ -127,6 +135,9 @@ test('native register installer creates the button without createInstance', () =
           createObject: (pkgName, resName) => (
             pkgName === 'Login' && resName === 'btnEnterGame' ? makeButton('from-pkg-res') : null
           ),
+          getById: (id) => (id === 'pkg1' ? {
+            createObject: (resName) => (resName === 'btnEnterGame' ? makeButton('from-pkg-id') : null),
+          } : null),
         },
       },
       Va: { Instance: { show() {} } },
@@ -137,6 +148,7 @@ test('native register installer creates the button without createInstance', () =
         constructor() {
           const b = makeButton('new-GButton');
           Object.assign(this, b);
+          this.constructFromResource = () => { this.skinned = true; };
         }
       };
     }
@@ -156,6 +168,11 @@ test('native register installer creates the button without createInstance', () =
   assert.equal(viaUrl.added.length, 1);
   assert.equal(viaUrl.added[0].title, 'Criar conta');
   assert.equal(viaUrl.base.width, 110); // max(110, floor((200 - 8) / 2))
+  // Both buttons stay where the original button was (right side, x=1500),
+  // instead of being centered over the login form.
+  assert.equal(viaUrl.base.x, 1500);
+  assert.equal(viaUrl.added[0].x, 1500 + 110 + 8);
+  assert.equal(viaUrl.added[0].y, 100);
 
   // Path 2: resourceURL null, packageItem set -> createObject(pkg, res).
   const viaPkg = runInstaller({
@@ -166,17 +183,38 @@ test('native register installer creates the button without createInstance', () =
   assert.equal(viaPkg.status, 'installed');
   assert.equal(viaPkg.added.length, 1);
   assert.equal(viaPkg.added[0].title, 'Criar conta');
+  assert.equal(viaPkg.base.x, 1500);
+  assert.equal(viaPkg.added[0].x, 1500 + 110 + 8);
 
-  // Path 3: neither -> new fgui.GButton().
-  const viaNew = runInstaller({ resourceURL: null, packageItem: null, withGButton: true });
+  // Path 3: package name lookup fails, package id works -> pkg.createObject.
+  const viaPkgId = runInstaller({
+    resourceURL: null,
+    packageItem: { owner: { id: 'pkg1' }, name: 'btnEnterGame' },
+    withGButton: true,
+  });
+  assert.equal(viaPkgId.status, 'installed');
+  assert.equal(viaPkgId.added.length, 1);
+  assert.equal(viaPkgId.added[0].title, 'Criar conta');
+
+  // Path 4: package lookups fail but a package item exists -> bare GButton
+  // gets the skin from base via packageItem + constructFromResource().
+  const viaNew = runInstaller({
+    resourceURL: null,
+    packageItem: { owner: { name: 'Other', id: 'pkg9' }, name: 'btnEnterGame' },
+    withGButton: true,
+  });
   assert.equal(viaNew.status, 'installed');
   assert.equal(viaNew.added.length, 1);
   assert.equal(viaNew.added[0].title, 'Criar conta');
+  assert.equal(viaNew.added[0].skinned, true);
 
-  // All paths fail -> reported, no silent return, no button added.
+  // All paths fail -> reported, no silent return, no button added, and the
+  // original button is left exactly where it was (not moved or resized).
   const failed = runInstaller({ resourceURL: null, packageItem: null, withGButton: false });
   assert.equal(failed.status, 'create-failed');
   assert.equal(failed.added.length, 0);
+  assert.equal(failed.base.x, 1500);
+  assert.equal(failed.base.width, 200);
 });
 
 test('patch refuses an unknown upstream bundle instead of serving a broken client', () => {

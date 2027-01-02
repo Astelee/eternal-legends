@@ -2,31 +2,71 @@
 
 const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
   if (window.__mountWartuneUltraLogo) return;
-  window.__mountWartuneUltraLogo = function() {
+  window.__mountWartuneUltraLogo = function(loginWindow) {
     try {
-      if (window.__wartuneUltraLogoPending || window.__wartuneUltraLogoMounted) return;
-      var findLogo = function() {
+      if (window.__wartuneUltraLogoPending) return;
+      // The game has TWO login windows: the normal Login (server selection)
+      // and the DebugLogin (Conta/Senha form). Each has its OWN logo node.
+      // The old code mounted once globally, so whichever window opened
+      // first got Diego's logo and the other kept the Wartune logo. Mount
+      // per logo node instead: findLogo skips nodes that are already
+      // mounted, and the mount runs again for each window that opens.
+      var findLogo = function(root) {
         var found = null;
-        var visit = function(node) {
-          if (!node || found) return;
-          if (node !== Laya.stage && node.visible !== false
+        var isExact = function(node) {
+          return node && node !== Laya.stage && node.visible !== false
             && Math.abs(node.x - 366.5) < 1
             && Math.abs(node.y + 1) < 1
             && Math.abs(node.width - 599) < 3
             && Math.abs(node.height - 312) < 3
-            && node._children && node._children.length === 1) {
-            found = node;
-            return;
-          }
-          (node._children || []).forEach(visit);
+            && node._children && node._children.length === 1
+            && !node.__wartuneUltraLogoMounted;
         };
-        visit(Laya.stage);
+        var isLogoLike = function(node) {
+          if (!node || node === Laya.stage || node.visible !== false) return false;
+          if (node.__wartuneUltraLogoMounted) return false;
+          if (!node._children || node._children.length !== 1) return false;
+          var w = node.width, h = node.height;
+          if (!(w >= 300 && w <= 1000 && h >= 150 && h <= 500)) return false;
+          if (node.y > 600) return false;
+          var cx = node.x + w / 2;
+          if (cx < 500 || cx > 1450) return false;
+          var child = node._children[0];
+          if (!child) return false;
+          if (child.url || child.texture) return true;
+          var cname = '';
+          try { cname = child.constructor ? child.constructor.name : ''; } catch (e) {}
+          return /loader|image/i.test(cname);
+        };
+        var visit = function(node, test) {
+          if (!node || found) return;
+          if (test(node)) { found = node; return; }
+          (node._children || []).forEach(function(c) { visit(c, test); });
+        };
+        if (root) visit(root, isExact);
+        if (!found && root) visit(root, isLogoLike);
+        if (!found) visit(Laya.stage, isExact);
+        if (!found) visit(Laya.stage, isLogoLike);
         return found;
       };
-      var target = findLogo();
+      var windowHasMountedLogo = function(root) {
+        var found = false;
+        var visit = function(node) {
+          if (!node || found) return;
+          if (node.__wartuneUltraLogoMounted) { found = true; return; }
+          (node._children || []).forEach(visit);
+        };
+        if (root) visit(root);
+        return found;
+      };
+      var target = findLogo(loginWindow);
       if (!target) {
+        if (windowHasMountedLogo(loginWindow)) return;
         window.__wartuneUltraLogoAttempts = (window.__wartuneUltraLogoAttempts || 0) + 1;
-        if (window.__wartuneUltraLogoAttempts <= 600) Laya.timer.once(16, window, window.__mountWartuneUltraLogo);
+        if (window.__wartuneUltraLogoAttempts <= 600) Laya.timer.once(16, window, window.__mountWartuneUltraLogo, [loginWindow]);
+        else {
+          try { window.__elLogoStatus = 'logo-not-found'; if (window.fetch) window.fetch('https://eternal-legends-production.up.railway.app/clientlog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'login-logo', status: 'logo-not-found', detail: 'no unmounted logo node found after 600 attempts' }) }).catch(function() {}); } catch (e) {}
+        }
         return;
       }
       // A janela de login do cliente existe: avisa a página (a tela de
@@ -38,7 +78,6 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
         try { window.dispatchEvent(new CustomEvent('local-game-start-screen-ready')); } catch (error) {}
       }
       if (target.__wartuneUltraLogoMounted) {
-        window.__wartuneUltraLogoMounted = true;
         return;
       }
       window.__wartuneUltraLogoPending = true;
@@ -53,6 +92,8 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
         window.__wartuneUltraLogoPending = false;
         if (!texture) {
           window.__wartuneUltraLogoFallbackError = 'Could not load the Eternal Legends logo texture';
+          window.__elLogoStatus = 'logo-load-failed';
+          try { if (window.fetch) window.fetch('https://eternal-legends-production.up.railway.app/clientlog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'login-logo', status: 'logo-load-failed', detail: 'Laya.loader.load returned no texture for logo-eternal-legends.png' }) }).catch(function() {}); } catch (e) {}
           if (!target.__wartuneUltraLogoMounted && vanillaLogo) vanillaLogo.visible = true;
           return;
         }
@@ -66,7 +107,9 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
           crest.graphics.drawTexture(frame, (target.width - w) / 2, (target.height - h) / 2, w, h);
           target.addChild(crest);
           target.__wartuneUltraLogoMounted = true;
-          window.__wartuneUltraLogoMounted = true;
+          window.__wartuneUltraLogoAttempts = 0;
+          window.__elLogoStatus = 'logo-installed';
+          try { if (window.fetch) window.fetch('https://eternal-legends-production.up.railway.app/clientlog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'login-logo', status: 'logo-installed', detail: 'texture ' + tw + 'x' + th + ' drawn ' + Math.round(w) + 'x' + Math.round(h) }) }).catch(function() {}); } catch (e2) {}
         } catch (error) {
           window.__wartuneUltraLogoError = String(error && error.message || error);
           if (!target.__wartuneUltraLogoMounted && vanillaLogo) vanillaLogo.visible = true;
