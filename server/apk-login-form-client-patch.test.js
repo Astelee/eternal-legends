@@ -34,7 +34,7 @@ test('login screen starts in login mode and exposes a styled create-account butt
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_WND_ADD_EVENT_PATCHED), 2);
-  for (const needle of ['play.clone()','setTitle(play,"Voltar")','setTitle(register,"Cadastrar")','play.offClick(w,w.loginGame)','ctx.Va.Instance.show(ctx.B.Instance.GetTranslation(key))','third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','play.visible=true','play.onClick(w,w.loginGame)','registering=false','setPasswordMode(account,true)','setPasswordMode(password,true)','/api/auth/register','/api/auth/login','Hht.Login','already registered','Este nome de conta já está cadastrado']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
+  for (const needle of ['play.clone()','setTitle(play,"Voltar")','setTitle(register,"Cadastrar")','play.offClick(w,w.loginGame)','ctx.Va.Instance.show(ctx.B.Instance.GetTranslation(key))','third.visible=false','setPrompt(account,"Conta")','setPrompt(password,"Senha")','play.visible=true','play.onClick(w,w.loginGame)','registering=false','setPasswordMode(account,true)','setPasswordMode(password,true)','/api/auth/register','/api/auth/login','Hht.Login','already registered','Este nome de conta já está cadastrado','duplicate?null:"login.otherError"']) assert.ok(NATIVE_REGISTER_INSTALL.includes(needle), needle);
   assert.equal(patchApkLoginFormClientBundle(patched), patched);
   new vm.Script(patched, {filename:'bundle_release-6476d7123a.js'});
 });
