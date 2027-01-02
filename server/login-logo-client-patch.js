@@ -45,23 +45,25 @@ const LOGIN_LOGO_BOOTSTRAP = String.raw`(function(){
       var vanillaLogo = target.__wartuneUltraVanillaLogo || target._children[0];
       target.__wartuneUltraVanillaLogo = vanillaLogo;
       if (vanillaLogo) vanillaLogo.visible = false;
-      // Eternal Legends crest (512x512) in place of the Eternal Legends logo.
-      // The crest is square, so it is scaled to the logo slot height and
-      // centered; no Eternal Legends skeleton animation is loaded anymore.
-      Laya.loader.load('res/game/logo/eternal-legends-crest.png', Laya.Handler.create(null, function(texture) {
+      // Eternal Legends logo (Diego's file, res/game/logo/logo-eternal-legends.png)
+      // in place of the vanilla logo. The logo is rectangular, so it is
+      // scaled to the logo slot using the texture's real dimensions and
+      // centered; no skeleton animation is loaded anymore.
+      Laya.loader.load('res/game/logo/logo-eternal-legends.png', Laya.Handler.create(null, function(texture) {
         window.__wartuneUltraLogoPending = false;
         if (!texture) {
-          window.__wartuneUltraLogoFallbackError = 'Could not load the Eternal Legends crest texture';
+          window.__wartuneUltraLogoFallbackError = 'Could not load the Eternal Legends logo texture';
           if (!target.__wartuneUltraLogoMounted && vanillaLogo) vanillaLogo.visible = true;
           return;
         }
         try {
           var crest = new Laya.Sprite();
           crest.name = 'eternalLegendsLogoCrest';
-          var scale = Math.min((target.width - 12) / 512, (target.height - 24) / 512);
-          var size = 512 * scale;
-          var frame = Laya.Texture.createFromTexture(texture, 0, 0, 512, 512);
-          crest.graphics.drawTexture(frame, (target.width - size) / 2, (target.height - size) / 2, size, size);
+          var tw = texture.width, th = texture.height;
+          var scale = Math.min((target.width - 12) / tw, (target.height - 24) / th);
+          var w = tw * scale, h = th * scale;
+          var frame = Laya.Texture.createFromTexture(texture, 0, 0, tw, th);
+          crest.graphics.drawTexture(frame, (target.width - w) / 2, (target.height - h) / 2, w, h);
           target.addChild(crest);
           target.__wartuneUltraLogoMounted = true;
           window.__wartuneUltraLogoMounted = true;
