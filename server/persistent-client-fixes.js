@@ -22,6 +22,7 @@ const { patchImageBitmapFetchRetryClientBundle } = require('./image-bitmap-fetch
 const { patchHttpRequestStallRetryClientBundle } = require('./http-request-stall-retry-client-patch');
 const { patchLoginInitDataStallRetryClientBundle } = require('./login-init-data-stall-retry-client-patch');
 const { patchApkLoginFormClientBundle } = require('./apk-login-form-client-patch');
+const { patchSevenTargetButtonClientBundle } = require('./seven-target-button-client-patch');
 
 // Reapply user-facing fixes to the upstream bundle on every request. Keep the
 // chain centralized so a newly supported release cannot omit these behaviors.
@@ -52,6 +53,7 @@ function applyPersistentClientFixes(source, protocol) {
     bundleText = patchHttpRequestStallRetryClientBundle(bundleText);
     bundleText = patchLoginInitDataStallRetryClientBundle(bundleText);
     bundleText = patchApkLoginFormClientBundle(bundleText);
+    bundleText = patchSevenTargetButtonClientBundle(bundleText);
     return patchArcaneFeastRecipePreview(bundleText);
   }
   if (protocol === 'legacy') {
