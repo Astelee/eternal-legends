@@ -71961,6 +71961,18 @@ async function handleApi(req, res, url) {
     // hole) — plus the best engraved skill the maxed stats activate.
     // Holes above the character grade stay locked and untouched.
     // Nothing is consumed.
+    // List the configured realms for the admin panel's realm selector.
+    // Today there is only the RageZone realm, but the panel shows the list
+    // so more realms can be picked when they are configured.
+    if (req.method === 'GET' && url.pathname === '/api/admin/realms/list') {
+      return sendJson(res, 200, {
+        currentRealmId: REALM_ID,
+        realms: DIRECTORY_REALMS.map((realm) => ({
+          id: String(realm.id),
+          name: String(realm.name || realm.id),
+        })),
+      });
+    }
     if (req.method === 'GET' && url.pathname === '/api/admin/realms') {
       const accountId = Number(url.searchParams.get('accountId'));
       const characterId = Number(url.searchParams.get('characterId'));
