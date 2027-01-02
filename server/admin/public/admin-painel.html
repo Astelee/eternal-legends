@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Painel ADM · Eternal Legends</title>
+  <link rel="stylesheet" href="/admin-painel.css?v=20270102-painel">
+  <script src="/admin-painel.js?v=20270102-painel" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="masthead">
+      <a class="brand" href="/" aria-label="Eternal Legends">
+        <span class="brand-mark" aria-hidden="true">E</span>
+        <span><strong>ETERNAL LEGENDS</strong><small>PAINEL ADM</small></span>
+      </a>
+      <div class="masthead-actions">
+        <label class="realm-picker">Reino
+          <select id="realm-select" aria-label="Reino">
+            <option value="">Carregando reinos…</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow">CONTROLE DO SERVIDOR</div>
+        <h1>Eventos e contas</h1>
+        <p>Ligue ou desligue os eventos quando quiser, e encontre qualquer conta pelo nome ou pelo ID.</p>
+        <div id="status" class="status" role="status" aria-live="polite">Carregando…</div>
+      </section>
+
+      <section class="panel" aria-labelledby="events-title">
+        <div class="panel-heading">
+          <span class="panel-index">01</span>
+          <div><h2 id="events-title">Eventos</h2><p>Hot Events e eventos de servidor novo. Desligar esconde o evento do jogo e bloqueia os resgates.</p></div>
+          <button id="refresh-events" type="button" class="ghost-btn">Atualizar</button>
+        </div>
+        <div id="events-list" class="events-list" aria-live="polite">
+          <p class="muted">Carregando eventos…</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="accounts-title">
+        <div class="panel-heading">
+          <span class="panel-index">02</span>
+          <div><h2 id="accounts-title">Buscar conta</h2><p>Digite o nome da conta ou o ID (número). Mostra o personagem, o nível e o poder.</p></div>
+        </div>
+        <div class="search-row">
+          <input id="account-search" type="search" placeholder="Nome da conta ou ID…" maxlength="80" spellcheck="false" autocomplete="off">
+          <button id="search-button" type="button" class="primary-btn">Buscar</button>
+        </div>
+        <div id="account-results" class="account-results" aria-live="polite">
+          <p class="muted">Nenhuma busca ainda. Ex.: <button type="button" class="link-btn" data-search-example="Dex">Dex</button> · <button type="button" class="link-btn" data-search-example="23">23</button></p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="schedule-title" hidden id="schedule-panel">
+        <div class="panel-heading">
+          <span class="panel-index">03</span>
+          <div><h2 id="schedule-title">Agendar evento</h2><p id="schedule-subtitle">Crie a janela do evento. Você decide as datas.</p></div>
+        </div>
+        <form id="schedule-form">
+          <input type="hidden" id="schedule-source-id">
+          <label class="field-label" for="schedule-name">Nome do evento</label>
+          <input id="schedule-name" maxlength="80" required>
+          <div class="form-grid">
+            <label class="field-label" for="schedule-start-day">Começa no dia do servidor
+              <input id="schedule-start-day" type="number" min="1" max="366" step="1" value="40" required>
+            </label>
+            <label class="field-label" for="schedule-duration">Duração (dias)
+              <input id="schedule-duration" type="number" min="1" max="366" step="1" value="30" required>
+            </label>
+          </div>
+          <label class="field-label" for="schedule-description">Aviso (mostrado no painel de Hot Events)
+            <textarea id="schedule-description" maxlength="500" rows="2"></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="primary-btn">Salvar agendamento</button>
+            <button type="button" class="ghost-btn" id="schedule-cancel">Cancelar</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer>Eternal Legends · Painel ADM · as mudanças valem na hora para os jogadores online</footer>
+  </div>
+</body>
+</html>
