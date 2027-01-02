@@ -67762,8 +67762,13 @@ function handleGamePacket(session, packet) {
       // the client's frame decoder throw during login and leaves the HUD dimmed.
 
       if (request.castle) completeAndNotifyBuildingOrders(session, account, packet.clientId);
-      if (request.castle && !session.initialDataSent) {
-        session.initialDataSent = true;
+      if (request.castle) {
+        // Once-only setup stays guarded: the bonfire prune and the
+        // subsystem snapshots below must not repeat per request. The
+        // ensure* calls are idempotent (they only fill missing state and
+        // report changed=false once it exists), so they can run every time.
+        const firstLoad = !session.initialDataSent;
+        if (firstLoad) session.initialDataSent = true;
         const constructionTeams = ensureConstructionTeams(account);
         if (constructionTeams.changed) saveAccount(account);
         const farmSnapshot = ensureFarmState(account);
@@ -67773,8 +67778,19 @@ function handleGamePacket(session, packet) {
         }
         const buildingInfo = buildingInfoPayload(account);
         const farm = farmTreePayload(session, account, farmInfoPayload(account));
-        pruneExpiredBonfireInvitations(account);
+        if (firstLoad) pruneExpiredBonfireInvitations(account);
         const at = new Date().toISOString().replace('T', ' ').slice(0, 19);
+        // The packets the client's login loader waits for (4153, 4154,
+        // 4155, 4156, 4157, 4160, 4173, 4176, 4233, 4245) are re-sent on
+        // EVERY castle load request, not just the first. The client sends
+        // the request twice and its loader has no timeout or retry: if the
+        // first copy's replies are lost on a flaky connection, the loader
+        // sits at "Preparando dados 0%" forever because the server never
+        // repeats them. The payloads are snapshots; the client's handlers
+        // just set model fields, so a repeat is a no-op for a client that
+        // already got them. (Diego, 2 Jan 2027: intermittent "Preparando
+        // dados 0%" freeze on his 4–60 KB/s mobile connection, in the APK
+        // and the browser.)
         const responses = [
           // Map ID 5 is the first outer-city map template shipped with the
           // client. ID 1 has no t_s_map record and crashes its MapFileId lookup.
@@ -67804,20 +67820,22 @@ function handleGamePacket(session, packet) {
           [4613, gameProto.pet.RankRewardMsg, { type: 0, status: 0, rank: 0, opType: 0 }],
         ];
         for (const [code, type, payload] of responses) send(code, type, payload);
-        // Home's Navigation Adventure model is a server-fed panel. Seed its
-        // boats, ports, shop, and strength before the user opens the Home map.
-        sendNavigationSnapshot(session, account, packet.clientId);
-        sendConfusedTowerInfo(session, account, packet.clientId);
-        sendSylphList(session, account, packet.clientId);
-        sendDailySignInfo(session, account, packet.clientId);
-        // Re-send activation snapshots after the client's first full game-load
-        // request so these subsystem models receive persisted state during city bootstrap.
-        sendGuardMasteryInfo(session, account, packet.clientId);
-        sendRareWeaponInfo(session, account, packet.clientId);
-        // The city HUD initializes its Gold total from CastleYieldMsg, while
-        // Balens and bound Balens come from PlayerMsg.point/giftToken.
-        sendCastleYieldUpdate(session, account, packet.clientId);
-        addEvent('game-initial-data', { userId: account.userId });
+        if (firstLoad) {
+          // Home's Navigation Adventure model is a server-fed panel. Seed its
+          // boats, ports, shop, and strength before the user opens the Home map.
+          sendNavigationSnapshot(session, account, packet.clientId);
+          sendConfusedTowerInfo(session, account, packet.clientId);
+          sendSylphList(session, account, packet.clientId);
+          sendDailySignInfo(session, account, packet.clientId);
+          // Re-send activation snapshots after the client's first full game-load
+          // request so these subsystem models receive persisted state during city bootstrap.
+          sendGuardMasteryInfo(session, account, packet.clientId);
+          sendRareWeaponInfo(session, account, packet.clientId);
+          // The city HUD initializes its Gold total from CastleYieldMsg, while
+          // Balens and bound Balens come from PlayerMsg.point/giftToken.
+          sendCastleYieldUpdate(session, account, packet.clientId);
+          addEvent('game-initial-data', { userId: account.userId });
+        }
       }
 
       // The native task detail and hero panels read the current hero's class
