@@ -240,6 +240,7 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         var logoutTimeoutId = logoutController ? setTimeout(function () { try { logoutController.abort(); } catch (error) {} }, 8000) : null;
         await fetch('/api/auth/logout', {
           method: 'POST',
+          credentials: 'include',
           headers: token ? { 'Authorization': 'Bearer ' + token } : {},
           signal: logoutController ? logoutController.signal : undefined
         });
