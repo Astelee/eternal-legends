@@ -503,7 +503,9 @@ html,body{margin:0;padding:0;background:#06080f;overflow:hidden;width:100%;heigh
         submit.textContent = 'Entrar no Reino';
         // Login feito: mostra o botão "Começar Jogo" na mesma tela (sem
         // recarregar e sem avançar sozinho para o cliente).
-        showReady(result.account.userName);
+        showReady(result.account.userName, result.account.hasCharacter === false
+          ? 'Sua conta ainda não tem personagem. Toque em "Começar Jogo" para criar seu herói.'
+          : undefined);
       } catch (error) {
         message.textContent = translateError(error.message) || 'Não foi possível falar com o servidor.';
         message.dataset.tone = 'error';
