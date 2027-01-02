@@ -227,3 +227,124 @@ test('Welfare Pass reward request returns its snapshot and settles eligible base
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('Welfare Pass login PlayerMsg carries isPassOpen and the task snapshot lists the daily missions', {
+  timeout: 45000,
+}, async () => {
+  // Regression test (Jan 2 2027, Diego: "Recompensas do guerreiro não
+  // aparece para mim"): the server never sent PlayerMsg.isPassOpen, so the
+  // client never requested the pass snapshots (8803/8804) on login and the
+  // pass window opened as a dead shell — reward grid from the local tables
+  // (all locked), level 0 / 0 EXP, "Coletar Rápido" disabled and the "Hoje"
+  // tab with no missions. The login PlayerMsg must carry isPassOpen=true
+  // while a pass period is running, and 8804 must return the daily tasks.
+  const configDir = path.resolve(__dirname, '../res/release/config');
+  const now = Date.now();
+  const passPeriods = loadTable(configDir, 't_s_passindex');
+  const currentPeriod = passPeriods.find((row) => {
+    const opens = Date.parse(`${String(row.OpenDate).replace(' ', 'T')}Z`);
+    const closes = Date.parse(`${String(row.CloseDate).replace(' ', 'T')}Z`);
+    return opens <= now && now < closes;
+  });
+  assert.ok(currentPeriod, 'the current release data has an open Welfare Pass claim window');
+  const passIndex = Number(currentPeriod.Id);
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-legacy-pass-login-'));
+  const databasePath = path.join(dataDir, 'game.sqlite');
+  const [gamePort, adminPort] = await Promise.all([freePort(), freePort()]);
+  const gameBase = `http://127.0.0.1:${gamePort}`;
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: path.join(dataDir, 'logs'),
+      WARTUNE_HOST: '127.0.0.1',
+      WARTUNE_PORT: String(gamePort),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+      WARTUNE_REALM_MODE: '',
+      WARTUNE_COORDINATOR_URL: '',
+      WARTUNE_INTERREALM_TOKEN: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+  let socket;
+  const received = [];
+  const diagnostics = () => `${output}\nreceived: ${received.map((packet) => packet.code).join(',')}`;
+
+  try {
+    await waitFor(async () => {
+      try { return (await fetch(`${gameBase}/health`)).ok; } catch { return false; }
+    }, child, diagnostics, 'isolated server health');
+    const login = await registerAndLogin(gameBase, `welfare-login${Date.now()}`);
+    assert.equal(login.status, 200);
+    const { account } = await login.json();
+    const userId = Number(account.userId);
+    const db = new DatabaseSync(databasePath);
+    db.prepare(`UPDATE accounts SET has_character = 1, nick_name = ?, grade = 81,
+      job = 1, sex = 1 WHERE user_id = ?`).run('WelfarePassLoginProbe', userId);
+    db.close();
+
+    socket = new WebSocket(`ws://127.0.0.1:${gamePort}/ws/game`);
+    socket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    const rxKey = DEFAULT_KEY.slice();
+    socket.addEventListener('message', (event) => {
+      const packet = transformPacket(Buffer.from(event.data), rxKey, false);
+      assert.equal(packet.readUInt16BE(0), 29099);
+      assert.equal(packet.readUInt16BE(2), packet.length);
+      assert.equal(packet.readUInt16BE(4), checksum(packet));
+      received.push({
+        code: packet.readUInt16BE(6),
+        clientId: packet.readInt32BE(8),
+        body: packet.subarray(20),
+      });
+    });
+
+    let txKey = DEFAULT_KEY.slice();
+    const sendLogin = () => {
+      const body = Buffer.from(gameProto.player.LoginReqMsg.encode({ playerId: userId, ekeys: DEFAULT_KEY }).finish());
+      socket.send(encodePacket(20001, 61, body, txKey));
+      txKey = DEFAULT_KEY.slice();
+    };
+    sendLogin();
+    await waitFor(() => received.some((packet) => packet.code === 3), child, diagnostics,
+      'login PlayerMsg');
+    const playerInfo = gameProto.player.PlayerMsg.decode(
+      received.find((packet) => packet.code === 3).body,
+    );
+    assert.equal(playerInfo.isPassOpen, true,
+      'the login PlayerMsg must flag the Welfare Pass as open while a period runs');
+
+    const tasksFrom = received.length;
+    socket.send(encodePacket(8804, 62, Buffer.alloc(0), txKey));
+    await waitFor(() => received.slice(tasksFrom).some((packet) => packet.code === 4726
+      && packet.clientId === 62), child, diagnostics, 'Welfare Pass task snapshot');
+    const tasks = gameProto.active.PassTaskAllInfoMsg.decode(
+      received.find((packet, index) => index >= tasksFrom && packet.code === 4726
+        && packet.clientId === 62).body,
+    );
+    assert.equal(Number(tasks.grade), 0);
+    assert.ok(Array.isArray(tasks.passTask) && tasks.passTask.length === 5,
+      'the "Hoje" tab must list the 5 daily missions');
+    assert.ok(tasks.passTask.every((task) => Number(task.area) === 1),
+      'all listed missions are daily (area 1)');
+    assert.ok(tasks.passTask.every((task) => [1001, 1007, 1014, 1015, 1022]
+      .includes(Number(task.taskId))), 'missions use the tracked daily task ids');
+    assert.equal(socket.readyState, WebSocket.OPEN);
+  } finally {
+    if (socket && socket.readyState !== WebSocket.CLOSED) socket.close();
+    child.kill('SIGTERM');
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      child.once('exit', resolve);
+      setTimeout(resolve, 2000).unref();
+    });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

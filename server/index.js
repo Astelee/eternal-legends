@@ -17456,6 +17456,20 @@ function playerInfoPayload(account) {
     isSignOpen: isNewServerEventEnabled('seven-sign-in')
       && isSevenSignInOpen(account, sevenSignInRows, Date.now(),
         realmDayClock(Date.now()).launchAtMs),
+    // Legacy Welfare Pass (Warrior Bounty / Recompensa de Guerreiro, Jan 2
+    // 2027, Diego): the client only requests the pass reward snapshot (8803)
+    // and the task snapshot (8804) on login when PlayerMsg isPassOpen is
+    // true. The server never sent the field, so it defaulted to false and
+    // the pass window opened as a dead shell: the reward grid renders from
+    // the local tables (all locked), the level stays 0 / 0 EXP, "Coletar
+    // Rápido" stays disabled and the "Hoje" tab shows no missions, even
+    // though the 8803 / 8804 handlers and the reward/task tables work. Same
+    // root cause as the Seven-day Sign-in / Seven Target invisibility
+    // (isSignOpen / isTargetOpen). The pass is open while a period from
+    // t_s_passindex is running (state 1 active, state 2 claim-only after
+    // StopDate); the client applies the grade gate from
+    // passcheck_open_time itself.
+    isPassOpen: legacyPassContext(Date.now()).passIndex > 0,
   };
 }
 
