@@ -19,8 +19,8 @@ res/release/UI/*
 !res/release/UI/*.fui
 !res/release/UI/BaseInit_atlas0-baa0ef2806.png
 !res/release/UI/BaseInit_atlas0-f16b198a57.webp
-!res/release/UI/LoadingScene_atlas0-c4688ebac3.png
-!res/release/UI/LoadingScene_atlas0-ef7a47cdf9.webp
+!res/release/UI/LoadingScene_atlas0-ea71810330.png
+!res/release/UI/LoadingScene_atlas0-1051d70e9b.webp
 !res/release/UI/LoadingScene_atlas0_1-eae1776012.png
 !res/release/UI/Login_atlas0-852bf1d335.png
 !res/release/UI/Login_atlas0-43e2316b69.webp
