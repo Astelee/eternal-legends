@@ -518,6 +518,14 @@ const {
   adminMaxBattleProtection,
 } = require('./admin-battle-protection');
 const {
+  adminMaxoutSummary,
+  adminMaxoutApply,
+} = require('./admin-maxout');
+const {
+  dailyTargetList,
+  DAILY_TARGET_LIST_OPCODE,
+} = require('./daily-target');
+const {
   adminResetRune,
   adminRunesSummary,
 } = require('./admin-runes');
@@ -2621,6 +2629,8 @@ const combatGuardianTemplates = loadReleaseConfigTable('t_s_combatguardiantempla
 const combatGuardianUpgradeRows = loadReleaseConfigTable('t_s_combatguardianupgrade');
 const combatGuardianStarRows = loadReleaseConfigTable('t_s_combatguardianstar');
 const combatGuardianAttributeRows = loadReleaseConfigTable('t_s_attribute');
+const dailyTargetRows = loadReleaseConfigTable('t_s_dailytarget');
+const dailyTargetSystemOpenRows = loadReleaseConfigTable('t_s_systemopen');
 const originRelicTables = CLIENT_PROTOCOL_VERSION === '4.2.0.0' ? {
   equipRows: loadReleaseConfigTable('t_s_originrelic_equip'),
   growthRows: loadReleaseConfigTable('t_s_originrelic_attr'),
@@ -17073,6 +17083,25 @@ function sendDailyRechargeEventState(session, account, clientId = 0) {
       Date.now(), realmDayClock()), clientId);
 }
 
+// Daily Target ("Meta de hoje", 2 Jan 2027): the main-screen panel was
+// empty because the server never sent opcode 4883 (U_C_DAILY_TARGET_LIST).
+// The client only renders what this packet carries — a DailyTargetList of
+// { systemId, value, maxValue } — so push it during login (and after any
+// daily-progress change that re-sends the login feeds). The list itself
+// comes from server/daily-target.js: only systems the player unlocked
+// and whose daily progress the server tracks; the rest are reported
+// there as unmapped instead of invented.
+function sendDailyTargetList(session, account, clientId = 0, now = Date.now()) {
+  if (!session || session.socket.destroyed || !account) return false;
+  const { list } = dailyTargetList(account, {
+    dailyTargetRows,
+    systemOpenRows: dailyTargetSystemOpenRows,
+    sylphArenaDailyAttempts: Math.max(0, Math.floor(Number(releaseConfig.get('Pet_Challenge_Count')) || 10)),
+  }, now);
+  return sendGamePacket(session, DAILY_TARGET_LIST_OPCODE,
+    gameProto.dailytarget.DailyTargetList, { list }, clientId);
+}
+
 function sendLordPrivilegeCardState(session, account, clientId = 0) {
   if (!session || session.socket.destroyed || !account) return false;
   return sendGamePacket(session, 508, gameProto.active.LordPrivilegePlayerInfoRes,
@@ -24303,6 +24332,9 @@ function startSylphArenaChallenge(session, account, request, clientId = 0) {
   saveAccount(account);
   session.account = account;
   sendSylphChallengeTime(session, account, clientId);
+  // A Sylph Arena attempt is a Daily Target goal: refresh "Meta de
+  // hoje" so the panel shows the new progress without a relog.
+  sendDailyTargetList(session, account, clientId);
   const battle = session.localTutorialBattle;
   battle.sylphArenaLoadTimer = setTimeout(() => {
     if (session.localTutorialBattle === battle && battle.state === 'loading') {
@@ -24470,6 +24502,9 @@ function startSoloArenaBattle(session, account, request, clientId, timestamp = D
   session.localTutorialTargetNodeId = null;
   sendSoloArenaTime(session, nextState, 0, clientId, timestamp);
   sendSoloArenaInfo(session, account, clientId, timestamp);
+  // A Solo Arena challenge is a Daily Target goal: refresh "Meta de
+  // hoje" so the panel shows the new progress without a relog.
+  sendDailyTargetList(session, account, clientId);
   sendGamePacket(session, 157, gameProto.battle.BattlePrepareMsg, payload, clientId);
   if (price > 0) sendPlayerInfo(session, account, clientId);
   addEvent('solo-arena-battle-started', {
@@ -26390,6 +26425,10 @@ function finishTutorialBattle(session, account, battle, clientId) {
           if (completedAttempt.ok) {
             account.gameState = completedAttempt.gameState;
             sendCampaignRewardAttemptCount(session, account, releaseContext.campaignId, clientId);
+            // A reward attempt is a Daily Target goal (Torre dos Reis /
+            // Masmorra MJ): refresh "Meta de hoje" so the panel shows the
+            // new progress without a relog.
+            sendDailyTargetList(session, account, clientId);
             const activityName = isSpireDungeon(releaseContext.campaignId)
               ? (Number(releaseContext.campaignId) === 8205 ? 'Spire Hard' : 'Spire Normal')
               : isHallOfHeroesCampaign(releaseContext.campaignId)
@@ -46817,6 +46856,10 @@ function handleHomeTreeWaterPacket(session, packet) {
     const targetAccount = result.targetAccount;
     const message = `Tree energized: +${result.farmExp} Home EXP.`;
     sendHomeTreeUpdate(session, targetAccount, packet.clientId, Date.now(), { harvestMsg: [message] });
+    // Watering your own home tree is a Daily Target goal (Lar):
+    // refresh "Meta de hoje" so the panel shows the new progress
+    // without a relog.
+    if (result.isSelf) sendDailyTargetList(session, account, packet.clientId);
     sendFarmInfoSnapshot(session, targetAccount, packet.clientId);
     if (Number(account.userId) !== Number(targetAccount.userId)) sendFarmInfoSnapshot(session, account, packet.clientId);
     sendCastleYieldUpdate(session, account, packet.clientId);
@@ -59124,6 +59167,10 @@ function handleGamePacket(session, packet) {
         // Its manager requests character-specific package status after loading
         // this one-page template feed.
         sendHotEventsPanelFeed(session, account, packet.clientId);
+        // Populate the main-screen "Meta de hoje" (Daily Target) panel. The
+        // client only renders what opcode 4883 carries, and the server never
+        // sent it, so the panel showed only its header (2 Jan 2027).
+        sendDailyTargetList(session, account, packet.clientId);
         // The native Cumulative Recharge panel uses separate Rebate protobufs
         // (4461/4463), not the generic Hot Events 4475/4476 renderer.
         sendRechargeGiftPackActive(session, account, packet.clientId);
@@ -59338,6 +59385,10 @@ function handleGamePacket(session, packet) {
       sendBountyTaskUpdate(session, working, packet.clientId, completed.completedInfo);
       sendBountyOfferSnapshot(session, working, packet.clientId);
       sendPlayerInfo(session, working, packet.clientId);
+      // A completed bounty is a Daily Target goal (Missão de
+      // Recompensa): refresh "Meta de hoje" so the panel shows the new
+      // progress without a relog.
+      sendDailyTargetList(session, working, packet.clientId);
       if (Number(rewards.gold) > 0) sendCastleYieldUpdate(session, working, packet.clientId);
       if (Number(working.grade) > Number(account.grade)) sendHeroInfo(session, working, packet.clientId);
       sendGamePacket(session, 111, gameProto.chat.ChatChannelMsg, {
@@ -72427,6 +72478,107 @@ async function handleApi(req, res, url) {
       if (liveSession) {
         liveSession.account = account;
         sendBattleGuardInfo(liveSession, account);
+        sendPlayerInfo(liveSession, account, 0);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...result,
+      });
+    }
+    // Max-out admin (2 Jan 2027, Diego): leave the Battle Protection
+    // guardian ITEMS and the Primordial Relic at their maxima. This is
+    // the other half of Battle Protection — the seven guardian items
+    // (Chama Abrasadora, Água Gélida, ...) at level 25 in his Jan 2
+    // screenshot, NOT the crystal grids (the /api/admin/battle-
+    // protection max-all, already maxed Dec 30) — plus the equipped
+    // Primordial Relics. The maxima are the loaded 4.2 release tables:
+    // guardian level 400 / star 6, relic grade 20. Like the crystal
+    // max-all, the state is set directly and nothing is consumed: a
+    // real upgrade path would cost ~5.28B gold for the guardians
+    // alone, beyond the 2,147,383,647 SAFE cap. Accepts an account
+    // name or ID (accountId / accountName); defaults to Dex (23).
+    // Same admin gate and realm proxying as the other /api/admin/*
+    // routes above.
+    function resolveMaxoutAccount(source) {
+      const rawId = Number(source.accountId);
+      if (Number.isSafeInteger(rawId) && rawId > 0) return getAccountById(rawId);
+      const rawName = String(source.accountName || '').trim();
+      if (rawName) return getAccountByName(rawName);
+      return getAccountById(23);
+    }
+    if (req.method === 'GET' && url.pathname === '/api/admin/maxout') {
+      const targetRealmId = String(url.searchParams.get('realmId') || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (targetRealmId !== REALM_ID) {
+        return proxyAdminRealmRequest(res, targetRealm, `/api/admin/maxout?${url.searchParams}`);
+      }
+      const account = resolveMaxoutAccount({
+        accountId: url.searchParams.get('accountId'),
+        accountName: url.searchParams.get('accountName'),
+      });
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      const characterId = Number(url.searchParams.get('characterId') || account.userId);
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        account: { accountId: account.userId, userName: account.userName },
+        character: adminCharacterSummary(account),
+        ...adminMaxoutSummary(account, {
+          templates: combatGuardianTemplates,
+          upgradeRows: combatGuardianUpgradeRows,
+          starRows: combatGuardianStarRows,
+          attributeRows: combatGuardianAttributeRows,
+          originRelicTables,
+        }),
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/maxout') {
+      const body = await readJson(req);
+      const targetRealmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === targetRealmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured character realm.' });
+      if (targetRealmId !== REALM_ID) {
+        const { realmId: _realmId, ...maxoutBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/maxout', maxoutBody);
+      }
+      const account = resolveMaxoutAccount(body);
+      if (!account) return sendJson(res, 404, { error: 'Account not found.' });
+      const characterId = Number(body.characterId || account.userId);
+      if (characterId !== account.userId || !account.hasCharacter) {
+        return sendJson(res, 409, { error: 'That character does not belong to the selected account.' });
+      }
+      const action = String(body.action || '');
+      if (action !== 'max-all') {
+        return sendJson(res, 400, { error: 'Choose a max-out action: max-all.' });
+      }
+      const result = adminMaxoutApply(account, {
+        templates: combatGuardianTemplates,
+        upgradeRows: combatGuardianUpgradeRows,
+        starRows: combatGuardianStarRows,
+        attributeRows: combatGuardianAttributeRows,
+        originRelicTables,
+      });
+      if (!result.ok) {
+        return sendJson(res, 400, { error: 'The max-out could not be applied.', reason: result.reason });
+      }
+      saveAccount(account);
+      addEvent('admin-maxout', {
+        userId: account.userId,
+        action,
+        guardiansMaxed: result.guardians.maxed.length,
+        relicsMaxed: result.relics.maxed.length,
+      });
+      const liveSession = activeGameSessionForUser(account.userId);
+      if (liveSession) {
+        liveSession.account = account;
+        sendBattleGuardInfo(liveSession, account);
+        sendOriginRelicList(liveSession, account, 0);
         sendPlayerInfo(liveSession, account, 0);
       }
       return sendJson(res, 200, {
