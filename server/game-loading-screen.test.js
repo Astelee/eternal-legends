@@ -1,21 +1,21 @@
 'use strict';
 
 // Entrada do jogo (index.html): a tela inicial do cliente É o login
-// (Diego, 2 jan 2027). Não há mais formulário web antes do jogo: a página
-// carrega o cliente direto na tela inicial, e quando não há sessão um
-// overlay de login/criação de conta aparece SOBRE a tela inicial.
-// Logado, o botão do cliente vira "Iniciar" com o ID da conta acima dele
-// (patch server/start-screen-login-client-patch.js); clicar em "Iniciar"
-// entra no jogo ou mostra a seleção de campeão (o cliente mostra a criação
+// (Diego, 2 jan 2027). Não há mais NENHUM formulário web na página: o
+// overlay de login/criação do d2f8699 foi removido. A entrada carrega o
+// cliente direto na tela inicial, e o login é o NATIVO do cliente
+// (Conta/Senha/Começar a Jogar). Logado, o botão do cliente vira
+// "Iniciar" com o ID da conta acima dele (patch
+// server/start-screen-login-client-patch.js); clicar em "Iniciar" entra
+// no jogo ou mostra a seleção de campeão (o cliente mostra a criação
 // quando a conta não tem personagem).
 //
-// - Sem sessão: o cliente carrega direto no boot; o overlay aparece quando
-//   a tela inicial fica pronta (evento local-game-start-screen-ready) ou
-//   após 15 s. O login no overlay recarrega a página com ?user=.
+// - Sem sessão: o cliente carrega direto no boot; nenhuma tela web
+//   aparece — a tela inicial do cliente mostra o login nativo dele.
 // - Com sessão (cookie injetado pelo servidor ou token salvo válido): o
-//   cliente carrega já logado, sem overlay.
-// - Autostart do app de login (?autostart=1 + sessão válida): entra direto.
-// - Falha ao carregar o jogo: o overlay mostra um erro com "Tentar novamente".
+//   cliente carrega já logado, sem tela web.
+// - Autostart (?autostart=1 + sessão válida): entra direto.
+// - Falha ao carregar o jogo: um aviso mínimo com "Tentar novamente".
 //
 // Requer jsdom (não é dependência do repo): rode com
 //   NODE_PATH=/caminho/para/node_modules node --test server/game-loading-screen.test.js
@@ -58,8 +58,8 @@ function createDom({ url = 'http://localhost:18099/', profile = null, preset = n
       if (preset) {
         for (const [key, value] of Object.entries(preset)) window.localStorage.setItem(key, value);
       }
-      // Autostart do app de login: o servidor injeta window.__elAutostart
-      // quando a URL traz ?autostart=1 e o cookie de sessão é válido.
+      // Autostart: o servidor injeta window.__elAutostart quando a URL
+      // traz ?autostart=1 e o cookie de sessão é válido.
       if (autostart) window.__elAutostart = autostart;
       // Sessão do cookie: o servidor injeta window.__elSessionUser quando
       // o crossAccountSession é válido (vale com ou sem ?autostart=1).
@@ -73,7 +73,7 @@ function createDom({ url = 'http://localhost:18099/', profile = null, preset = n
         addEventListener() {},
         removeEventListener() {},
       });
-      // fetch mock: login, perfil, logout e log do cliente.
+      // fetch mock: perfil, logout e log do cliente.
       window.fetch = async (input, init = {}) => {
         const target = String(input);
         fetchCalls.push(target);
@@ -89,15 +89,6 @@ function createDom({ url = 'http://localhost:18099/', profile = null, preset = n
           };
         }
         const json = async () => {
-          if (target.includes('/api/auth/login')) {
-            return {
-              token: 'test-token',
-              account: { userName: 'testelogin', nickName: 'testelogin', userId: 7 },
-            };
-          }
-          if (target.includes('/api/auth/register')) {
-            return { account: { userName: 'testelogin' } };
-          }
           if (target.includes('/api/profile')) {
             return profile || {
               account: {
@@ -148,7 +139,7 @@ const maybeTest = (name, fn) => run(name, { skip: !JSDOM }, async (t) => {
   await fn(t);
 });
 
-maybeTest('não há mais formulário web de login nem tela de carregamento', async () => {
+maybeTest('não há mais nenhuma tela de login web nem tela de carregamento', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
   await sleep(50);
@@ -160,36 +151,34 @@ maybeTest('não há mais formulário web de login nem tela de carregamento', asy
   assert.equal(document.getElementById('account-form'), null);
   assert.equal(document.getElementById('account-username'), null);
   assert.equal(document.getElementById('settings-overlay'), null);
+  assert.equal(document.getElementById('start-login-overlay'), null);
+  assert.equal(document.getElementById('start-login-form'), null);
+  assert.equal(document.getElementById('start-login-username'), null);
   // Nem as funções que os mostravam/escondiam.
   assert.equal(typeof window.__elShowGameLoading, 'undefined');
   assert.equal(typeof window.__elHideGameLoading, 'undefined');
-  // A entrada é o overlay de login sobre a tela inicial (escondido até a
-  // tela inicial ficar pronta e só quando não há sessão).
-  assert.ok(document.getElementById('start-login-overlay'));
-  assert.ok(document.getElementById('start-login-form'));
-  assert.ok(document.getElementById('start-login-username'));
-  assert.equal(typeof window.__elShowStartLogin, 'function');
-  assert.equal(typeof window.__elHideStartLogin, 'function');
-  // O cliente já começou a carregar direto no boot (sem clique).
+  assert.equal(typeof window.__elShowStartLogin, 'undefined');
+  assert.equal(typeof window.__elHideStartLogin, 'undefined');
+  // O cliente já começou a carregar direto no boot (sem clique) e o
+  // login é o nativo dele na tela inicial — nenhuma tela web aparece.
   assert.equal(indexJsInjected(document), true);
+  window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
+  await sleep(50);
+  assert.equal(document.getElementById('start-login-overlay'), null);
   dom.window.close();
 });
 
-maybeTest('sem sessão, o overlay de login aparece quando a tela inicial fica pronta', async () => {
+maybeTest('sem sessão, nenhuma tela web aparece quando a tela inicial fica pronta', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
   await sleep(50);
-  // O cliente carrega direto; o overlay ainda está escondido (a tela
-  // inicial do cliente ainda não sinalizou que está pronta).
+  // O cliente carrega direto; a tela inicial do cliente mostra o login
+  // nativo dele. Nenhum overlay web aparece quando ela fica pronta.
   assert.equal(indexJsInjected(document), true);
-  assert.equal(document.getElementById('start-login-overlay').hidden, true);
-  // A tela inicial do cliente ficou pronta: o overlay de login aparece.
   window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
-  assert.equal(document.getElementById('start-login-overlay').hidden, false);
-  assert.equal(document.getElementById('start-login-form').hidden, false);
-  assert.equal(document.getElementById('start-login-username').type, 'text');
-  assert.equal(document.getElementById('start-login-password').type, 'password');
-  assert.equal(document.getElementById('start-login-tab').getAttribute('aria-pressed'), 'true');
+  await sleep(50);
+  assert.equal(document.getElementById('start-login-overlay'), null);
+  assert.equal(document.getElementById('el-load-error'), null);
   dom.window.close();
 });
 
@@ -205,7 +194,7 @@ maybeTest('startLocalGame é idempotente (não duplica o cliente)', async () => 
   dom.window.close();
 });
 
-maybeTest('falha ao carregar o jogo mostra o erro com "Tentar novamente"', async () => {
+maybeTest('falha ao carregar o jogo mostra o aviso mínimo com "Tentar novamente"', async () => {
   const { dom } = createDom();
   const { window, document } = dom.window;
   await sleep(50);
@@ -213,23 +202,23 @@ maybeTest('falha ao carregar o jogo mostra o erro com "Tentar novamente"', async
     (script) => script.getAttribute('src') === 'index.js',
   );
   assert.ok(firstScript, 'index.js injetado no boot');
-  // O script falhou ao carregar (erro de rede): o overlay mostra o erro e
-  // libera a flag para uma nova tentativa.
+  // O script falhou ao carregar (erro de rede): o aviso mínimo aparece e
+  // libera a flag para uma nova tentativa. Não há tela de login.
   firstScript.dispatchEvent(new window.Event('error'));
   await sleep(50);
-  assert.equal(document.getElementById('start-login-overlay').hidden, false);
-  assert.equal(document.getElementById('start-login-form').hidden, true);
-  assert.equal(document.getElementById('start-login-error').hidden, false);
-  assert.match(document.getElementById('start-login-error-message').textContent, /Não foi possível carregar o jogo/);
+  const errorBox = document.getElementById('el-load-error');
+  assert.ok(errorBox, 'aviso de falha aparece');
+  assert.match(errorBox.textContent, /Não foi possível carregar o jogo/);
+  assert.equal(document.getElementById('start-login-overlay'), null);
   assert.equal(window.__localGameStarted, false);
-  // "Tentar novamente" injeta o index.js de novo e esconde o erro.
-  document.getElementById('start-login-retry').click();
+  // "Tentar novamente" injeta o index.js de novo e remove o aviso.
+  errorBox.querySelector('button').click();
   assert.equal(indexJsCount(document), 2, 'a segunda tentativa injeta o index.js de novo');
-  assert.equal(document.getElementById('start-login-error').hidden, true);
+  assert.equal(document.getElementById('el-load-error'), null);
   dom.window.close();
 });
 
-maybeTest('autostart entra direto no jogo, sem overlay', async () => {
+maybeTest('autostart entra direto no jogo, sem tela web', async () => {
   const { dom } = createDom({
     url: 'http://localhost:18099/?autostart=1',
     autostart: { user: 'testelogin' },
@@ -237,16 +226,17 @@ maybeTest('autostart entra direto no jogo, sem overlay', async () => {
   });
   const { window, document } = dom.window;
   await sleep(200);
-  // O cliente começa a carregar direto e o overlay nunca aparece.
+  // O cliente começa a carregar direto e nenhuma tela web aparece.
   assert.equal(indexJsInjected(document), true);
-  assert.equal(document.getElementById('start-login-overlay').hidden, true);
+  assert.equal(document.getElementById('start-login-overlay'), null);
   assert.equal(document.getElementById('game-loading'), null);
   assert.equal(window.location.search, '?user=testelogin&from=WAN&autostart=1');
-  assert.deepEqual(window.__elAccount, { userName: 'testelogin', userId: 7 });
+  assert.equal(window.__elAccount.userName, 'testelogin');
+  assert.equal(window.__elAccount.userId, 7);
   dom.window.close();
 });
 
-maybeTest('sessão do cookie carrega o cliente já logado, sem overlay', async () => {
+maybeTest('sessão do cookie carrega o cliente já logado, sem tela web', async () => {
   const { dom } = createDom({
     sessionUser: { user: 'testelogin', userId: 7 },
   });
@@ -254,14 +244,15 @@ maybeTest('sessão do cookie carrega o cliente já logado, sem overlay', async (
   await sleep(100);
   assert.equal(indexJsInjected(document), true);
   assert.equal(window.location.search, '?user=testelogin&from=WAN');
-  assert.deepEqual(window.__elAccount, { userName: 'testelogin', userId: 7 });
-  // Mesmo com a tela inicial pronta, o overlay não aparece (há sessão).
+  assert.equal(window.__elAccount.userName, 'testelogin');
+  assert.equal(window.__elAccount.userId, 7);
+  // Mesmo com a tela inicial pronta, nenhuma tela web aparece (há sessão).
   window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
-  assert.equal(document.getElementById('start-login-overlay').hidden, true);
+  assert.equal(document.getElementById('start-login-overlay'), null);
   dom.window.close();
 });
 
-maybeTest('token salvo válido carrega o cliente já logado, sem overlay', async () => {
+maybeTest('token salvo válido carrega o cliente já logado, sem tela web', async () => {
   const { dom } = createDom({
     preset: { localAccountToken: 'test-token' },
   });
@@ -269,13 +260,14 @@ maybeTest('token salvo válido carrega o cliente já logado, sem overlay', async
   await sleep(150);
   assert.equal(indexJsInjected(document), true);
   assert.equal(window.location.search, '?user=testelogin&from=WAN');
-  assert.deepEqual(window.__elAccount, { userName: 'testelogin', userId: 7 });
+  assert.equal(window.__elAccount.userName, 'testelogin');
+  assert.equal(window.__elAccount.userId, 7);
   window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
-  assert.equal(document.getElementById('start-login-overlay').hidden, true);
+  assert.equal(document.getElementById('start-login-overlay'), null);
   dom.window.close();
 });
 
-maybeTest('sessão expirada limpa o token e o overlay aparece na tela inicial', async () => {
+maybeTest('sessão expirada limpa o token e carrega sem conta, sem tela web', async () => {
   const { dom } = createDom({
     profile: { __httpStatus: 401, __error: 'Session expired.' },
     preset: { localAccountToken: 'test-token', localAccountUsername: 'testelogin' },
@@ -284,11 +276,11 @@ maybeTest('sessão expirada limpa o token e o overlay aparece na tela inicial', 
   await sleep(150);
   assert.equal(window.localStorage.getItem('localAccountToken'), null);
   assert.equal(window.localStorage.getItem('localAccountUsername'), null);
-  // O cliente carregou sem conta; na tela inicial pronta o overlay aparece.
+  // O cliente carregou sem conta; a tela inicial mostra o login nativo
+  // dele — nenhuma tela web aparece.
   assert.equal(indexJsInjected(document), true);
   window.dispatchEvent(new window.CustomEvent('local-game-start-screen-ready'));
-  assert.equal(document.getElementById('start-login-overlay').hidden, false);
-  assert.equal(document.getElementById('start-login-form').hidden, false);
+  assert.equal(document.getElementById('start-login-overlay'), null);
   dom.window.close();
 });
 

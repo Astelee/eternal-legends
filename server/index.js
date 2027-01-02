@@ -11215,17 +11215,16 @@ function serveStatic(req, res, url) {
     // the game's start screen IS the login. When the crossAccountSession
     // cookie resolves to a valid account, inject it so the entry page can
     // load the client already logged in (the button reads "Iniciar" with
-    // the account ID above it) instead of showing the login overlay. The
-    // userId comes from a read-only realm lookup by username — serving the
-    // page must never create an account as a side effect.
-    // Autostart for the WebView login app: the player already authenticated
-    // on the new login screen, which set the crossAccountSession cookie.
-    // When the cookie resolves to a valid account AND ?autostart=1 is
-    // present, ALSO inject the autostart flag so the entry page enters the
-    // game directly (an existing account goes to the world; a new account
-    // lands on character creation, because the client shows it for an empty
-    // player list). A forged ?autostart=1 URL without a session injects
-    // nothing, so it cannot skip the login.
+    // the account ID above it). Without a session the client loads without
+    // a user and its start screen shows the native login (Conta/Senha/
+    // Começar a Jogar) — there is no web login overlay on the page anymore.
+    // The userId comes from a read-only realm lookup by username — serving
+    // the page must never create an account as a side effect.
+    // Autostart (?autostart=1 + a valid session): the entry page enters
+    // the game directly (an existing account goes to the world; a new
+    // account lands on character creation, because the client shows it for
+    // an empty player list). A forged ?autostart=1 URL without a session
+    // injects nothing, so it cannot skip the login.
     const sessionAccount = globalSessionAccount(cookieValue(req.headers.cookie, 'crossAccountSession'));
     if (sessionAccount) {
       const realmAccount = getAccountByName(sessionAccount.userName);
@@ -11251,7 +11250,7 @@ function serveStatic(req, res, url) {
       });
     }
     // No valid session: fall through to the normal entry below (the start
-    // screen loads without a user and the page shows the login overlay).
+    // screen loads without a user and shows the client's native login).
   }
 
   if (pathname === '/gameindex.js' || pathname === '/index.js') {

@@ -152,7 +152,7 @@ test('logged in via ?user= only: button becomes "Iniciar", label shows the name'
   assert.equal(fakeWindow.__elStartScreenLogin.applied, true);
 });
 
-test('no session: button is untouched and the page overlay is the login', () => {
+test('no session: button is untouched and the client native login is the login', () => {
   const bootstrap = extractBootstrap('var game = 1;');
   const { win, btn, parent } = createFakeLoginWindow();
   const { timers, fakeWindow } = runBootstrap(bootstrap, {
