@@ -216,9 +216,10 @@ const COPYRIGHT_BOOTSTRAP = String.raw`(function(){
         }
         return;
       }
+      // Preserve the game's original legal footer. Do not append personal
+      // names, mod credits, or third-party branding to the login screen.
       var originalText = String(footer.text || '');
-      var suffix = ' And Modded By ZergLing For Local Play';
-      var combinedText = originalText.indexOf(suffix.trim()) >= 0 ? originalText : originalText + suffix;
+      var combinedText = originalText;
       var stageWidth = Number(Laya.stage && Laya.stage.width) || Number(window.innerWidth) || 1920;
       var parent = footer.parent || footer._parent;
       var parentWidth = Number(parent && parent.width) || stageWidth;
