@@ -19,6 +19,7 @@ const {
   patchWorldBossClientBundle42,
 } = require('./world-boss-client-patch');
 const { patchImageBitmapFetchRetryClientBundle } = require('./image-bitmap-fetch-retry-client-patch');
+const { patchHttpRequestStallRetryClientBundle } = require('./http-request-stall-retry-client-patch');
 const { patchApkLoginFormClientBundle } = require('./apk-login-form-client-patch');
 
 // Reapply user-facing fixes to the upstream bundle on every request. Keep the
@@ -47,6 +48,7 @@ function applyPersistentClientFixes(source, protocol) {
     bundleText = patchBattleProtectionClientBundle42(bundleText);
     bundleText = patchWorldBossClientBundle42(bundleText);
     bundleText = patchImageBitmapFetchRetryClientBundle(bundleText);
+    bundleText = patchHttpRequestStallRetryClientBundle(bundleText);
     bundleText = patchApkLoginFormClientBundle(bundleText);
     return patchArcaneFeastRecipePreview(bundleText);
   }
