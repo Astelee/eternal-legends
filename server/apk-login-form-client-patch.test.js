@@ -191,7 +191,7 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   btnEnterGame.x = 1400;
   btnEnterGame.y = 400;
   const platformLabel = { name: 'platformTitle', text: 'Plataforma', visible: true, numChildren: 0 };
-  const parent = { addChild(child) { added.push(child); } };
+  const parent = { addChild(child) { if (!added.includes(child)) added.push(child); } };
   const w = {
     width: 1920,
     btnLoginGame,
@@ -234,19 +234,24 @@ test('login-window installer clones Logar, opens DebugLogin, renames Plataforma'
   vm.createContext(sandbox);
   vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
   vm.runInContext('window.__elInstallLoginWndRegisterButton(w, openDebugLogin)', sandbox, { filename: 'install-loginwnd.js' });
-  // Not placed yet: the installer waits for the layout.
+  // Placed immediately, synchronously: build 94 placed it only on a
+  // deferred timer and the button never appeared on the live client.
+  // The FUI design size (1178x189) is capped to the 440x64 row, so
+  // the immediate placement is already the right size (216x64).
   assert.equal(typeof deferredPlace, 'function');
-  assert.equal(added.length, 0);
-  // The layout runs: the "Logar" button now has its real on-screen
-  // size (440x64), not the FUI design size.
-  btnLoginGame.width = 440;
-  btnLoginGame.height = 64;
-  deferredPlace();
   assert.equal(added.length, 1);
   assert.equal(added[0].title, 'Criar conta');
   assert.equal(btnLoginGame.width, 216);
   assert.equal(btnLoginGame.x, 1200);
   assert.equal(added[0].x, 1200 + 216 + 8);
+  // The layout runs: the "Logar" button now has its real on-screen
+  // size (440x64). The deferred re-placement refines the button to
+  // the same row — and does not duplicate it.
+  btnLoginGame.width = 440;
+  btnLoginGame.height = 64;
+  deferredPlace();
+  assert.equal(added.length, 1);
+  assert.equal(btnLoginGame.width, 216);
   assert.equal(added[0].y, 400);
   // The new button is scaled to the split size (216x64) from its full
   // visual extent (800x240), not its logical size — scaling by the
@@ -293,7 +298,7 @@ test('login-window installer creates the button by component name when the base 
   btnEnterGame.packageItem = null;
   btnEnterGame.x = 1400;
   btnEnterGame.y = 400;
-  const parent = { addChild(child) { added.push(child); } };
+  const parent = { addChild(child) { if (!added.includes(child)) added.push(child); } };
   const w = {
     width: 1920,
     btnLoginGame,
@@ -329,6 +334,9 @@ test('login-window installer creates the button by component name when the base 
   vm.runInContext(NATIVE_REGISTER_INSTALL, sandbox);
   vm.runInContext('window.__elInstallLoginWndRegisterButton(w, openDebugLogin)', sandbox, { filename: 'install-loginwnd-by-name.js' });
   assert.equal(typeof deferredPlace, 'function');
+  // Placed synchronously already; the deferred re-placement must not
+  // duplicate it.
+  assert.equal(added.length, 1);
   deferredPlace();
   assert.equal(added.length, 1);
   assert.equal(added[0].title, 'Criar conta');
