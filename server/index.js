@@ -526,6 +526,9 @@ const {
   DAILY_TARGET_LIST_OPCODE,
 } = require('./daily-target');
 const {
+  staticCacheControl,
+} = require('./static-cache-control');
+const {
   adminResetRune,
   adminRunesSummary,
 } = require('./admin-runes');
@@ -11251,7 +11254,7 @@ function serveStatic(req, res, url) {
     // screen loads without a user and the page shows the login overlay).
   }
 
-  if (pathname === '/gameindex.js') {
+  if (pathname === '/gameindex.js' || pathname === '/index.js') {
     // Bump the bundle cache-buster (?localBuild=61 -> 63) so the WebView
     // client re-downloads the patched bundle on its next launch instead of
     // reusing a URL-keyed cached copy of the pre-fix bundle (World Boss:
@@ -11260,6 +11263,10 @@ function serveStatic(req, res, url) {
     // itself is unchanged apart from the query value, so the static bundle
     // route still serves the patched bundle. If the rewrite fails, serve
     // the file unpatched rather than breaking the game boot.
+    // /index.js gets the same bump: it is the file the client actually
+    // loads (startLocalGame loads 'index.js'), so bumping only
+    // /gameindex.js left the client's bundle URL pinned at localBuild=61
+    // and defeated the mechanism for the real entry path (Diego, 2 Jan 2027).
     fs.readFile(filename, 'utf8', (error, raw) => {
       if (error) return sendJson(res, 404, { error: 'Not found' });
       let source = raw;
@@ -11301,7 +11308,12 @@ function serveStatic(req, res, url) {
       // The bundled Laya client loads version.zip as its resource manifest.
       // Caching that zip keeps old logical-to-hashed mappings alive across a
       // hard page reload, so always fetch the manifest that names local assets.
-      'Cache-Control': /\.(?:html|json|js|mjs|xml|zip)$/.test(filename) ? 'no-store' : 'public, max-age=3600',
+      // Content-addressed files (hashed names) are immutable for a year —
+      // staticCacheControl keeps no-store for the patched bundle, the
+      // per-request patched Realm activation config and un-hashed names
+      // (Diego, 2 Jan 2027: no-store on everything re-downloaded the whole
+      // boot payload on every app open, 8–10 min at 45–64 KB/s).
+      'Cache-Control': staticCacheControl(pathname, filename),
       'Content-Security-Policy': [
         "default-src 'self' data: blob: https://raw.githubusercontent.com",
         "script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:",
