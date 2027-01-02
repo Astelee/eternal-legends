@@ -82,7 +82,7 @@ const LOGIN_GAME_ORIGINAL = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!
 // "Começar Jogo", depois daqui). Erro 401 mostra "Conta ou senha
 // incorreta."; qualquer outra falha mostra a mensagem de conexão — o
 // erro bruto do fetch nunca é exibido.
-const LOGIN_GAME_PATCHED = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!1,a.isWan=!1,this.btnEnterGame.enabled=!1,(function(self){window.fetch(\'/api/auth/login\',{method:\'POST\',headers:{\'content-type\':\'application/json\'},body:JSON.stringify({username:e,password:i}),credentials:\'same-origin\'}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){if(!x.ok||!x.j||!x.j.token){var m=\'Conta ou senha incorreta.\';if(x.status&&401!==x.status)m=\'Não foi possível conectar. Verifique sua conexão.\';try{Va.Instance.show(m)}catch(_){}self.btnEnterGame.enabled=!0;return}if(typeof document!=='undefined'){var registerButton=document.getElementById('el-register-launch');if(registerButton)registerButton.remove()}_0.Instance.open(Hht.Login,a)}).catch(function(){try{Va.Instance.show(\'Não foi possível conectar. Verifique sua conexão.\')}catch(_){}self.btnEnterGame.enabled=!0})})(this)';
+const LOGIN_GAME_PATCHED = 'let a=new Object;a.user=s,a.isDebug=!0,a.isMobile=!1,a.isWan=!1,this.btnEnterGame.enabled=!1,(function(self){window.fetch(\'/api/auth/login\',{method:\'POST\',headers:{\'content-type\':\'application/json\'},body:JSON.stringify({username:e,password:i}),credentials:\'same-origin\'}).then(function(r){return r.json().then(function(j){return{ok:r.ok,status:r.status,j:j}})}).then(function(x){if(!x.ok||!x.j||!x.j.token){var m=\'Conta ou senha incorreta.\';if(x.status&&401!==x.status)m=\'Não foi possível conectar. Verifique sua conexão.\';try{Va.Instance.show(m)}catch(_){}self.btnEnterGame.enabled=!0;return}if(typeof document!==\'undefined\'){var registerButton=document.getElementById(\'el-register-launch\');if(registerButton)registerButton.remove()}_0.Instance.open(Hht.Login,a)}).catch(function(){try{Va.Instance.show(\'Não foi possível conectar. Verifique sua conexão.\')}catch(_){}self.btnEnterGame.enabled=!0})})(this)';
 
 function countOccurrences(contents, needle) {
   let count = 0;
@@ -114,6 +114,9 @@ module.exports = {
   patchApkLoginFormClientBundle,
   SCENE_ORIGINAL,
   SCENE_PATCHED,
+  DEBUG_LOGIN_INIT_ORIGINAL,
+  DEBUG_LOGIN_INIT_PATCHED,
+  REGISTER_UI_INSTALL,
   LOGIN_GAME_ORIGINAL,
   LOGIN_GAME_PATCHED,
 };
