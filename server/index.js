@@ -14873,6 +14873,40 @@ function sendSpecialEventsState(session, clientId = 0) {
 const nativeSpecialEventCalendarIds = new Set([1, 10001]);
 const WISH_RECRUIT_CALENDAR_ID = 'wish-recruit:141';
 
+// Nomes em pt-BR dos dois eventos New Active nativos (o dado oficial traz o
+// nome em chinês/inglês no campo ActivityName_en: 10001 é "领主特权卡" e 1 é
+// "Daily Recharge Streak"). O nome editado pelo Admin numa linha do
+// calendário continua valendo acima desta tradução.
+const SPECIAL_EVENT_PT_BR_NAMES = new Map([
+  [1, 'Sequência de Recarga Diária'],
+  [10001, 'Cartão de Privilégio do Senhor'],
+]);
+
+// Admin on/off flags for the two native New Active events (Daily Recharge
+// Streak, ActiveId 1, and Lord Privilege Card, ActiveId 10001). Like the
+// new-server flags, these live in admin_event_flags; no row means enabled
+// (on by default). The panel toggles them with /api/admin/event-flags/set,
+// and the game checks the flag in specialEventCalendarOverrides before
+// showing the event or accepting its claims/purchases.
+const SPECIAL_EVENT_FLAG_KEYS = new Set(['new-active:1', 'new-active:10001']);
+function isSpecialEventFlagEnabled(eventKey) {
+  if (!SPECIAL_EVENT_FLAG_KEYS.has(String(eventKey))) return true;
+  try {
+    const row = db.prepare('SELECT enabled FROM admin_event_flags WHERE event_key = ?').get(String(eventKey));
+    if (!row) return true;
+    return Number(row.enabled) !== 0;
+  } catch { return true; }
+}
+function setSpecialEventFlagEnabled(eventKey, enabled) {
+  const key = String(eventKey || '').trim();
+  if (!SPECIAL_EVENT_FLAG_KEYS.has(key)) return { ok: false, error: 'Unknown New Active event.' };
+  const value = enabled ? 1 : 0;
+  db.prepare(`INSERT INTO admin_event_flags (event_key, enabled, updated_at)
+    VALUES (?, ?, ?) ON CONFLICT(event_key) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at`)
+    .run(key, value, Date.now());
+  return { ok: true, eventKey: key, enabled: value === 1 };
+}
+
 function specialEventCalendarOverrides(account = null) {
   const overrides = new Map();
   const rows = db.prepare(`SELECT source_active_id, starts_at, ends_at, status, min_grade, max_grade,
@@ -14899,6 +14933,28 @@ function specialEventCalendarOverrides(account = null) {
       maxGrade,
       eventId: Number(row.event_id) || 0,
       status: String(row.status || ''),
+    });
+  }
+  // Admin flags for the two native New Active events. A flag-off override
+  // hides the event from the game even when there is no calendar line; the
+  // release window is used so the override only gates, never reschedules.
+  for (const activeId of [1, 10001]) {
+    const flagKey = `new-active:${activeId}`;
+    if (isSpecialEventFlagEnabled(flagKey)) continue;
+    const releaseRow = specialEventActivityRows.find((row) => Number(row.ActiveId) === activeId);
+    const startAtMs = releaseRow ? Date.parse(String(releaseRow.StartTime || '').replace(' ', 'T')) : 0;
+    const endAtMs = releaseRow ? Date.parse(String(releaseRow.EndTime || '').replace(' ', 'T')) : 0;
+    if (!Number.isFinite(startAtMs) || !Number.isFinite(endAtMs) || startAtMs <= 0 || endAtMs <= startAtMs) continue;
+    overrides.set(activeId, {
+      startAtMs,
+      endAtMs,
+      repeat_every_days: 0,
+      repeat_count: 1,
+      disabled: true,
+      minGrade: 0,
+      maxGrade: 0,
+      eventId: 0,
+      status: 'flag-disabled',
     });
   }
   return overrides;
@@ -15001,10 +15057,10 @@ function sendMemoryCardEventState(session, clientId = 0, now = Date.now(), calen
 // rejected. The SevenLogin module itself is NOT touched (another job owns
 // its activation); the flag is only checked at the call sites in this file.
 const NEW_SERVER_EVENT_FLAGS = [
-  { key: 'seven-login', name: 'SevenLogin — Servidor Novo', detail: 'Login de 14 dias do servidor novo (tipo 131) · 2 fases de 7 dias' },
-  { key: 'seven-sign-in', name: 'Seven-day Sign-in — Benefícios', detail: 'Login diário de 7 dias a partir da criação da conta' },
-  { key: 'seven-target', name: 'Seven Target — Meta de 7 Dias', detail: '80 tarefas em 7 dias a partir do nível 15 · tesouro por estrelas' },
-  { key: 'seven-gift-bags', name: 'Seven Gift Bags — Pacotes', detail: 'Pacotes diários à venda por Balens a partir do nível 15' },
+  { key: 'seven-login', name: 'Login de 7 Dias (Servidor Novo)', detail: 'Login de 14 dias do servidor novo (tipo 131) · 2 fases de 7 dias' },
+  { key: 'seven-sign-in', name: 'Login Diário de 7 Dias (Servidor Novo)', detail: 'Login diário de 7 dias a partir da criação da conta' },
+  { key: 'seven-target', name: 'Meta de 7 Dias (Servidor Novo)', detail: '80 tarefas em 7 dias a partir do nível 15 · tesouro por estrelas' },
+  { key: 'seven-gift-bags', name: 'Pacotes de Presente (Servidor Novo)', detail: 'Pacotes diários à venda por Balens a partir do nível 15' },
 ];
 const NEW_SERVER_EVENT_FLAG_KEYS = new Set(NEW_SERVER_EVENT_FLAGS.map((entry) => entry.key));
 function isNewServerEventEnabled(eventKey) {
@@ -15208,7 +15264,10 @@ function adminEventReleaseRoster(now = Date.now()) {
       : info.startTime ? Date.parse(String(info.startTime).replace(' ', 'T')) : 0;
     const endsAt = occurrence ? occurrence.endsAt : configured ? Number(configured.ends_at)
       : info.endTime ? Date.parse(String(info.endTime).replace(' ', 'T')) : 0;
-    const status = configured && String(configured.status) === 'cancelled' ? 'cancelled'
+    const flagEnabled = SPECIAL_EVENT_FLAG_KEYS.has(sourceActiveId)
+      ? isSpecialEventFlagEnabled(sourceActiveId) : true;
+    const status = !flagEnabled ? 'inactive'
+      : configured && String(configured.status) === 'cancelled' ? 'cancelled'
       : configured && occurrence && occurrence.status === 'upcoming' ? 'scheduled'
         : configured && occurrence && occurrence.status === 'ended' ? 'ended'
           : configured && occurrence && occurrence.status === 'active' && info.state === 2 ? 'active'
@@ -15220,7 +15279,9 @@ function adminEventReleaseRoster(now = Date.now()) {
       : `${lordPrivilegeCardAwardRows.length} release daily card award rows`;
     entries.push({
       id: `special:${Number(info.activeId)}`,
-      name: String(configured && configured.name || row.ActivityName_en || `Special event ${info.activeId}`).replace(/\s+/g, ' ').trim(),
+      name: String(configured && configured.name
+        || SPECIAL_EVENT_PT_BR_NAMES.get(Number(info.activeId))
+        || row.ActivityName_en || `Special event ${info.activeId}`).replace(/\s+/g, ' ').trim(),
       category: 'New Active',
       startsAt: Number.isFinite(startsAt) && startsAt > 0 ? startsAt : null,
       endsAt: Number.isFinite(endsAt) && endsAt > 0 ? endsAt : null,
@@ -15233,11 +15294,13 @@ function adminEventReleaseRoster(now = Date.now()) {
         : info.startTime && info.endTime ? `${info.startTime} – ${info.endTime}` : 'No valid release window',
       rewardSummary: rewards,
       status,
-      statusLabel: status === 'active' ? 'Active now' : status === 'scheduled' ? 'Upcoming'
+      statusLabel: !flagEnabled ? 'Desligado pelo Admin'
+        : status === 'active' ? 'Active now' : status === 'scheduled' ? 'Upcoming'
         : status === 'ended' ? 'Ended' : status === 'cancelled' ? 'Cancelled' : 'Inactive',
       source: `t_s_activity · ActiveId ${Number(info.activeId)} · ${String(row.TimeType || 'unknown')} time type`,
       editable: nativeSpecialEventCalendarIds.has(Number(info.activeId)),
       editorType: 'new-active',
+      eventKey: SPECIAL_EVENT_FLAG_KEYS.has(sourceActiveId) ? sourceActiveId : '',
       sourceActiveId: nativeSpecialEventCalendarIds.has(Number(info.activeId)) ? sourceActiveId : '',
       calendarEventId: configured ? Number(configured.event_id) : null,
       configuredStatus: configured ? String(configured.status) : '',
@@ -15460,7 +15523,7 @@ function adminEventReleaseRoster(now = Date.now()) {
   const sevenLoginWindowActive = sevenLoginWindowStart > 0 && now >= sevenLoginWindowStart && now < sevenLoginWindowEnd;
   entries.push({
     id: 'new-server:seven-login',
-    name: 'SevenLogin — Servidor Novo',
+    name: 'Login de 7 Dias (Servidor Novo)',
     category: 'Servidor Novo',
     startsAt: sevenLoginWindowStart || null,
     endsAt: sevenLoginWindowEnd || null,
@@ -15484,7 +15547,7 @@ function adminEventReleaseRoster(now = Date.now()) {
   });
   entries.push({
     id: 'new-server:seven-sign-in',
-    name: 'Seven-day Sign-in — Benefícios',
+    name: 'Login Diário de 7 Dias (Servidor Novo)',
     category: 'Servidor Novo',
     startsAt: null,
     endsAt: null,
@@ -15501,7 +15564,7 @@ function adminEventReleaseRoster(now = Date.now()) {
   });
   entries.push({
     id: 'new-server:seven-target',
-    name: 'Seven Target — Meta de 7 Dias',
+    name: 'Meta de 7 Dias (Servidor Novo)',
     category: 'Servidor Novo',
     startsAt: null,
     endsAt: null,
@@ -15518,7 +15581,7 @@ function adminEventReleaseRoster(now = Date.now()) {
   });
   entries.push({
     id: 'new-server:seven-gift-bags',
-    name: 'Seven Gift Bags — Pacotes',
+    name: 'Pacotes de Presente (Servidor Novo)',
     category: 'Servidor Novo',
     startsAt: null,
     endsAt: null,
@@ -70585,6 +70648,30 @@ async function handleApi(req, res, url) {
       refreshHotEventCalendarForOnlinePlayers();
       return sendJson(res, 200, { ok: true, id: eventId, status: 'cancelled' });
     }
+    // Turn a cancelled calendar line back on (the panel's "Ligar"). This
+    // only flips the status back to 'scheduled' — it does not re-validate
+    // or rewrite the window, so a repeating line whose window the full save
+    // endpoint would reject (repeat + absolute mode) can still be turned
+    // back on. The roster and the game feed still apply the line's window,
+    // so a line whose window already ended stays ended, not active.
+    if (req.method === 'POST' && url.pathname === '/api/admin/event-calendar/reactivate') {
+      const body = await readJson(req);
+      const realmId = String(body.realmId || REALM_ID).trim().toLowerCase();
+      const targetRealm = DIRECTORY_REALMS.find((realm) => String(realm.id).toLowerCase() === realmId);
+      if (!targetRealm) return sendJson(res, 400, { error: 'Choose a configured realm.' });
+      if (realmId !== REALM_ID) {
+        const { realmId: _realmId, ...eventBody } = body;
+        return proxyAdminRealmRequest(res, targetRealm, '/api/admin/event-calendar/reactivate', eventBody);
+      }
+      const eventId = Math.floor(Number(body.id) || 0);
+      if (eventId <= 0) return sendJson(res, 400, { error: 'Choose a calendar event.' });
+      const changed = db.prepare(`UPDATE admin_event_calendar SET status = 'scheduled', updated_at = ?
+        WHERE event_id = ? AND status = 'cancelled'`).run(Date.now(), eventId);
+      if (!Number(changed.changes)) return sendJson(res, 404, { error: 'Cancelled calendar event not found.' });
+      addEvent('admin-event-calendar-reactivated', { eventId });
+      refreshHotEventCalendarForOnlinePlayers();
+      return sendJson(res, 200, { ok: true, id: eventId, status: 'scheduled' });
+    }
     // Admin on/off flags for the new-server events (SevenLogin, Seven-day
     // Sign-in, Seven Target, Seven Gift Bags). The panel lists them and
     // toggles them here; the game checks the flag before showing the event
@@ -70600,8 +70687,15 @@ async function handleApi(req, res, url) {
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/event-flags/set') {
       const body = await readJson(req);
-      const result = setNewServerEventEnabled(body.eventKey, body.enabled === true || body.enabled === 1 || body.enabled === '1');
-      if (!result.ok) return sendJson(res, 400, { error: result.error || 'Unknown new-server event.' });
+      const flagKey = String(body.eventKey || '').trim();
+      const flagEnabled = body.enabled === true || body.enabled === 1 || body.enabled === '1';
+      // New Active events (Daily Recharge Streak, Lord Privilege Card) use
+      // the same flags table as the new-server events; the game gates them
+      // in specialEventCalendarOverrides.
+      const result = SPECIAL_EVENT_FLAG_KEYS.has(flagKey)
+        ? setSpecialEventFlagEnabled(flagKey, flagEnabled)
+        : setNewServerEventEnabled(flagKey, flagEnabled);
+      if (!result.ok) return sendJson(res, 400, { error: result.error || 'Unknown event.' });
       addEvent('admin-event-flag-set', { eventKey: result.eventKey, enabled: result.enabled });
       return sendJson(res, 200, { ok: true, eventKey: result.eventKey, enabled: result.enabled });
     }

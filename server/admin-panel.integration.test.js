@@ -239,3 +239,160 @@ test('admin panel: event flags toggle new-server events, account search finds a 
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).accounts, []);
 });
+
+// Admin panel fixes (Diego, Jan 2 2027): the new-server events must show
+// with clear pt-BR names, the two native New Active events (Daily Recharge
+// Streak, Lord Privilege Card) must show in pt-BR and toggle on/off with a
+// single click (they used to open the schedule form asking for dates),
+// and turning a cancelled Hot Event back on must work again (the panel
+// re-save used to omit the line's window, so the server rejected it).
+test('admin panel: pt-BR event names, New Active flag toggle, re-save of a cancelled line', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wartune-admin-panel-names-'));
+  const logDir = path.join(dataDir, 'logs');
+  const [gamePort, adminPort] = await Promise.all([freePort(), freePort()]);
+  const projectRoot = path.resolve(__dirname, '..');
+  const child = spawn(process.execPath, [path.join(__dirname, 'index.js')], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      WARTUNE_PORT: String(gamePort),
+      WARTUNE_ADMIN_PORT: String(adminPort),
+      WARTUNE_DATA_DIR: dataDir,
+      WARTUNE_LOG_DIR: logDir,
+    },
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([once(child, 'exit'), new Promise((resolve) => setTimeout(resolve, 4000))]);
+    }
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const adminBase = `http://127.0.0.1:${adminPort}`;
+  await waitForServer(`${adminBase}/admin`, child);
+
+  const getCalendar = async () => {
+    const response = await fetch(`${adminBase}/api/admin/event-calendar`);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  let calendar = await getCalendar();
+  const byId = (id) => (calendar.releaseEvents || []).find((entry) => entry.id === id);
+
+  // The four new-server events carry clear pt-BR names (no English
+  // "SevenLogin" / "Seven-day Sign-in" / "Seven Target" / "Seven Gift Bags").
+  assert.equal(byId('new-server:seven-login').name, 'Login de 7 Dias (Servidor Novo)');
+  assert.equal(byId('new-server:seven-sign-in').name, 'Login Diário de 7 Dias (Servidor Novo)');
+  assert.equal(byId('new-server:seven-target').name, 'Meta de 7 Dias (Servidor Novo)');
+  assert.equal(byId('new-server:seven-gift-bags').name, 'Pacotes de Presente (Servidor Novo)');
+  for (const entry of calendar.releaseEvents || []) {
+    assert.ok(!String(entry.name || '').includes('领主特权卡'), 'no Chinese event name should reach the panel');
+    assert.ok(!String(entry.name || '').includes('SevenLogin'), 'SevenLogin must be pt-BR in the panel');
+  }
+
+  // The two native New Active events show in pt-BR and carry a flag key,
+  // so the panel toggles them with one click instead of asking for dates.
+  const recharge = byId('special:1');
+  assert.equal(recharge.name, 'Sequência de Recarga Diária');
+  assert.equal(recharge.eventKey, 'new-active:1');
+  const privilege = byId('special:10001');
+  assert.equal(privilege.name, 'Cartão de Privilégio do Senhor');
+  assert.equal(privilege.eventKey, 'new-active:10001');
+  assert.equal(privilege.status, 'active');
+
+  // Flag toggle: off hides the event, on brings it back. Unknown New Active
+  // keys are rejected, not invented.
+  let response = await fetch(`${adminBase}/api/admin/event-flags/set`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey: 'new-active:10001', enabled: false }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).enabled, false);
+  calendar = await getCalendar();
+  assert.equal(byId('special:10001').status, 'inactive');
+  assert.equal(byId('special:10001').statusLabel, 'Desligado pelo Admin');
+  response = await fetch(`${adminBase}/api/admin/event-flags/set`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey: 'new-active:10001', enabled: true }),
+  });
+  assert.equal((await response.json()).enabled, true);
+  calendar = await getCalendar();
+  assert.equal(byId('special:10001').status, 'active');
+  response = await fetch(`${adminBase}/api/admin/event-flags/set`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey: 'new-active:99999', enabled: false }),
+  });
+  assert.equal(response.status, 400);
+
+  // Re-activate (the panel's "Ligar"): cancel a scheduled line, then turn
+  // it back on. The panel used to re-save the whole line, but the server
+  // rejects re-saving a repeating line in absolute mode, so "Ligar" never
+  // worked — the reactivate endpoint only flips the status back.
+  const exchangeLine = (calendar.events || [])
+    .find((entry) => entry.sourceActiveId === 'local-hot-official-special-exchange-ii');
+  assert.ok(exchangeLine, 'Troca Especial II should have a seeded calendar line');
+  assert.equal(exchangeLine.status, 'scheduled');
+  response = await fetch(`${adminBase}/api/admin/event-calendar/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: Number(exchangeLine.id) }),
+  });
+  assert.equal(response.status, 200);
+  calendar = await getCalendar();
+  assert.equal(
+    (calendar.events || []).find((entry) => Number(entry.id) === Number(exchangeLine.id)).status,
+    'cancelled');
+  response = await fetch(`${adminBase}/api/admin/event-calendar/reactivate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: Number(exchangeLine.id) }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).status, 'scheduled');
+  calendar = await getCalendar();
+  assert.equal(
+    (calendar.events || []).find((entry) => Number(entry.id) === Number(exchangeLine.id)).status,
+    'scheduled');
+  // Reactivating a line that is not cancelled is a 404, not a silent no-op.
+  response = await fetch(`${adminBase}/api/admin/event-calendar/reactivate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: Number(exchangeLine.id) }),
+  });
+  assert.equal(response.status, 404);
+
+  // The schedule form flow: saving with scheduleMode 'server-day' (the
+  // form collects start day + duration) must succeed. The form used to omit
+  // scheduleMode, so the server read it as absolute with no dates and
+  // rejected every schedule.
+  const serverDay = Number(calendar.serverClock && calendar.serverClock.serverDay) || 1;
+  response = await fetch(`${adminBase}/api/admin/event-calendar/save`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: Number(exchangeLine.id),
+      name: exchangeLine.name,
+      description: exchangeLine.description || '',
+      sourceActiveId: exchangeLine.sourceActiveId,
+      scheduleMode: 'server-day',
+      startDay: serverDay,
+      durationDays: 30,
+      repeatEveryDays: 0,
+      repeatCount: 1,
+      minGrade: 0,
+      maxGrade: 0,
+      rewards: [],
+    }),
+  });
+  assert.equal(response.status, 200);
+  const serverDaySaved = await response.json();
+  assert.equal(serverDaySaved.event.status, 'scheduled');
+  assert.equal(serverDaySaved.event.startDay, serverDay);
+});

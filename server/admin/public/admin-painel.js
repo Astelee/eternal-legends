@@ -25,7 +25,6 @@ const scheduleCancel = document.querySelector('#schedule-cancel');
 
 const jobNames = new Map([[1, 'Cavaleiro'], [2, 'Arqueiro'], [3, 'Mago']]);
 let currentRealmId = '';
-let calendarEventsById = new Map();
 let releaseEvents = [];
 
 function adminToken() {
@@ -124,6 +123,11 @@ function renderEvents() {
       const on = eventIsOn(event);
       const statusClass = on ? 'on' : 'off';
       const statusText = on ? 'Ligado' : 'Desligado';
+      // A toggle button only exists when the event has a real on/off
+      // mechanism (an admin flag or a calendar line). Clicking it flips the
+      // event right away and never asks for dates; scheduling is a separate
+      // action (the "Agendar" button below).
+      const hasToggle = Boolean(event.eventKey || event.calendarEventId);
       row.innerHTML = `
         <div class="event-info">
           <strong>${escapeHtml(event.name)}</strong>
@@ -132,10 +136,12 @@ function renderEvents() {
         </div>
         <div class="event-actions">
           <span class="event-status ${statusClass}">${statusText}</span>
-          <button type="button" class="toggle-btn ${on ? 'off' : 'on'}" data-event-id="${escapeHtml(event.id)}">${eventToggleLabel(event)}</button>
+          ${hasToggle ? `<button type="button" class="toggle-btn ${on ? 'off' : 'on'}" data-event-id="${escapeHtml(event.id)}">${eventToggleLabel(event)}</button>` : ''}
         </div>`;
-      const toggleBtn = row.querySelector('.toggle-btn');
-      toggleBtn.addEventListener('click', () => toggleEvent(event, toggleBtn));
+      if (hasToggle) {
+        const toggleBtn = row.querySelector('.toggle-btn');
+        toggleBtn.addEventListener('click', () => toggleEvent(event, toggleBtn));
+      }
       // Unscheduled Hot Event: offer to create a schedule instead of a blind toggle.
       if (!event.eventKey && !event.calendarEventId && !on) {
         const scheduleBtn = document.createElement('button');
@@ -160,14 +166,15 @@ async function loadEvents() {
     const realmId = currentRealmId || realmSelect.value || '';
     const data = await api(`/api/admin/event-calendar?realmId=${encodeURIComponent(realmId)}`);
     releaseEvents = Array.isArray(data.releaseEvents) ? data.releaseEvents : [];
-    // Calendar rows (full data) for re-saving an event when turning it back on.
-    calendarEventsById = new Map((Array.isArray(data.events) ? data.events : [])
-      .map((event) => [Number(event.id), event]));
-    // Only show events the panel can manage: Hot Events, New Active and
-    // the new-server events. Reference-only rows stay out.
+    // Only show events the panel can manage: Hot Events (including the
+    // official ones), New Active and the new-server events. Reference-only
+    // rows stay out. Memory Flips is removed from the game (Diego, Jan 2),
+    // so it must not show a "Ligar" button that would re-enable it.
     releaseEvents = releaseEvents.filter((event) => {
+      if (String(event.sourceActiveId || '') === 'local-memory-card-v1') return false;
       if (String(event.id || '').startsWith('new-server:')) return true;
       if (String(event.category || '') === 'Hot Events') return true;
+      if (String(event.category || '') === 'Official Hot Events') return true;
       if (String(event.category || '') === 'New Active') return true;
       return false;
     });
@@ -204,31 +211,20 @@ async function toggleEvent(event, button) {
         });
         setStatus(`${event.name}: desligado.`, 'error');
       } else {
-        // Turn on: re-save the existing calendar line (sets status back to scheduled).
-        const existing = calendarEventsById.get(Number(event.calendarEventId));
-        if (!existing) throw new Error('Não achei a linha do calendário desse evento.');
-        await api('/api/admin/event-calendar/save', {
+        // Turn on: flip the cancelled calendar line back to scheduled.
+        // (A full re-save would re-validate the window and reject
+        // repeating lines, so the panel uses the reactivate endpoint.)
+        await api('/api/admin/event-calendar/reactivate', {
           method: 'POST',
-          body: JSON.stringify({
-            id: Number(existing.id),
-            name: existing.name,
-            description: existing.description || '',
-            sourceActiveId: existing.sourceActiveId || '',
-            startDay: existing.startDay || 0,
-            durationDays: existing.durationDays || 0,
-            repeatEveryDays: existing.repeatEveryDays || 0,
-            repeatCount: existing.repeatCount || 1,
-            minGrade: existing.minGrade || 0,
-            maxGrade: existing.maxGrade || 0,
-            rewards: Array.isArray(existing.rewards) ? existing.rewards : [],
-            realmId: currentRealmId,
-          }),
+          body: JSON.stringify({ id: Number(event.calendarEventId), realmId: currentRealmId }),
         });
         setStatus(`${event.name}: ligado.`);
       }
     } else {
-      // Unscheduled event: open the schedule form instead of guessing dates.
-      openScheduleForm(event);
+      // No on/off mechanism for this event (no flag, no calendar line).
+      // Scheduling is a separate action — use the "Agendar" button on the
+      // event row. Never open the schedule form from a toggle click.
+      setStatus(`"${event.name}" não tem como ligar/desligar direto — use o botão Agendar na linha dele para criar uma janela.`, 'error');
       button.disabled = false;
       button.textContent = eventToggleLabel(event);
       return;
@@ -269,6 +265,7 @@ scheduleForm.addEventListener('submit', async (submitEvent) => {
         name: scheduleName.value.trim(),
         description: scheduleDescription.value.trim(),
         sourceActiveId: scheduleSourceId.value.trim(),
+        scheduleMode: 'server-day',
         startDay,
         durationDays,
         repeatEveryDays: 0,
