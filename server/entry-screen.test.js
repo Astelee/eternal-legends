@@ -65,7 +65,7 @@ function createDom({ url = 'http://localhost:18099/', token = null } = {}) {
           if (target.includes('/api/auth/login')) {
             return {
               token: 'test-token',
-              account: { userName: 'testelogin', nickName: 'testelogin', userId: 7 },
+              account: { userName: 'testelogin', nickName: 'testelogin', userId: 7, hasCharacter: false },
             };
           }
           if (target.includes('/api/auth/register')) {
@@ -144,6 +144,7 @@ maybeTest('login mostra o botão "Começar Jogo" com a conta e o reino', async (
     document.getElementById('account-ready-message').textContent,
     /testelogin/,
   );
+  assert.match(document.getElementById('account-ready-message').textContent, /ainda não tem personagem/);
   assert.equal(document.querySelector('.account-server').textContent, 'Reino: Eternal Legends');
   assert.equal(document.getElementById('launch-game').textContent, 'Começar Jogo');
   // Sem avançar sozinho: a tela de entrada continua visível e o cliente não
