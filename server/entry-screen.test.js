@@ -13,9 +13,8 @@
 //   para o cliente).
 // - Com sessão lembrada: mostra direto o botão "Começar Jogo" com a conta
 //   conectada.
-// - Ao clicar em "Começar Jogo": mostra a tela de carregamento e só então
-//   carrega o cliente LayaAir (o download de ~11 MB acontece DEPOIS do
-//   clique, não antes).
+// - Ao clicar em "Começar Jogo": carrega o cliente LayaAir diretamente
+//   (o download de ~11 MB acontece DEPOIS do clique, não antes).
 // - "Mudar de conta" (engrenagem) volta para o formulário de login.
 //
 // Requer jsdom (não é dependência do repo): rode com
@@ -66,7 +65,7 @@ function createDom({ url = 'http://localhost:18099/', token = null } = {}) {
           if (target.includes('/api/auth/login')) {
             return {
               token: 'test-token',
-              account: { userName: 'testelogin', nickName: 'testelogin', userId: 7 },
+              account: { userName: 'testelogin', nickName: 'testelogin', userId: 7, hasCharacter: false },
             };
           }
           if (target.includes('/api/auth/register')) {
@@ -127,7 +126,7 @@ maybeTest('abre na tela combinada: formulário de login visível, "Começar Jogo
   assert.equal(document.getElementById('account-tabs').hidden, false);
   assert.equal(document.getElementById('login-tab').getAttribute('aria-pressed'), 'true');
   assert.equal(document.getElementById('account-ready').hidden, true);
-  assert.equal(document.getElementById('game-loading').hidden, true);
+  assert.equal(document.getElementById('game-loading'), null);
   dom.window.close();
 });
 
@@ -145,6 +144,7 @@ maybeTest('login mostra o botão "Começar Jogo" com a conta e o reino', async (
     document.getElementById('account-ready-message').textContent,
     /testelogin/,
   );
+  assert.match(document.getElementById('account-ready-message').textContent, /ainda não tem personagem/);
   assert.equal(document.querySelector('.account-server').textContent, 'Reino: Eternal Legends');
   assert.equal(document.getElementById('launch-game').textContent, 'Começar Jogo');
   // Sem avançar sozinho: a tela de entrada continua visível e o cliente não
@@ -181,7 +181,7 @@ maybeTest('sessão lembrada mostra o botão "Começar Jogo" direto com a conta c
   dom.window.close();
 });
 
-maybeTest('clicar em "Começar Jogo" carrega o cliente com a tela de carregamento', async () => {
+maybeTest('clicar em "Começar Jogo" carrega o cliente diretamente, sem overlay', async () => {
   const { dom, navigations } = createDom();
   const { window, document } = dom.window;
   login(window, document);
@@ -190,7 +190,7 @@ maybeTest('clicar em "Começar Jogo" carrega o cliente com a tela de carregament
   assert.equal(window.location.search, '?user=testelogin&from=WAN');
   assert.deepEqual(navigations, []);
   assert.equal(document.getElementById('account-gate').hidden, true);
-  assert.equal(document.getElementById('game-loading').hidden, false);
+  assert.equal(document.getElementById('game-loading'), null);
   assert.equal(
     [...document.querySelectorAll('script')].some((s) => s.getAttribute('src') === 'index.js'),
     true,
