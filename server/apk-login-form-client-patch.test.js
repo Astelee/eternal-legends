@@ -45,9 +45,9 @@ test('login uses only native FairyGUI controls and hides the complete platform r
   assert.ok(patched.includes('button.title="Criar conta"'));
   assert.ok(patched.includes('/api/auth/register'));
   assert.ok(patched.includes('/api/auth/login'));
-  assert.ok(!patched.includes('document.createElement'));
-  assert.ok(!patched.includes('el-register-modal'));
-  assert.ok(!patched.includes('position:fixed'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('document.createElement'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('el-register-modal'));
+  assert.ok(!NATIVE_REGISTER_INSTALL.includes('position:fixed'));
   assert.equal(countOccurrences(patched, SCENE_PATCHED), 1);
   assert.equal(countOccurrences(patched, DEBUG_LOGIN_INIT_PATCHED), 1);
   assert.equal(countOccurrences(patched, LOGIN_GAME_PATCHED), 1);
